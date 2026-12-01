@@ -35,7 +35,7 @@
 #include <SushiAI/vision/detect/average_precision.hpp>
 #include <SushiAI/vision/detect/batch_average_precision.hpp>
 #include <SushiAI/vision/detect/ground_truth.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace
 {

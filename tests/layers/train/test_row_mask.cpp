@@ -57,7 +57,7 @@
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/objective_output.hpp>
 #include <SushiAI/train/step_view.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 namespace SaTest = SushiAI::Test;

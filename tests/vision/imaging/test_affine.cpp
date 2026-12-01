@@ -39,7 +39,7 @@
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/vision/imaging/affine.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI::Vision::Imaging;
 

@@ -52,7 +52,7 @@
 #include <support/gradient_probe.hpp>
 #include <support/host_row_values.hpp>
 #include <support/test_names.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using NN::BinaryOperation;

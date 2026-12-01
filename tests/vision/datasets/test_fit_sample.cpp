@@ -41,7 +41,7 @@
 #include <SushiAI/vision/datasets/sample.hpp>
 #include <SushiAI/vision/imaging/boxes.hpp>
 #include <SushiAI/vision/imaging/image.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 #include <support/test_names.hpp>
 
 using namespace SushiAI::Vision::Datasets;

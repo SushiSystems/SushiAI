@@ -289,7 +289,7 @@ namespace
                                             facts_.classes},
             config, found));
 
-        // Ultralytics clips every corner to the image; KI-22 records that sa inference does not.
+        // Ultralytics clips every corner to the image; B-213 records that sa inference does not.
         const double sides[4] = {static_cast<double>(batch_shape_[2]),
                                  static_cast<double>(batch_shape_[1]),
                                  static_cast<double>(batch_shape_[2]),

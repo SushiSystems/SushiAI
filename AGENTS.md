@@ -1,41 +1,46 @@
-# Agent Directives
+# Agent instructions
 
-These directives apply to every automated agent operating in this repository.
+Standard: sushiskills
+Company layer: sushisystems
 
-## 1. Maintainability first, performance second
+This repository holds SushiAI, the model library of the Sushi libraries: SushiRuntime runs its task
+graph and SushiBLAS does all of its compute. It follows the Sushi Systems skills: load
+`sushiskills` and `sushisystems-specific` before working here; they name the skill each task needs.
 
-Maintainability is the primary constraint. Code is written once and read hundreds of times across its lifespan. Every subsystem must be modular, readable, and decoupled. Optimize hot paths without sacrificing module boundaries, encapsulation, or clarity.
+Build, test and run through `sa` only (`sa build`, `sa test`, `sa run <target>`, `sa docs`);
+never call CMake, Ninja or CTest directly.
 
-## 2. SOLID discipline without exception
+SushiAI compiles as C++17, like SushiRuntime and SushiBLAS: `SushiRuntime::span` chooses between
+`std::span` and its own shim on `__cplusplus`, so a SushiAI built as C++20 over C++17 libraries
+splits one build across two ABIs.
 
-Every unit has a single responsibility. Classes and components must be detachable and testable in isolation. Sibling components must share uniform structural shapes. Never apply temporary fixes that only pass tests by coincidence.
+`sa build` builds or reuses a package of each Sushi library at the tag `cli/sushistack.deps.toml`
+pins and passes CMake its `<Package>_DIR`; no checkout beside this one is needed.
 
-## 3. The CLI is the only door (`sa`)
+Check before reporting work as finished:
 
-Execute all build, test, and runtime operations through the repository's dedicated CLI:
-
-```bash
-sa build
-sa test
-sa run <target>
-sa docs
+```
+python -m sushicore.tools check .
 ```
 
-Never invoke `cmake`, `ninja`, `ctest`, or compiler binaries directly. Only `sa` configures the required runtime environment, compiler flags, and dynamic library search paths.
+<!-- agent-block:begin -->
+## Backlog and design
 
-## 4. C++17 ABI agreement
+1. Session start, when the owner gave no task: `sa backlog next`. Take what it gives. A task
+   from the owner comes first.
+2. A defect or limitation turns up: `sa backlog add issue ...` or `sa backlog add work ...`
+   at once.
+3. Before changing a module: `sa design owner <path>`, and `sa backlog here <path>` for
+   the open entries on it.
+4. Finishing: `sa backlog close <ID>` in the same commit, and the changelog line it prints.
+   The commit message ends with `Backlog: <ID>`, or `Backlog: none (<reason>)`; an open entry on a
+   changed file is closed or named there.
+5. Once per clone: `python -m sushicore.tools install-hooks .`.
 
-The entire SushiStack compiles against the C++17 standard (`-std=c++17`). Do not introduce C++20 features (such as `std::span`, concepts, or `std::format`). Downstream consumers and sibling libraries rely on strict C++17 ABI compatibility across shared boundaries.
+State is read with these commands. It is never read from a markdown file or the git log.
 
-## 5. D3 layered resolution
+## Skills
 
-Dependencies resolve through the D3 layered strategy:
-1. In-tree CMake target if already part of a superproject build.
-2. Installed package located via `find_package`.
-3. Sibling checkout (`../sushiruntime`, `../sushiblas`).
-
-Never hardcode machine-specific absolute paths in build definitions or scripts.
-
-## 6. Strict quality bar
-
-Work is complete only when all invariants, tests, and formatting checks pass. "Good enough for now" is not acceptable. When a task cannot be completed within scope, report exact progress honestly. Name what was completed and what remains unfinished.
+Load `sushiskills` and `sushisystems-specific` before any work. With each doctrine skill a task
+loads, load the Sushi skill that `sushisystems-specific` names beside it.
+<!-- agent-block:end -->

@@ -3,7 +3,7 @@
 Suites: `Small_LeafWrites`, `Small_LeafWritesType` (one row per element type).
 
 Tests `Train::mark_leaves_unwritten` and `Train::require_leaves_written`, the pair `Trainer::run_step`
-puts around `objective.feed` (RW-111). The leaves are inputs of a graph and their tensors are
+puts around `objective.feed` (B-111). The leaves are inputs of a graph and their tensors are
 allocated on the engine of a `HostExecutionBackend` and bound in a `TensorPool`, so no case needs
 a device.
 

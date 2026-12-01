@@ -81,7 +81,7 @@
 #include <SushiAI/nn/module.hpp>
 #include <SushiAI/nn/trace.hpp>
 #include <support/scratch_names.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 #include <SushiAI/optim/adamw.hpp>
 #include <SushiAI/optim/apply_step_schedule.hpp>
 #include <SushiAI/optim/cosine_schedule.hpp>

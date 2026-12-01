@@ -38,7 +38,7 @@
 #include <SushiAI/vision/detect/anchor/shape_ratio_assignment.hpp>
 #include <SushiAI/vision/detect/anchor/target_assignment.hpp>
 #include <SushiAI/vision/detect/ground_truth.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace
 {

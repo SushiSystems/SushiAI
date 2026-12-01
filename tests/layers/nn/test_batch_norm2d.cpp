@@ -53,7 +53,7 @@
 #include <SushiAI/nn/node.hpp>
 #include <SushiAI/nn/trace.hpp>
 #include <SushiAI/reference_files/reference_file.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using NN::BatchNorm2d;

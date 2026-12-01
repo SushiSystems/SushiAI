@@ -41,7 +41,7 @@
 #include <SushiAI/vision/detect/detections_nms.hpp>
 #include <SushiAI/vision/detect/yolox/yolox_decode.hpp>
 #include <SushiAI/vision/detect/yolox/yolox_task.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace
 {

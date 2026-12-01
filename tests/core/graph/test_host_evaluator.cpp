@@ -43,7 +43,7 @@
 #include <SushiAI/graph/builder.hpp>
 #include <SushiAI/graph/host_evaluator.hpp>
 #include <SushiAI/graph/ir.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using Graph::GraphBuilder;

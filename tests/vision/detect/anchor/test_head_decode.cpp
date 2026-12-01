@@ -38,7 +38,7 @@
 #include <SushiAI/vision/detect/anchor/anchor_layout.hpp>
 #include <SushiAI/vision/detect/anchor/head_decode.hpp>
 #include <SushiAI/vision/detect/anchor/head_options.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace
 {

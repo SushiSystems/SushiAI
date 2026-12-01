@@ -32,7 +32,7 @@
 #include <gtest/gtest.h>
 #include <SushiAI/vision/detect/anchor/anchor_fit.hpp>
 #include <SushiAI/vision/detect/anchor/assignment_thresholds.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace
 {

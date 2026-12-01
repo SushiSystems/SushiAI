@@ -52,8 +52,8 @@ namespace SushiAI::Apps::ClusterTest
      * @brief Returns the runtime configuration of the replica the in-process worker serves: the
      *        CPU alone, so each machine of the one process drives hardware of its own.
      *
-     * Two runtimes of one process on one CUDA GPU on Windows fault a host copy; see KI-17 in
-     * docs/backlog/.
+     * Two runtimes of one process on one CUDA GPU on Windows fault a host copy; see backlog entry
+     * B-208.
      */
     inline SushiRuntime::RuntimeConfig worker_replica_config()
     {

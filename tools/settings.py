@@ -4,7 +4,7 @@
 # Licensed under the Apache License 2.0. See LICENSE.
 """Holds the settings of one repository that the shared checkers read.
 
-copy_shared_tools.py writes this file only when a repository has none, and never overwrites it.
+SushiSkills' apply_settings.py adds the Sushi constants this file lacks and never overwrites one.
 """
 
 from __future__ import annotations
@@ -31,8 +31,9 @@ K_FOLDER_CEILING = 60
 K_CLOSED_GRACE_DAYS = 0
 K_ARCHIVE_UNTRACKED = True
 K_TOOLING_PACKAGE = 'sushicore'
-K_TOOLING_MINIMUM_VERSION = '0.10.2'
+K_TOOLING_MINIMUM_VERSION = '0.21.1'
 K_TOOLING_SIBLING_SOURCE = 'sushicore/source'
+K_LICENSE_PROJECT = 'SushiAI'
 K_LICENSE_HOLDER = 'Mustafa Garip & Sushi Systems'
 K_LICENSE_COMPANY = 'Sushi Systems'
 K_LICENSE_SITE = 'https://sushisystems.io'
@@ -50,7 +51,7 @@ K_MODULE_DEPENDENCY_FILE = 'cli/sushistack.deps.toml'
 K_MODULE_HEADINGS = ('## Standalone', '## With SushiHub')
 K_MODULE_WORKSPACE_READ = '\\bhub (?:install|add|link|doctor|status|pin)\\b|SUSHISTACK_HOME|\\.sushistack\\b|workspace\\.toml'
 
-# The time limits of the testing skill, read by tools/testing/test_budget.py.
+# The time limits of the testing skill, read by the time reader of sushicore.testing.
 K_TEST_TIMES: dict[str, float] = {
     "small_test_s": 0.1,
     "medium_test_s": 5,

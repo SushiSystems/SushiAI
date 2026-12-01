@@ -46,7 +46,7 @@
 #include <SushiAI/nn/trace.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <support/gradient_probe.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 #include "blocks_test_support.hpp"
 
 using namespace SushiAI;

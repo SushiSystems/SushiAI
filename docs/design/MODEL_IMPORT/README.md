@@ -113,7 +113,7 @@ the runs. The run-state section of the weight file carries the epoch and the nex
 (`run.epoch`, `run.batch`, `modules/layers/io/README.md`), so a resume knows the epoch and the batch
 it stopped at.
 
-Still lacking (RW-55):
+Still lacking (B-55):
 
 - **Subdivisions and `max_batches`** have no key; accumulation needs a replay without the
   update and an accumulate kernel.
@@ -261,7 +261,7 @@ a parity suite compares them, as the Darknet suites do. No YOLOX source enters t
 [ULTRALYTICS.md](ULTRALYTICS.md) holds the design of the `.pt` part of phase 9 and the readers of
 phase 5 it pulled forward. [EXPORT.md](EXPORT.md) holds the export design of phases E1 to E4.
 
-Phase 4 stays open until the parity suites read the imported files (RW-58). The proofs of phases 6
+Phase 4 stays open until the parity suites read the imported files (B-58). The proofs of phases 6
 and 7 are Large tests that skip without their data (`SA_YOLOX_DATA_DIR`,
 `tests/vision/importers/test_onnx_import/test_yolox_detections.md`); phase 7 is proven against
 another runtime's detections, not against the outputs of phase 6.

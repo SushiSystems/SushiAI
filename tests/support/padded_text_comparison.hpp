@@ -34,7 +34,7 @@
 #include <cstddef>
 #include <vector>
 #include <gtest/gtest.h>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace SushiAI
 {

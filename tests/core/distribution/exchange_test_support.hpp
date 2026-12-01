@@ -92,7 +92,7 @@ namespace SushiAI::Distribution::ExchangeSupport
         return SushiRuntime::Runtime::create(config).value();
     }
 
-    /** @brief Returns the devices of the in-process worker: the CPU alone, as KI-17 requires. */
+    /** @brief Returns the devices of the in-process worker: the CPU alone, as B-208 requires. */
     inline SushiRuntime::DeviceFilter worker_devices()
     {
         SushiRuntime::DeviceFilter devices;
@@ -105,8 +105,8 @@ namespace SushiAI::Distribution::ExchangeSupport
      * @brief Returns the runtime configuration of a replica the in-process worker serves: the
      *        CPU alone, so each machine of the one process drives hardware of its own.
      *
-     * Two runtimes of one process on one CUDA GPU on Windows fault a host copy; see KI-17 in
-     * docs/backlog/.
+     * Two runtimes of one process on one CUDA GPU on Windows fault a host copy; see backlog entry
+     * B-208.
      */
     inline SushiRuntime::RuntimeConfig worker_replica_config()
     {

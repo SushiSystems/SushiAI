@@ -73,7 +73,7 @@
 #include <SushiAI/shape/shape.hpp>
 
 #include "replica_test_support.hpp"
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace
 {

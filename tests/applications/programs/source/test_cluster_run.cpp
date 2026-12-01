@@ -69,7 +69,7 @@
 #include "training_replica_model.hpp"
 #include "training_run.hpp"
 #include "training_setup.hpp"
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace
 {

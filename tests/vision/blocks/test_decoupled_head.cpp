@@ -50,7 +50,7 @@
 #include <SushiAI/nn/trace.hpp>
 #include <SushiAI/vision/blocks/decoupled_head.hpp>
 #include <SushiAI/vision/detect/yolox/yolox_head_contract.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using NN::NormOptions;

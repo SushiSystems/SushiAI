@@ -64,7 +64,7 @@
 #include <SushiAI/train/steps.hpp>
 #include <SushiAI/vision/darknet_import_cases/darknet_import.hpp>
 #include <SushiAI/vision/importers/caffe_import.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 

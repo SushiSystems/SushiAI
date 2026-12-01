@@ -43,7 +43,7 @@
 #include <SushiAI/vision/detect/free/assignment.hpp>
 #include <SushiAI/vision/detect/free/target_leaves.hpp>
 #include <SushiAI/vision/detect/ground_truth.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace
 {

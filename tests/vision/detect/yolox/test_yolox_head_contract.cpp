@@ -32,7 +32,7 @@
 #include <gtest/gtest.h>
 
 #include <SushiAI/vision/detect/yolox/yolox_head_contract.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace
 {

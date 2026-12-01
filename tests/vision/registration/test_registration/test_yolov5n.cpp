@@ -60,7 +60,7 @@
 #include <SushiAI/vision/registration/registration.hpp>
 #include <SushiAI/vision/training/anchor_bias_init.hpp>
 #include "registration_test_support.hpp"
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using NN::ModelGraph;

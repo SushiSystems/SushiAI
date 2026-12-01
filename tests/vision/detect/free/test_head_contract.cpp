@@ -32,7 +32,7 @@
 #include <string_view>
 #include <gtest/gtest.h>
 #include <SushiAI/vision/detect/free/head_contract.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace
 {

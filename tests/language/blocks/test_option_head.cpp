@@ -60,7 +60,7 @@
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/tensor_values/tensor_values.hpp>
 #include <support/padded_text_comparison.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 #include "blocks_test_support.hpp"
 
 using namespace SushiAI;

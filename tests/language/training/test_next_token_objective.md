@@ -52,7 +52,7 @@ per sample") and a context of six classes ("6 token ids", "scores 5"). Rows.
 ## MeasureReportsThePerplexityOfTheLoss
 
 Over a step whose loss is ln 8, `measure` writes one metric, "perplexity", that is not a
-fraction and equals 8 within six rounded operations (`tools/testing/support/tolerance.hpp`).
+fraction and equals 8 within six rounded operations (`tolerance.hpp` of the sushicore package).
 
 ## TheOutputKeyNamesTheLogitsAmongSeveral
 
@@ -79,7 +79,7 @@ for. Small.
 The context states `input_classes` of 3 while the head scores 5 tokens, an untied head of another
 width than the embedding. The factory builds the objective, and `feed` over a batch whose input
 ids are 0, 1, 2, 1, 4, 0 is refused as `Incompatible` with "position 4", "is 4" and "holds 3
-rows": 4 is a token the head scores and no row of the table (RW-98).
+rows": 4 is a token the head scores and no row of the table (B-98).
 
 ## FeedAcceptsTheInputIdsTheEmbeddingHolds
 
@@ -95,7 +95,7 @@ tokens, in which token 3 occurs twice with two different labels. The step runs w
 of 0, so the table can be read as it was written. After one step the loss equals the mean of
 `-log p(label)` over the six positions, and each element of the table's gradient equals
 `(softmax - one_hot) / 6` summed by table row. The host computation is `work_on_host`; the
-comparison is a float32 absolute bound from `tools/testing/support/tolerance.hpp`.
+comparison is a float32 absolute bound from `tolerance.hpp` of the sushicore package.
 
 ## FitLowersTheLossAndReportsPerplexity
 
@@ -111,7 +111,7 @@ A label of 9 with five tokens is refused as `Incompatible`. The message contains
 
 ## AnInputIdOutsideTheTableStopsTheFirstStep
 
-An input id of 9 at position 4 with five tokens is refused as `Incompatible` before the step runs (RW-98). The message contains "position 4", "is 9" and "holds 5 rows". The labels are valid, so only the input check can refuse it.
+An input id of 9 at position 4 with five tokens is refused as `Incompatible` before the step runs (B-98). The message contains "position 4", "is 9" and "holds 5 rows". The labels are valid, so only the input check can refuse it.
 
 ## ATwoBlockDecoderOverfitsOneBatch
 

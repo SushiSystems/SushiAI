@@ -35,7 +35,7 @@
 #include <gtest/gtest.h>
 #include <SushiAI/language/training/perplexity.hpp>
 #include <SushiAI/train/metrics.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using SushiAI::Language::Training::next_token_metrics;
 using SushiAI::Language::Training::perplexity;

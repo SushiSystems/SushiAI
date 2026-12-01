@@ -50,7 +50,7 @@
 #include <SushiAI/nn/max_pool2d.hpp>
 #include <SushiAI/nn/module.hpp>
 #include <SushiAI/tensor_values/tensor_values.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using NN::MaxPool2d;

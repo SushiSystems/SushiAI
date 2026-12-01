@@ -40,7 +40,7 @@
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/optim/cosine_schedule.hpp>
 #include <SushiAI/optim/cosine_schedule_section.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace
 {

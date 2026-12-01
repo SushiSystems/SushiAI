@@ -10,7 +10,7 @@ score 0.25 and suppression 0.7. A row is skipped when the variable is unset or a
 
 The test imports the checkpoint with `import_ultralytics_files`, runs it as `sa inference` runs an
 anchor-free model (one-to-many outputs, `FreeBatchDecoder`, suppression by best class at the
-task's threshold) and clips each corner to the image, as Ultralytics does (KI-22).
+task's threshold) and clips each corner to the image, as Ultralytics does (B-213).
 
 ## TheDetectionsAreUltralyticsOwn
 

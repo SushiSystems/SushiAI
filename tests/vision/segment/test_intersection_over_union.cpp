@@ -41,7 +41,7 @@
 #include <SushiAI/vision/segment/confusion_matrix.hpp>
 #include <SushiAI/vision/segment/intersection_over_union.hpp>
 #include <SushiAI/vision/segment/pixel_accuracy.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using Vision::Segment::ConfusionMatrix;

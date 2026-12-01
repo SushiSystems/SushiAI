@@ -79,7 +79,7 @@
 #include <SushiAI/vision/training/anchor_objective.hpp>
 #include <SushiAI/vision/training/anchor_training_step.hpp>
 #include <SushiAI/vision/training/shape_ratio_head_delta_rule.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 // SaTest stays reachable inside a TEST_F body; see tests/vision/training/README.md.

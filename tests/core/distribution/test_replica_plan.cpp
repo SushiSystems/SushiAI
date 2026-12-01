@@ -38,7 +38,7 @@
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 #include <support/test_names.hpp>
 
 namespace

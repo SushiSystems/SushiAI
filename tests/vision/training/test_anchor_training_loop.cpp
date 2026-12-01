@@ -71,7 +71,7 @@
 #include <SushiAI/vision/training/truth_from_roles.hpp>
 
 #include "detection_loop_support.hpp"
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using namespace SushiAI::DetectionLoopTest;

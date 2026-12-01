@@ -13,10 +13,14 @@ if(NOT DEFINED SUSHIAI_TIER_ORDER)
     include(SushiAILayers)
 endif()
 
+# sushi_test_support() of the sushicore package; the CLI puts the package's cmake folder on the
+# module path.
+include(SushiTestSupport)
+
 # A test's size comes from its GoogleTest suite-name prefix, Small_, Medium_ or Large_, and each
 # size has its own label and timeout in seconds; see the testing skill. A test named here keeps its
 # size and gains the label quarantined, which leaves it out of every gating run. Each name is
-# Suite.Case and has its known issue in docs/backlog/.
+# Suite.Case and has an open backlog entry.
 set(SUSHIAI_QUARANTINED_TESTS "")
 
 # Fails the configure when a suite in `sources` has no size prefix: it would register no test.
@@ -271,8 +275,10 @@ function(sushiai_add_test_program)
 
     sushiai_module_target(engine_fixture fixture_target)
     target_link_libraries(${program} PRIVATE ${library} GTest::gtest ${fixture_target})
-    # The shared test helpers copied from SushiSkills, included as <support/tolerance.hpp>, and
-    # the repository's own under tests/support/, included as <support/<name>.hpp>.
+    # The tolerance helper of the sushicore package, included as <tolerance.hpp>, and the
+    # repository's own helpers under tools/testing/support/ and tests/support/, included as
+    # <support/<name>.hpp>.
+    sushi_test_support(${program})
     target_include_directories(${program} PRIVATE
         "${PROJECT_SOURCE_DIR}/tools/testing"
         "${PROJECT_SOURCE_DIR}/tests")

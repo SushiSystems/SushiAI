@@ -39,7 +39,7 @@
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/language/training/temperature_scaling.hpp>
 #include <support/test_names.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using namespace SushiAI::Language::Training;

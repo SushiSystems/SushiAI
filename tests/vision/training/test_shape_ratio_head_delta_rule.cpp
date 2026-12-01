@@ -45,7 +45,7 @@
 #include <SushiAI/vision/training/shape_ratio_head_delta_rule.hpp>
 
 #include "head_delta_rule_fixture.hpp"
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace
 {

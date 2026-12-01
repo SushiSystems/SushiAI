@@ -36,7 +36,7 @@
 #include <SushiAI/vision/training/free_loss_gains.hpp>
 #include <SushiAI/vision/training/free_loss_terms.hpp>
 #include <support/free_detection_loss_host.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 #include <support/test_names.hpp>
 
 namespace

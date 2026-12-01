@@ -77,7 +77,7 @@
 #include <SushiAI/nn/model_outputs.hpp>
 #include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/nn/module.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 #include <SushiAI/nn/node_registry.hpp>
 #include <SushiAI/nn/trace.hpp>
 #include <SushiAI/optim/adamw.hpp>

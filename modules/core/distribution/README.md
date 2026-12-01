@@ -306,6 +306,6 @@ memory. A `TensorPack` is pinned `Residency::Host` memory of the device its tens
 the host addresses its bytes and `Cluster::share()`, which refuses memory the host cannot
 address, accepts it; its gather and scatter are queue copies. SushiRuntime borrows every view a
 worker's dispatch hands a kernel as `Residency::Shared`. The transport reads a pack while kernels
-run, which managed memory does not allow on CUDA on Windows; KI-17 in `docs/backlog/README.md`
+run, which managed memory does not allow on CUDA on Windows; B-208
 holds what remains of that limit. The position tensor of `GradientExchange` is allocated
 `TensorAccess::Host`, and `before_replay()` writes it in place.

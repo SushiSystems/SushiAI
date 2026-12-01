@@ -35,7 +35,7 @@
 #include <gtest/gtest.h>
 #include <SushiAI/vision/detect/anchor/anchor_size.hpp>
 #include <support/splitmix64.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace
 {

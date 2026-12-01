@@ -4,7 +4,7 @@
 Suites: `Small_LanguageTrainingPerplexity`, `Small_LanguageTrainingPerplexityOverflow`.
 
 Tests `Language::Training::perplexity` and `Language::Training::next_token_metrics` in
-`modules/language/training/include/SushiAI/language/training/perplexity.hpp`. The bounds come from `tools/testing/support/tolerance.hpp`: the
+`modules/language/training/include/SushiAI/language/training/perplexity.hpp`. The bounds come from `tolerance.hpp` of the sushicore package: the
 relative error of the perplexity against its exact value, measured in rounded operations of a
 double. No bound is typed.
 

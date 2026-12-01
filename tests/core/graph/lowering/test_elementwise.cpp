@@ -48,7 +48,7 @@
 #include <SushiAI/graph/lowering/elementwise.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/tensor_values/tensor_values.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 #include <support/test_names.hpp>
 
 using namespace SushiAI;

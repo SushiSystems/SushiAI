@@ -48,7 +48,7 @@
 #include <SushiAI/nn/trace.hpp>
 #include <SushiAI/vision/blocks/attention.hpp>
 #include "host_state_support.hpp"
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using Vision::Blocks::Attention;

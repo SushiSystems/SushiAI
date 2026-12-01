@@ -369,7 +369,7 @@ Dice is its own objective and not a term of `pixel_cross_entropy`: each of the t
 leaves and its own fill. A file trains on both through the `sum` objective of `layers/train`,
 which adds the losses of its terms with stated weights and reports `mean_iou` and
 `pixel_accuracy` once, from its first term: both objectives state those two names through
-`metric_names()`, so the sum measures the second term not at all (RW-76).
+`metric_names()`, so the sum measures the second term not at all (B-76).
 
 An ignored pixel keeps the ignore index in `labels`, outside `[0, C)`: `TAKE_ALONG` reads its
 probability as zero and `SCATTER_ADD_ROWS` skips its row, so it adds to no class and takes no

@@ -38,7 +38,7 @@ The sum is named "sum", is fed by the batch, and `leaf_prefix(1)` is "term1.".
 
 One row per weight pair: a first weight of -0.5 ("Term 0", "at least zero"), a second weight of
 infinity ("Term 1", "finite") and a first weight of NaN ("Term 0", "finite"). A weight of 0 is not
-a row any more: see `MakeAcceptsAWeightOfZero` (RW-84).
+a row any more: see `MakeAcceptsAWeightOfZero` (B-84).
 
 ## MakeAcceptsAWeightOfZero
 
@@ -100,7 +100,7 @@ no name and append `accuracy` report 0.25 and 0.75. The sum gives one metric, `a
 ## ATermWhoseMetricsAreAppendedAlreadyIsNotMeasured
 
 Two scripted `InMemoryObjective` terms, each stating and appending `mean_iou`, with the values
-0.25 and 0.75 (RW-76). After `measure` the first term's `measure_count()` is 1 and the second's is
+0.25 and 0.75 (B-76). After `measure` the first term's `measure_count()` is 1 and the second's is
 0, and the sum holds one metric of 0.25.
 
 ## ATermWithANameNotAppendedYetIsMeasured

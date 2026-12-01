@@ -53,7 +53,7 @@
 #include <SushiAI/train/step_view.hpp>
 #include <SushiAI/vision/training/pixel_extents.hpp>
 #include <SushiAI/vision/training/segmentation_metrics.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using Vision::Training::measure_segmentation;

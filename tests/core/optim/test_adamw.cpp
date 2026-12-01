@@ -45,7 +45,7 @@
 #include <SushiAI/optim/adamw.hpp>
 #include <SushiAI/optim/optimizer.hpp>
 #include <SushiAI/tensor_values/tensor_values.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using Optim::AdamW;

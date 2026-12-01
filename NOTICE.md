@@ -25,7 +25,6 @@ installed in the SushiStack workspace on 2026-10-05 where the licence was read f
 | hwloc | Not used directly; arrives through SushiRuntime (`cmake/Vcpkg.cmake`) | https://github.com/open-mpi/hwloc | no pin; 2.11.2 installed (vcpkg `hwloc`) | BSD-3-Clause; read from the vcpkg `copyright` file |
 | typer | `cli/pyproject.toml`, runtime dependency of the `sa` CLI | https://github.com/fastapi/typer | `>=0.12`; 0.20.0 installed | MIT; read from the installed package metadata |
 | rich | `cli/pyproject.toml`, runtime dependency of the `sa` CLI | https://github.com/Textualize/rich | `>=13.0`; 15.0.0 installed | MIT; read from the installed package metadata |
-| tomli | `cli/pyproject.toml`, on Python older than 3.11 | https://github.com/hukkin/tomli | `>=2.0`; 2.4.0 installed | MIT; read from the installed package metadata |
 | setuptools | `cli/pyproject.toml`, build backend | https://github.com/pypa/setuptools | `>=61.0`; 82.0.1 installed | MIT; read from the installed package metadata |
 | pytest | `.github/workflows/ci.yml`, CLI tests only | https://github.com/pytest-dev/pytest | no pin; 9.1.1 installed | MIT; read from the installed package metadata |
 | pyflakes | `.github/workflows/ci.yml`, lint step only | https://github.com/PyCQA/pyflakes | no pin | unverified; no copy was installed to read it from |
@@ -37,7 +36,7 @@ installed in the SushiStack workspace on 2026-10-05 where the licence was read f
 | --- | --- | --- | --- | --- |
 | SushiRuntime | `cmake/Runtime.cmake`, `cli/sushistack.deps.toml` | https://github.com/SushiSystems/SushiRuntime | built as a package from the sibling checkout, no pin | Its own; see that repository's `LICENSE` and `NOTICE.md` |
 | SushiBLAS | `cmake/BLAS.cmake`, `cli/sushistack.deps.toml` | https://github.com/SushiSystems/SushiBLAS | built as a package from the sibling checkout, no pin | Its own; see that repository's `LICENSE` and `NOTICE.md`, which lists the kernels ported from portBLAS |
-| sushicore | `cli/pyproject.toml` | https://pypi.org/project/sushicore/ | `==0.9.7` | The licence the installed release carries |
+| sushicore | `cli/pyproject.toml`, `tools/settings.py` | https://pypi.org/project/sushicore/ | `>=0.21.1` | The licence the installed release carries |
 
 ## Earlier versions
 

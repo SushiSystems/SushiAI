@@ -51,7 +51,7 @@ To determine where new content belongs, evaluate these questions in order:
   **Status:** Shipped
   ```
 - Design documents exceeding 1,500 lines must be split into a topic directory containing a `README.md` index and one file per phase.
-- `docs/backlog/README.md` is the repository's sole backlog. Do not maintain separate TODO files or untracked task lists.
+- The backlog is one B-<n> table per area under `docs/backlog/`, read and written with `sa backlog`. Keep no TODO file or other task list.
 
 ## 5. Changelog Entries
 

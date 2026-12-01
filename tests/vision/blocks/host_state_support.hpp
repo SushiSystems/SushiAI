@@ -43,7 +43,7 @@
 #include <SushiAI/nn/buffer.hpp>
 #include <SushiAI/nn/module.hpp>
 #include <SushiAI/shape/shape.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace SushiAI
 {

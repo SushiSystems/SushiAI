@@ -49,7 +49,7 @@
 #include <SushiAI/train/binary_confusion.hpp>
 #include <SushiAI/train/decision_threshold.hpp>
 #include <SushiAI/train/host_values.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using Train::BinaryConfusion;

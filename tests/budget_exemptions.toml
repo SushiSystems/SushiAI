@@ -4,8 +4,8 @@
 # Licensed under the Apache License 2.0. See LICENSE.
 #
 # The tests over their time limit, each with the open backlog ID that brings it back within it.
-# One entry per test: "Suite.Case" = "RW-12". The time reader fails an entry whose test falls to half
+# One entry per test: "Suite.Case" = "B-12". The time reader fails an entry whose test falls to half
 # its limit, so the list only shrinks.
 
 [exempt]
-"Medium_ClusterRun.RegressionOneStepFromAFileMatchesTheSingleMachineStep" = "RW-169"
+"Medium_ClusterRun.RegressionOneStepFromAFileMatchesTheSingleMachineStep" = "B-169"

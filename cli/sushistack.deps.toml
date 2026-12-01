@@ -29,6 +29,7 @@
 #   check_cmd      Optional command; exit 0 means "already installed".
 
 [module]
+cli = "sa"
 depends_on = ["sushilog", "sushiprofiler", "sushiruntime", "sushiblas"]
 
 # SushiLog, the one logger of the process, and SushiProfiler, the stack's one profiler. sa builds a

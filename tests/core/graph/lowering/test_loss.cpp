@@ -46,7 +46,7 @@
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/tensor_values/tensor_values.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 namespace SaTest = SushiAI::Test;

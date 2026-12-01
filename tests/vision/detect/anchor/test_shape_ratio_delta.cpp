@@ -45,7 +45,7 @@
 #include <SushiAI/vision/detect/anchor/head_training_options.hpp>
 #include <SushiAI/vision/detect/anchor/shape_ratio_delta.hpp>
 #include <SushiAI/vision/detect/anchor/target_assignment.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace
 {

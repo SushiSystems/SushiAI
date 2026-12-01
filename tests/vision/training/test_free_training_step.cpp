@@ -52,7 +52,7 @@
 #include <SushiAI/vision/training/free_loss_terms.hpp>
 #include <SushiAI/vision/training/free_objective.hpp>
 #include <SushiAI/vision/training/free_training_step.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 #include "free_two_level_case.hpp"
 

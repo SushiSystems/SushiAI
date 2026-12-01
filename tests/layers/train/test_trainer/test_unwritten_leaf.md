@@ -12,5 +12,5 @@ compiles on a device, so the suite is `Medium_`; the marking itself is tested `S
 ## RunStepRefusesALeafTheFeedSkipped
 
 `run_step` over a batch of four samples fails with `InvalidDescription`, "'type_mask_weights'" and
-"unwritten" (RW-111). The feed returned success, so the refusal comes from the trainer's check,
+"unwritten" (B-111). The feed returned success, so the refusal comes from the trainer's check,
 before the step ran.

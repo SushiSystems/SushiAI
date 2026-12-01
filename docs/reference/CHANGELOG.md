@@ -2,15 +2,20 @@
 
 ## Unreleased
 
+- 2026-12-02 — tooling: Required sushicore 0.21.1 and the Python 3.11 it needs in the CLI and the settings (`cli/pyproject.toml`).
+- 2026-12-02 — tooling: Declared the standard and the company layer and left `CLAUDE.md` holding `@AGENTS.md` alone (`AGENTS.md`).
+- 2026-12-02 — backlog: Moved every RW and KI entry to one B-<n> table per area with `sa backlog migrate`; `docs/backlog/ID_MAP.md` maps each old ID to its new one, and the pages that named an open entry name its B ID (`docs/backlog/`).
+- 2026-12-02 — test_tree: Took the sushicore fix for the time reader on a rerun folder that holds no file (B-211).
+- 2026-12-02 — test_tree: Took `tolerance.hpp` from the sushicore package through `sushi_test_support()` and deleted the copy under `tools/testing/support/` (`cmake/SushiAITestProgram.cmake`).
+- 2026-12-02 — documentation: Gave the sushicore row of the notices its range, `>=0.21.1` (`NOTICE.md`).
+- 2026-12-02 — tooling: Dropped tomli, which no supported Python needs, and its notice row (`cli/pyproject.toml`).
+- 2026-12-02 — tools: Deleted the copies of two sushicore checkers and their tests, which scanned folders this tree lacks (`tools/layering/`).
 - 2026-11-25 — memory_planning_speed: Measured the leaf checks at 0.01 ms of a 486 ms step and kept them in release builds (RW-202).
 - 2026-11-25 — rulings_carry_out: Declared the allocation and failure edges that train, vision and language include (RW-198, `37a340cd`).
 - 2026-11-25 — documentation: Brought the comment blocks over eight lines under the block ceiling (RW-199, `37a340cd`).
 - 2026-11-25 — test_tree: Added test_host_readback.cpp for Apps::HostReadback (RW-200, `37a340cd`).
 - 2026-11-25 — distribution: Compiled the module again against the optional `device_index()` and moved its host reads and writes to copies (KI-26, `modules/core/distribution/README.md`).
-<<<<<<< Updated upstream
-=======
 - 2026-11-25 — memory_planning_speed: Recorded the device-resident step time against Darknet and opened RW-198 to RW-202 (RW-102).
->>>>>>> Stashed changes
 - 2026-11-25 — allocation: Kept kernel-only tensors on the device and host-written ones in pinned memory, with `host_copy.hpp` for the rest; a YOLOv4 step fell from 4.52 s to 0.44 s (RW-102).
 - 2026-11-25 — test_tree: Opened the work of bringing the three Darknet overfit cases under the large limit (RW-197).
 - 2026-11-25 — test_tree: Ran the Darknet parity scenarios of the six models against the reference dumps: all pass but the three one-batch overfit cases, which exceed the 120 s limit (RW-116).

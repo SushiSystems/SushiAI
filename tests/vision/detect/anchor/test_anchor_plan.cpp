@@ -48,7 +48,7 @@
 #include <SushiAI/vision/detect/anchor/anchor_size.hpp>
 #include <SushiAI/vision/detect/anchor/assignment_thresholds.hpp>
 #include <SushiAI/vision/detect/anchor/head_assignment.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace
 {

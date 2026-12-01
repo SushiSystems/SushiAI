@@ -240,7 +240,7 @@ pool)`, a copy of the inputs, the step, and `objective.measure(view, metrics)` u
 `TrainerOptions::track_metrics` is off. Around the feed it fills every leaf the objective
 declared with the NaN pattern `0x7FC0DEAD` (`mark_leaves_unwritten`) and afterwards refuses, as
 `InvalidDescription` naming the leaf's role and the index of its first element, a leaf in
-which any element still holds it in every byte (`require_leaves_written`, RW-111): a feed
+which any element still holds it in every byte (`require_leaves_written`, B-111): a feed
 that skips a leaf, or writes part of one, would otherwise leave the step reading what an
 earlier step wrote. The fill is one copy to the device per leaf, the targets of one batch,
 and the check one copy back per leaf. The replica path of the training program,

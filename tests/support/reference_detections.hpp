@@ -39,7 +39,7 @@
 #include <SushiAI/config/value.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace SushiAI
 {

@@ -41,7 +41,7 @@
 #include <SushiAI/vision/datasets/coco_json.hpp>
 #include <SushiAI/vision/datasets/sample.hpp>
 #include <SushiAI/vision/imaging/boxes.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI::Vision::Datasets;
 using SushiAI::StatusCode;

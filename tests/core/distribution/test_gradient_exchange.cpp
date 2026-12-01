@@ -67,7 +67,7 @@
 
 #include "exchange_test_support.hpp"
 #include "replica_test_support.hpp"
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 #include <support/test_names.hpp>
 
 namespace

@@ -8,12 +8,11 @@ version = "0.1.0"
 description = "SushiAI developer CLI (build / test / run)"
 authors = [{ name = "Mustafa Garip", email = "mustafagarip@sushisystems.io" }]
 license = { text = "Apache-2.0" }
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "typer>=0.12",
     "rich>=13.0",
-    "tomli>=2.0; python_version < '3.11'",
-    "sushicore>=0.19.2",
+    "sushicore>=0.21.1",
 ]
 
 [project.optional-dependencies]
@@ -34,8 +33,8 @@ sushiai = ["py.typed"]
 addopts = "--strict-markers"
 testpaths = ["tests"]
 markers = [
-    "small: one process and one thread, no network, no sleep, no file outside the build tree (60 s)",
-    "medium: threads and processes, localhost, files in a temporary folder (300 s)",
-    "large: real hardware, or a run longer than medium allows (900 s)",
-    "quarantined: an intermittent test, out of every gating stage; see its known issue in docs/backlog/",
+    "small: one process and one thread, no network, no sleep, no file outside the build tree (1 s)",
+    "medium: threads and processes, localhost, files in a temporary folder (10 s)",
+    "large: real hardware, or a run longer than medium allows (120 s)",
+    "quarantined: an intermittent test, out of every gating stage; its backlog entry names it",
 ]

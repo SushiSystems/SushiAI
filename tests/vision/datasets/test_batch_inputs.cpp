@@ -50,7 +50,7 @@
 #include <SushiAI/vision/datasets/batch_inputs.hpp>
 #include <SushiAI/vision/datasets/fitted_sample.hpp>
 #include <SushiAI/vision/imaging/image.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using namespace SushiAI::Vision::Datasets;

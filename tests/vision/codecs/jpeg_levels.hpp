@@ -33,7 +33,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <gtest/gtest.h>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 #include <SushiAI/vision/imaging/image.hpp>
 
 namespace SushiAI::Test

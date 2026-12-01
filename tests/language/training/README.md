@@ -29,4 +29,4 @@ with a host computation, fit a bigram table through `Train::Trainer`, and overfi
 decoder and a rotary decoder through the typed case `Medium_DecoderOverfit`.
 
 Fixtures reach the test namespace as `SaTest`, which stays reachable inside a `TEST_F` body.
-Tolerances come from `tools/testing/support/tolerance.hpp`.
+Tolerances come from `tolerance.hpp` of the sushicore package.

@@ -44,7 +44,7 @@
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/nn/loss.hpp>
 #include <SushiAI/tensor_values/tensor_values.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using Graph::ValueID;

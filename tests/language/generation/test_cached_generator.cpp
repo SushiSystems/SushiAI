@@ -69,7 +69,7 @@
 #include <SushiAI/train/evaluation_step.hpp>
 #include <SushiAI/train/steps.hpp>
 #include "position_feed_test_support.hpp"
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using Language::Generation::CachedGenerator;

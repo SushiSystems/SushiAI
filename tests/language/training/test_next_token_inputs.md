@@ -3,7 +3,7 @@
 Suites: `Small_LanguageTrainingNextTokenInputs`, `Small_LanguageTrainingNextTokenInputsAccepted`.
 
 Tests `Language::Training::check_next_token_inputs` in
-`modules/language/training/include/SushiAI/language/training/next_token_inputs.hpp` (RW-98). The
+`modules/language/training/include/SushiAI/language/training/next_token_inputs.hpp` (B-98). The
 span cases need no tensor and no engine. The table has five rows.
 
 ## EveryRowOfTheTableIsAnId

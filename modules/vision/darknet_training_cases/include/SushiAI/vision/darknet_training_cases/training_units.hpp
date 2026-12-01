@@ -29,7 +29,7 @@
 
 #pragma once
 
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace SushiAI
 {

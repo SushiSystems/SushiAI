@@ -37,7 +37,7 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include <SushiAI/vision/detect/iou_gradient.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace Detect = SushiAI::Vision::Detect;
 

@@ -40,7 +40,7 @@
 #include <string>
 #include <vector>
 #include <gtest/gtest.h>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>

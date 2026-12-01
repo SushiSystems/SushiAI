@@ -57,7 +57,7 @@
 #include <SushiAI/vision/blocks/detect_head.hpp>
 #include <SushiAI/vision/training/free_bias_init.hpp>
 #include <SushiAI/vision/training/free_model_facts.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 #include <support/test_names.hpp>
 
 using namespace SushiAI;

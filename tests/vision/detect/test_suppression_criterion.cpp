@@ -37,7 +37,7 @@
 #include <SushiAI/vision/detect/iou.hpp>
 #include <SushiAI/vision/detect/prediction_shape.hpp>
 #include <SushiAI/vision/detect/suppression_criterion.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 namespace Detect = SushiAI::Vision::Detect;
 

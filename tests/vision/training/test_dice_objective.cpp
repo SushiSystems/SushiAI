@@ -73,7 +73,7 @@
 #include <SushiAI/vision/training/pixel_cross_entropy_objective.hpp>
 #include <SushiAI/vision/training/pixel_extents.hpp>
 #include <SushiAI/vision/training/pixel_losses.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using Vision::Training::DiceObjective;

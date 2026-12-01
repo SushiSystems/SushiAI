@@ -52,7 +52,7 @@
 
 #include "detection_loop_support.hpp"
 #include "free_two_level_case.hpp"
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 
 using namespace SushiAI;
 using namespace SushiAI::DetectionLoopTest;

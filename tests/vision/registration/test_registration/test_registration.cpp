@@ -83,7 +83,7 @@
 #include <SushiAI/model_text/model_text.hpp>
 #include <SushiAI/nn/buffer.hpp>
 #include <support/test_names.hpp>
-#include <support/tolerance.hpp>
+#include <tolerance.hpp>
 #include <SushiAI/nn/layer_registry.hpp>
 #include <SushiAI/nn/model_graph.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
