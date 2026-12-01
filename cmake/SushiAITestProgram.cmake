@@ -13,8 +13,38 @@ if(NOT DEFINED SUSHIAI_TIER_ORDER)
     include(SushiAILayers)
 endif()
 
-# sushi_test_support() of the sushicore package; the CLI puts the package's cmake folder on the
-# module path.
+# Puts the cmake folder of the installed sushicore package on CMAKE_MODULE_PATH, where
+# include(SushiTestSupport) looks. The CLI passes the folder itself; a configure from
+# CMakePresets.json asks the Python interpreter's sushicore for it, so no machine path is kept.
+function(sushiai_find_sushicore_modules)
+    foreach(folder IN LISTS CMAKE_MODULE_PATH)
+        if(EXISTS "${folder}/SushiTestSupport.cmake")
+            return()
+        endif()
+    endforeach()
+    find_package(Python 3.11 QUIET COMPONENTS Interpreter)
+    if(NOT Python_Interpreter_FOUND)
+        message(FATAL_ERROR "include(SushiTestSupport) needs the sushicore package, and no "
+                            "Python 3.11 interpreter was found to ask for its cmake folder")
+    endif()
+    execute_process(
+        COMMAND "${Python_EXECUTABLE}" -c
+                "import sushicore.cmake_modules as m; print(m.K_CMAKE_MODULES.as_posix())"
+        OUTPUT_VARIABLE folder
+        ERROR_VARIABLE error
+        RESULT_VARIABLE result
+        OUTPUT_STRIP_TRAILING_WHITESPACE)
+    if(NOT result EQUAL 0 OR NOT EXISTS "${folder}/SushiTestSupport.cmake")
+        message(FATAL_ERROR "${Python_EXECUTABLE} has no sushicore package with "
+                            "SushiTestSupport.cmake; install the CLI with pip install -e ./cli. "
+                            "${error}")
+    endif()
+    message(STATUS "Found the sushicore CMake modules: ${folder}")
+    set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${folder}" PARENT_SCOPE)
+endfunction()
+
+# sushi_test_support() of the sushicore package, whose cmake folder the function above finds.
+sushiai_find_sushicore_modules()
 include(SushiTestSupport)
 
 # A test's size comes from its GoogleTest suite-name prefix, Small_, Medium_ or Large_, and each
