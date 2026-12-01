@@ -52,7 +52,7 @@ _needs_build = pytest.mark.skipif(
 
 def _run(*args: str) -> subprocess.CompletedProcess:
     """Runs this checkout's CLI from the repository root, decoding its output as UTF-8."""
-    return run_cli(*args, cwd=K_REPO_ROOT, timeout=900)
+    return run_cli(*args, cwd=K_REPO_ROOT, timeout=10)
 
 
 def _combined(completed: subprocess.CompletedProcess) -> str:

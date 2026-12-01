@@ -6,6 +6,7 @@
 - 2026-12-02 — tooling: Declared the standard and the company layer and left `CLAUDE.md` holding `@AGENTS.md` alone (`AGENTS.md`).
 - 2026-12-02 — backlog: Moved every RW and KI entry to one B-<n> table per area with `sa backlog migrate`; `docs/backlog/ID_MAP.md` maps each old ID to its new one, and the pages that named an open entry name its B ID (`docs/backlog/`).
 - 2026-12-02 — test_tree: Took the sushicore fix for the time reader on a rerun folder that holds no file (B-211).
+- 2026-12-02 — test_tree: Set the timeout of the medium CTest tests and the medium CLI tests to 10 s (`tests/CMakeLists.txt`, `cli/tests/`).
 - 2026-12-02 — test_tree: Took `tolerance.hpp` from the sushicore package through `sushi_test_support()` and deleted the copy under `tools/testing/support/` (`cmake/SushiAITestProgram.cmake`).
 - 2026-12-02 — documentation: Gave the sushicore row of the notices its range, `>=0.21.1` (`NOTICE.md`).
 - 2026-12-02 — tooling: Dropped tomli, which no supported Python needs, and its notice row (`cli/pyproject.toml`).

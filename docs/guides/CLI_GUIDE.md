@@ -176,7 +176,7 @@ sa test --jobs 3              # run at most 3 tests at once
 
 The three sizes come from the GTest suite-name prefix (`Small_*`, `Medium_*`,
 `Large_*`) and nothing else; `cmake/SushiAITestProgram.cmake` gives each its label and
-its timeout of 60, 300 or 900 seconds, and a suite without a prefix fails the configure.
+its timeout of 1, 10 or 120 seconds per case, and a suite without a prefix fails the configure.
 
 For GoogleTest-level options CTest doesn't expose, run the binary directly
 with `sa run` and pass flags after `--`.

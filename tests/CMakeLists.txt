@@ -61,7 +61,7 @@ if(TARGET sushiai_demo_mlp)
     )
     set_tests_properties(Medium_Demo.MLPRunsAndReportsOneCompile PROPERTIES
         LABELS "medium"
-    TIMEOUT 300
+        TIMEOUT 10
         PASS_REGULAR_EXPRESSION "compiles[ \t]*:[ \t]*1[^0-9]"
     )
 endif()

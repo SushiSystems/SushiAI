@@ -43,7 +43,7 @@ _needs_build = pytest.mark.skipif(
 
 def _demo(*extra: str) -> subprocess.CompletedProcess:
     """Runs `sa demo mlp` with the tiny arguments and *extra* from the repository root."""
-    return run_cli("demo", "mlp", *_DEMO_ARGS, *extra, cwd=REPO_ROOT, timeout=900)
+    return run_cli("demo", "mlp", *_DEMO_ARGS, *extra, cwd=REPO_ROOT, timeout=10)
 
 
 def _output(completed: subprocess.CompletedProcess) -> str:
