@@ -5,7 +5,8 @@
 
 # The tier table: which tier every module belongs to, the order of the tiers,
 # and the library each tier is archived into. cmake/SushiAIModule.cmake reads
-# it; tools/layering/check_layering.py holds the same table for the includes.
+# it; K_TIER_ORDER and K_DOMAIN_TIERS of tools/settings.py state the same order for the
+# checkers, and tools/tests/test_tier_table.py holds the two equal.
 # The design is docs/design/DOMAIN_MODULES/README.md.
 
 # Lowest first. A module may depend on a module of its own tier or of a lower one.

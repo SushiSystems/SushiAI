@@ -9,6 +9,7 @@
 - 2026-12-02 — test_tree: Set the timeout of the medium CTest tests and the medium CLI tests to 10 s (`tests/CMakeLists.txt`, `cli/tests/`).
 - 2026-12-02 — test_tree: Took `tolerance.hpp` from the sushicore package through `sushi_test_support()` and deleted the copy under `tools/testing/support/` (`cmake/SushiAITestProgram.cmake`).
 - 2026-12-02 — build: Moved the loops and guards of the root build file into `cmake/` functions and dropped the CMP0135 guard, which nothing downloads under (`CMakeLists.txt`).
+- 2026-12-02 — tools: Added `tools/tests/test_tier_table.py`, which holds the tier order of `tools/settings.py` equal to that of `cmake/SushiAILayers.cmake` and to the folders of `modules/`.
 - 2026-12-02 — documentation: Replaced the machine paths of six pages and wrote the commit section after the commit rules (`docs/CONTRIBUTING.md`).
 - 2026-12-02 — documentation: Gave the sushicore row of the notices its range, `>=0.21.1` (`NOTICE.md`).
 - 2026-12-02 — tooling: Dropped tomli, which no supported Python needs, and its notice row (`cli/pyproject.toml`).
