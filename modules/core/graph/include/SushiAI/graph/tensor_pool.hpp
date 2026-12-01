@@ -77,7 +77,10 @@ namespace SushiAI
                  * @brief Constructs an empty pool drawing memory from @p engine.
                  * @param engine The engine whose context owns the allocator; must outlive the pool.
                  */
-                explicit TensorPool(SushiBLAS::Engine& engine) noexcept : engine_(&engine) {}
+                explicit TensorPool(SushiBLAS::Engine& engine) noexcept : engine_(&engine)
+                {
+
+                }
 
                 /**
                  * @brief Constructs an empty pool drawing its standalone tensors from @p source.
@@ -86,7 +89,10 @@ namespace SushiAI
                  * StatusCode::Unsupported and engine() stops the process.
                  * @param source Must outlive the pool.
                  */
-                explicit TensorPool(TensorSource& source) noexcept : source_(&source) {}
+                explicit TensorPool(TensorSource& source) noexcept : source_(&source)
+                {
+
+                }
 
                 /**
                  * @brief Allocates arenas from the specified memory plan, or borrows them.

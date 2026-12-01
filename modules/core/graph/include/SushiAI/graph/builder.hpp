@@ -214,7 +214,10 @@ namespace SushiAI
                  * @brief Wraps @p graph for emission.
                  * @param graph The graph to append to; must outlive this builder.
                  */
-                explicit GraphBuilder(Graph& graph) noexcept : graph_(&graph) {}
+                explicit GraphBuilder(Graph& graph) noexcept : graph_(&graph)
+                {
+
+                }
 
                 /** @brief The graph being built. */
                 Graph& graph() const noexcept { return *graph_; }

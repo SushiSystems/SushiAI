@@ -43,7 +43,10 @@ namespace SushiAI
         {
             public:
                 /** @brief Seeds the stream. */
-                explicit HostNoise(std::uint64_t seed) noexcept : state_(seed) {}
+                explicit HostNoise(std::uint64_t seed) noexcept : state_(seed)
+                {
+
+                }
 
                 /** @brief Returns the next value, roughly uniform in (-scale, scale). */
                 double next(double scale = 1.0) noexcept

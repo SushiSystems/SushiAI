@@ -232,7 +232,10 @@ namespace SushiAI
                                       DType dtype = DType::Float32,
                                       ObjectiveSelection selection = {}) noexcept
                     : batch_(batch), classes_(classes), dtype_(dtype),
-                      selection_(std::move(selection)) {}
+                      selection_(std::move(selection))
+                {
+
+                }
 
                 void declare(const Graph::GraphBuilder& builder,
                              ObjectiveLeaves& leaves) const override;

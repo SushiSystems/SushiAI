@@ -417,7 +417,10 @@ namespace SushiAI
                  * @tparam T The child layer's type, deduced.
                  */
                 template<typename T>
-                void operator()(std::size_t, T&) const noexcept {}
+                void operator()(std::size_t, T&) const noexcept
+                {
+
+                }
             };
 
             /**

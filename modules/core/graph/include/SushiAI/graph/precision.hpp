@@ -122,7 +122,10 @@ namespace SushiAI
         {
             public:
                 /** @brief Builds the policy that narrows to Half. */
-                MixedPrecisionPolicy() noexcept : low_(DType::Half) {}
+                MixedPrecisionPolicy() noexcept : low_(DType::Half)
+                {
+
+                }
 
                 /**
                  * @brief Builds a policy narrowing the compute-bound ops to @p low.
@@ -140,7 +143,10 @@ namespace SushiAI
 
             private:
                 /** @brief Holds @p low, which make() has checked. */
-                explicit MixedPrecisionPolicy(DType low) noexcept : low_(low) {}
+                explicit MixedPrecisionPolicy(DType low) noexcept : low_(low)
+                {
+
+                }
 
                 DType low_;
         };

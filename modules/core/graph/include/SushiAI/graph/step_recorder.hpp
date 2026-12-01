@@ -63,10 +63,16 @@ namespace SushiAI
                  *
                  * Runs before the plan is dispatched and records no device work.
                  */
-                virtual void before_replay() {}
+                virtual void before_replay()
+                {
+
+                }
 
                 /** @brief Runs after the replay has completed and been waited on. */
-                virtual void after_replay() {}
+                virtual void after_replay()
+                {
+
+                }
         };
 
         /**

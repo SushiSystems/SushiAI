@@ -181,7 +181,10 @@ namespace
     {
         public:
             /** @brief Builds the objective over the cross entropy of K_BATCH and K_CLASSES. */
-            RecordingObjective() : publisher_(std::string(K_CLASS_VALUE), false) {}
+            RecordingObjective() : publisher_(std::string(K_CLASS_VALUE), false)
+            {
+
+            }
 
             /** @brief Declares what the publisher declares. */
             void declare(const Graph::GraphBuilder& builder,
@@ -260,7 +263,10 @@ namespace
     {
         public:
             /** @brief Builds the objective over the cross entropy of K_BATCH and K_CLASSES. */
-            TraceReadingObjective() : inner_(K_BATCH, K_CLASSES) {}
+            TraceReadingObjective() : inner_(K_BATCH, K_CLASSES)
+            {
+
+            }
 
             /** @brief Declares what the cross entropy declares. */
             void declare(const Graph::GraphBuilder& builder,

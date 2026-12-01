@@ -22,12 +22,12 @@ PointerAlignment: Left
 ReferenceAlignment: Left
 DerivePointerAlignment: false
 
-AllowShortFunctionsOnASingleLine: Inline
+AllowShortFunctionsOnASingleLine: None
 AllowShortBlocksOnASingleLine: Never
 AllowShortIfStatementsOnASingleLine: Never
 AllowShortLoopsOnASingleLine: false
 AllowShortCaseLabelsOnASingleLine: true
-AllowShortLambdasOnASingleLine: Empty
+AllowShortLambdasOnASingleLine: None
 
 AlignAfterOpenBracket: Align
 AlignOperands: Align

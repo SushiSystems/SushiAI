@@ -135,7 +135,10 @@ namespace
         private:
             /** @brief Stores the graph and the backend and builds an empty pool. */
             Runner(SushiAI::ExecutionBackend& backend, const Graph::Graph& graph)
-                : pool(backend.engine()), graph_(&graph), backend_(&backend) {}
+                : pool(backend.engine()), graph_(&graph), backend_(&backend)
+            {
+
+            }
 
             const Graph::Graph* graph_;
             SushiAI::ExecutionBackend* backend_;

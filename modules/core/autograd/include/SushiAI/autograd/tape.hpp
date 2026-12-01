@@ -137,7 +137,10 @@ namespace SushiAI
                 /** @brief Internal: constructs a tape over a differentiation run. */
                 GradientTape(Graph::GraphBuilder builder, Differentiator& owner,
                              Graph::ValueID seed_factor = Graph::K_NO_VALUE) noexcept
-                    : builder_(builder), owner_(&owner), seed_factor_(seed_factor) {}
+                    : builder_(builder), owner_(&owner), seed_factor_(seed_factor)
+                {
+
+                }
 
                 /** @brief Internal: points the tape at the next node. */
                 void retarget(Graph::NodeID node) noexcept { node_ = node; }

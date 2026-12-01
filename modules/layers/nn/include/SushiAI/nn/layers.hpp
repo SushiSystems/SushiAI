@@ -245,7 +245,10 @@ namespace SushiAI
                  * @brief Constructs from the layers themselves.
                  * @param layers The layers, in application order; moved in.
                  */
-                constexpr explicit Sequential(Ls... layers) noexcept : layers_(std::move(layers)...) {}
+                constexpr explicit Sequential(Ls... layers) noexcept : layers_(std::move(layers)...)
+                {
+
+                }
 
                 /** @brief No parameters of its own; the children own them all. */
                 static constexpr auto fields() noexcept { return std::tuple<>{}; }

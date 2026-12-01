@@ -103,7 +103,10 @@ namespace
     {
         public:
             /** @brief Makes the engine, its backend and the pool over it. */
-            Rig() : backend(SaTest::TestEnvironment::runtime(), engine), pool(engine) {}
+            Rig() : backend(SaTest::TestEnvironment::runtime(), engine), pool(engine)
+            {
+
+            }
 
             /** @brief Traces the classifier, binds its parameters and leaves them uninitialised. */
             [[nodiscard]] Status prepare()

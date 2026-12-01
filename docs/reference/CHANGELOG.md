@@ -15,6 +15,8 @@
 - 2026-12-02 — tooling: Dropped tomli, which no supported Python needs, and its notice row (`cli/pyproject.toml`).
 - 2026-12-02 — tools: Deleted the copies of two sushicore checkers and their tests, which scanned folders this tree lacks (`tools/layering/`).
 - 2026-12-02 — documentation: Deleted the copies of the security policy and code of conduct under `docs/reference/` and linked the `.github/` files (`docs/README.md`).
+- 2026-12-02 — code_style: Set the formatter to put no function or lambda body on the line of its signature (`.clang-format`).
+- 2026-12-02 — code_style: Wrote the 13 empty function bodies of the module headers and the four of the trainer tests as `{`, a blank line and `}` (`modules/`, `tests/layers/train/`).
 - 2026-11-25 — memory_planning_speed: Measured the leaf checks at 0.01 ms of a 486 ms step and kept them in release builds (RW-202).
 - 2026-11-25 — rulings_carry_out: Declared the allocation and failure edges that train, vision and language include (RW-198, `37a340cd`).
 - 2026-11-25 — documentation: Brought the comment blocks over eight lines under the block ceiling (RW-199, `37a340cd`).

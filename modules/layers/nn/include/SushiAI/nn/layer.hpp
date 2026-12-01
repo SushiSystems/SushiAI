@@ -186,14 +186,20 @@ namespace SushiAI
                  * @param output_shape Must equal what @p layer traces, batch axis excluded.
                  */
                 LayerAdapter(L layer, Shape output_shape) noexcept
-                    : layer_(std::move(layer)), output_shape_(output_shape) {}
+                    : layer_(std::move(layer)), output_shape_(output_shape)
+                {
+
+                }
 
                 /**
                  * @brief Wraps a module instance that produces a rank-1 feature vector.
                  * @param output_features Must be positive; the shape becomes [output_features].
                  */
                 LayerAdapter(L layer, int64_t output_features) noexcept
-                    : LayerAdapter(std::move(layer), Shape{output_features}) {}
+                    : LayerAdapter(std::move(layer), Shape{output_features})
+                {
+
+                }
 
                 Graph::Traced forward(const Graph::GraphBuilder& builder,
                                       const Graph::Traced& input) override
