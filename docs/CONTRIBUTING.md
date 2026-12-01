@@ -195,29 +195,34 @@ they stay unprefixed.
 
 ## 6. Commits
 
-### Branch names
+Commits follow the `commits` and `git-workflow` skills; this section shows their shape here.
+
+### Branches
+
+Everyday work goes on `main`. Risky or multi-day work goes on `feature/<snake_case_name>`,
+rebased onto `main` and merged back within days:
 
 ```
-feature/ai1-graph-api-skeleton
-fix/blas-sibling-resolution-order
-chore/bump-googletest
-docs/architecture-packaging-section
+feature/heterogeneous_step
+feature/sushicore_0_21
 ```
 
-### Commit headers
+### Commit subject
 
-`type: short summary`: lowercase, imperative mood, no trailing period:
+`type(scope): sentence`, lower case, present tense, no trailing period, under 72 characters. The
+scope is the module or subsystem folder; `deps` is the one other scope:
 
 ```
-feat(ai0): add the two-sibling D3 dependency chain
-fix(cli): resolve the C compiler slot for a clang++-personality binary
-docs: document what AI-0 does and does not include
+feat(programs): split a training step across a machine's device classes
+fix(distribution): run the distributed layer on device-resident tensors
+build(deps): require sushicore 0.21.1
 ```
 
-### Commit body
+### Commit body and last line
 
-Bullet points, each starting with a past-tense verb, plain English,
-technical, objective: no marketing language.
+The body is optional: paragraphs wrapped at 72 columns. The last line names the backlog entry the
+commit serves, `Backlog: <ID>`, or `Backlog: none (<reason>)`; the commit-msg hook refuses a
+message without it.
 
 ---
 
@@ -335,15 +340,15 @@ doubled, so the compiler lists what is left.
 Use the GitHub issue templates. A good bug report includes the platform and
 toolchain, the build type, the exact `sa` command, and the smallest
 reproducer you can manage. For anything that looks like a **security** issue,
-do **not** open a public issue: follow [`SECURITY.md`](reference/SECURITY.md).
+do **not** open a public issue: follow [`SECURITY.md`](../.github/SECURITY.md).
 
 ---
 
 ## 10. Questions
 
 Open a GitHub Discussion, join the community Discord (see
-[`SECURITY.md`](reference/SECURITY.md) for the current invite), or email
+[`SECURITY.md`](../.github/SECURITY.md) for the current invite), or email
 **mustafagarip@sushisystems.io**.
 
 Please be respectful in all project spaces: see
-[`CODE_OF_CONDUCT.md`](reference/CODE_OF_CONDUCT.md).
+[`CODE_OF_CONDUCT.md`](../.github/CODE_OF_CONDUCT.md).

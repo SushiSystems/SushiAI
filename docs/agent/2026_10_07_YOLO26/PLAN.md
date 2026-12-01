@@ -529,7 +529,7 @@ Written and syntax-checked only; nothing below has been built or run. The module
 Planned on 2026-10-09 from the tree after the layout move; nothing below is written, built or
 run. `U:` is the pinned Ultralytics installed in the conda environment `sushiai-yolo26-ref`; a
 "region" was read around the cited line. `MF` is `tests/fixtures/yolo26/MANIFEST.json`, `mj` is
-`applications/examples/yolo26/model.json`, `sb:` is `D:\Projects\sushiblas\modules`.
+`applications/examples/yolo26/model.json`, `sb:` is `<workspace>\sushiblas\modules`.
 
 ### Measured
 

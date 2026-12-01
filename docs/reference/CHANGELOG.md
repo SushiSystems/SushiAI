@@ -8,9 +8,11 @@
 - 2026-12-02 — test_tree: Took the sushicore fix for the time reader on a rerun folder that holds no file (B-211).
 - 2026-12-02 — test_tree: Set the timeout of the medium CTest tests and the medium CLI tests to 10 s (`tests/CMakeLists.txt`, `cli/tests/`).
 - 2026-12-02 — test_tree: Took `tolerance.hpp` from the sushicore package through `sushi_test_support()` and deleted the copy under `tools/testing/support/` (`cmake/SushiAITestProgram.cmake`).
+- 2026-12-02 — documentation: Replaced the machine paths of six pages and wrote the commit section after the commit rules (`docs/CONTRIBUTING.md`).
 - 2026-12-02 — documentation: Gave the sushicore row of the notices its range, `>=0.21.1` (`NOTICE.md`).
 - 2026-12-02 — tooling: Dropped tomli, which no supported Python needs, and its notice row (`cli/pyproject.toml`).
 - 2026-12-02 — tools: Deleted the copies of two sushicore checkers and their tests, which scanned folders this tree lacks (`tools/layering/`).
+- 2026-12-02 — documentation: Deleted the copies of the security policy and code of conduct under `docs/reference/` and linked the `.github/` files (`docs/README.md`).
 - 2026-11-25 — memory_planning_speed: Measured the leaf checks at 0.01 ms of a 486 ms step and kept them in release builds (RW-202).
 - 2026-11-25 — rulings_carry_out: Declared the allocation and failure edges that train, vision and language include (RW-198, `37a340cd`).
 - 2026-11-25 — documentation: Brought the comment blocks over eight lines under the block ceiling (RW-199, `37a340cd`).

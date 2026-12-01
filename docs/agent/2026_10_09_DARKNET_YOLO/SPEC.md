@@ -56,7 +56,7 @@ REPORT 3.4 gives one rule for every `[maxpool]`: `padding` defaults to `size - 1
 | 2/2 on an odd extent | 0 | 1 | `(in - 1) / 2 + 1` |
 | 5/1, 9/1, 13/1 | `(size - 1) / 2` | `(size - 1) / 2` | `in` |
 
-`GraphBuilder::maxpool2d_with_extents` takes the output extents from the caller, and SushiBLAS's reference pool skips a tap outside the input (`D:\Projects\sushiblas\modules\kernels\spatial_kernels\include\SushiBLAS\spatial_kernels\reference\pool_max.hpp`). `core/autograd/tests/test_spatial_shapes.cpp` pins the 2/1 case. No operation and no kernel is missing; `MaxPool2d` lacks the field and the model file lacks the key. The translation computes the trailing pad from the rule, so an odd extent is served and not refused.
+`GraphBuilder::maxpool2d_with_extents` takes the output extents from the caller, and SushiBLAS's reference pool skips a tap outside the input (`<workspace>\sushiblas\modules\kernels\spatial_kernels\include\SushiBLAS\spatial_kernels\reference\pool_max.hpp`). `core/autograd/tests/test_spatial_shapes.cpp` pins the 2/1 case. No operation and no kernel is missing; `MaxPool2d` lacks the field and the model file lacks the key. The translation computes the trailing pad from the rule, so an odd extent is served and not refused.
 
 ### 2.3 Model graph, state, evaluation
 
@@ -87,7 +87,7 @@ Read on 2026-10-09: `detections_nms.hpp:37` and `detections_topk.hpp:37` still i
 
 ## 3. What the six cfgs contain
 
-Measured from the files in `D:\Projects\.sushisystems\models\darknet\` on 2026-10-09. Layer indices are Darknet's.
+Measured from the files in `<workspace>\.sushisystems\models\darknet\` on 2026-10-09. Layer indices are Darknet's.
 
 | | v3-tiny | v3 | v4-tiny | v4 | v7-tiny | v7 |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -361,7 +361,7 @@ Proposals of this revision, beyond the six requirements:
 
 ### 6.1 Where they are and what they hold
 
-Outside the repository, under `D:\Projects\.sushisystems\models\darknet\`, which `SA_REFERENCE_DATA_DIR` names: the six `.cfg` and `.weights` files and `coco.names` directly in it, and `references/<model>[_thresh_0p01]/` with one raw little-endian `float32` `<name>.bin` and one `<name>.json` per tensor (REPORT 2.2). `SA_REFERENCE_DATA_DIR` is an environment variable read at run time, so no path is compiled in. Darknet commit `59596d7880f6504768df41d6daa586f5cb2b932f`.
+Outside the repository, under `<workspace>\.sushisystems\models\darknet\`, which `SA_REFERENCE_DATA_DIR` names: the six `.cfg` and `.weights` files and `coco.names` directly in it, and `references/<model>[_thresh_0p01]/` with one raw little-endian `float32` `<name>.bin` and one `<name>.json` per tensor (REPORT 2.2). `SA_REFERENCE_DATA_DIR` is an environment variable read at run time, so no path is compiled in. Darknet commit `59596d7880f6504768df41d6daa586f5cb2b932f`.
 
 | Name | Shape | Content |
 | --- | --- | --- |

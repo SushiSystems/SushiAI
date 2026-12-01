@@ -215,7 +215,7 @@ Then, per tensor, in order:
 byte first, two's complement (`checkpoint_format.cpp:74-80`).
 
 Dtype codes follow the order of `SushiBLAS::Core::DataType`
-(`D:\Projects\sushiblas\include\SushiBLAS\core\common.hpp:49-58`), with element sizes from
+(`sushiblas/include/SushiBLAS/core/common.hpp:49-58`), with element sizes from
 `modules/core/dtype/include/SushiAI/dtype/dtype.hpp:61-67`: `half` 0, `float32` 1, `float64` 2,
 `complex32` 3,
 `complex64` 4, `int32` 5, `int64` 6. The exporter writes `float32`, `int32` and `int64`.

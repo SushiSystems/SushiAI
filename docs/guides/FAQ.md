@@ -199,6 +199,6 @@ For anything that is not sensitive, open a GitHub issue or Discussion.
 Do not open a public issue for a security problem. Report it privately by email to
 mustafagarip@sushisystems.io, through the community Discord, or with GitHub's private
 vulnerability reporting under the repository's Security tab. The
-[security policy](../reference/SECURITY.md) promises an acknowledgement within 72 hours and an
+[security policy](../../.github/SECURITY.md) promises an acknowledgement within 72 hours and an
 initial assessment within 7 days, and asks that a security bug specific to SushiBLAS or
 SushiRuntime go to that repository.

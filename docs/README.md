@@ -23,8 +23,8 @@ the manual.
 | [Glossary](reference/GLOSSARY.md) | The words these documents use |
 | [Known issues](backlog/README.md) | Defects that are recorded and not yet fixed |
 | [Changelog](reference/CHANGELOG.md) | What changed, by release |
-| [Code of conduct](reference/CODE_OF_CONDUCT.md) | What is expected in project spaces |
-| [Security policy](reference/SECURITY.md) | How to report a vulnerability |
+| [Code of conduct](../.github/CODE_OF_CONDUCT.md) | What is expected in project spaces |
+| [Security policy](../.github/SECURITY.md) | How to report a vulnerability |
 | [Design map](design/README.md) | Which design document covers which topic |
 | [Programme](design/PROGRAMME/README.md) | The target, the owner's rulings and the stages towards 0.1.0 |
 | [Remaining work](backlog/README.md) | The backlog |

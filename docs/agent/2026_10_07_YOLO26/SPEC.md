@@ -6,8 +6,8 @@ This map lists what training Ultralytics YOLO26 from scratch, and running its fo
 
 Abbreviations:
 
-- **SushiAI** (`D:\Projects\sushiai`): `ops` = `include/SushiAI/core/ops.hpp`, `bh` / `bc` = `include/SushiAI/graph/builder.hpp` / `src/graph/builder.cpp`, `low` = `src/graph/lowering.cpp`, `diff` = `src/autograd/differentiator.cpp`, `SPEC` = `docs/agent/2026_10_07_CV_CLOSE/SPEC.md`. Other paths are relative to the repository root.
-- **SushiBLAS** (`D:\Projects\sushiblas\include\SushiBLAS\engine`): `el` = `math/elementwise.hpp`, `nl` = `math/nonlinear.hpp`, `red` = `math/reductions.hpp`, `lg` = `logic/logic.hpp`, `sp` = `spatial.hpp`, `l1` = `blas/level1.hpp`, `l3` = `blas/level3.hpp`.
+- **SushiAI** (`<workspace>\sushiai`): `ops` = `include/SushiAI/core/ops.hpp`, `bh` / `bc` = `include/SushiAI/graph/builder.hpp` / `src/graph/builder.cpp`, `low` = `src/graph/lowering.cpp`, `diff` = `src/autograd/differentiator.cpp`, `SPEC` = `docs/agent/2026_10_07_CV_CLOSE/SPEC.md`. Other paths are relative to the repository root.
+- **SushiBLAS** (`<workspace>\sushiblas\include\SushiBLAS\engine`): `el` = `math/elementwise.hpp`, `nl` = `math/nonlinear.hpp`, `red` = `math/reductions.hpp`, `lg` = `logic/logic.hpp`, `sp` = `spatial.hpp`, `l1` = `blas/level1.hpp`, `l3` = `blas/level3.hpp`.
 - **Ultralytics**: `U/` = `ultralytics/` at the commit above.
 
 "Derived here" marks a composition or formula worked out on paper from the cited lines and not executed.
@@ -303,7 +303,7 @@ The pipeline runs on the host over `uint8`. No SushiBLAS kernel is needed. JPEG 
 
 This section is written to be read on its own.
 
-**Paths.** `sushiblas:` is `D:\Projects\sushiblas\include\SushiBLAS`. `sushiai:` is `D:\Projects\sushiai`. `U/` is `ultralytics/` at commit `ce1399439b93c490b648b55dedd0a6334f0199da`.
+**Paths.** `sushiblas:` is `<workspace>\sushiblas\include\SushiBLAS`. `sushiai:` is `<workspace>\sushiai`. `U/` is `ultralytics/` at commit `ce1399439b93c490b648b55dedd0a6334f0199da`.
 
 **Conventions for every item.**
 
@@ -378,7 +378,7 @@ Softmax on arbitrary axes, general permute, a boolean dtype, int to float conver
 
 ### 6.5 For the runtime, not SushiBLAS
 
-A host task inside one plan with declared reads and writes (`add_host(Reads, Writes, fn)`, `D:\Projects\sushiruntime\include\SushiRuntime\api\graph\README.md:375-382`) is what would let host label assignment sit between forward and loss in a single replay (D2 option 2).
+A host task inside one plan with declared reads and writes (`add_host(Reads, Writes, fn)`, `<workspace>\sushiruntime\include\SushiRuntime\api\graph\README.md:375-382`) is what would let host label assignment sit between forward and loss in a single replay (D2 option 2).
 
 ## 7. Stages
 
@@ -490,5 +490,5 @@ recommend otherwise, this list wins.
   - Whether the elementwise kernels and `blas().copy` accept rank-4 operands. Kernel bodies under `sushiblas/src` were not read.
   - Whether `im2col` honours a strided input. SushiAI passes contiguous inputs, so the map does not depend on it.
   - Whether two `CompiledStep`s can share parameter storage through `TensorPool::bind` (lowering.hpp:101), which D2 option 1 needs. Reading `CompiledStep` and the arena ownership settles it.
-- **Runtime.** `add_emitter` and `add_host` behaviour on the CUDA build. A host access to a shared buffer while a kernel runs on the same GPU faults on Windows with CUDA (`D:\Projects\sushiblas\docs\agent\2026_10_07_V010\SUSHIAI_CONSTRAINTS.md:47-51`), which bears on D2 options 1 and 2: the host stage must read only after the plan has drained.
+- **Runtime.** `add_emitter` and `add_host` behaviour on the CUDA build. A host access to a shared buffer while a kernel runs on the same GPU faults on Windows with CUDA (`<workspace>\sushiblas\docs\agent\2026_10_07_V010\SUSHIAI_CONSTRAINTS.md:47-51`), which bears on D2 options 1 and 2: the host stage must read only after the plan has drained.
 - **Stage a.** YOLOv3-tiny's own layer list was not read. Its stride-1 2x2 pool with asymmetric padding, if present, is unchecked against `MaxPool2d`'s symmetric-pad emitter (bc:579-582).

@@ -2,14 +2,14 @@
 
 **Status:** Forward and `[yolo]` training references exist for all six models; every layer of `yolov3-tiny` is dumped; one training step under batch statistics exists for `yolov3-tiny` and `yolov7-tiny`. Sections 8 to 14 are the second pass, section 15 the implementation so far, sections 16 to 24 the third pass, sections 25 to 29 the fourth. Section 25 supersedes every inference-mode dump of `yolov4`, `yolov7` and `yolov7-tiny` taken before it: the `plain_pool` directories are the reference for those three.
 
-This report describes what AlexeyAB's Darknet does, in words and formulas, so that the behaviour can be implemented from scratch. It quotes no Darknet code. File, function and line pointers refer to commit `59596d7880f6504768df41d6daa586f5cb2b932f` (2025-12-15) of `https://github.com/AlexeyAB/darknet`, paths relative to the clone's root. The clone, the build and the patch live in `D:\Projects\.sushisystems\models\darknet\_darknet\` and are deleted with it; nothing from them is in this repository.
+This report describes what AlexeyAB's Darknet does, in words and formulas, so that the behaviour can be implemented from scratch. It quotes no Darknet code. File, function and line pointers refer to commit `59596d7880f6504768df41d6daa586f5cb2b932f` (2025-12-15) of `https://github.com/AlexeyAB/darknet`, paths relative to the clone's root. The clone, the build and the patch live in `<workspace>\.sushisystems\models\darknet\_darknet\` and are deleted with it; nothing from them is in this repository.
 
 ## 1. Build
 
 - Toolchain: MSVC 14.44.35207 (Visual Studio 2022 Build Tools, `vcvars64`), CMake with the Ninja generator, Release, target `darknet`. CUDA, cuDNN, OpenCV and the vcpkg integration are off. Threads come from the bundled `3rdparty/pthreads`; its DLL directory is put on `PATH` for the run. The first configure and build succeeded.
 - OpenMP is on (CMake found it), and Darknet's x86-64 Windows build compiles its AVX paths and selects them at run time. The convolution therefore sums products in the order of Darknet's vectorised matrix product, not in plain index order. Two runs on this machine gave bit-identical head tensors; a different CPU could differ in the last bits.
 - `_darknet` is 93 MB: `src` 17 MB, `build` 5.4 MB, `out` 71 MB.
-- To delete: `Remove-Item -Recurse -Force D:\Projects\.sushisystems\models\darknet\_darknet`. Move `_darknet\out` away first.
+- To delete: `Remove-Item -Recurse -Force <workspace>\.sushisystems\models\darknet\_darknet`. Move `_darknet\out` away first.
 
 ## 2. How the reference was taken
 
@@ -1508,7 +1508,7 @@ Stored cost of the training-mode `[yolo]` pass on the plain-path heads: `yolov7-
 
 ## 29. Housekeeping of the fourth pass
 
-- Copy check: `sha256sum -c` of the 994-line list inside `D:\Projects\.sushisystems\models\darknet\references\` reported 994 files `OK` and none failing. Only then were the 17 model directories under `_darknet/out` deleted. The top-level input and truth files were kept.
+- Copy check: `sha256sum -c` of the 994-line list inside `<workspace>\.sushisystems\models\darknet\references\` reported 994 files `OK` and none failing. Only then were the 17 model directories under `_darknet/out` deleted. The top-level input and truth files were kept.
 - `out/SHA256SUMS.txt` was regenerated and now has 726 lines, covering what `out` holds now. The 994-line list of the third pass is at `_darknet/SHA256SUMS_pass3.txt` and in `references`. Copy the new list under another name.
 - `_darknet/out` is 300 MB; `_darknet` is 323 MB.
 - A full-body dump of `yolov4` would be 692 320 024 bytes (section 9). It was not written and does not fit beside the current content.
@@ -1587,7 +1587,7 @@ The tasks are those of `PLAN.md`, section 3.
 ### T0, the parity scenarios
 
 2026-10-25, RTX 3080 Ti, SushiBLAS `802e59d`, SushiRuntime `382425b3`,
-`SA_REFERENCE_DATA_DIR=D:/Projects/.sushisystems/models/darknet`. The variable names the folder
+`SA_REFERENCE_DATA_DIR=<workspace>/.sushisystems/models/darknet`. The variable names the folder
 that holds the `.cfg` files; a value one level up skips every case with "the reference file is
 missing".
 

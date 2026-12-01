@@ -17,7 +17,6 @@ yolo26/[a-z_0-9]+\.sacp  # reference dumps of the pinned Ultralytics run, which 
 cli/config\.local\.toml  # the per-machine CLI configuration, gitignored
 Sushi(BLAS|Runtime|Log)/.*|modules/.*/include/Sushi(BLAS|Runtime|Log)/.*|sushiblas/.*  # SushiBLAS, SushiRuntime and SushiLog paths, held in the sibling repositories
 tests/.*/fixtures(/.*)?  # fixture folders whose generated files git ignores
-docs/architecture-packaging-section  # a branch name in the branch naming example
 core/tensor\.h|src/CMakeLists\.txt  # files of the retired 2025-06 prototype
 load_train\("no/such/train\.json  # a path a test passes because it does not exist
 ^(sushicore\.tools(\.[\w.]+)?|check_[a-z_]+|write_license_block|gtest_discover_tests)$  # the shared checkers and test helpers, held in the sushicore package

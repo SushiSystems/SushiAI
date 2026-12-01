@@ -4,7 +4,5 @@ summary = "The AI/ML head of the SushiStack: a C++17 library with a graph-native
 sections = ["getting_started", "guides", "architecture", "reference"]
 exclude = [
     "reference/API_REFERENCE.md",
-    "reference/CODE_OF_CONDUCT.md",
-    "reference/SECURITY.md",
 ]
 api = true
