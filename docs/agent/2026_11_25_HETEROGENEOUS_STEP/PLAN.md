@@ -57,6 +57,7 @@ residency are as before, so the 0.47 s YOLOv4 step does not move.
 | D8 | An objective with a run of its own (`anchor`, `anchor_free`) is refused as `Unsupported`. YOLOv4 trains through `anchor_free`, so it cannot split yet. | Those runs own their step shape (the anchor run's forward-only step, the free run's loss terms); splitting them is their own task. |
 | D9 | Running statistics are blended from the first share's rows; the other shares' buffers are not written. | Batch-norm statistics of a share are statistics of fewer rows; the mean of two shares' running statistics is not the full batch's either. The checkpoint holds the first share's state. |
 | D10 | `RunSummary::shares` (`Apps::ShareRun`: class, device name, rows, replays) and one printed `share` line per share. | The end-to-end test and the profile read which device stepped; a run without a split reports none and prints no line. |
+| D11 | Ruled on 2026-11-30, the owner leaving the choice to the agent: B-203 is done when T6 passes on the tiny run. The YOLOv4 split, which needs an `anchor_free` split (D8), is B-204, done only when its step is no slower than the GPU-only step. | D8 refuses YOLOv4, so B-203 could not close as first written. D5 copies every parameter through the host twice per update, so a CPU share is kept only where a measurement shows it pays. |
 
 ## Tasks
 
