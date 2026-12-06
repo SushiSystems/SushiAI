@@ -30,13 +30,22 @@
 #include <SushiAI/graph/lowering/norm.hpp>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <SushiRuntime/core/determinism.hpp>
 #include <SushiRuntime/core/span.hpp>
+#include <SushiBLAS/arithmetic/safe_math.hpp>
 #include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/broadcast/dispatch.hpp>
+#include <SushiBLAS/engine/operation_options.hpp>
+#include <SushiBLAS/functor_map/read_binding.hpp>
 #include <SushiBLAS/functor_map/scalar_binding.hpp>
+#include <SushiBLAS/functor_map/write_binding.hpp>
 #include <SushiBLAS/elementwise/elementwise.hpp>
+#include <SushiBLAS/index/index_ops.hpp>
 #include <SushiBLAS/random/random.hpp>
+#include <SushiBLAS/reductions/centred_reduction.hpp>
+#include <SushiBLAS/reductions/dispatch.hpp>
 #include <SushiBLAS/reductions/reductions.hpp>
 #include <SushiBLAS/spatial/spatial.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
@@ -110,33 +119,80 @@ namespace SushiAI
                 const int64_t width = shape[shape.rank() - 1];
                 return RowExtents{shape.num_elements() / width, width};
             }
+
+            /** @brief Writes the mean of each column of a `[rows, C]` view into a `[C]` vector. */
+            void record_channel_mean(const LoweringContext& context, const SushiBLAS::Tensor& rows,
+                                     SushiBLAS::Tensor& result)
+            {
+                SushiBLAS::Dispatch::execute_folding_axis_reduction<
+                    SushiBLAS::Reduce::CompensatedSum>(
+                    context.recorder(), rows, 0, result, Ops::K_BATCHNORM2D.name.data(),
+                    Ops::K_BATCHNORM2D.id, SushiBLAS::Dispatch::ReduceIdentityTransform{},
+                    SushiBLAS::Dispatch::MeanOfSum{});
+            }
+
+            /** @brief Normalises one NHWC element by its channel and writes the channel's inv_std. */
+            struct NormaliseByChannel
+            {
+                std::size_t channels; /**< @brief The extent of the innermost axis. */
+
+                /** @brief Writes y[i] and, for the first element of each channel, inv_std[i]. */
+                template<typename T>
+                void operator()(std::size_t i, const T* x, const T* mean, const T* variance,
+                                const T* gamma, const T* beta, T* y, T* inv_std,
+                                T epsilon) const
+                {
+                    const std::size_t c = i % channels;
+                    const T inverse = T(1) / SushiBLAS::Dispatch::safe_sqrt(variance[c] + epsilon);
+                    const T centred = x[i] - mean[c];
+
+                    y[i] = centred * (gamma[c] * inverse) + beta[c];
+                    if (i < channels)
+                        inv_std[i] = inverse;
+                }
+            };
+
+            /** @brief Multiplies one NHWC element of dy by the normalised input at its place. */
+            struct NormalisedProduct
+            {
+                std::size_t channels; /**< @brief The extent of the innermost axis. */
+
+                /** @brief Writes dy[i] * x_hat[i] into product[i]. */
+                template<typename T>
+                void operator()(std::size_t i, const T* dy, const T* x, const T* mean,
+                                const T* inv_std, T* product) const
+                {
+                    const std::size_t c = i % channels;
+                    const T shift = -(mean[c] * inv_std[c]);
+
+                    product[i] = dy[i] * (x[i] * inv_std[c] + shift);
+                }
+            };
+
+            /** @brief Computes one NHWC element of the input gradient of batch normalization. */
+            struct InputGradient
+            {
+                std::size_t channels; /**< @brief The extent of the innermost axis. */
+
+                /**
+                 * @brief Writes dx[i] = gamma * inv_std * (dy - (dbeta + x_hat * dgamma) / rows).
+                 * @param negative_inverse_rows -1 / rows in the element type.
+                 */
+                template<typename T>
+                void operator()(std::size_t i, const T* dy, const T* x, const T* gamma,
+                                const T* mean, const T* inv_std, const T* dgamma,
+                                const T* dbeta, T* dx, T negative_inverse_rows) const
+                {
+                    const std::size_t c = i % channels;
+                    const T x_hat = x[i] * inv_std[c] + (-(mean[c] * inv_std[c]));
+                    const T direct = gamma[c] * inv_std[c];
+                    const T hat_term = (direct * dgamma[c]) * negative_inverse_rows;
+                    const T mean_term = (direct * dbeta[c]) * negative_inverse_rows;
+
+                    dx[i] = dy[i] * direct + (x_hat * hat_term + mean_term);
+                }
+            };
         } // namespace
-
-        void request_batchnorm2d_scratch(const Graph& graph, NodeID node,
-                                         std::vector<ScratchRequest>& requests) noexcept
-        {
-            const Value& x = graph.value(graph.node(node).inputs[0]);
-            const Shape per_channel({x.shape[3]});
-
-            requests.push_back(ScratchRequest{node, 0, per_channel, x.dtype});
-            requests.push_back(ScratchRequest{node, 1, x.shape, x.dtype});
-            requests.push_back(ScratchRequest{node, 2, per_channel, x.dtype});
-        }
-
-        void request_batchnorm2d_backward_scratch(const Graph& graph, NodeID node,
-                                                  std::vector<ScratchRequest>& requests) noexcept
-        {
-            const Value& x = graph.value(graph.node(node).inputs[1]);
-            const Shape per_channel({x.shape[3]});
-
-            requests.push_back(ScratchRequest{node, 0, per_channel, x.dtype});
-            requests.push_back(ScratchRequest{node, 1, x.shape, x.dtype});
-            requests.push_back(ScratchRequest{node, 2, per_channel, x.dtype});
-            requests.push_back(ScratchRequest{node, 3, per_channel, x.dtype});
-            requests.push_back(ScratchRequest{node, 4, per_channel, x.dtype});
-            requests.push_back(ScratchRequest{node, 5, x.shape, x.dtype});
-            requests.push_back(ScratchRequest{node, 6, per_channel, x.dtype});
-        }
 
         Status lower_batchnorm2d(const LoweringContext& context) noexcept
         {
@@ -160,48 +216,46 @@ namespace SushiAI
             SA_TRY_ASSIGN(SushiBLAS::Tensor& inv_std, context.output(2));
             SA_TRY_ASSIGN(SushiBLAS::Tensor& variance, context.output(3));
 
-            const DType dtype = context.input_value(0).dtype;
             const int64_t channels = x_shape[3];
             const int64_t rows = x_shape[0] * x_shape[1] * x_shape[2];
-            const double inverse_rows = 1.0 / static_cast<double>(rows);
             const double epsilon = context.node().attributes.get(0);
 
-            const Shape per_channel({channels});
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& ones, context.ones(per_channel, dtype));
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& negated_mean,
-                          context.scratch(0, per_channel, dtype));
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& centred, context.scratch(1, x_shape, dtype));
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& scale, context.scratch(2, per_channel, dtype));
+            record_channel_mean(context, channel_rows(x, rows, channels), mean);
 
-            SushiBLAS::BLASOps blas(context.recorder());
-            SushiBLAS::ElementwiseOps elementwise(context.recorder());
-            SushiBLAS::ReductionOps reductions(context.recorder());
-            SushiBLAS::SpatialOps spatial(context.recorder());
+            // y holds the squares until their means are taken; its own values are written last.
+            const std::array<SushiBLAS::BroadcastOperand, 1> centre{
+                {{&mean, SushiBLAS::BroadcastAxis::Trailing}}};
+            SushiBLAS::Dispatch::execute_broadcast(
+                context.recorder(), x, centre, y, Ops::K_BATCHNORM2D.name.data(),
+                Ops::K_BATCHNORM2D.id,
+                [](auto value, auto centre_value)
+                {
+                    const auto deviation = value - centre_value;
+                    return deviation * deviation;
+                });
 
-            const SushiBLAS::Tensor x_rows = channel_rows(x, rows, channels);
-            reductions.sum_along(x_rows, 0, mean);
-            blas.scal(inverse_rows, mean);
+            // variance stays biased and without epsilon; only inv_std receives it.
+            record_channel_mean(context, channel_rows(y, rows, channels), variance);
 
-            blas.copy(mean, negated_mean);
-            blas.scal(-1.0, negated_mean);
-            spatial.channel_affine(x, ones, negated_mean, centred);
+            SushiBLAS::IndexOps index(context.recorder());
+            index.for_each(
+                static_cast<std::size_t>(x.num_elements),
+                SushiBLAS::Dispatch::bind_writes(
+                    SushiBLAS::Dispatch::bind_reads(
+                        SushiBLAS::Dispatch::bind_scalars(
+                            NormaliseByChannel{static_cast<std::size_t>(channels)},
+                            SushiBLAS::Dispatch::ElementScalar(epsilon)),
+                        SushiBLAS::Dispatch::read_as_element(x),
+                        SushiBLAS::Dispatch::read_as_element(mean),
+                        SushiBLAS::Dispatch::read_as_element(variance),
+                        SushiBLAS::Dispatch::read_as_element(gamma),
+                        SushiBLAS::Dispatch::read_as_element(beta)),
+                    SushiBLAS::Dispatch::write_as_element(y),
+                    SushiBLAS::Dispatch::write_as_element(inv_std)),
+                SushiBLAS::OperationOptions{"sushiai.batchnorm2d.apply",
+                                            SushiRuntime::Determinism::Bitwise});
 
-            // y holds the squares until their sums are taken; its own values are written last.
-            elementwise.mul(centred, centred, y);
-            const SushiBLAS::Tensor squared_rows = channel_rows(y, rows, channels);
-            reductions.sum_along(squared_rows, 0, variance);
-            blas.scal(inverse_rows, variance);
-
-            // variance stays biased and without epsilon; only its copy in inv_std receives it.
-            blas.copy(variance, inv_std);
-            blas.axpy(epsilon, ones, inv_std);
-            elementwise.sqrt(inv_std);
-            elementwise.reciprocal(inv_std);
-
-            elementwise.mul(gamma, inv_std, scale);
-            spatial.channel_affine(centred, scale, beta, y);
-
-            context.count(14);
+            context.count(4);
             return Status();
         }
 
@@ -228,52 +282,50 @@ namespace SushiAI
             SA_TRY_ASSIGN(SushiBLAS::Tensor& dgamma, context.output(1));
             SA_TRY_ASSIGN(SushiBLAS::Tensor& dbeta, context.output(2));
 
-            const DType dtype = context.input_value(1).dtype;
             const int64_t channels = x_shape[3];
             const int64_t rows = x_shape[0] * x_shape[1] * x_shape[2];
             const double inverse_rows = 1.0 / static_cast<double>(rows);
+            const std::size_t elements = static_cast<std::size_t>(x.num_elements);
 
-            const Shape per_channel({channels});
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& shift, context.scratch(0, per_channel, dtype));
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& x_hat, context.scratch(1, x_shape, dtype));
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& direct, context.scratch(2, per_channel, dtype));
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& hat_term, context.scratch(3, per_channel, dtype));
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& mean_term, context.scratch(4, per_channel, dtype));
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& correction, context.scratch(5, x_shape, dtype));
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& zero, context.scratch(6, per_channel, dtype));
-
-            SushiBLAS::BLASOps blas(context.recorder());
-            SushiBLAS::ElementwiseOps elementwise(context.recorder());
             SushiBLAS::ReductionOps reductions(context.recorder());
-            SushiBLAS::SpatialOps spatial(context.recorder());
-            SushiBLAS::RandomOps random(context.recorder(), context.stream());
+            SushiBLAS::IndexOps index(context.recorder());
 
-            elementwise.mul(mean, inv_std, shift);
-            blas.scal(-1.0, shift);
-            spatial.channel_affine(x, inv_std, shift, x_hat);
-
-            const SushiBLAS::Tensor dy_rows = channel_rows(dy, rows, channels);
-            reductions.sum_along(dy_rows, 0, dbeta);
+            reductions.sum_along(channel_rows(dy, rows, channels), 0, dbeta);
 
             // dx holds dy * x_hat until its sums are taken; its own values are written after.
-            elementwise.mul(dy, x_hat, dx);
-            const SushiBLAS::Tensor product_rows = channel_rows(dx, rows, channels);
-            reductions.sum_along(product_rows, 0, dgamma);
+            index.for_each(
+                elements,
+                SushiBLAS::Dispatch::bind_writes(
+                    SushiBLAS::Dispatch::bind_reads(
+                        NormalisedProduct{static_cast<std::size_t>(channels)},
+                        SushiBLAS::Dispatch::read_as_element(dy),
+                        SushiBLAS::Dispatch::read_as_element(x),
+                        SushiBLAS::Dispatch::read_as_element(mean),
+                        SushiBLAS::Dispatch::read_as_element(inv_std)),
+                    SushiBLAS::Dispatch::write_as_element(dx)),
+                SushiBLAS::OperationOptions{"sushiai.batchnorm2d_backward.product",
+                                            SushiRuntime::Determinism::Bitwise});
+            reductions.sum_along(channel_rows(dx, rows, channels), 0, dgamma);
 
-            elementwise.mul(gamma, inv_std, direct);
+            index.for_each(
+                elements,
+                SushiBLAS::Dispatch::bind_writes(
+                    SushiBLAS::Dispatch::bind_reads(
+                        SushiBLAS::Dispatch::bind_scalars(
+                            InputGradient{static_cast<std::size_t>(channels)},
+                            SushiBLAS::Dispatch::ElementScalar(-inverse_rows)),
+                        SushiBLAS::Dispatch::read_as_element(dy),
+                        SushiBLAS::Dispatch::read_as_element(x),
+                        SushiBLAS::Dispatch::read_as_element(gamma),
+                        SushiBLAS::Dispatch::read_as_element(mean),
+                        SushiBLAS::Dispatch::read_as_element(inv_std),
+                        SushiBLAS::Dispatch::read_as_element(dgamma),
+                        SushiBLAS::Dispatch::read_as_element(dbeta)),
+                    SushiBLAS::Dispatch::write_as_element(dx)),
+                SushiBLAS::OperationOptions{"sushiai.batchnorm2d_backward.dx",
+                                            SushiRuntime::Determinism::Bitwise});
 
-            elementwise.mul(direct, dgamma, hat_term);
-            blas.scal(-inverse_rows, hat_term);
-
-            elementwise.mul(direct, dbeta, mean_term);
-            blas.scal(-inverse_rows, mean_term);
-
-            random.constant(zero, 0.0);
-            spatial.channel_affine(dy, direct, zero, dx);
-            spatial.channel_affine(x_hat, hat_term, mean_term, correction);
-            blas.axpy(1.0, correction, dx);
-
-            context.count(15);
+            context.count(4);
             return Status();
         }
 

@@ -37,6 +37,8 @@ sushiai_add_test_program(OWNER graph
         test_in_memory_precision_policy.cpp
         test_in_memory_step_recorder.cpp
         test_ir.cpp
+        test_lowering/test_batch_norm.cpp
+        test_lowering/test_convolution.cpp
         test_lowering/test_hand_values.cpp
         test_lowering/test_host_values.cpp
         test_memory_plan.cpp

@@ -1952,14 +1952,6 @@ namespace SushiAI::Graph
         noexcept(lower_batchnorm2d_backward(std::declval<const LoweringContext&>())),
         "lower_batchnorm2d_backward is noexcept");
     static_assert(
-        noexcept(request_batchnorm2d_scratch(std::declval<const Graph&>(), std::declval<NodeID>(),
-                std::declval<std::vector<ScratchRequest>&>())),
-        "request_batchnorm2d_scratch is noexcept");
-    static_assert(
-        noexcept(request_batchnorm2d_backward_scratch(std::declval<const Graph&>(),
-                std::declval<NodeID>(), std::declval<std::vector<ScratchRequest>&>())),
-        "request_batchnorm2d_backward_scratch is noexcept");
-    static_assert(
         noexcept(lower_channel_affine(std::declval<const LoweringContext&>())),
         "lower_channel_affine is noexcept");
     static_assert(
