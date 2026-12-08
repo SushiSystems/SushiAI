@@ -35,7 +35,7 @@
 #include <string_view>
 #include <utility>
 #include <gtest/gtest.h>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/execution/execution.hpp>

@@ -33,7 +33,9 @@
 
 #include <memory>
 #include <utility>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/api/runtime/runtime_config.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 #include <SushiAI/execution/execution_backend.hpp>
 #include <SushiAI/execution/runtime_access.hpp>
 #include <SushiAI/execution/runtime_backend.hpp>

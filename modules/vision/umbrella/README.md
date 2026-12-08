@@ -2,13 +2,14 @@
 
 ## Owns
 
-The single header that includes `<SushiAI/SushiAI.hpp>` and every public header of the vision
-domain: 19 imaging, 17 detect, 5 blocks, 1 datasets and 1 registration header, 43 in all. The
-module declares nothing and has no source of its own.
+The single header that includes every public header of the vision domain. It does not include
+`<SushiAI/SushiAI.hpp>`: a consumer of the vision domain includes both umbrellas. The module
+declares nothing and has no source of its own.
 
 ## Depends on
 
-- `umbrella` of `layers` (`PUBLIC_DEPENDS`), which provides `<SushiAI/SushiAI.hpp>`.
+- `umbrella` of `layers` (`PUBLIC_DEPENDS`), which provides `<SushiAI/SushiAI.hpp>` to a consumer
+  that includes it beside this header.
 - `vision/imaging`, `vision/codecs`, `vision/detect`, `vision/segment`, `vision/blocks`,
   `vision/datasets`, `vision/importers`, `vision/training` and `vision/registration`
   (`PUBLIC_DEPENDS`).
@@ -17,4 +18,4 @@ module declares nothing and has no source of its own.
 
 | Header | Declares |
 | --- | --- |
-| `<SushiAI/vision.hpp>` | Nothing; it includes `<SushiAI/SushiAI.hpp>` and the 43 vision headers |
+| `<SushiAI/vision.hpp>` | Nothing; it includes the public vision headers and no other umbrella |

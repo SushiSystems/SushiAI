@@ -31,6 +31,7 @@
 #include <utility>
 #include <vector>
 #include <SushiRuntime/core/span.hpp>
+#include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiLog/text/text_format.hpp>
 #include <SushiLog/text/value_text.hpp>
 #include <SushiBLAS/reductions/reductions.hpp>

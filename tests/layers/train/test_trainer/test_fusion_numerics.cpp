@@ -49,7 +49,7 @@
 #include <SushiRuntime/api/graph/plan_view.hpp>
 #include <SushiRuntime/core/result.hpp>
 #include <SushiRuntime/core/span.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/region/buffer_region.hpp>
 #include <SushiAI/classifier_objective/classifier_objective.hpp>
 #include <SushiAI/data/dataset.hpp>
 #include <SushiAI/dtype/dtype.hpp>
@@ -726,6 +726,56 @@ TEST_F(Medium_Fusion, AFusedGEMMIsOrderedAgainstTheTaskThatWritesItsBias)
            "dereferences. A predecessor count of 0 means the read was never declared to "
            "SushiBLAS, and the optimizer's update is free to land before the forward "
            "pass has read the old value - which still trains, and still reports success.";
+}
+
+/**
+ * @brief Tests that a fused GEMM node records the handle of the bias its epilogue reads.
+ * @see tests/layers/train/README.md
+ */
+TEST_F(Medium_Fusion, AFusedGEMMNodeCarriesTheHandleOfItsBias)
+{
+    SushiBLAS::Engine engine(SaTest::TestEnvironment::runtime());
+    SushiAI::RuntimeExecutionBackend backend(SaTest::TestEnvironment::runtime(), engine);
+
+    Graph::Graph graph;
+    const Graph::GraphBuilder builder(graph);
+    const Graph::ValueID x = builder.input(Shape{K_BATCH, K_FEATURES}, "x");
+    const Graph::ValueID w = builder.parameter(Shape{K_HIDDEN, K_FEATURES}, "w");
+    const Graph::ValueID b = builder.parameter(Shape{K_HIDDEN}, "b");
+    SA_EXPECT_OK(builder.relu(builder.bias_add(builder.matmul(x, w, false, true), b)));
+
+    const Graph::FusionReport fusion = Graph::fuse(graph, FusionOptions{});
+    ASSERT_EQ(1u, fusion.fused().size()) << fusion.to_string();
+
+    TensorPool pool(engine);
+    ASSERT_TRUE(SaTest::status_is_ok(pool.materialise_leaves(graph)));
+
+    SushiBLAS::LateCountHold late_counts(SaTest::TestEnvironment::runtime());
+    SushiRuntime::Graph tasks = SaTest::TestEnvironment::runtime().graph();
+    SushiBLAS::RuntimeScratchSource scratch_source(SaTest::TestEnvironment::runtime());
+    SushiBLAS::ScratchPool scratch(scratch_source);
+    SushiBLAS::TaskRecorder recorder(tasks.recorder(), scratch, late_counts, engine.mode());
+
+    const Graph::DeviceFusionSelector selector = Graph::DeviceFusionSelector::for_backend(backend);
+    Graph::Lowering lowering(recorder, engine.rng(), pool, selector);
+    ASSERT_TRUE(SaTest::status_is_ok(lowering.record(graph)));
+    ASSERT_EQ(1u, lowering.emitted_operations())
+        << "this machine's device declined the fused form, so there is no epilogue to "
+           "inspect and this test is not exercising what it claims to";
+
+    SushiRuntime::Result<SushiRuntime::PlanView> plan = tasks.plan();
+    ASSERT_TRUE(plan.has_value()) << plan.error().message;
+    ASSERT_EQ(1u, plan->nodes.size());
+
+    const SushiRuntime::BufferRegion bias = pool.tensor(b).region();
+    const std::vector<SushiRuntime::BufferRegion>& reads = plan->nodes[0].reads;
+    EXPECT_TRUE(std::any_of(reads.begin(), reads.end(),
+                            [&bias](const SushiRuntime::BufferRegion& read)
+                            {
+                                return read.base == bias.base && read.contains(bias);
+                            }))
+        << "The fused GEMM node must name the bias buffer's handle among its reads; the "
+           "epilogue is handed the bias through that handle when the task runs.";
 }
 
 /**

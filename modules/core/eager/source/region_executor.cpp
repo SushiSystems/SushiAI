@@ -37,6 +37,11 @@
 #include <vector>
 
 #include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiRuntime/api/graph/recorder.hpp>
+#include <SushiRuntime/api/graph/region.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/core/error.hpp>
+#include <SushiRuntime/core/result.hpp>
 
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/seam/seam.hpp>

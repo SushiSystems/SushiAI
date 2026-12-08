@@ -33,6 +33,8 @@
 
 #include <utility>
 
+#include <SushiRuntime/core/result.hpp>
+
 namespace SushiAI
 {
     namespace Detail

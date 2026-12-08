@@ -33,6 +33,7 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include <SushiRuntime/core/span.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/eager/storage_bank.hpp>
 #include <SushiAI/eager/trailing_chain.hpp>

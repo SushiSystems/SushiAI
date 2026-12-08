@@ -1,5 +1,5 @@
 /**************************************************************************/
-/* device_split_run.hpp                                                   */
+/* work_sharing_setting.cpp                                               */
 /**************************************************************************/
 /*                          This file is part of:                         */
 /*                                 SushiAI                                */
@@ -22,36 +22,31 @@
 /**************************************************************************/
 
 /**
- * @file device_split_run.hpp
- * @brief Declares run_device_split(), which trains with each batch split across devices.
+ * @file work_sharing_setting.cpp
+ * @brief Implements apply_work_sharing() and the mapping of a file's sharing to the engine's.
  * @author Mustafa Garip
  */
 
-#pragma once
-
-#include <SushiAI/config/model_config.hpp>
-#include <SushiAI/execution/runtime_backend.hpp>
-#include <SushiAI/failure/result.hpp>
-
-#include "registries.hpp"
-#include "training_run.hpp"
-#include "training_setup.hpp"
+#include "work_sharing_setting.hpp"
 
 namespace SushiAI
 {
     namespace Apps
     {
-        /**
-         * @brief Trains @p run with each batch split by rows across its file's "device_split".
-         * @param setup Traced over the first share's rows; that share runs the update here.
-         * @return The compile count, the progress and one ShareRun per share; InvalidDescription
-         *         for rows that miss the batch size, Unsupported for an objective with its own
-         *         run or a missing device class, or the first failure of a build, feed or copy.
-         * @see applications/programs/README.md, section "Splitting a step across devices".
-         */
-        [[nodiscard]] Result<RunSummary> run_device_split(const Registries& registries,
-                                                          const Config::ModelSpec& model_spec,
-                                                          RuntimeBackend& backend,
-                                                          TrainingSetup& setup, PreparedRun& run);
+        SushiBLAS::WorkSharing engine_work_sharing(Config::WorkSharing sharing) noexcept
+        {
+            switch (sharing)
+            {
+                case Config::WorkSharing::Off: return SushiBLAS::WorkSharing::Off;
+                case Config::WorkSharing::Time: return SushiBLAS::WorkSharing::Time;
+                case Config::WorkSharing::Energy: return SushiBLAS::WorkSharing::Energy;
+            }
+            return SushiBLAS::WorkSharing::Off;
+        }
+
+        void apply_work_sharing(const Config::TrainSpec& spec, SushiBLAS::Engine& engine)
+        {
+            engine.set_work_sharing(engine_work_sharing(spec.work_sharing));
+        }
     } // namespace Apps
 } // namespace SushiAI

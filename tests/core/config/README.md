@@ -505,39 +505,34 @@ A reader block whose `root` is `datasets/coco128`, parsed with the base `example
 
 `parse_data` with an empty base keeps the relative `root` `datasets/coco128`.
 
-### AFileWithoutDeviceSplitSplitsNothing
+### AFileWithoutWorkSharingLeavesSharingOff
 
-A version 5 file without the `device_split` key parses with `spec.device_split` empty.
+A version 6 file without the `work_sharing` key parses with `spec.work_sharing` `Off`.
 
-### TheDeviceSplitReadsItsSharesInFileOrder
+### WorkSharingTimeReadsAsTime
 
-`[{"device": "gpu", "rows": 12}, {"device": "cpu", "rows": 4}]` reads as two shares: GPU with
-12 rows, then CPU with 4.
+`"work_sharing": "time"` reads as `WorkSharing::Time`.
 
-### AVersionFourFileRefusesDeviceSplit
+### WorkSharingEnergyReadsAsEnergy
 
-A version 4 file that states `device_split` returns `InvalidDescription` naming the key.
+`"work_sharing": "energy"` reads as `WorkSharing::Energy`.
 
-### ASplitOfOneShareIsRefused
+### WorkSharingOffReadsAsOff
 
-A list of one share returns `InvalidDescription` naming `'device_split'` and "two shares".
+`"work_sharing": "off"` reads as `WorkSharing::Off`.
 
-### TwoSharesOfOneClassAreRefused
+### AnUnknownWorkSharingIsRefused
 
-Two `gpu` shares return `InvalidDescription` naming `'device_split[1]'` and `'gpu'`.
+`"work_sharing": "fastest"` returns `InvalidDescription` naming `'work_sharing'` and `'fastest'`.
 
-### AnUnknownDeviceClassIsRefused
+### AVersionFiveFileRefusesWorkSharing
 
-A share whose `device` is `fpga` returns `InvalidDescription` naming `'device_split[1]'` and
-`'fpga'`.
+A version 5 file that states `work_sharing` returns `InvalidDescription` naming the key.
 
-### AShareOfNoRowsIsRefused
+### ADeviceSplitIsRefusedNamingWorkSharing
 
-A share of 0 rows returns `InvalidDescription` naming `'device_split[1]'` and "positive".
-
-### ADeviceSplitBesideAClusterIsRefused
-
-A file that states `cluster` and `device_split` returns `Unsupported` naming both keys.
+A file that states `device_split` returns `Unsupported` naming `'device_split'` and
+`work_sharing`.
 
 ## test_input_normalise.cpp and test_data_normalise.cpp
 

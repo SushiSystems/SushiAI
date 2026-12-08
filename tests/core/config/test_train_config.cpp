@@ -453,11 +453,11 @@ TEST(Small_TrainConfig, ATypedBlockThatIsNotAnObjectIsAnError)
 TEST(Small_TrainConfig, AFutureTrainVersionIsAnError)
 {
     SA_EXPECT_FAILURE(train_from(R"({
-        "sushiai_train": 6, "model": "m.json",
+        "sushiai_train": 7, "model": "m.json",
         "objective": {"type": "cross_entropy"},
         "data": {"type": "rings"},
         "optimizer": {"type": "adamw"}
-    })"), StatusCode::InvalidFile, "version 6", "version 5");
+    })"), StatusCode::InvalidFile, "version 7", "version 6");
 }
 
 namespace
@@ -800,7 +800,7 @@ TEST(Medium_TrainConfig, LoadingAnAbsentFileNamesThePath)
 namespace
 {
     /** @brief Parses a version @p version train file that states @p members after its optimizer. */
-    Result<TrainSpec> split_file(int version, const std::string& members)
+    Result<TrainSpec> sharing_file(int version, const std::string& members)
     {
         return train_from("{\"sushiai_train\": " + std::to_string(version) + R"(, "model": "m.json",
             "objective": {"type": "cross_entropy"}, "data": {"type": "rings"},
@@ -808,70 +808,57 @@ namespace
     }
 } // namespace
 
-/** @brief Tests that a file without "device_split" asks for no split. */
-TEST(Small_TrainConfig, AFileWithoutDeviceSplitSplitsNothing)
+/** @brief Tests that a file without "work_sharing" leaves sharing off. */
+TEST(Small_TrainConfig, AFileWithoutWorkSharingLeavesSharingOff)
 {
-    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, split_file(5, ""));
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(6, ""));
 
-    EXPECT_TRUE(spec.device_split.empty());
+    EXPECT_EQ(spec.work_sharing, Config::WorkSharing::Off);
 }
 
-/** @brief Tests that the shares of "device_split" read back in file order. */
-TEST(Small_TrainConfig, TheDeviceSplitReadsItsSharesInFileOrder)
+/** @brief Tests that "time" reads back as time sharing. */
+TEST(Small_TrainConfig, WorkSharingTimeReadsAsTime)
 {
-    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, split_file(5, R"(, "device_split": [
-        {"device": "gpu", "rows": 12}, {"device": "cpu", "rows": 4}])"));
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(6, R"(, "work_sharing": "time")"));
 
-    ASSERT_EQ(spec.device_split.size(), 2u);
-    EXPECT_EQ(spec.device_split[0].device, Config::DeviceClass::GPU);
-    EXPECT_EQ(spec.device_split[0].rows, 12);
-    EXPECT_EQ(spec.device_split[1].device, Config::DeviceClass::CPU);
-    EXPECT_EQ(spec.device_split[1].rows, 4);
+    EXPECT_EQ(spec.work_sharing, Config::WorkSharing::Time);
 }
 
-/** @brief Tests that a version 4 file that states "device_split" is refused, naming the key. */
-TEST(Small_TrainConfig, AVersionFourFileRefusesDeviceSplit)
+/** @brief Tests that "energy" reads back as energy sharing. */
+TEST(Small_TrainConfig, WorkSharingEnergyReadsAsEnergy)
 {
-    SA_EXPECT_FAILURE(split_file(4, R"(, "device_split": [
-        {"device": "gpu", "rows": 1}, {"device": "cpu", "rows": 1}])"),
-                      StatusCode::InvalidDescription, "'device_split'");
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec,
+                            sharing_file(6, R"(, "work_sharing": "energy")"));
+
+    EXPECT_EQ(spec.work_sharing, Config::WorkSharing::Energy);
 }
 
-/** @brief Tests that a split of one share is refused. */
-TEST(Small_TrainConfig, ASplitOfOneShareIsRefused)
+/** @brief Tests that "off" stated outright reads back as no sharing. */
+TEST(Small_TrainConfig, WorkSharingOffReadsAsOff)
 {
-    SA_EXPECT_FAILURE(split_file(5, R"(, "device_split": [{"device": "gpu", "rows": 8}])"),
-                      StatusCode::InvalidDescription, "'device_split'", "two shares");
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(6, R"(, "work_sharing": "off")"));
+
+    EXPECT_EQ(spec.work_sharing, Config::WorkSharing::Off);
 }
 
-/** @brief Tests that two shares of one class are refused, naming the class. */
-TEST(Small_TrainConfig, TwoSharesOfOneClassAreRefused)
+/** @brief Tests that a spelling other than off, time and energy is refused, naming it. */
+TEST(Small_TrainConfig, AnUnknownWorkSharingIsRefused)
 {
-    SA_EXPECT_FAILURE(split_file(5, R"(, "device_split": [
-        {"device": "gpu", "rows": 4}, {"device": "gpu", "rows": 4}])"),
-                      StatusCode::InvalidDescription, "'device_split[1]'", "'gpu'");
+    SA_EXPECT_FAILURE(sharing_file(6, R"(, "work_sharing": "fastest")"),
+                      StatusCode::InvalidDescription, "'work_sharing'", "'fastest'");
 }
 
-/** @brief Tests that a device other than "gpu" and "cpu" is refused, naming it. */
-TEST(Small_TrainConfig, AnUnknownDeviceClassIsRefused)
+/** @brief Tests that a version 5 file that states "work_sharing" is refused, naming the key. */
+TEST(Small_TrainConfig, AVersionFiveFileRefusesWorkSharing)
 {
-    SA_EXPECT_FAILURE(split_file(5, R"(, "device_split": [
-        {"device": "gpu", "rows": 4}, {"device": "fpga", "rows": 4}])"),
-                      StatusCode::InvalidDescription, "'device_split[1]'", "'fpga'");
+    SA_EXPECT_FAILURE(sharing_file(5, R"(, "work_sharing": "time")"),
+                      StatusCode::InvalidDescription, "'work_sharing'");
 }
 
-/** @brief Tests that a share of no rows is refused. */
-TEST(Small_TrainConfig, AShareOfNoRowsIsRefused)
+/** @brief Tests that a file stating "device_split" is refused, naming "work_sharing". */
+TEST(Small_TrainConfig, ADeviceSplitIsRefusedNamingWorkSharing)
 {
-    SA_EXPECT_FAILURE(split_file(5, R"(, "device_split": [
-        {"device": "gpu", "rows": 4}, {"device": "cpu", "rows": 0}])"),
-                      StatusCode::InvalidDescription, "'device_split[1]'", "positive");
-}
-
-/** @brief Tests that a split beside a cluster section is refused. */
-TEST(Small_TrainConfig, ADeviceSplitBesideAClusterIsRefused)
-{
-    SA_EXPECT_FAILURE(split_file(5, R"(, "cluster": {}, "device_split": [
+    SA_EXPECT_FAILURE(sharing_file(5, R"(, "device_split": [
         {"device": "gpu", "rows": 4}, {"device": "cpu", "rows": 4}])"),
-                      StatusCode::Unsupported, "'device_split'", "'cluster'");
+                      StatusCode::Unsupported, "'device_split'", "work_sharing");
 }

@@ -47,6 +47,7 @@
 #include <SushiAI/seam/seam.hpp>
 
 #include "training_cluster_section.hpp"
+#include "work_sharing_setting.hpp"
 
 namespace SushiAI
 {
@@ -158,6 +159,8 @@ namespace SushiAI
         {
             SA_FAIL_IF(source == nullptr, StatusCode::InvalidDescription,
                        "a replica model needs the files of its run");
+            // ReplicaStep::make hands a fresh engine, so no graph of its runtime is running.
+            apply_work_sharing(source->spec, backend.engine());
 
             SA_TRY_ASSIGN(std::unique_ptr<TrainingSetup> setup,
                           TrainingSetup::make(source->registries, source->spec,

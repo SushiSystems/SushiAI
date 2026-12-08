@@ -42,7 +42,6 @@
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
 #include <SushiAI/distribution/replica_plan.hpp>
 #include <SushiAI/distribution/replica_task.hpp>
@@ -51,6 +50,11 @@
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/graph/step_recorder.hpp>
 #include <SushiAI/graph/step_recording.hpp>
+
+namespace SushiRuntime
+{
+    class Recorder;
+} // namespace SushiRuntime
 
 namespace SushiAI
 {

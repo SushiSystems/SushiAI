@@ -36,6 +36,7 @@
 #include <utility>
 #include <vector>
 #include <SushiRuntime/core/span.hpp>
+#include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/shape/shape.hpp>

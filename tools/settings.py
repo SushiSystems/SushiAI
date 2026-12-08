@@ -51,6 +51,52 @@ K_MODULE_DEPENDENCY_FILE = 'cli/sushistack.deps.toml'
 K_MODULE_HEADINGS = ('## Standalone', '## With SushiHub')
 K_MODULE_WORKSPACE_READ = '\\bhub (?:install|add|link|doctor|status|pin)\\b|SUSHISTACK_HOME|\\.sushistack\\b|workspace\\.toml'
 
+# Umbrella rule: K_UMBRELLA_EXCLUDED holds the modules sushiai_check_umbrella skips (INTERNAL ones and profile).
+K_UMBRELLA_HEADERS: tuple[str, ...] = (
+    "modules/layers/umbrella/include/SushiAI/SushiAI.hpp",
+    "modules/vision/umbrella/include/SushiAI/vision.hpp",
+    "modules/language/umbrella/include/SushiAI/language.hpp",
+)
+K_UMBRELLA_INCLUDE_NAMES: tuple[str, ...] = (
+    "SushiAI/SushiAI.hpp",
+    "SushiAI/vision.hpp",
+    "SushiAI/language.hpp",
+    "SushiBLAS/SushiBLAS.hpp",
+    "SushiRuntime/sushiruntime.hpp",
+    "SushiRuntime/api/fluent.hpp",
+    "SushiLog/SushiLog.hpp",
+    "SushiProfiler/SushiProfiler.hpp",
+)
+K_UMBRELLA_USERS: tuple[str, ...] = (
+    "applications/**",
+    "tests/package/**",
+    "tests/layers/umbrella/**",
+    "tests/vision/umbrella/**",
+    "tests/language/umbrella/**",
+)
+K_UMBRELLA_PUBLIC: tuple[str, ...] = ("modules/**/include/SushiAI/**/*.hpp",)
+K_UMBRELLA_EXCLUDED: tuple[str, ...] = (
+    "modules/core/darknet_reference/include/**",
+    "modules/core/engine_fixture/include/**",
+    "modules/core/failure_expectations/include/**",
+    "modules/core/model_text/include/**",
+    "modules/core/profile/include/**",
+    "modules/core/profile_records/include/**",
+    "modules/core/scratch_files/include/**",
+    "modules/core/seeded_noise/include/**",
+    "modules/core/tensor_values/include/**",
+    "modules/language/decision_models/include/**",
+    "modules/language/decoder_models/include/**",
+    "modules/layers/classifier_objective/include/**",
+    "modules/layers/layer_rows/include/**",
+    "modules/layers/layer_traces/include/**",
+    "modules/layers/reference_files/include/**",
+    "modules/layers/sample_models/include/**",
+    "modules/vision/darknet_forward_cases/include/**",
+    "modules/vision/darknet_import_cases/include/**",
+    "modules/vision/darknet_training_cases/include/**",
+)
+
 # The time limits of the testing skill, read by the time reader of sushicore.testing.
 K_TEST_TIMES: dict[str, float] = {
     "small_test_s": 0.1,

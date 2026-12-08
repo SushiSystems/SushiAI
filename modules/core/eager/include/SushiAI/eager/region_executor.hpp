@@ -38,7 +38,8 @@
 
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/late_count_hold.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/graph/dynamic_graph.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 #include <SushiRuntime/core/span.hpp>
 
 #include <SushiAI/execution/runtime_backend.hpp>

@@ -47,18 +47,19 @@ namespace SushiAI
             constexpr std::string_view K_TRAIN_KEYS[] = {
                 "sushiai_train", "model", "objective", "data", "optimizer",
                 "schedule", "epochs", "seed", "weights", "resume", "checkpoint", "cluster",
-                "deterministic", "checkpoint_every", "device_split",
+                "deterministic", "checkpoint_every", "work_sharing",
             };
 
-            /** @brief Every key a train document before K_TRAIN_DEVICE_SPLIT_VERSION may carry. */
-            constexpr std::string_view K_TRAIN_KEYS_BEFORE_DEVICE_SPLIT[] = {
+            /** @brief Every key a train document before K_TRAIN_WORK_SHARING_VERSION may carry. */
+            constexpr std::string_view K_TRAIN_KEYS_BEFORE_WORK_SHARING[] = {
                 "sushiai_train", "model", "objective", "data", "optimizer",
                 "schedule", "epochs", "seed", "weights", "resume", "checkpoint", "cluster",
                 "deterministic", "checkpoint_every",
             };
 
-            /** @brief Every key one share of the "device_split" list may carry. */
-            constexpr std::string_view K_DEVICE_SHARE_KEYS[] = {"device", "rows"};
+            /** @brief Every work sharing a training file may spell, in enumerator order. */
+            constexpr WorkSharing K_WORK_SHARINGS[] = {WorkSharing::Off, WorkSharing::Time,
+                                                      WorkSharing::Energy};
 
             /** @brief Every key a train document before K_TRAIN_CHECKPOINT_EVERY_VERSION may carry. */
             constexpr std::string_view K_TRAIN_KEYS_BEFORE_CHECKPOINT_EVERY[] = {
@@ -280,96 +281,39 @@ namespace SushiAI
             }
 
             /**
-             * @brief Reads how a training file spells a device class.
-             * @return The class; InvalidDescription for a spelling other than "gpu" and "cpu".
+             * @brief Reads the "work_sharing" key of @p root; an absent key means Off.
+             * @return The sharing; InvalidDescription for a value that is no string or spells
+             *         none of "off", "time" and "energy".
              */
-            Result<DeviceClass> read_device_class(const std::string& spelled,
-                                                  const std::string& context) noexcept
-            {
-                const bool is_gpu = spelled == device_class_name(DeviceClass::GPU);
-                SA_FAIL_IF(!is_gpu && spelled != device_class_name(DeviceClass::CPU),
-                           StatusCode::InvalidDescription,
-                           "{}'s 'device' is '{}'; a share names \"gpu\" or \"cpu\"", context,
-                           spelled);
-                return is_gpu ? DeviceClass::GPU : DeviceClass::CPU;
-            }
-
-            /**
-             * @brief Reads one share of the "device_split" list.
-             * @param context Names the share in a diagnostic, such as "'train.json's
-             *        'device_split[1]'".
-             * @return The share; InvalidDescription for an unknown key, a device other than
-             *         "gpu" and "cpu", or rows that are absent or not positive.
-             */
-            Result<DeviceShare> read_device_share(const Value& entry, const std::string& context,
+            Result<WorkSharing> read_work_sharing(const Value& root,
                                                   std::string_view origin) noexcept
             {
-                SA_FAIL_IF(entry.kind() != Kind::Object, StatusCode::InvalidDescription,
-                           "{} must be an object with 'device' and 'rows'", context);
-                SA_TRY(entry.reject_unknown_keys(origin, as_span(K_DEVICE_SHARE_KEYS)));
-                DeviceShare share;
-                SA_TRY_ASSIGN(const Value& device_value, entry.at("device", origin));
-                SA_TRY_ASSIGN(const std::string& device,
-                              device_value.as_string(context + "'s 'device'"));
-                SA_TRY_ASSIGN(share.device, read_device_class(device, context));
-                SA_TRY_ASSIGN(const Value& rows_value, entry.at("rows", origin));
-                SA_TRY_ASSIGN(share.rows, rows_value.as_int(context + "'s 'rows'"));
-                SA_FAIL_IF(share.rows <= 0, StatusCode::InvalidDescription,
-                           "{}'s 'rows' must be positive, but it is {}", context, share.rows);
-                return share;
-            }
+                if (!root.has("work_sharing"))
+                    return WorkSharing::Off;
 
-            /**
-             * @brief Reads the "device_split" list of @p root; an absent key means no split.
-             * @return The shares in file order; InvalidDescription for a list of fewer than two
-             *         shares, two shares of one class or a share read_device_share() refuses;
-             *         Unsupported for a file that also states "cluster".
-             */
-            Result<std::vector<DeviceShare>> read_device_split(const Value& root,
-                                                               std::string_view origin) noexcept
-            {
-                std::vector<DeviceShare> shares;
-                if (!root.has("device_split"))
-                    return shares;
-
-                SA_FAIL_IF(root.has("cluster"), StatusCode::Unsupported,
-                           "'{}' states 'device_split' and a 'cluster' section; a run splits its "
-                           "step across the devices of one machine or across the machines of a "
-                           "cluster, not both",
-                           origin);
-                const std::string list_name = "'" + std::string(origin) + "'s 'device_split'";
-                SA_TRY_ASSIGN(const Value& list, root.at("device_split", origin));
-                SA_TRY_ASSIGN(const std::vector<Value>& entries, list.as_array(list_name));
-                SA_FAIL_IF(entries.size() < 2, StatusCode::InvalidDescription,
-                           "{} holds {} share(s); a split names two shares or more", list_name,
-                           entries.size());
-                for (std::size_t index = 0; index < entries.size(); ++index)
+                const std::string context = "'" + std::string(origin) + "'s 'work_sharing'";
+                SA_TRY_ASSIGN(const Value& stated, root.at("work_sharing", origin));
+                SA_TRY_ASSIGN(const std::string& spelled, stated.as_string(context));
+                const WorkSharing* const found = std::find_if(
+                    std::begin(K_WORK_SHARINGS), std::end(K_WORK_SHARINGS),
+                    [&spelled](WorkSharing sharing)
                 {
-                    const std::string context = "'" + std::string(origin) + "'s 'device_split["
-                                              + std::to_string(index) + "]'";
-                    SA_TRY_ASSIGN(const DeviceShare share,
-                                  read_device_share(entries[index], context, origin));
-                    const bool repeated = std::any_of(
-                        shares.begin(), shares.end(), [&share](const DeviceShare& held)
-                    {
-                        return held.device == share.device;
-                    });
-                    SA_FAIL_IF(repeated, StatusCode::InvalidDescription,
-                               "{} names the class '{}' a second time; each share runs on a class "
-                               "of its own",
-                               context, device_class_name(share.device));
-                    shares.push_back(share);
-                }
-                return shares;
+                    return spelled == work_sharing_name(sharing);
+                });
+                SA_FAIL_IF(found == std::end(K_WORK_SHARINGS), StatusCode::InvalidDescription,
+                           "{} is '{}'; it names \"off\", \"time\" or \"energy\"", context,
+                           spelled);
+                return *found;
             }
         } // namespace
 
-        const char* device_class_name(DeviceClass device) noexcept
+        const char* work_sharing_name(WorkSharing sharing) noexcept
         {
-            switch (device)
+            switch (sharing)
             {
-                case DeviceClass::GPU: return "gpu";
-                case DeviceClass::CPU: return "cpu";
+                case WorkSharing::Off: return "off";
+                case WorkSharing::Time: return "time";
+                case WorkSharing::Energy: return "energy";
             }
             return "unknown";
         }
@@ -379,6 +323,12 @@ namespace SushiAI
         {
             // An older version refuses the keys it predates as unknown keys.
             SA_TRY_ASSIGN(const std::int64_t version, read_train_version(root, origin));
+            SA_FAIL_IF(root.kind() == Kind::Object && root.has("device_split"),
+                       StatusCode::Unsupported,
+                       "'{}' states 'device_split', which no version reads any more; a version "
+                       "{} file states \"work_sharing\": \"time\", and the runtime shares each "
+                       "operation among the devices",
+                       origin, K_TRAIN_WORK_SHARING_VERSION);
             if (version < K_TRAIN_CLUSTER_VERSION)
             {
                 SA_TRY(root.reject_unknown_keys(origin, as_span(K_TRAIN_KEYS_BEFORE_CLUSTER)));
@@ -393,10 +343,10 @@ namespace SushiAI
                 SA_TRY(root.reject_unknown_keys(origin,
                                                 as_span(K_TRAIN_KEYS_BEFORE_CHECKPOINT_EVERY)));
             }
-            else if (version < K_TRAIN_DEVICE_SPLIT_VERSION)
+            else if (version < K_TRAIN_WORK_SHARING_VERSION)
             {
                 SA_TRY(root.reject_unknown_keys(origin,
-                                                as_span(K_TRAIN_KEYS_BEFORE_DEVICE_SPLIT)));
+                                                as_span(K_TRAIN_KEYS_BEFORE_WORK_SHARING)));
             }
             else
             {
@@ -452,7 +402,7 @@ namespace SushiAI
             // The section stays opaque here, as "schedule" does; an absent key leaves null.
             spec.cluster = root.at_or("cluster", Value());
 
-            SA_TRY_ASSIGN(spec.device_split, read_device_split(root, origin));
+            SA_TRY_ASSIGN(spec.work_sharing, read_work_sharing(root, origin));
 
             // No key asks for an unordered path yet, so a true value refuses none.
             const Value ordered = Value::boolean(true);

@@ -35,10 +35,11 @@ endfunction()
 # sushiai_add_test_tree()
 #
 # Adds tests/ and enables CTest when SA_BUILD_TESTS is ON. With tests off, enable_testing() is not
-# called, so no CTestTestfile.cmake reports success over an empty suite.
-function(sushiai_add_test_tree)
+# called, so no CTestTestfile.cmake reports success over an empty suite. It runs in the root
+# directory's scope, so the root CTestTestfile.cmake is written.
+macro(sushiai_add_test_tree)
     if(SA_BUILD_TESTS)
         enable_testing()
         add_subdirectory("${PROJECT_SOURCE_DIR}/tests" "${PROJECT_BINARY_DIR}/tests")
     endif()
-endfunction()
+endmacro()

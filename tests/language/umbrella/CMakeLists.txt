@@ -10,4 +10,5 @@ sushiai_add_test_program(OWNER language/umbrella
         compile_language.cpp
         test_language/compile_noexcept_surface.cpp
     DEPENDS
-        failure_expectations)
+        failure_expectations
+        umbrella)

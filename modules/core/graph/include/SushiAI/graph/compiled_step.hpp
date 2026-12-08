@@ -36,7 +36,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/execution/execution_backend.hpp>
 #include <SushiAI/execution/step_tasks.hpp>

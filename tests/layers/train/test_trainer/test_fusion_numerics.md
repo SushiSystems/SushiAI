@@ -192,10 +192,11 @@ seam takes the epilogue's own access set, so `operations_per_step` is the whole 
 
 ## AFusedGEMMIsOrderedAgainstTheTaskThatWritesItsBias
 
-The fused spelling carries a hazard the unfused one does not. The epilogue dereferences the bias
-from inside the GEMM kernel, and the optimizer rewrites that same bias inside the same compiled
-plan. SushiBLAS cannot see into the functor, so this library has to make the declaration:
-`gemm_epilogue(f).reads(bias)` in `record_fused_gemm`.
+The fused spelling carries a hazard the unfused one does not. The epilogue reads the bias from
+inside the GEMM kernel, and the optimizer rewrites that same bias inside the same compiled plan.
+The functor holds no address: `gemm_epilogue(f).reads(bias)` in `record_fused_gemm` declares the
+bias, and SushiBLAS hands the functor a `const T*` to it, resolved from the bias's handle when the
+task runs.
 
 The edge is what the test is for, and a loss cannot stand in for it. With no edge the two tasks may
 still come out in the right order on any given run, so a falling loss proves nothing about ordering,
@@ -207,6 +208,14 @@ this edge.
 The bias-writing task in the test stands in for the optimizer's update: a task in the same plan
 that writes the bias the epilogue reads. It is recorded first, so an edge can only run from it to
 the GEMM.
+
+## AFusedGEMMNodeCarriesTheHandleOfItsBias
+
+The fused GEMM_BIAS_RELU node is recorded alone, and its plan node must list a read whose region
+holds the bias buffer's handle. That handle is how the epilogue reaches the bias at run time, so a
+node without it would hand the functor no bias, or a node placed on another device would read the
+wrong memory. The case reads the regions from `SushiRuntime::Graph::plan()`, as the ordering tests
+above do.
 
 ## WhateverReadsTheSpillIsOrderedBehindTheGEMMThatFillsIt
 
@@ -228,7 +237,7 @@ fused on either.
 ## AHostExecutingModeDoesNotGetAnEpilogueThatDereferencesDeviceMemory
 
 Under ForceReference the epilogue is invoked on the host by Kernels::Reference::gemm, so any
-pointer it carries must be host-readable there. SushiAI's own allocations are shared USM and would
+pointer it is handed must be host-readable there. SushiAI's own allocations are shared USM and would
 be readable. A bound allocation need not be, and nothing in the selector can ask which kind it got.
 The GEMM form is refused.
 

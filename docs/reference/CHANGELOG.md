@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- 2026-12-07 — build: Made `sushiai_add_test_tree()` a macro, so `enable_testing()` marks the root directory and a new build tree writes the root `CTestTestfile.cmake` that `sa test` reads (`cmake/SushiAIProject.cmake`).
+- 2026-12-07 — umbrella: Included the narrow SushiRuntime and SushiBLAS headers in place of their umbrellas in the core modules and tests, so a runtime header edit recompiles only what reads it (`allocation.hpp`, `arena.hpp`).
+- 2026-12-07 — programs: Removed `device_split`, `run_device_split`, `ShareStep` and `narrow_to_split`; a step is shared by the runtime through the engine instead (B-203, `applications/programs/README.md`).
+- 2026-12-07 — config: Added version 6 of the training file and its `work_sharing` key, off, time or energy, and removed `device_split` with its share types (B-203, `train_config.hpp`).
+- 2026-12-07 — programs: Added `apply_work_sharing`, which hands a training file's `work_sharing` to the engine of the run and of each replica (B-203, `work_sharing_setting.hpp`).
+- 2026-12-07 — graph: Stated where the GELU spill epilogue writes its buffer, so a fused GEMM with that epilogue states a split (B-203, `lowering/fused.cpp`).
+- 2026-12-07 — engine_fixture: Called `SushiLog::shut_down_logging()` last in the test main, so a test program ends without the logger's static shutdown (B-32, `test_main.cpp`).
+- 2026-12-06 — umbrella: Dropped the include of `SushiAI/SushiAI.hpp` from the vision and language umbrellas, so a consumer includes both; no module or test includes an umbrella (`modules/layers/umbrella/README.md`).
 - 2026-12-02 — build: Asked the installed sushicore package for its cmake folder when the configure did not pass it, so a configure from a preset finds the test support module without the CLI (`cmake/SushiAITestProgram.cmake`).
 - 2026-12-02 — tooling: Required sushicore 0.21.1 and the Python 3.11 it needs in the CLI and the settings (`cli/pyproject.toml`).
 - 2026-12-02 — tooling: Declared the standard and the company layer and left `CLAUDE.md` holding `@AGENTS.md` alone (`AGENTS.md`).

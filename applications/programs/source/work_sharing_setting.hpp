@@ -1,5 +1,5 @@
 /**************************************************************************/
-/* share_runtime.hpp                                                      */
+/* work_sharing_setting.hpp                                               */
 /**************************************************************************/
 /*                          This file is part of:                         */
 /*                                 SushiAI                                */
@@ -22,48 +22,30 @@
 /**************************************************************************/
 
 /**
- * @file share_runtime.hpp
- * @brief Declares the runtime configuration and the device checks of a share of a split step.
+ * @file work_sharing_setting.hpp
+ * @brief Declares apply_work_sharing(), which hands a training file's work sharing to an engine.
  * @author Mustafa Garip
  */
 
 #pragma once
 
-#include <string>
-
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiBLAS/engine/engine.hpp>
+#include <SushiBLAS/engine/work_sharing.hpp>
 #include <SushiAI/config/train_config.hpp>
-#include <SushiAI/failure/status.hpp>
 
 namespace SushiAI
 {
     namespace Apps
     {
-        /**
-         * @brief Returns @p config with its device filter narrowed to the class of @p device.
-         * @return The same configuration, admitting no device of another class.
-         */
-        [[nodiscard]] SushiRuntime::RuntimeConfig narrow_to_class(
-            SushiRuntime::RuntimeConfig config, Config::DeviceClass device) noexcept;
+        /** @brief Returns the engine's sharing that a training file's @p sharing names. */
+        [[nodiscard]] SushiBLAS::WorkSharing engine_work_sharing(
+            Config::WorkSharing sharing) noexcept;
 
         /**
-         * @brief Returns the runtime configuration the first share of @p spec's split runs on.
-         * @return @p config narrowed to the class of the first share, or @p config unchanged for
-         *         a file without "device_split".
+         * @brief Sets @p engine's work sharing to the one @p spec states.
+         * @pre No graph of @p engine's runtime is running.
+         * @see applications/programs/README.md, section "Work sharing".
          */
-        [[nodiscard]] SushiRuntime::RuntimeConfig narrow_to_split(
-            SushiRuntime::RuntimeConfig config, const Config::TrainSpec& spec) noexcept;
-
-        /**
-         * @brief Checks that the first device of @p runtime, the one tensors are placed on, is of
-         *        the class of @p device.
-         * @return Unsupported, naming the class, for a runtime with no device or a first device
-         *         of another class.
-         */
-        [[nodiscard]] Status check_share_device(const SushiRuntime::Runtime& runtime,
-                                                Config::DeviceClass device);
-
-        /** @brief Returns the name the first device of @p runtime reports, or "" for none. */
-        [[nodiscard]] std::string first_device_name(const SushiRuntime::Runtime& runtime);
+        void apply_work_sharing(const Config::TrainSpec& spec, SushiBLAS::Engine& engine);
     } // namespace Apps
 } // namespace SushiAI

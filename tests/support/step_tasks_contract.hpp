@@ -39,7 +39,7 @@
 #include <gtest/gtest.h>
 #include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/execution/execution.hpp>

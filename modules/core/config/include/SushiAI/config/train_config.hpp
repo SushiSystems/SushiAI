@@ -44,7 +44,7 @@ namespace SushiAI
     namespace Config
     {
         /** @brief The train-file version this build writes; it reads this one and every older. */
-        inline constexpr std::int64_t K_TRAIN_VERSION = 5;
+        inline constexpr std::int64_t K_TRAIN_VERSION = 6;
 
         /** @brief The first train-file version that may carry the "cluster" key. */
         inline constexpr std::int64_t K_TRAIN_CLUSTER_VERSION = 2;
@@ -55,8 +55,8 @@ namespace SushiAI
         /** @brief The first train-file version that may carry the "checkpoint_every" key. */
         inline constexpr std::int64_t K_TRAIN_CHECKPOINT_EVERY_VERSION = 4;
 
-        /** @brief The first train-file version that may carry the "device_split" key. */
-        inline constexpr std::int64_t K_TRAIN_DEVICE_SPLIT_VERSION = 5;
+        /** @brief The first train-file version that may carry the "work_sharing" key. */
+        inline constexpr std::int64_t K_TRAIN_WORK_SHARING_VERSION = 6;
 
         /** @brief The standalone data-file version this build reads. */
         inline constexpr std::int64_t K_DATA_VERSION = 1;
@@ -131,31 +131,19 @@ namespace SushiAI
             std::int64_t count = 0;
         };
 
-        /** @brief Names the class of device a share of a split step runs on. */
-        enum class DeviceClass : std::uint8_t
+        /** @brief Names whether the run's engine shares an operation among devices, and for what. */
+        enum class WorkSharing : std::uint8_t
         {
-            GPU, /**< A GPU; the file spells it "gpu". */
-            CPU, /**< A CPU; the file spells it "cpu". */
+            Off,    /**< Every operation runs whole on one device; the file spells it "off". */
+            Time,   /**< Parts are sized for the shortest step; the file spells it "time". */
+            Energy, /**< Parts are sized for the least energy; the file spells it "energy". */
         };
 
         /**
-         * @brief Returns how a training file spells @p device.
+         * @brief Returns how a training file spells @p sharing.
          * @return A null-terminated literal owned by the library; never null.
          */
-        [[nodiscard]] const char* device_class_name(DeviceClass device) noexcept;
-
-        /**
-         * @struct DeviceShare
-         * @brief One share of a step split across the devices of one machine.
-         */
-        struct DeviceShare
-        {
-            /** @brief The class of the one device the share runs on. */
-            DeviceClass device = DeviceClass::GPU;
-
-            /** @brief The rows of each batch the share takes; at least one. */
-            std::int64_t rows = 0;
-        };
+        [[nodiscard]] const char* work_sharing_name(WorkSharing sharing) noexcept;
 
         /**
          * @struct TrainSpec
@@ -222,11 +210,8 @@ namespace SushiAI
              */
             bool deterministic = true;
 
-            /**
-             * @brief Holds the "device_split" list of the file in file order, empty when the file
-             *        has none; the first share runs the update.
-             */
-            std::vector<DeviceShare> device_split;
+            /** @brief The "work_sharing" key; Off when the file has none. */
+            WorkSharing work_sharing = WorkSharing::Off;
 
             /** @brief The directory the file's relative paths resolve against. */
             std::filesystem::path base;

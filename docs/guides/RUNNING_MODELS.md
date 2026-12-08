@@ -65,11 +65,14 @@ Four things about the schema are worth knowing before you write one, and each
 closes a way of being silently wrong:
 
 - **Each document leads with a version key.** A format change is then an error
-  rather than a misread. The training file states version 4, which may carry a
-  `cluster` section, the `deterministic` key and the `checkpoint_every` key; a
-  file that states version 3, 2 or 1 still reads, a `checkpoint_every` key in
-  version 3 or older is an error, a `deterministic` key in version 2 or older is
-  an error, and a `cluster` section in a version 1 file is an error.
+  rather than a misread. The training file states version 6, which may carry a
+  `cluster` section, the `deterministic` key, the `checkpoint_every` key and the
+  `work_sharing` key (`"off"`, the default, `"time"` or `"energy"`); a file that
+  states version 5 to 1 still reads, a `work_sharing` key in version 5 or older
+  is an error, a `checkpoint_every` key in version 3 or older is an error, a
+  `deterministic` key in version 2 or older is an error, and a `cluster` section
+  in a version 1 file is an error. A `device_split` list is refused in every
+  version; `work_sharing` replaces it.
 - **`units` is an output width only.** The input width is chained from
   `input.features`, so a dimension mismatch between adjacent layers is not
   expressible.

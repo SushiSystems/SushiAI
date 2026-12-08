@@ -33,6 +33,8 @@
 #include <limits>
 #include <string>
 #include <utility>
+#include <SushiRuntime/api/data/residency.hpp>
+#include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiAI/seam/seam.hpp>
 
 namespace SushiAI

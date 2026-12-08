@@ -312,6 +312,7 @@ makes false change in its own commit.
 | A5 | Two machines, one Linux and one Windows. Files: `docs/guides/`. Waits on: A4. Done when: A YOLOv3-tiny step runs across the two and the guide page shows how | planned |
 | A6 | Five machines, YOLOv3-tiny. Files: `docs/guides/`, this document. Waits on: A5, `sushiruntime` R13. Done when: The step time on five machines and on the fastest one alone are measured, with the link's time separated out, and `r_k` set from each machine's rows per second | planned |
 | A7 | Decide on worker-to-worker links. Files: this document. Waits on: A6. Done when: The measurements of A6 are written here, and the runtime's R14 is either opened or withdrawn | planned |
+| A8 | Work sharing through the engine: the work_sharing key of a training file goes to Engine::set_work_sharing, and the row split device_split is withdrawn. Done when: a version 6 file with time sets the engine to Time, and a shared step reaches the unshared loss on two devices. | planned |
 
 A0 has no dependency and can land first; SushiBLAS's B5 waits on it. The owner chooses inline or
 waves.

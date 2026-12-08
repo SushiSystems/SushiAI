@@ -54,28 +54,22 @@ namespace SushiAI
             /** @brief Adds a per-column bias to the GEMM's result. */
             struct BiasEpilogue
             {
-                /// @brief The bias elements, one per column.
-                const void* bias;
-
                 /** @brief Returns @p value plus the bias of column @p col. */
                 template<typename T>
-                T operator()(T value, std::int64_t, std::int64_t col) const
+                T operator()(T value, std::int64_t, std::int64_t col, const T* bias) const
                 {
-                    return value + static_cast<const T*>(bias)[col];
+                    return value + bias[col];
                 }
             };
 
             /** @brief Adds a per-column bias, then SushiBLAS's ReLU. */
             struct BiasReLUEpilogue
             {
-                /// @brief The bias elements, one per column.
-                const void* bias;
-
                 /** @brief Returns the ReLU of @p value plus the bias of column @p col. */
                 template<typename T>
-                T operator()(T value, std::int64_t, std::int64_t col) const
+                T operator()(T value, std::int64_t, std::int64_t col, const T* bias) const
                 {
-                    const T y = value + static_cast<const T*>(bias)[col];
+                    const T y = value + bias[col];
                     return SushiBLAS::Dispatch::greater_than_zero(y) ? y : T(0);
                 }
             };
@@ -83,14 +77,11 @@ namespace SushiAI
             /** @brief Adds a per-column bias, then SushiBLAS's logistic sigmoid. */
             struct BiasSigmoidEpilogue
             {
-                /// @brief The bias elements, one per column.
-                const void* bias;
-
                 /** @brief Returns the sigmoid of @p value plus the bias of column @p col. */
                 template<typename T>
-                T operator()(T value, std::int64_t, std::int64_t col) const
+                T operator()(T value, std::int64_t, std::int64_t col, const T* bias) const
                 {
-                    const T y = value + static_cast<const T*>(bias)[col];
+                    const T y = value + bias[col];
                     return T(1) / (T(1) + SushiBLAS::Dispatch::safe_exp(-y));
                 }
             };
@@ -98,27 +89,17 @@ namespace SushiAI
             /** @brief Adds a per-column bias, then SushiBLAS's tanh. */
             struct BiasTanhEpilogue
             {
-                /// @brief The bias elements, one per column.
-                const void* bias;
-
                 /** @brief Returns the tanh of @p value plus the bias of column @p col. */
                 template<typename T>
-                T operator()(T value, std::int64_t, std::int64_t col) const
+                T operator()(T value, std::int64_t, std::int64_t col, const T* bias) const
                 {
-                    return SushiBLAS::Dispatch::safe_tanh(
-                        value + static_cast<const T*>(bias)[col]);
+                    return SushiBLAS::Dispatch::safe_tanh(value + bias[col]);
                 }
             };
 
             /** @brief Adds a per-column bias, stores the sum in a second buffer, then GELU. */
             struct BiasGELUSpillEpilogue
             {
-                /// @brief The bias elements, one per column.
-                const void* bias;
-
-                /// @brief The buffer that receives the pre-activation.
-                void* aux;
-
                 /// @brief Element distance between two rows of the buffer.
                 std::int64_t aux_row_stride;
 
@@ -127,11 +108,12 @@ namespace SushiAI
 
                 /** @brief Stores the biased @p value at (@p row, @p col) and returns its GELU. */
                 template<typename T>
-                T operator()(T value, std::int64_t row, std::int64_t col) const
+                T operator()(T value, std::int64_t row, std::int64_t col, const T* bias,
+                             T* aux) const
                 {
-                    const T y = value + static_cast<const T*>(bias)[col];
+                    const T y = value + bias[col];
 
-                    static_cast<T*>(aux)[row * aux_row_stride + col * aux_col_stride] = y;
+                    aux[row * aux_row_stride + col * aux_col_stride] = y;
 
                     // The constants are those of the SushiBLAS GELU kernel.
                     const T y3 = y * y * y;
@@ -230,7 +212,7 @@ namespace SushiAI
                     SushiBLAS::Dispatch::execute_gemm(
                         context.recorder(), a, b, c, transpose_a, transpose_b, 1.0, 0.0,
                         Ops::K_GEMM_BIAS.name.data(), Ops::K_GEMM_BIAS.id,
-                        SushiBLAS::Dispatch::gemm_epilogue(BiasEpilogue{bias.data()}).reads(bias));
+                        SushiBLAS::Dispatch::gemm_epilogue(BiasEpilogue{}).reads(bias));
                     tasks += 1;
                 }
                 else
@@ -268,7 +250,7 @@ namespace SushiAI
                 context, FusedForm::GEMMBias, Ops::K_GEMM_BIAS, nullptr,
                 [](const SushiBLAS::Tensor& bias, SushiBLAS::Tensor*)
                 {
-                    return SushiBLAS::Dispatch::gemm_epilogue(BiasEpilogue{bias.data()})
+                    return SushiBLAS::Dispatch::gemm_epilogue(BiasEpilogue{})
                         .reads(bias);
                 });
         }
@@ -280,7 +262,7 @@ namespace SushiAI
                 &SushiBLAS::NonLinearOps::relu,
                 [](const SushiBLAS::Tensor& bias, SushiBLAS::Tensor*)
                 {
-                    return SushiBLAS::Dispatch::gemm_epilogue(BiasReLUEpilogue{bias.data()})
+                    return SushiBLAS::Dispatch::gemm_epilogue(BiasReLUEpilogue{})
                         .reads(bias);
                 });
         }
@@ -292,7 +274,7 @@ namespace SushiAI
                 &SushiBLAS::NonLinearOps::sigmoid,
                 [](const SushiBLAS::Tensor& bias, SushiBLAS::Tensor*)
                 {
-                    return SushiBLAS::Dispatch::gemm_epilogue(BiasSigmoidEpilogue{bias.data()})
+                    return SushiBLAS::Dispatch::gemm_epilogue(BiasSigmoidEpilogue{})
                         .reads(bias);
                 });
         }
@@ -304,7 +286,7 @@ namespace SushiAI
                 &SushiBLAS::NonLinearOps::tanh,
                 [](const SushiBLAS::Tensor& bias, SushiBLAS::Tensor*)
                 {
-                    return SushiBLAS::Dispatch::gemm_epilogue(BiasTanhEpilogue{bias.data()})
+                    return SushiBLAS::Dispatch::gemm_epilogue(BiasTanhEpilogue{})
                         .reads(bias);
                 });
         }
@@ -317,10 +299,9 @@ namespace SushiAI
                 [](const SushiBLAS::Tensor& bias, SushiBLAS::Tensor* aux)
                 {
                     return SushiBLAS::Dispatch::gemm_epilogue(
-                               BiasGELUSpillEpilogue{bias.data(), aux->data(),
-                                                     aux->strides[0], aux->strides[1]})
+                               BiasGELUSpillEpilogue{aux->strides[0], aux->strides[1]})
                         .reads(bias)
-                        .writes(*aux);
+                        .writes_at(*aux, aux->strides[0], aux->strides[1]);
                 });
         }
 
