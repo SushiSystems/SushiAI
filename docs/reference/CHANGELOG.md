@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-10 — tools: Removed the pre-commit hook; the checkers run through `python -m sushicore.tools check .` and CI, and the commit-msg hook stays (`tools/hooks/`).
 - 2026-12-07 — build: Made `sushiai_add_test_tree()` a macro, so `enable_testing()` marks the root directory and a new build tree writes the root `CTestTestfile.cmake` that `sa test` reads (`cmake/SushiAIProject.cmake`).
 - 2026-12-07 — umbrella: Included the narrow SushiRuntime and SushiBLAS headers in place of their umbrellas in the core modules and tests, so a runtime header edit recompiles only what reads it (`allocation.hpp`, `arena.hpp`).
 - 2026-12-07 — programs: Removed `device_split`, `run_device_split`, `ShareStep` and `narrow_to_split`; a step is shared by the runtime through the engine instead (B-203, `applications/programs/README.md`).

@@ -1,4 +1,0 @@
-#!/bin/sh
-# Runs every checker on the files the commit will hold, from the installed sushicore package.
-root=$(git rev-parse --show-toplevel)
-exec python -m sushicore.tools.hooks.pre_commit "$root"
