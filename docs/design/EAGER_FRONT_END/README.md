@@ -10,10 +10,14 @@ A model whose structure can change from one step to the next cannot be compiled 
 replayed. `modules/core/eager` traces the model on every step, signs each region of
 the trace, and compiles and records again only the regions whose signature changed.
 
-## Decision
+## Solution
 
 None ruled in this topic yet. The specification the module was built from is
 `docs/agent/2026_10_07_EAGER_FRONT_END/SPEC.md`.
+
+## Literature review
+
+None.
 
 ## Design
 
@@ -30,5 +34,5 @@ None.
 ## Open questions
 
 - **The owner of `modules/core/eager`.** `sa design owner modules/core/eager` returns PROFILING,
-  whose text covers the eager session's stage times and their zones (phase P2). This topic lists
+  whose text covers the eager session's stage times and their zones (PROFILING phase 2). This topic lists
   no module until the owner rules which of the two owns it.

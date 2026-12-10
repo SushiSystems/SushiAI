@@ -9,7 +9,7 @@
 How SushiAI trains and runs a decoder-only transformer on text, and an encoder that answers
 typed questions in one forward pass: the second domain after vision, laid out as [`DOMAIN_MODULES.md`](../DOMAIN_MODULES/README.md) lays out a domain.
 
-## Decision
+## Solution
 
 Made by the owner on 2026-10-11.
 
@@ -21,6 +21,10 @@ Made by the owner on 2026-10-11.
 | Several machines | Training across the owner's five machines through SushiRuntime's distributed layer is wanted. Its design is [`LAYERED_EXECUTION.md`](../LAYERED_EXECUTION/README.md) |
 | Mixture of experts | Asked about. Phase 7 below; possible on one machine with the operations phases 1 and 2 add |
 | Decision model | A non-autoregressive model that answers typed questions about a text, of the kind TypeSafe AI's Jev is; the owner will use it in his games. Phase 6 below |
+
+## Literature review
+
+None.
 
 ## Design
 

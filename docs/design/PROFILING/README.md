@@ -1,6 +1,6 @@
 # Profiling
 
-**Status:** Open — P1 to P5 planned, code not yet written; P6 waits on their build
+**Status:** Open — phases 1 to 5 planned, code not yet written; phase 6 waits on their build
 **About:** How SushiAI measures where a training step and an inference batch spend their time, through SushiProfiler alone, down to the IR node each kernel belongs to.
 **Modules:** modules/layers/train, modules/vision/training
 
@@ -13,7 +13,7 @@ SushiRuntime's `RunReport`, which does not carry them, and only when the caller 
 session times its own stages with a private stopwatch. No host phase of a step is timed, and no
 kernel can be traced back to the IR node that emitted it.
 
-## Decision
+## Solution
 
 The owner, 2026-10-26: everything that profiles leaves the libraries for SushiProfiler, and the
 engineering decisions are the orchestrator's. The rulings:
@@ -28,6 +28,10 @@ engineering decisions are the orchestrator's. The rulings:
 | The session | Lives in the programs, not in the library: `--profile <config.json>` on `sushiai_train` and `sushiai_inference`, forwarded by `sa train --profile` and `sa inference --profile`; absent, no session opens and every gate stays closed |
 | Reading records | `sa profile <args>` forwards to SushiProfiler's `sp` |
 | Dependencies | SushiProfiler v0.2.0, SushiRuntime and SushiBLAS are consumed as prebuilt packages through `find_package(<Name> CONFIG REQUIRED)` |
+
+## Literature review
+
+None.
 
 ## Design
 
@@ -48,12 +52,12 @@ A record of one profiled run answers three questions:
 
 | Id | Phase | State |
 | --- | --- | --- |
-| P1 | The `profile` module, its options and the SushiProfiler package | planned |
-| P2 | Zones and periods in training, inference, compilation and the eager session; the library's own timing removed | planned |
-| P3 | Graph labels and node origins from lowering | planned |
-| P4 | The programs' `--profile` session and `sa profile` | planned |
-| P5 | SushiRuntime and SushiBLAS consumed as packages | planned |
-| P6 | Where a YOLOv5n step goes, written up from two records | planned |
+| 1 | The `profile` module, its options and the SushiProfiler package | planned |
+| 2 | Zones and periods in training, inference, compilation and the eager session; the library's own timing removed | planned |
+| 3 | Graph labels and node origins from lowering | planned |
+| 4 | The programs' `--profile` session and `sa profile` | planned |
+| 5 | SushiRuntime and SushiBLAS consumed as packages | planned |
+| 6 | Where a YOLOv5n step goes, written up from two records | planned |
 
 ## Open questions
 

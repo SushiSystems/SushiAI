@@ -1,6 +1,6 @@
 # Export
 
-**Status:** Phase E1 building, E2 to E4 planned; the rulings of 2026-11-24 are recorded in
+**Status:** Phase 10 building, phases 11 to 13 planned; the rulings of 2026-11-24 are recorded in
 section 9 of `docs/agent/2026_11_24_MODEL_EXPORT/SPEC.md`
 
 `sushiai import` turns another framework's files into `model.json`, `weights.sushi` and
@@ -39,10 +39,10 @@ section 9.
 
 | Subject | Ruling |
 | --- | --- |
-| Design home | This page and phases E1 to E4 of MODEL_IMPORT |
+| Design home | This page and phases 10 to 13 of MODEL_IMPORT |
 | Dependencies | None outside the repository; each writer is tested against its own reader |
 | What is exported | Only what the importer of the same format reads back |
-| Composite vision rows | Refused in ONNX and Caffe in E1 to E4; a lowering per block is a later decision |
+| Composite vision rows | Refused in ONNX and Caffe in phases 10 to 13; a lowering per block is a later decision |
 | Ultralytics `.pt` | Not written; the PyTorch state dictionary is offered instead |
 | `num_batches_tracked` | Not written, with a note |
 | Values a format cannot state | A note each, and the export goes on |
@@ -66,9 +66,9 @@ weight.
 
 | Id | Delivers | Proven by |
 | --- | --- | --- |
-| E1 | The export door and the weight writers: `sushiai export weights` to safetensors and PyTorch | A model of a convolution, a depthwise convolution, a normalisation and a linear row read back by `import_state_weights` bit for bit |
-| E2 | The ONNX exporter | `silu_resize.onnx` imported, exported and imported again to the same model text and tensors |
-| E3 | The Caffe exporter | The LeNet fixture through the same round trip |
-| E4 | The Darknet exporter | A `.cfg` and `.weights` written by the test through the same round trip |
+| 10 | The export door and the weight writers: `sushiai export weights` to safetensors and PyTorch | A model of a convolution, a depthwise convolution, a normalisation and a linear row read back by `import_state_weights` bit for bit |
+| 11 | The ONNX exporter | `silu_resize.onnx` imported, exported and imported again to the same model text and tensors |
+| 12 | The Caffe exporter | The LeNet fixture through the same round trip |
+| 13 | The Darknet exporter | A `.cfg` and `.weights` written by the test through the same round trip |
 
 When `modules/vision/exporters` exists, it joins the topic's `**Modules:**` line.
