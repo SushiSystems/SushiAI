@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-10 — dependencies: Moved the pins to SushiRuntime v0.8.0, SushiBLAS v0.4.0 and SushiLog v0.5.3; SushiProfiler stays at v0.5.2 (`cli/sushistack.deps.toml`, `.github/workflows/ci.yml`).
 - 2026-12-10 — tooling: Required sushicore 0.24.0, which removes the pre-commit hook (`cli/pyproject.toml`, `tools/settings.py`).
 - 2026-12-10 — tools: Removed the pre-commit hook; the checkers run through `python -m sushicore.tools check .` and CI, and the commit-msg hook stays (`tools/hooks/`).
 - 2026-12-10 — tooling: Dropped the `Backlog:` commit line, set the tooling minimum to sushicore 0.23.0 and renumbered the design phases 1 to n (`tools/settings.py`, `docs/design/`).

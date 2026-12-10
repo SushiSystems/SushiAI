@@ -34,9 +34,9 @@ concurrency:
 
 env:
   # The sibling release tags a pre-merge build checks out.
-  SUSHIRUNTIME_REF: v0.7.2
-  SUSHIBLAS_REF: v0.3.1
-  SUSHILOG_REF: v0.5.2
+  SUSHIRUNTIME_REF: v0.8.0
+  SUSHIBLAS_REF: v0.4.0
+  SUSHILOG_REF: v0.5.3
   SUSHIPROFILER_REF: v0.5.2
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_MAXSIZE: 2G

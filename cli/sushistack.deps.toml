@@ -35,8 +35,8 @@ depends_on = ["sushilog", "sushiprofiler", "sushiruntime", "sushiblas"]
 # SushiLog, the one logger of the process, and SushiProfiler, the stack's one profiler. sa builds a
 # package of each at the tag pinned here, or reuses one, and hands CMake its config folder.
 [sushisystems.sushilog]
-version = "v0.5.2"
-commit  = "79128e8ceea0a81751fa19801e0b1130e94d8659"
+version = "v0.5.3"
+commit  = "473a594bffeeaac5fdceff2bfc8deb515b3126d2"
 
 [sushisystems.sushiprofiler]
 version = "v0.5.2"
@@ -44,13 +44,13 @@ commit  = "cc871c113748646c07ccc42034dd4143826fa610"
 
 # SushiRuntime, the task graph and devices. The CLI builds or reuses its package at this tag, so no checkout beside this one is needed.
 [sushisystems.sushiruntime]
-version = "v0.7.2"
-commit  = "d13cd4e9740d57a12c784ad49615e5eed2a6a640"
+version = "v0.8.0"
+commit  = "fa6a7cab76b68621649159d13fac39767e0b7115"
 
 # SushiBLAS, the tensor and BLAS engine, pinned the same way.
 [sushisystems.sushiblas]
-version = "v0.3.1"
-commit  = "10c733c7355ea39579de6c2104311e45785d4e12"
+version = "v0.4.0"
+commit  = "bfacb591d605c40a5b2dc3eea77f0690c9b82aa8"
 
 [nlohmann-json]
 description   = "Header-only JSON parser. Read by modules/core/config/source/*.cpp alone, to turn a configuration file into Config::Value; the library's name appears in no public header, so it links PRIVATE and no consumer of SushiAI inherits it."
