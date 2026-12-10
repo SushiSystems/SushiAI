@@ -151,7 +151,7 @@ def build(
     epilog="sa test  # Run the small and medium tests\n"
            "sa test --label small\n"
            "sa test --type release  # Test build/default-release\n"
-           "sa test --filter Small_Version --repeat 5  # Hunt a flaky test",
+           "sa test --filter 'Small_Version.*' --repeat 5  # Hunt a flaky test",
 )
 def test(
     suite: Suite = typer.Option(
@@ -160,7 +160,7 @@ def test(
              "without the quarantined, 'all' runs every CTest test, and 'package' runs "
              "none of them and builds tests/package/ against a fresh install prefix."),
     filter: Optional[str] = typer.Option(
-        None, "--filter", "-f", help="ctest -R regex over 'Suite.Case' test names."),
+        None, "--filter", "-f", help="GoogleTest filter over 'Suite.Case' names, such as 'Small_Version.*'."),
     repeat: int = typer.Option(
         0, "--repeat", "-r", min=0,
         help="Re-run each test up to N times, stopping on the first failure "
