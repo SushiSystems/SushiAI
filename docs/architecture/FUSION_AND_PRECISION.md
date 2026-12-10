@@ -62,8 +62,8 @@ and the catalog's `static_assert` consult it:
 | tanh | its output | yes | any |
 | GELU | its **input** | yes, **with a spill** | one that writes the pre-activation to a second output |
 
-`K_ACTIVATIONS` has two more rows, LeakyReLU (reads its output) and SiLU (reads
-its input). No catalog entry folds either.
+`K_ACTIVATIONS` has three more rows, LeakyReLU (reads its output), SiLU and
+Softplus (both read their input). No catalog entry folds any of them.
 
 ReLU moved from reading its input to reading its output as part of this work,
 and that is a substitution rather than an approximation: SushiBLAS's
@@ -113,7 +113,7 @@ still fails the build for a hypothetical `GEMM_BIAS_SILU` added without an
 auxiliary write.
 
 Under a narrowing precision policy the entry is unreachable, and deliberately
-so; see §6.2.
+so; see §5.3.
 
 ### The cost the epilogue carried
 
@@ -166,7 +166,7 @@ The wall clock has **two terms, and only one of them is an improvement**:
 Break-even is therefore around **5 000 steps** on this machine, and the demo's
 default 128-step run sits far below it, with fusion on it is about 1.9x slower
 in wall clock while issuing 29% fewer kernels. AOT device targeting
-(`SB_SYCL_TARGETS`) is what moves that term to build time. This is recorded
+(`sa build --sycl-targets`) is what moves that term to build time. This is recorded
 here rather than quietly omitted because a fusion pass is exactly the kind of
 change whose headline number invites reporting only the favourable half.
 
@@ -219,7 +219,7 @@ matches no entry. Under a narrowing policy a GELU layer therefore folds to
 `gemm+bias` and the activation runs on its own: exactly as it did before the
 entry existed, and `narrows_under_mixed_precision` answers false for both
 `K_GELU` and `K_GEMM_BIAS_GELU` so the two halves cannot drift.
-`Medium_MixedPrecisionRegressions.AGELULayerIsNotFoldedUnderANarrowingPolicy` pins it.
+`Small_MixedPrecisionGelu.AGELULayerIsNotFoldedUnderANarrowingPolicy` pins it.
 
 **Where the pass runs, and why exactly there.** Between `differentiate()` and
 `fuse()`. After differentiation, because a backward node needs casting as much
@@ -243,7 +243,7 @@ fp16 matrix unit, so half arithmetic is emulated and `--precision mixed` is
 several times *slower* than fp32. No timing gate exists for it and none should
 until the hardware does. What is real and tested is that the graph carries the
 right types, that the masters stay fp32, and that the model still learns: see
-[README.md § Mixed precision](../guides/DEMO.md#mixed-precision-what---precision-mixed-does-and-what-it-is-worth-here)
+[DEMO.md § Mixed precision](../guides/DEMO.md#mixed-precision-what---precision-mixed-does-and-what-it-is-worth-here)
 for the measured loss curves both ways.
 
 **Loss scaling is here too, and it is `optim/loss_scaler.hpp`.** The backward

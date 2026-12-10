@@ -90,7 +90,7 @@ against `NN::parameter_elements` on a model of `D = 16`; no run has counted this
 - `"dropout"` rows are left out: a compiled step replays one recorded mask, so a model that
   states a rate trains without dropout today. See `docs/design/LANGUAGE/README.md`.
 - The training file states no `schedule`.
-  [`docs/guides/CLI_GUIDE.md`](../../../docs/guides/CLI_GUIDE.md) documents the key.
+  [`docs/guides/RUNNING_MODELS.md`](../../../docs/guides/RUNNING_MODELS.md) documents the key.
 - One batch holds 32 windows of 256 ids, and its logits are `32 * 256 * 4096` floats, which
   is 128 MiB before the gradients.
 - An unknown key in any block is an error.

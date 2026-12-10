@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-11 — docs: Checked the manual against the code, removed the README's code fragment, which did not compile, and corrected the false statements about the C++ standard, dependencies and commands (`README.md`, `docs/`).
 - 2026-12-10 — tests: Cut the depthwise convolution gradient check to two channels, since three took 5.1 s alone in CI, over the 5 s limit (`test_gradients.cpp`).
 - 2026-12-10 — ci: Raised the build jobs to 150 minutes and ThreadSanitizer to 180, since a cold build alone takes about 70 (`.github/workflows/ci.yml`).
 - 2026-12-10 — cli: Made `sa test` and `sa run` keep the SYCL runtime's persistent kernel cache in the build tree, and let the three program tests run 120 s so a cold first compile can finish (`sycl_jit_cache.py`).

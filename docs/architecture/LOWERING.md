@@ -152,8 +152,8 @@ Ordering needs no new machinery: every call declares the bytes it reads and
 writes, so the tracker already sees that the update reads the gradients the
 backward pass wrote and writes the parameters the forward pass read.
 
-Two guarantees hold this down, both in the regression tier
-(`tests/layers/train/test_trainer/test_fused_optimizer.cpp`): the fused kernel and
+Two guarantees hold this down, both tested in
+`tests/layers/train/test_trainer/test_fused_optimizer.cpp`: the fused kernel and
 the separate operations agree **byte for byte** (they can, because the whole
 stack builds with `-ffp-contract=off` and every expression keeps the operand
 order of the kernel it replaced), and folding the update into the plan changes

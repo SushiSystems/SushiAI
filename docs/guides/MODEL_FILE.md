@@ -123,7 +123,7 @@ Each entry names a row with `node`, an absolute row index.
 `name` without `port` is an error, and so is a `port` or a `name` that is an empty string. A file
 without `outputs` publishes every port of its last row.
 
-### `task`
+### The input object
 
 `input` may state `"dtype"`: `"float32"`, which is the default, or `"int32"` for a model whose
 first row is an `embedding`. A `language_head` row may state `"tie"` with a row reference in
@@ -151,6 +151,8 @@ a `std` or `"bgr"` needs a 3-channel input; `scale` alone applies to any channel
 "input": { "shape": [800, 1440, 3], "fit": "letterbox",
            "normalise": { "mean": [0.485, 0.456, 0.406], "std": [0.229, 0.224, 0.225] } }
 ```
+
+### `task`
 
 `task` says what the published outputs mean, for a model whose rows alone do not: a detector's
 anchors, the coding of its heads and its suppression. It is an object, and `type` names the

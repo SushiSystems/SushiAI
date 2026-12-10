@@ -168,8 +168,8 @@ from the offset taken before the compile and prints and writes the report.
 
 `test` and `run` take the tree from `--type` and `--sanitize`. The commands that forward their
 arguments to a program, `train`, `inference`, `import`, `tokenize` and `demo`, would take any
-option of their own as the program's, so they read the default tree. `clean` removes `build/`
-whole, the gate's state and the generated docs with the trees.
+option of their own as the program's, so they read the default tree. `clean` removes the build
+trees its filters select, and only with `--yes`; the rest of `build/` stays.
 
 ### Sizes and CTest labels
 
@@ -178,8 +178,8 @@ that each run the program with `GTEST_TOTAL_SHARDS` and `GTEST_SHARD_INDEX`, and
 the CTest label of its size, `small`, `medium` or `large`, from the GTest suite-name prefix, with
 the size's timeout per case. The cases of a size named in `SUSHIAI_QUARANTINED_TESTS` run in a
 test of their own that carries `quarantined` beside the size. A shard is named
-`<program>.<size>_shard_<i>of<N>`, so `--filter` selects shards; a single case runs through
-`sa run <program> -- --gtest_filter=<Suite.Case>`. The `Suite` enum lists those labels, and `sa test --label` takes one.
+`<program>.<size>_shard_<i>of<N>`; `--filter` is a GoogleTest filter that narrows the cases the
+shards run. The `Suite` enum lists those labels, and `sa test --label` takes one.
 
 `_SUITE_LABEL_REGEX` maps each label to the regex `ctest -L` receives. `gating`, the default, is
 an alternation over `small` and `medium`, and its run also passes `-LE quarantined`. `all`

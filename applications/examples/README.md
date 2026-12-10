@@ -1,11 +1,11 @@
 # examples
 
-Two programs and two configuration folders.
+Two programs under `source/` and one configuration folder per example.
 
 | Path | What it is |
 | --- | --- |
-| `example.cpp` | A teaching file: one training run, read top to bottom |
-| `demo_mlp.cpp` | The program behind `sa demo mlp` |
+| `source/example.cpp` | A teaching file: one training run, read top to bottom |
+| `source/demo_mlp.cpp` | The program behind `sa demo mlp` |
 | [`heavy_mlp/`](heavy_mlp/README.md) | Three JSON files for `sushiai train` and `sushiai inference`: a deep MLP on the rings dataset |
 | [`yolov7_tiny/`](yolov7_tiny/README.md) | A training file for a detector over a YOLO-layout folder; it waits on `sushiai import darknet` for its model and weights |
 | [`yolov4_tiny/`](yolov4_tiny/README.md) | A training and an evaluation file for a YOLOv4-tiny model that `sa import darknet` writes |
@@ -14,6 +14,10 @@ Two programs and two configuration folders.
 | [`tiny_decoder/`](tiny_decoder/README.md) | A decoder of 10.5 million parameters over a tokenised corpus, with its model, training and generation files |
 | [`decision_model/`](decision_model/README.md) | An encoder with a choice head, a yes-or-no head and a number head, with its model and training files at the test extents |
 | [`mnist_cnn/`](mnist_cnn/README.md) | Three JSON files for the same two commands: a convolutional network on MNIST |
+| [`yolov5n/`](yolov5n/README.md) | The YOLOv5n detector as a model file, with its training and evaluation files |
+| [`yolov8n/`](yolov8n/README.md) | The YOLOv8n detector as a model file, with its training and evaluation files |
+| [`yolo11n/`](yolo11n/README.md) | The YOLO11n detector as a model file, with its training and evaluation files |
+| [`yolo26/`](yolo26/README.md) | The YOLO26n detector as a model file, with its training and evaluation files |
 
 The sections below hold the reasoning that the source files cite.
 
@@ -28,7 +32,7 @@ The model is an aggregate list. A parameter is discoverable because the aggregat
 it; nothing has to remember to register it.
 
 Tracing the forward pass, adding cross-entropy and differentiating are all IR-to-IR
-transforms. No device work happens until the `Trainer` is constructed. Its constructor lowers
+transforms. No device work happens until the `Trainer` is made. `Trainer::make` lowers
 and compiles the step, which is the only compile of the run, and the report printed at the
 end has to agree: the program exits with a failure when the compile count is not 1.
 
@@ -44,7 +48,7 @@ distracts from the six steps of a training run.
 
 `demo_mlp.cpp` is a product surface. `sa demo mlp` is a supported command: its flags and its
 printed lines are a contract, `tests/CMakeLists.txt` pins the compile-count line so the demo
-cannot rot unnoticed, and `docs/README.md` quotes its real output.
+cannot rot unnoticed, and `docs/guides/DEMO.md` quotes its real output.
 
 Pointing the CLI at the example binary would make every edit to a teaching file a change to
 a shipped command, and would leave the demo with no flags at all. One extra translation unit
@@ -53,9 +57,10 @@ is the price of keeping those two lifecycles apart.
 ### Data source
 
 The demo trains on MNIST when the training split's IDX files are present, and on the seeded
-synthetic problem otherwise. Both paths come from `modules/core/data/include/SushiAI/data/dataset.hpp`, where
-the absence of the IDX files is not an error. The demo only chooses between the two and
-records which one it got.
+synthetic problem otherwise. The synthetic data comes from
+`modules/core/data/include/SushiAI/data/dataset.hpp` and the MNIST loader from
+`modules/vision/datasets/include/SushiAI/vision/datasets/mnist.hpp`. The demo chooses between the
+two and records which one it got.
 
 `DataChoice` carries the provenance note together with the dataset. "Which data did this run
 see" is the first question anyone asks of a training number, and the answer must come from
@@ -79,7 +84,7 @@ the A/B that shows what the entry buys.
 
 ### Settings and their defaults
 
-The defaults reproduce the run quoted in `docs/README.md`, so `sa demo mlp` with no flags is
+The defaults reproduce the run quoted in `docs/guides/DEMO.md`, so `sa demo mlp` with no flags is
 the run the documentation describes.
 
 `learning_rate` is a `std::optional` and not a 0 sentinel, so `--lr 0` is a rejected value
@@ -87,7 +92,7 @@ and not a silent request for the default.
 
 `fusion` is a flag and not a rebuild. The fused and unfused paths are supposed to produce the
 same numbers and differ only in launch count, and the way to show that is to run both from
-one binary against one SushiBLAS. Anyone reproducing the figures in `docs/README.md` needs
+one binary against one SushiBLAS. Anyone reproducing the figures in `docs/guides/DEMO.md` needs
 the same measurement.
 
 `without` is the per-form half of `--fusion`. Fusion's payoff is a launch count, and a launch
@@ -95,7 +100,7 @@ count is worth something only if the wall clock agrees. Switching one form off a
 again is how a user finds out which catalog entry pays on their model and their device.
 
 `mixed_precision` is off by default, and the default carries weight: every number the demo
-prints, and every number quoted in `docs/README.md`, is an fp32 number, and the existence of
+prints, and every number quoted for the default run, is an fp32 number, and the existence of
 mixed precision must not move them. It is a flag for the same reason `--fusion` is one: the
 question is what the difference is on one machine, one dataset and one seed, and only two
 runs of the same binary answer it. The development machine has no low-precision matrix unit,

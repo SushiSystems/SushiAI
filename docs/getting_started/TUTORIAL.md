@@ -33,16 +33,9 @@ loss is an IR rewrite rather than a callback.
 
 ## 2. Getting it to build
 
-You need a SYCL toolchain and the two libraries below, which `sa setup` provisions;
-[`INSTALL.md`](INSTALL.md) gives the standalone and the SushiHub route:
-
-```
-<workspace>/
-  sushiai/          # you are here
-
-sushiruntime, the backbone, and sushiblas, the tensor + BLAS engine, are fetched at the pinned
-tags, or used from a checkout beside sushiai when there is one.
-```
+You need a SYCL toolchain, SushiRuntime and SushiBLAS, which `sa setup` provisions;
+[`INSTALL.md`](INSTALL.md) gives the standalone and the SushiHub route. The libraries are fetched
+at the pinned tags, or used from a checkout beside this one when there is one.
 
 ```bash
 pip install -e ./cli     # puts `sa` and `sushiai` on your PATH
@@ -52,26 +45,16 @@ sa config                # shows what the CLI resolved, and where each value cam
 
 `sa setup` covers this checkout; with SushiHub, `hub install` provisions several at once.
 
-`sa build` builds a package of each sibling the first time and reuses it afterwards. If a
-checkout cannot be found, it fails immediately and names which one. `sa config` is the first
-thing to run when that happens.
+`sa build` builds a package of each Sushi library the first time and reuses it afterwards.
+`sa config` is the first thing to run when it cannot find one.
 
 ```bash
 sa build
 sa test --label all
 ```
 
-On 2026-10-09 the suite held **1803 cases in 121 suites, all passing**. Every
-one is SushiAI's own: SushiBLAS is still compiled from source via
-`add_subdirectory`, but it builds its tests only when it is the top-level
-project (`SB_BUILD_TESTS`), so none of them enter this tree.
-
-`sa test` starts one process per case through CTest. Each tier links the tests of its
-modules into one program, `sushiai_<tier>_tests`, and `sa run` runs one of them in one process.
-
-> **A warning about `sa clean --yes`.** It exists, and on most machines you should not
-> reach for it. Because SushiBLAS is compiled from source here, a clean build of
-> SushiAI is a clean build of two projects.
+`sa test` runs the cases through CTest in shards. Each tier links the tests of its modules into
+one program, `sushiai_<tier>_tests`, and `sa run` runs one of them in one process.
 
 ---
 
@@ -253,9 +236,9 @@ struct MyOffset
                               const sa::Graph::Traced& input)
     {
         SA_TRY_ASSIGN(const sa::Graph::ValueID x, input);
-        const sa::Graph::ValueID b = offset.declare(
-            builder, sa::Shape{width}, sa::NN::ParameterRole::Bias,
-            width, width, "offset");
+        SA_TRY_ASSIGN(const sa::Graph::ValueID b,
+                      offset.declare(builder, sa::Shape{width}, sa::NN::ParameterRole::Bias,
+                                     width, width, "offset"));
         return builder.bias_add(x, b);
     }
 };
@@ -280,7 +263,7 @@ modes, and they are not symmetric:
 - **Listed but not wired into `forward()`**: caught, by name.
   `bind_parameters` returns `InvalidDescription`: `Parameter 'x' receives no
   gradient. It is not on any path from the loss, so no optimizer could ever
-  move it` (`modules/layers/train/source/trainer.cpp:101`).
+  move it` (`modules/layers/train/source/trainer.cpp`).
 - **Wired into `forward()` but missing from `fields()`**: **not** caught. It is
   declared in the graph, gets no gradient, gets no optimizer slot, and silently
   never trains. No call reports it.
@@ -289,11 +272,11 @@ So the list is the thing to get right. Its virtue is not that omissions are
 detected; it is that there is exactly one list, in the struct, next to the
 member it names.
 
-> The layer above is not just quoted here: it is compiled. `Small_Module`'s
-> `TheTutorialsCustomLayerTracesAndIsWalkable` and
-> `BiasAddAcceptsAFeatureVectorOverABatch` hold the same code and assert
-> the claims this section makes about it, so this sample cannot rot into
-> something that does not build. Edit one, edit the other.
+> The layer above is also compiled: `tests/layers/nn/test_module.cpp` holds it,
+> and `Small_Module`'s `AnOffsetLayerTracesToTheShapeOfItsInput`,
+> `AnOffsetLayerIsWalkable`, `AnOffsetLayerDeclaresItsOffsetAsABias` and
+> `BiasAddAcceptsAFeatureVectorOverABatch` assert what this section says about
+> it. Edit one, edit the other.
 
 If your layer needs an operation the builder does not have, you are adding an
 op, not a layer; see §10.
@@ -345,7 +328,7 @@ entry that folds an input-gradient activation without a spill, or that spills
 the wrong step of the chain: fails the build:
 
 ```
-modules/core/graph/source/fusion.cpp:27: error: static assertion failed ...
+modules/core/graph/source/fusion.cpp: error: static assertion failed ...
 A catalog entry folds an activation whose gradient differentiates at its input,
 without spilling that tensor to an auxiliary output - or it spills the wrong
 step of the chain. ...
@@ -532,7 +515,7 @@ sa docs        # the generated API reference, into build/docs/api-site/html/
 
 The prose docs, in the order they repay reading:
 
-- [README.md](../../README.md): what the library is, and the measured numbers.
+- [README.md](../../README.md): what the library is and how to build it.
 - [ARCHITECTURE.md](../architecture/ARCHITECTURE.md): the pipeline stage by stage.
 - [CLI_GUIDE.md](../guides/CLI_GUIDE.md): every `sa` command in detail.
 - [CONTRIBUTING.md](../CONTRIBUTING.md): the rules a change has to satisfy.

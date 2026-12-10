@@ -12,7 +12,7 @@ their labels, 94.38 percent.
 
 ## The data
 
-The loader in `modules/core/data/source/dataset.cpp` reads the four IDX files under their original names,
+The loader in `modules/vision/datasets/source/mnist.cpp` reads the four IDX files under their original names,
 uncompressed:
 
 | File | Split | Holds |
@@ -98,8 +98,8 @@ the loader takes the first images in file order and drops a final partial batch.
 - Images enter as images. Both data blocks set `"layout": "image"`, so the loader yields one
   `[28, 28, 1]` image per sample, which is the `input.shape` of `model.json`. The default layout,
   `flat`, yields one row of 784 values per sample and does not match this model.
-- There is no batch normalisation layer yet, so the model has none.
+- The model has no batch normalisation layer.
 - The loader scales pixels to the range 0 to 1 and does nothing else: no mean and deviation
   normalisation, no shuffling, no augmentation.
 - An unknown key in any block is an error.
-  [`docs/guides/CLI_GUIDE.md`](../../../docs/guides/CLI_GUIDE.md) documents the schema.
+  [`docs/guides/RUNNING_MODELS.md`](../../../docs/guides/RUNNING_MODELS.md) documents the schema.

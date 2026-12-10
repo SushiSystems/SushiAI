@@ -115,7 +115,7 @@ machine is around 5 000 steps**, and the 128-step run printed above is far
 below it: fusion makes the default demo about 1.9x *slower* in wall clock
 while issuing 29% fewer kernels. That is not a contradiction and it is not
 hidden: it is one-time device-code compilation, it is what AOT targeting
-(`sa build -D SB_SYCL_TARGETS=spir64`) exists to move to build time, and it is
+(`sa build --sycl-targets spir64`) exists to move to build time, and it is
 irrelevant to any training run long enough to be worth doing. The launch count
 is the number this change controls; the wall clock is reported both ways
 because reporting only the favourable half would be dishonest.

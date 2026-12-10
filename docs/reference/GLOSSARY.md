@@ -75,10 +75,10 @@ paths are relative to `include/SushiAI/` of the module that owns them, `modules/
 | --- | --- |
 | SushiStack | The set of repositories: SushiRuntime, SushiBLAS, SushiEngine, SushiAI and the hub |
 | Sibling | A checkout that sits beside this one, such as `../sushiruntime` or `../sushiblas` |
-| D3 | The order a dependency is resolved in: an in-tree CMake target, then an installed package through `find_package`, then a sibling checkout |
+| D3 | The name of the rule for resolving a Sushi library: CMake takes it as a built package through `find_package`, and `sa build` builds that package from a checkout |
 | `sa` | This repository's CLI, also installed as `sushiai` (`cli/`) |
-| Tier | A rank in the module tree: `core`, `layers` or `vision`, lowest first. A module may depend on modules of its own tier or a lower one (`cmake/SushiAILayers.cmake`) |
-| Domain | A tier that is a field of use built on the layers. `vision` is the only one, and no domain may depend on another (`docs/design/DOMAIN_MODULES/README.md`) |
+| Tier | A rank in the module tree: `core`, `layers`, then the domains `vision` and `language` (`cmake/SushiAILayers.cmake`) |
+| Domain | A tier that is a field of use built on the layers: `vision` and `language`. No domain may depend on another (`docs/design/DOMAIN_MODULES/README.md`) |
 | `hub` | The SushiStack workspace CLI, which installs module CLIs and provisions several checkouts |
 | ST, SB, AI | The three tracks of the 2026-08 roadmap, now superseded by `PROGRAMME.md`: stack and CLI wiring, SushiBLAS repair, SushiAI construction. `AI-0` to `AI-7` are the steps of the third (`ROADMAP.md`) |
 | Stage | A phase of `PROGRAMME.md`, 1 to 11; stage n of a past changelog entry or work folder is phase n + 1. Phase 2 is the SushiBLAS v0.1.0 migration; phase 3 is the error contract and naming |

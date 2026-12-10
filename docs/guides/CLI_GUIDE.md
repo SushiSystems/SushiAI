@@ -10,9 +10,8 @@ so you don't have to retype long compiler flags.
 
 - A SYCL 2020 compiler: the bundled intel-llvm `clang++ -fsycl` that SushiStack provisions.
   SushiAI selects no toolchain of its own.
-- CMake 3.20 or newer, 3.22 for the test suite's `gtest_discover_tests`, and GoogleTest.
-- SushiLog, SushiRuntime and SushiBLAS: an in-tree target, an installed `find_package`, or a
-  sibling checkout, as
+- CMake 3.20 or newer, 3.22 for the test suite, and GoogleTest.
+- SushiLog, SushiProfiler, SushiRuntime and SushiBLAS, each as a built package, as
   [ARCHITECTURE.md](../architecture/ARCHITECTURE.md#2-the-sibling-dependency-chain-d3)
   describes.
 - C++17, the one standard the whole stack builds at;
@@ -53,8 +52,7 @@ SushiRuntime and SushiBLAS, which it builds from their checkouts once. The CLI r
 - **`cli/config.toml`**: committed, shared defaults.
 - **`cli/config.local.toml`**: your machine's absolute paths (gitignored).
 
-With sibling `../sushiruntime` and `../sushiblas` checkouts, or inside a
-SushiStack workspace, run `sa setup` once: it provisions the toolchain and
+Run `sa setup` once: it fetches the libraries no checkout provides, provisions the toolchain and
 writes `cli/config.local.toml` for you. With SushiHub, `hub install` does the same for
 several checkouts at once. Run `sa config` to see what the CLI resolved.
 
@@ -161,7 +159,7 @@ sa test                          # small and medium, without the quarantined: th
 sa test --label small
 sa test --label medium
 sa test --label large            # a real GPU or a long run
-sa test --label quarantined      # the intermittent tests KNOWN_ISSUES.md names
+sa test --label quarantined      # the intermittent tests, each with a backlog entry
 sa test --label all              # every CTest test
 sa test --label package          # the out-of-tree package consumer (no CTest)
 sa test --type release           # the tests of build/default-release
@@ -169,7 +167,7 @@ sa test --cli                    # the CLI's own pytest tests, small and medium
 ```
 
 ```bash
-sa test --filter 'Version.*'  # ctest -R regex over 'Suite.Case' test names
+sa test --filter 'Small_Version.*'  # GoogleTest filter over 'Suite.Case' names
 sa test --repeat 5            # re-run each test up to 5x, stop on first failure
 sa test --jobs 3              # run at most 3 tests at once
 ```
@@ -252,11 +250,7 @@ rather than leaving the gap to be discovered. `--filter`, `--repeat` and
 `--jobs` are CTest knobs; passing any of them with `--label package` exits 2 instead of being
 silently ignored.
 
-The consumer compiles at C++17: the same standard as the library, and
-deliberately not SushiBLAS's C++20 consumer. `tests/package/CMakeLists.txt`
-records the measured reason (SushiAI exports out-of-line functions whose
-parameter type is `SushiRuntime::span`, so the C++17/C++20 spelling difference
-reaches the mangled name); see also [INTEGRATION.md](INTEGRATION.md) §3.
+The consumer compiles at C++17, the standard the library is built at.
 
 ## The memory ceiling of `sa test` and `sa run`
 
@@ -308,7 +302,7 @@ one SushiBLAS build. `--no-fuse` takes a form's name exactly as the demo's
 `Fusion` line prints it.
 
 `--activation` picks the hidden layer's nonlinearity, and the two it offers are
-the two *kinds* rather than a sample of the library's four. `relu`, the
+the two *kinds* rather than a sample of the library's activations. `relu`, the
 default, has a gradient that reads its own output, so folding it into the GEMM
 epilogue destroys nothing and needs nothing extra. `gelu` has a gradient that
 reads its **input**, so `gemm+bias+gelu` only exists because its epilogue
@@ -346,7 +340,7 @@ that cost and in which direction.
 **On this machine `--precision mixed` is a correctness switch, not a speed
 one.** There is no fp16 matrix unit here, so half arithmetic is emulated and
 the mixed run is several times slower: see
-[README.md § Mixed precision](DEMO.md#mixed-precision-what---precision-mixed-does-and-what-it-is-worth-here)
+[DEMO.md § Mixed precision](DEMO.md#mixed-precision-what---precision-mixed-does-and-what-it-is-worth-here)
 for the measured figures. What the flag is for is running the two arms from
 one binary and comparing the *loss curves*.
 
@@ -408,10 +402,7 @@ open is named in one error line, with exit code 1.
 the new one when it runs on a terminal, and is removed after 2027-03-25; `SA_NO_DEPRECATION_NOTICE=1`
 silences the notice. `sa run --sort` is the same kind of alias of `sa run --pick`.
 
-It runs Doxygen against the repo-root `Doxyfile`, which is **committed**: for
-a while it was not, and `.gitignore` listed it, so the command reported
-`Doxyfile not found at repo root.` and exited 1 in every fresh checkout.
-sushiruntime commits its own for the same reason.
+It runs Doxygen against `.config/doxygen/Doxyfile`.
 
 Output lands in `build/docs/api-site/html/`, and warnings (every public symbol
 missing a doc comment) in `build/docs/api-site/doxygen-warnings.log`. Both are
@@ -419,9 +410,8 @@ gitignored; the log is where the documentation debt is read off, and
 `WARN_AS_ERROR` is deliberately `NO` so a missing `@param` cannot fail a docs
 build.
 
-Scope is `include/SushiAI` minus `Detail`. Unlike sushiruntime, which curates a
-fluent `api/` subtree, SushiAI has no such split: every installed header is
-surface a consumer writes against.
+Scope is the headers and READMEs under `modules/` and the API reference page, without the
+`Detail` namespaces.
 
 Doxygen itself is an external tool, not vendored: install it or point
 `doxygen_exe` in `cli/config.local.toml` at an existing binary; the command
@@ -462,15 +452,15 @@ sa setup             # provision it
 Provisions what `cli/sushistack.deps.toml` lists, and what the fragments of
 SushiRuntime and SushiBLAS list, into the shared root, `~/.sushisystems` (or
 `SUSHISYSTEMS_HOME`). It then writes the tool paths it found to
-`cli/config.local.toml` and prints the doctor report. It exits 2 and names the
-module when SushiRuntime or SushiBLAS has no checkout.
+`cli/config.local.toml` and prints the doctor report. Before that it fetches each pinned Sushi
+library that no directory or sibling checkout provides.
 
 - `--dry-run` reports what is missing and what would be written, and changes nothing.
 - `--yes` skips the confirmation prompt before the intel/llvm download.
 - `--toolchain <name>` also installs that toolchain. Repeatable.
 - `--no-gpu` skips the GPU toolkit.
 
-`sa setup` covers this one and the two it builds on; with SushiHub, `hub install`
+`sa setup` covers this checkout and the libraries it builds on; with SushiHub, `hub install`
 provisions several checkouts at once.
 
 ## `sa doctor`

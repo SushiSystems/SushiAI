@@ -8,8 +8,8 @@ end to end. It will keep growing section by section: see
 [`PROGRAMME.md`](../design/PROGRAMME/README.md)
 for what's coming and in what order.
 
-> If you only want to *use* the library, the top-level [README.md](../../README.md)
-> is enough.
+> If you only want to *use* the library, start with the
+> [tutorial](../getting_started/TUTORIAL.md).
 
 ---
 
@@ -55,7 +55,7 @@ Two properties are load-bearing and both are asserted by the test suite:
 the step is compiled exactly once no matter how many batches run
 (`CompiledStep::compile_count()`), and the steady state allocates nothing
 (`TensorPool::allocated_bytes()` stops moving after the first step). The
-first of those is additionally pinned in the `regression` tier
+first of those is additionally pinned by a test of its own
 (`tests/layers/train/test_trainer/test_compile_once.cpp`) and in the demo's own
 CTest smoke test, because a recompile-per-step still converges: it just
 quietly pays graph analysis every step, and nothing else would notice.
@@ -71,33 +71,17 @@ separate binary from the `applications/examples/source/example.cpp` teaching fil
 
 ### The whole stack is C++17, and that is not a style choice
 
-SushiAI is built at **C++17**: the standard SushiRuntime and SushiBLAS are
-built to. The three repositories have to agree on one standard, and the reason
-is an ABI, not a preference.
+SushiAI is built at **C++17**, the standard SushiRuntime and SushiBLAS are built to.
+`SushiRuntime::span` (`SushiRuntime/core/span.hpp`) is SushiRuntime's own class at every standard,
+and from C++20 it also converts from and to `std::span`. `tests/package/` builds its consumer at
+C++17; no test builds one at a later standard. See
+[INTEGRATION.md §3](../guides/INTEGRATION.md#3-what-you-inherit-and-what-you-must-supply).
 
-`SushiRuntime::span` (`SushiRuntime/core/span.hpp`) *is* `std::span` when
-`__cplusplus >= 202002L` and SushiRuntime's own C++17 shim otherwise. That
-branch is taken per translation unit and it reaches the mangled name of every
-function that takes one. SushiAI compiled at C++20 over siblings compiled at
-C++17 put the two halves of one build on opposite sides of it: the same
-mismatch that moved SushiBLAS down first
-([its ARCHITECTURE §1](https://github.com/SushiSystems/SushiBLAS/blob/main/docs/ARCHITECTURE.md#1-what-sushiblas-is)).
-SushiAI was the last repository still above the line, so the stack now agrees.
-
-The library's own API did not change: the same functions take the same
-arguments spelled the same way, and a *header-only* use compiles under either
-standard. What did change is the linkage of the out-of-line entry points whose
-parameter type is a span: `Autograd::differentiate`,
-`allocate_tensor`, `Optim::StepScalars::write`, the `Autograd`
-gradcheck entry points. Those now export the shim's mangling, so a consumer
-must be at C++17 too; `tests/package/` says so in a comment, with the two
-symbols side by side. See [INTEGRATION.md §3](../guides/INTEGRATION.md#3-what-you-inherit-and-what-you-must-supply).
-
-The pieces C++20 had been supplying are C++17 spellings now:
+Where C++20 would have supplied a feature, the library spells it in C++17:
 
 | was | is | where |
 |---|---|---|
-| `std::span` | `SushiRuntime::span` | 105 sites across 31 files: the same type wherever `std::span` exists |
+| `std::span` | `SushiRuntime::span` | the span of every public signature |
 | `std::format` | `SushiLog::format_text` | `SA_FAIL_IF`, `SA_FATAL_IF` and every report/diagnostic string |
 | `concept Module` / `ModuleContainer` | `constexpr bool` variable templates over `std::void_t` detectors | `nn/module.hpp` |
 | `template<Module... Ls>` | `template<typename... Ls>` + a `static_assert` fold | `nn/layers.hpp`'s `Sequential` |
@@ -148,7 +132,8 @@ Each module is declared by `sushiai_add_module()`, called from its own `CMakeLis
 `sushiai_add_library()` archives the modules of a tier into one library. Both functions are in
 `cmake/SushiAIModule.cmake`, and `cmake/SushiAILayers.cmake` holds the tier table: the tier of each
 module, and the library each tier is archived into. The `core` and `layers` tiers form the
-`sushiai` library, and the `vision` domain forms `sushiai_vision`, which links `sushiai`.
+`sushiai` library, and the `vision` and `language` domains form `sushiai_vision` and
+`sushiai_language`.
 
 ```cmake
 sushiai_add_module(NAME graph TIER core
@@ -161,8 +146,8 @@ sushiai_add_library(NAME sushiai EXPORT_NAME sushiai
 ```
 
 A module's or test program's `DEVICE_SOURCES` name the `SOURCES` that instantiate a device
-kernel, today the two elementwise lowerings of `graph`, the three optimizer steps of `optim` and
-one test of `eager`. On the intel-llvm path only those compile with `-fsycl` and the options of
+kernel, such as the five lowering files of `graph` that do and the three optimizer steps of
+`optim`. On the intel-llvm path only those compile with `-fsycl` and the options of
 `SushiBLAS::device_code`; every other unit compiles for the host with the SYCL headers that
 `SushiBLAS::sushiblas` publishes. A unit that submits a kernel and is left off the list fails at
 compile time or at run time, so `tools/layering/check_device_sources.py` checks the list.
@@ -415,13 +400,10 @@ These sections have pages of their own:
 
 ## 7. What's not here yet
 
-Open work is listed in one place,
-[`REMAINING_WORK.md`](../backlog/README.md): the scratch rules of the rows that have none, the
-log-softmax and `K_NLL_LOSS` fusions, the two batch copies, the standalone `K_LOG_SOFTMAX` rule, the
-whole-step overflow skip, bfloat16, the `Dataset` and `Trainer` seams, and the demo's reference
-loss curve and timing table. What behaves wrongly or narrowly today, including why `gradcheck`
-does not verify a mixed-precision graph, is in
-[`KNOWN_ISSUES.md`](../backlog/README.md).
+Open work is in the [backlog](../backlog/README.md), read with `sa backlog list`. It includes the
+scratch rules of the rows that have none, the log-softmax and `K_NLL_LOSS` fusions, the two batch
+copies, the whole-step overflow skip and bfloat16. Why `gradcheck` does not verify a
+mixed-precision graph is recorded there too.
 
 The retired 2025-06 prototype (`core/tensor.h`, eager autograd, CUDA-only)
 is **not** a migration source for any of
@@ -430,60 +412,39 @@ ported, at AI-0. See the master plan for the actual sequencing.
 
 ## Project layout
 
-
 ```
-CMakeLists.txt          Project, options and add_subdirectory; no logic
-cmake/
-  Vcpkg.cmake            (Windows) locate vcpkg + set the toolchain file
-  Toolchain.cmake        pick the default SYCL compiler before project()'s probe
-  Runtime.cmake          D3 resolution -> SushiRuntime::SushiRuntime
-  BLAS.cmake             D3 resolution -> SushiBLAS::sushiblas
+CMakeLists.txt           Project, options and add_subdirectory; no logic
+cmake/                   One file per stage of the configure
+  Log.cmake  Profiler.cmake  Runtime.cmake  BLAS.cmake   find_package of each Sushi library
   SushiAIModule.cmake    sushiai_add_module(), sushiai_add_library()
   SushiAILayers.cmake    the tier table: each module's tier and library
   SushiAISyclTarget.cmake        the SYCL policy
-  SushiAIBuildPolicy.cmake       composes warnings/perf/sanitizers
-  SushiAICompilerWarnings.cmake
-  SushiAIOptimization.cmake
-  SushiAISanitizers.cmake
+  SushiAITestProgram.cmake       the test programs and their CTest shards
   SushiAIConfig.cmake.in         find_package(SushiAI) package config
-modules/                 One folder per module, grouped by tier
+modules/<tier>/<module>/ One folder per module: CMakeLists.txt, include/, source/, README.md
   core/                  The tier that knows no layer type and no domain
-    core/                Vocabulary (common, ops, shape, allocation) and the failure contract
-    version/             The SUSHIAI_VERSION_* macros
-    graph/               The IR, its builder, the passes, TensorPool, the lowering to SushiBLAS
-    autograd/            Differentiation and gradient checking
-    config/              Config::Value, the registry lookup, the model and training schemas
-    optim/               SGD and AdamW, their registry and the loss scaler
-    data/                The Dataset seam, its registry and the materialised dataset
-    eager/               The eager front end: scope tracing, partitioning and the session that runs a step
   layers/                The layers, and what trains, saves and loads a model of them
-    nn/                  Parameters, the Module contract, layers, losses, init, the runtime path
-    io/                  The SACP checkpoint: the byte format and the binding
-    train/               The training loop, its run report and the objective
-    umbrella/            SushiAI.hpp, the master header of the sushiai library
-  vision/                The vision domain, library sushiai_vision; it reads core and layers only
-    imaging/  detect/  blocks/  datasets/  registration/  umbrella/
-  <tier>/<module>/       Each module has CMakeLists.txt, include/, source/ and tests/, and a
-                         README.md where one is written
+  vision/                The vision domain, library sushiai_vision
+  language/              The language domain, library sushiai_language
 applications/
-  programs/source/       train.cpp (sushiai train), inference.cpp (sushiai inference), registries
+  programs/source/       The programs behind sushiai train, inference, import, export, tokenize
   examples/source/       example.cpp, a teaching file; demo_mlp.cpp, the program behind sa demo mlp
-  examples/heavy_mlp/  mnist_cnn/  yolo26/    One folder per example: its README and its JSON
-tests/                   Tests that cross module boundaries
-  common/                Process-global RuntimeContext and per-test Engine support
-  unit/  integration/  regression/    The three suite tiers
+  examples/<name>/       One folder per example: its README and its JSON
+tests/
+  <tier>/<module>/       The tests of each module
+  applications/          The tests of the programs
+  support/               Headers the tests share
   package/               Out-of-tree find_package(SushiAI) consumer
-  fixtures/              Model, evaluation and training fixtures; the YOLO26 reference tensors
 cli/                     Python `sa` / `sushiai` CLI package (Typer + rich)
+tools/                   The repository's checkers
 docs/
-  README.md                  Documentation manual index
-  CONTRIBUTING.md            Contribution guidelines and coding standards
-  DOCUMENTATION_STYLE_GUIDE.md  Documentation style and placement rules
-  getting_started/           Tutorials and onboarding guides
-  architecture/              System architecture and compilation pipeline
-  guides/                    CLI guide and downstream integration guide
-  reference/                 API reference, glossary, known issues, changelog
-  design/                    Active design documents, roadmaps, single backlog
-  agent/                     One dated folder per piece of agent work
-  archive/                   Finished material, frozen
+  README.md              Documentation manual index
+  getting_started/       Install, tutorial and how it works
+  architecture/          This chapter
+  guides/                CLI, running models, integration and the other guides
+  reference/             API reference, glossary, changelog
+  design/                Design topics
+  backlog/               Open work and known issues
+  agent/                 One dated folder per piece of agent work
+  archive/               Finished material, frozen
 ```

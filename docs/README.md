@@ -13,7 +13,7 @@ the manual.
 | [Fusion and precision](architecture/FUSION_AND_PRECISION.md) | Fusion over a catalog and mixed precision in the IR |
 | [Models and packaging](architecture/MODELS_AND_PACKAGING.md) | The model file, its driver, the registries, checkpoints and packaging |
 | [CLI guide](guides/CLI_GUIDE.md) | The `sa` commands that build, test, run and diagnose |
-| [Running models](guides/RUNNING_MODELS.md) | `sushiai train`, `inference`, `import` and `tokenize` |
+| [Running models](guides/RUNNING_MODELS.md) | `sushiai train`, `inference`, `import`, `export` and `tokenize` |
 | [Profiling a run](guides/PROFILING.md) | `--profile` on `train` and `inference`, what a record holds and `sa profile` |
 | [Demo](guides/DEMO.md) | What `sa demo mlp` prints and what each number means |
 | [Integration guide](guides/INTEGRATION.md) | Consuming SushiAI from another CMake project |
@@ -32,8 +32,6 @@ the manual.
 | [Documentation style guide](DOCUMENTATION_STYLE_GUIDE.md) | Where a document goes and how it is written |
 
 READMEs beside the code: [`tools/README.md`](../tools/README.md) for the checkers, and
-[`applications/examples/heavy_mlp/README.md`](../applications/examples/heavy_mlp/README.md) and
-[`applications/examples/mnist_cnn/README.md`](../applications/examples/mnist_cnn/README.md) for the
-two JSON-configured examples.
+[`applications/examples/README.md`](../applications/examples/README.md) for the examples.
 
 Agent work folders are under `agent/`. Finished material is under `archive/` and is not edited.

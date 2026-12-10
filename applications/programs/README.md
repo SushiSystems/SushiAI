@@ -11,7 +11,7 @@ for a detector.
 [`applications/examples/heavy_mlp/`](../examples/heavy_mlp/README.md)
 and [`applications/examples/mnist_cnn/`](../examples/mnist_cnn/README.md) each hold a
 configuration to run
-them with, and [`docs/guides/CLI_GUIDE.md`](../../docs/guides/CLI_GUIDE.md) documents the schema.
+them with, and [`docs/guides/RUNNING_MODELS.md`](../../docs/guides/RUNNING_MODELS.md) documents the schema.
 
 | File | Command |
 | --- | --- |

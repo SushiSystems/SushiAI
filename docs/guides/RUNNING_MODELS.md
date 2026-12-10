@@ -5,10 +5,10 @@ The `sushiai` commands that train, run, import, export and tokenize from files: 
 ## `sushiai train` and `sushiai inference`: config-driven runs
 
 ```bash
-sushiai train      examples/heavy_mlp/train.json
-sushiai inference  examples/heavy_mlp/model.json \
+sushiai train      applications/examples/heavy_mlp/train.json
+sushiai inference  applications/examples/heavy_mlp/model.json \
                    applications/examples/heavy_mlp/heavy_mlp.sushi \
-                   examples/heavy_mlp/eval.json
+                   applications/examples/heavy_mlp/eval.json
 ```
 
 `sa` and `sushiai` are the same program (`cli/pyproject.toml` binds both), so
@@ -81,16 +81,14 @@ closes a way of being silently wrong:
   layer *does* accept. An unknown `type` likewise lists every type the build
   has.
 - **Relative paths resolve against the configuration file's own directory**,
-  not your working directory, so `sushiai train examples/heavy_mlp/train.json`
+  not your working directory, so `sushiai train applications/examples/heavy_mlp/train.json`
   works from the repository root and a configuration directory can be moved
-  without editing what is inside it. This holds for `model`, `weights` and
-  `checkpoint`.
-  The `data` block is passed to its factory as written, so the `directory` of
-  an `mnist` dataset resolves against the working directory of the process.
+  without editing what is inside it. This holds for `model`, `weights`,
+  `checkpoint` and the `root` or `directory` of a `data` block.
 
 ### Starting weights, a schedule and data from files
 
-Seven optional parts of `train.json`:
+Optional parts of `train.json`:
 
 | Key | Holds |
 | --- | --- |
@@ -99,9 +97,9 @@ Seven optional parts of `train.json`:
 | `seed` | An integer of 0 or above, 0 when absent. It seeds the random sites of the training graph, which today are the dropout layers. The `seed` of a `data` block is a different key: it seeds the data |
 | `schedule` | `{ "type": "step", "base_rate": ..., "warmup_iterations": ..., "warmup_power": ..., "steps": [...], "scales": [...] }`. A file with a schedule states its rate there: `learning_rate` in `optimizer` is then an error |
 | `data` with `reader` | A dataset read from files, in place of `type` |
-| `deterministic` | Version 3 only. A boolean, `true` when absent. While it is `true`, the same files, seed and device give the same weights after every step, bit for bit, and a key that asks for an unordered path is refused when the file is read, naming the key. `false` opens such paths. One key asks for one: a `cluster` replica with `"if_absent": "local"` runs a lost worker's replica on the master's device, so a file that states it also states `"deterministic": false`. The data loader hands batches over in index order whatever `workers` and `prefetch` say |
+| `deterministic` | Version 3 and later. A boolean, `true` when absent. While it is `true`, the same files, seed and device give the same weights after every step, bit for bit, and a key that asks for an unordered path is refused when the file is read, naming the key. `false` opens such paths. One key asks for one: a `cluster` replica with `"if_absent": "local"` runs a lost worker's replica on the master's device, so a file that states it also states `"deterministic": false`. The data loader hands batches over in index order whatever `workers` and `prefetch` say |
 | `cluster` | Version 2 and later. The replicas that train the model on several machines. Its fields are in `modules/core/distribution/README.md` |
-| `checkpoint_every` | Version 4 only, and only with a `checkpoint` path. `{ "batches": N }` or `{ "epochs": N }`, a positive integer: the run writes `checkpoint` after every N-th update, or after the last batch of every N-th epoch, and not after the last update, where it writes the final checkpoint anyway. Each write replaces the file whole, and a run that stops can go on from it through `resume`. A write stalls the run for the time of the write, 70 MB for YOLOv3-tiny. A file with a `cluster` section refuses the key |
+| `checkpoint_every` | Version 4 and later, and only with a `checkpoint` path. `{ "batches": N }` or `{ "epochs": N }`, a positive integer: the run writes `checkpoint` after every N-th update, or after the last batch of every N-th epoch, and not after the last update, where it writes the final checkpoint anyway. Each write replaces the file whole, and a run that stops can go on from it through `resume`. A write stalls the run for the time of the write, 70 MB for YOLOv3-tiny. A file with a `cluster` section refuses the key |
 
 A `data` block with `reader`:
 
@@ -195,8 +193,8 @@ The master waits until every worker the section names has attached, or until the
 `attach_timeout_ms` passes (60000 by default, raised to the largest `wait_ms` of its `wait`
 rules). A worker still missing then ends the run with `DeviceFailed` naming it when a replica on
 it is `fail`; a `local` or `wait` replica goes as its rule says. A `local` replica runs on the master's
-hardware, so the file is refused unless it states version 3 and `"deterministic": false`, naming
-both keys.
+hardware, so the file is refused unless it states version 3 or later and `"deterministic": false`,
+naming both keys.
 
 ### Resuming a run
 
@@ -306,8 +304,8 @@ sushiai import darknet yolov7-tiny.cfg yolov7-tiny.weights --output models/yolov
 
 | Argument | Meaning |
 | --- | --- |
-| `<format>` | The importer to read with. `darknet` is the one a build with the vision domain has; a format with no importer is refused with the formats that have one |
-| `<files...>` | The files of the other framework, in the order the format states them. `darknet` takes a `.cfg` and optionally a `.weights`; `caffe` takes a `.prototxt` and optionally a `.caffemodel`; `onnx` takes one `.onnx` |
+| `<format>` | The importer to read with. A build with the vision domain has `darknet`, `ultralytics`, `onnx` and `caffe`; a format with no importer is refused with the formats that have one |
+| `<files...>` | The files of the other framework, in the order the format states them. `darknet` takes a `.cfg` and optionally a `.weights`; `ultralytics` takes one `.pt`; `caffe` takes a `.prototxt` and optionally a `.caffemodel`; `onnx` takes one `.onnx` |
 | `--output`, `-o` | The directory that receives the files; it is created when absent |
 | `--task` | A JSON file holding an object with a string `type`, which becomes the `task` section of `model.json`. An importer that writes a task section itself refuses the flag |
 | `--force` | Replace a file that is already there. Without it an existing file stops the import before anything is written |

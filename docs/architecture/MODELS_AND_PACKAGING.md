@@ -120,9 +120,8 @@ SushiAI is `find_package`-able from its very first commit, mirroring
 SushiBLAS's SB-6 packaging shape exactly: `SushiAI::sushiai` (a `STATIC`
 library, aliased in-tree and exported out-of-tree under the same name),
 `install(EXPORT)` / `export(EXPORT)`, a generated `SushiAIConfig.cmake`
-(`find_dependency(SushiRuntime)` and `find_dependency(SushiBLAS)`, each
-guarded by a TARGET-guard so a consumer that already resolved either
-dependency itself doesn't get a duplicate), `SameMinorVersion` package
+(`find_dependency` for SushiLog, SushiRuntime and SushiBLAS, each behind a
+TARGET guard so a consumer that already resolved one doesn't get a duplicate), `SameMinorVersion` package
 version compatibility (pre-1.0), and a version-drift check between
 `modules/core/version/include/SushiAI/version.hpp` and the CMake project version at configure
 time.
@@ -132,8 +131,7 @@ warnings/architecture/sanitizer policy targets and pulls their flag *values*
 onto the real target via `target_compile_options`/
 `target_compile_definitions`/`target_link_options` +
 `$<TARGET_PROPERTY:...>`, never `target_link_libraries`: the STATIC-library
-export-set-safe pattern SushiBLAS's own SB-6 work established (see
-SushiBLAS's `ARCHITECTURE.md §10`): linking a PRIVATE policy target, even
+export-set-safe pattern SushiBLAS's own SB-6 work established: linking a PRIVATE policy target, even
 `BUILD_INTERFACE`-wrapped, records its name in the exported
 `INTERFACE_LINK_LIBRARIES` and breaks `install(EXPORT)`/`export(EXPORT)`.
 
@@ -141,23 +139,14 @@ SushiBLAS's `ARCHITECTURE.md §10`): linking a PRIVATE policy target, even
 against an install prefix, no access to this source tree: that runs a real
 op through both transitively-resolved siblings.
 
-It is built at **C++17**, which is the one place this repository deliberately
-stops mirroring sushiblas's `tests/package/`. SushiBLAS keeps its consumer at
-C++20 as a live assertion that a C++20 consumer still links against a C++17
-library, and that assertion holds there because all of its span-taking entry
-points are header-inline. SushiAI's are not (§1), so the same assertion here
-would be false, and would pass only because `main.cpp` happens to call
-nothing that takes a span. The file records the two mangled symbols that
-prove it.
+It is built at **C++17**, the standard the library is built at (§1).
 
 `SA_BUILD_TESTS` (default `ON`) guards `enable_testing()` and
 `add_subdirectory(tests)` together, matching SushiRuntime's `SR_BUILD_TESTS`
 shape exactly. It exists for the other consumption mode: a superproject that
 `add_subdirectory`s SushiAI would otherwise be made to compile the suite
 and register its test shards, which it never asked for, into its own CTest
-run. SushiBLAS guards its suite the same way:
-`SB_BUILD_TESTS` defaults to on only when SushiBLAS is the top-level project,
-so its tests do not enter this tree. The default is `ON` rather than
+run. The default is `ON` rather than
 SushiRuntime's `OFF` because `sa test` expects a test binary to exist and a
 direct `cmake` build that silently produces none is the wart SushiRuntime's
 own docs record against that choice.
@@ -165,11 +154,5 @@ own docs record against that choice.
 CMake module files that define SushiAI-specific functions
 (`SushiAIBuildPolicy.cmake`, `SushiAICompilerWarnings.cmake`,
 `SushiAIOptimization.cmake`, `SushiAISanitizers.cmake`, `SushiAISyclTarget.cmake`)
-are prefixed with the program's full name, because D3's sibling
-`add_subdirectory` puts every checked-out repo's `cmake/` directory on one
-shared `CMAKE_MODULE_PATH`: an unprefixed `SyclTarget.cmake` here would
-shadow (or be shadowed by) SushiBLAS's own file the moment both are
-`add_subdirectory`'d together, exactly the collision SushiBLAS's own SB-6
-work found and fixed. `Vcpkg.cmake` and `Toolchain.cmake` stay unprefixed
-because their logic is idempotent regardless of which sibling's copy loads
-first.
+carry the program's name so that they cannot collide with another repository's
+file of the same name.

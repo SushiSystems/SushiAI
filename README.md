@@ -4,29 +4,15 @@ SushiAI is a C++17 library for training and running neural networks on SYCL devi
 developers who build on [SushiBLAS](https://github.com/SushiSystems/SushiBLAS) and
 [SushiRuntime](https://github.com/SushiSystems/SushiRuntime).
 
-```cpp
-        // A parameter is discoverable because the aggregate declares it.
-        sa::NN::Sequential model{
-            sa::NN::Linear{features, 128},
-            sa::NN::ReLU{},
-            sa::NN::Linear{128, classes},
-        };
-
-        // Tracing, the loss and differentiation are IR-to-IR; no device work happens yet.
-        SA_TRY_ASSIGN(sa::Train::TrainingGraph built,
-                      sa::Train::build_classifier(model, batch, features, classes));
-        // ...
-        SA_TRY_ASSIGN(const sa::Train::RunReport report, trainer->fit(*dataset));
-```
-
-Source: `applications/examples/source/example.cpp`
-
-The model is traced into SushiAI's own graph, differentiated as a graph, compiled once and
+A model is traced into SushiAI's own graph, differentiated as a graph, compiled once and
 replayed for every batch.
+[`applications/examples/source/example.cpp`](applications/examples/source/example.cpp) is a
+complete training program; `sa run sushiai_example` runs it after a build.
 
 ## Build
 
-Standalone, with Git, Python 3.11 and CMake; `sa setup` fetches SushiRuntime and SushiBLAS:
+Standalone, with Git, Python 3.11 or later and CMake; `sa setup` fetches SushiRuntime, SushiBLAS
+and the other Sushi libraries:
 
 ```bash
 git clone https://github.com/SushiSystems/SushiAI.git
