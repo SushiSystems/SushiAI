@@ -89,9 +89,9 @@ a wrong offset visible; this case makes a missing zero-fill visible.
 
 ## DepthwiseConvolutionDifferentiatesOverItsInputAndItsTaps
 
-One flat variable is sliced into a `[2, 5, 5, 3]` image and `[3, 3, 3]` taps, so one check covers
+One flat variable is sliced into a `[2, 5, 5, 2]` image and `[3, 3, 2]` taps, so one check covers
 both operands. The convolution has a 3x3 window, a stride of 2 and a pad of 1 at the top and the
-left, and gives `[2, 3, 3, 3]` windows whose spatial mean is the logits.
+left, and gives `[2, 3, 3, 2]` windows whose spatial mean is the logits.
 
 ## TheBilinearUpsampleDifferentiatesAtEachScale
 
