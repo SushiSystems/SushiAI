@@ -32,6 +32,14 @@ if(NOT TARGET SushiBLAS::sushiblas)
     find_dependency(SushiBLAS)
 endif()
 
+# The profile modules link SushiProfiler, so the exported targets name it when the package was
+# built with it, whether or not SushiBLAS was.
+if(@SA_ENABLE_PROFILER@)
+    if(NOT TARGET SushiProfiler::SushiProfiler)
+        find_dependency(SushiProfiler CONFIG)
+    endif()
+endif()
+
 # The data module's loader names Threads::Threads in its interface.
 find_dependency(Threads)
 
