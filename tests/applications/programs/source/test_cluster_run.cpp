@@ -37,7 +37,8 @@
 #include <gtest/gtest.h>
 #include <SushiBLAS/cluster/cluster_binding.hpp>
 #include <SushiBLAS/engine/engine.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/api/runtime/runtime_config.hpp>
 #include <SushiRuntime/cluster_load/offload_policy.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>

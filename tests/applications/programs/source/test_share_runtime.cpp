@@ -29,7 +29,7 @@
 
 #include <string>
 #include <gtest/gtest.h>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime_config.hpp>
 #include <SushiAI/config/train_config.hpp>
 #include "share_runtime.hpp"
 

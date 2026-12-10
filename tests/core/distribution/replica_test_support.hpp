@@ -36,7 +36,6 @@
 #include <vector>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/allocation/host_copy.hpp>
 #include <SushiAI/autograd/backward.hpp>

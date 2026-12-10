@@ -45,7 +45,9 @@
 #include <SushiBLAS/cluster/tensor_pack.hpp>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/graph/graph.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
 #include <SushiRuntime/api/graph/node_options.hpp>
 #include <SushiRuntime/api/graph/recorder.hpp>
 #include <SushiRuntime/cluster_load/offload_policy.hpp>

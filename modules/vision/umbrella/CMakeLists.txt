@@ -3,11 +3,10 @@
 # Copyright (c) 2026-present Mustafa Garip & Sushi Systems
 # Licensed under the Apache License 2.0. See LICENSE.
 
-# umbrella: the header that includes SushiAI and every header of vision.
+# umbrella: the header that includes every header of vision.
 
 sushiai_add_module(NAME umbrella TIER vision
     PUBLIC_DEPENDS
-        umbrella
         vision/blocks
         vision/codecs
         vision/datasets

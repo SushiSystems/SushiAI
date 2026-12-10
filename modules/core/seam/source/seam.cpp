@@ -35,6 +35,7 @@
 #include <string>
 #include <utility>
 #include <SushiBLAS/core/errors.hpp>
+#include <SushiRuntime/core/error.hpp>
 
 namespace SushiAI
 {

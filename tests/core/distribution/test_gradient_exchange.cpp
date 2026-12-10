@@ -43,7 +43,8 @@
 #include <SushiBLAS/cluster/remote_task.hpp>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/core/operation_id.hpp>
 #include <SushiRuntime/api/graph/node_options.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiRuntime/distributed/buffer_view.hpp>

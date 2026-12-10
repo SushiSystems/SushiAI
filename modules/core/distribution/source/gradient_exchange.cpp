@@ -36,6 +36,9 @@
 #include <SushiBLAS/elementwise/elementwise.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiRuntime/api/graph/node_options.hpp>
+#include <SushiRuntime/api/graph/recorder.hpp>
+#include <SushiRuntime/api/runtime/placement_scope.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/distribution/exact_sum.hpp>

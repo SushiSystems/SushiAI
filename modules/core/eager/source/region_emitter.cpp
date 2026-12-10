@@ -33,6 +33,9 @@
 #include <string>
 
 #include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiRuntime/api/graph/recorder.hpp>
+#include <SushiRuntime/core/error.hpp>
+#include <SushiRuntime/core/span.hpp>
 
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/graph/lowering.hpp>

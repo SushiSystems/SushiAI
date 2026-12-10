@@ -38,6 +38,13 @@
 #include <utility>
 #include <SushiBLAS/engine/late_count_hold.hpp>
 #include <SushiBLAS/launch/device_policy.hpp>
+#include <SushiRuntime/api/data/buffer_storage.hpp>
+#include <SushiRuntime/api/graph/graph.hpp>
+#include <SushiRuntime/api/graph/recorder.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/core/error.hpp>
+#include <SushiRuntime/core/result.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 #include <SushiAI/seam/seam.hpp>
 
 namespace SushiAI

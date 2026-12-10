@@ -28,6 +28,7 @@
  */
 
 #include <cstdio>
+#include <SushiAI/SushiAI.hpp>
 #include <SushiAI/vision.hpp>
 
 /** @brief Shortens the SushiAI namespace. */

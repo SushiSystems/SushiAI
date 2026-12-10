@@ -31,7 +31,10 @@
 
 #pragma once
 
-#include <SushiRuntime/sushiruntime.hpp>
+namespace SushiRuntime
+{
+    class Runtime;
+} // namespace SushiRuntime
 
 namespace SushiAI
 {

@@ -28,6 +28,7 @@
  */
 
 #include <utility>
+#include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/graph/arena.hpp>
 

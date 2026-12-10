@@ -32,6 +32,7 @@
 #include <cstddef>
 #include <vector>
 #include <SushiBLAS/engine/engine.hpp>
+#include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/failure/result.hpp>

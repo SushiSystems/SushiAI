@@ -35,7 +35,8 @@
 #include <SushiBLAS/cluster/bound_pack.hpp>
 #include <SushiBLAS/cluster/pack_layout.hpp>
 #include <SushiBLAS/engine/engine.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/api/runtime/runtime_config.hpp>
 #include <SushiAI/distribution/replica_draws.hpp>
 #include <SushiAI/distribution/replica_model.hpp>
 #include <SushiAI/execution/runtime_execution_backend.hpp>

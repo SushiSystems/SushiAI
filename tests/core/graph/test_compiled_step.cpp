@@ -42,7 +42,6 @@
 #include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 #include <SushiRuntime/report/run_observer.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/shape/shape.hpp>

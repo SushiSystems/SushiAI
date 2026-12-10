@@ -35,8 +35,13 @@
 #include <string>
 #include <vector>
 #include <SushiBLAS/engine/task_recorder.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 #include <SushiAI/failure/status.hpp>
+
+namespace SushiRuntime
+{
+    class Recorder;
+    struct RunReport;
+} // namespace SushiRuntime
 
 namespace SushiAI
 {

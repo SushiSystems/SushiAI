@@ -28,7 +28,7 @@
  */
 
 #include <gtest/gtest.h>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime_config.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/config/value.hpp>
 

@@ -3,7 +3,7 @@
 # Copyright (c) 2026-present Mustafa Garip & Sushi Systems
 # Licensed under the Apache License 2.0. See LICENSE.
 
-# umbrella: the header that includes SushiAI and every header of language.
+# umbrella: the header that includes every header of language.
 
 sushiai_add_module(NAME umbrella TIER language
     PUBLIC_DEPENDS
@@ -12,5 +12,4 @@ sushiai_add_module(NAME umbrella TIER language
         language/generation
         language/registration
         language/text
-        language/training
-        umbrella)
+        language/training)

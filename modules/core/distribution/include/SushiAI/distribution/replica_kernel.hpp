@@ -35,9 +35,8 @@
 #include <mutex>
 #include <string>
 #include <vector>
-#include <sycl/sycl.hpp>
 #include <SushiBLAS/cluster/pack_layout.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime_config.hpp>
 #include <SushiRuntime/api/graph/node_options.hpp>
 #include <SushiRuntime/core/operation_id.hpp>
 #include <SushiRuntime/core/span.hpp>

@@ -35,7 +35,6 @@
 
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/late_count_hold.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 #include <SushiRuntime/core/span.hpp>
 
 #include <SushiAI/execution/runtime_backend.hpp>
@@ -45,6 +44,11 @@
 #include <SushiAI/graph/fusion_selector.hpp>
 #include <SushiAI/graph/replay_prelude.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
+
+namespace SushiRuntime
+{
+    class Recorder;
+} // namespace SushiRuntime
 
 namespace SushiAI
 {

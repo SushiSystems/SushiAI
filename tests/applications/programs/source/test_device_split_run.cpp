@@ -35,7 +35,8 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include <SushiBLAS/engine/engine.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/api/runtime/runtime_config.hpp>
 #include <SushiAI/config/train_config.hpp>
 #include <SushiAI/execution/execution.hpp>
 #include <SushiAI/execution/runtime_execution_backend.hpp>

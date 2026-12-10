@@ -49,7 +49,6 @@
 #include <SushiRuntime/api/graph/plan_view.hpp>
 #include <SushiRuntime/core/result.hpp>
 #include <SushiRuntime/core/span.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 #include <SushiAI/classifier_objective/classifier_objective.hpp>
 #include <SushiAI/data/dataset.hpp>
 #include <SushiAI/dtype/dtype.hpp>

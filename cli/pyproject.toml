@@ -12,7 +12,7 @@ requires-python = ">=3.11"
 dependencies = [
     "typer>=0.12",
     "rich>=13.0",
-    "sushicore>=0.21.1",
+    "sushicore>=0.23.0",
 ]
 
 [project.optional-dependencies]

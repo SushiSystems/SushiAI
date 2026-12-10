@@ -33,7 +33,7 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/execution/host_execution_backend.hpp>
 #include <SushiAI/execution/step_tasks.hpp>

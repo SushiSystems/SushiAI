@@ -33,8 +33,12 @@
 
 #include <memory>
 #include <SushiBLAS/engine/engine.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
 #include <SushiAI/execution/runtime_backend.hpp>
+
+namespace SushiRuntime
+{
+    class Runtime;
+} // namespace SushiRuntime
 
 namespace SushiAI
 {

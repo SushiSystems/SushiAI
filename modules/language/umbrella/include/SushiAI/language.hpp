@@ -23,13 +23,11 @@
 
 /**
  * @file language.hpp
- * @brief Includes SushiAI and every public header of the language domain.
+ * @brief Includes every public header of the language domain, and not SushiAI.hpp.
  * @author Mustafa Garip
  */
 
 #pragma once
-
-#include <SushiAI/SushiAI.hpp>
 
 #include <SushiAI/language/blocks/causal_self_attention.hpp>
 #include <SushiAI/language/blocks/feed_forward.hpp>

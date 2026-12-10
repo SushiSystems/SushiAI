@@ -68,8 +68,8 @@ From `CMakeLists.txt`: `PUBLIC_DEPENDS config core data graph nn optim` and
 
 `autograd` is linked privately. Only `source/steps.cpp` includes it, through
 `autograd/backward.hpp`; no header under `include/` does, so a consumer does not link it. The
-headers also include `SushiBLAS/engine/engine.hpp`, `SushiBLAS/tensor/tensor.hpp`,
-`SushiRuntime/core/span.hpp` and `SushiRuntime/sushiruntime.hpp`, which reach the module through
+headers also include `SushiBLAS/engine/engine.hpp`, `SushiBLAS/tensor/tensor.hpp` and
+`SushiRuntime/core/span.hpp`, which reach the module through
 `failure`, `dtype`, `shape`, `seam` as external public
 dependencies. `profile`, and SushiProfiler with it, is linked privately for the zones of
 `trainer.cpp` and `evaluation_step.cpp`; no header includes it.

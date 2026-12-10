@@ -33,6 +33,7 @@
 #include <cmath>
 #include <cstddef>
 
+#include <SushiRuntime/core/span.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 

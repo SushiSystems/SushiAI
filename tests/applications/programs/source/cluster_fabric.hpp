@@ -35,7 +35,7 @@
 #include <utility>
 #include <vector>
 #include <gtest/gtest.h>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiRuntime/distributed/cluster.hpp>
 #include <SushiRuntime/in_process_transport/in_process_transport.hpp>

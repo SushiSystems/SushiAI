@@ -35,7 +35,9 @@
 #include <gtest/gtest.h>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/graph/graph.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 #include "eager_run_support.hpp"
 #include "eager_test_support.hpp"
 #include <SushiAI/allocation/allocation.hpp>

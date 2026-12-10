@@ -23,13 +23,11 @@
 
 /**
  * @file vision.hpp
- * @brief Includes SushiAI and every public header of the vision domain.
+ * @brief Includes every public header of the vision domain, and not SushiAI.hpp.
  * @author Mustafa Garip
  */
 
 #pragma once
-
-#include <SushiAI/SushiAI.hpp>
 
 #include <SushiAI/vision/imaging/affine.hpp>
 #include <SushiAI/vision/imaging/boxes.hpp>

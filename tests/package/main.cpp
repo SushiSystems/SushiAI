@@ -69,13 +69,11 @@ int main()
                                    [](float value) { return value == 3.0f; });
     if (!right)
     {
-        std::fprintf(stderr, "FAIL: the axpy of the installed package did not yield 2 * x + y
-");
+        std::fprintf(stderr, "FAIL: the axpy of the installed package did not yield 2 * x + y\n");
         return 1;
     }
 
-    std::printf("OK: SushiAI %s ran an op through SushiBLAS %s against an installed package
-",
+    std::printf("OK: SushiAI %s ran an op through SushiBLAS %s against an installed package\n",
                 SushiAI::version_string(), SUSHIBLAS_VERSION_STRING);
     return 0;
 }

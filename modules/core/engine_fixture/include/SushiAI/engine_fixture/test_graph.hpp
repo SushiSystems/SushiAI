@@ -30,10 +30,15 @@
 
 #include <memory>
 #include <SushiBLAS/engine/task_recorder.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 #include <SushiAI/execution/execution_backend.hpp>
 #include <SushiAI/execution/step_tasks.hpp>
 #include <SushiAI/failure/status.hpp>
+
+namespace SushiRuntime
+{
+    class Recorder;
+} // namespace SushiRuntime
 
 namespace SushiAI
 {

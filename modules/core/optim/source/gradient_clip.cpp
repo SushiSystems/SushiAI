@@ -40,6 +40,7 @@
 #include <SushiBLAS/elementwise/dispatch.hpp>
 #include <SushiBLAS/reductions/reductions.hpp>
 #include <SushiRuntime/core/span.hpp>
+#include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/allocation/host_copy.hpp>
 #include <SushiAI/failure/check.hpp>

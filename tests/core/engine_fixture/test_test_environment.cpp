@@ -29,7 +29,6 @@
  */
 
 #include <gtest/gtest.h>
-#include <SushiRuntime/sushiruntime.hpp>
 #include <SushiAI/engine_fixture/test_environment.hpp>
 
 namespace

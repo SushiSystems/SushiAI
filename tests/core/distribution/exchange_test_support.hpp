@@ -36,7 +36,9 @@
 #include <utility>
 #include <gtest/gtest.h>
 #include <SushiBLAS/cluster/cluster_binding.hpp>
-#include <SushiRuntime/sushiruntime.hpp>
+#include <SushiRuntime/api/runtime/runtime.hpp>
+#include <SushiRuntime/api/runtime/runtime_config.hpp>
+#include <SushiRuntime/machine/device_filter.hpp>
 #include <SushiRuntime/cluster_load/offload_policy.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiRuntime/distributed/cluster.hpp>

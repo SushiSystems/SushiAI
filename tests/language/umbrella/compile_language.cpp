@@ -24,11 +24,12 @@
 
 /**
  * @file compile_language.cpp
- * @brief Checks at compile time that the language umbrella header alone names the core registry and the domain collator.
+ * @brief Checks at compile time that the core umbrella names the core registry and the language umbrella names the domain collator.
  * @author Mustafa Garip
  */
 
 #include <type_traits>
+#include <SushiAI/SushiAI.hpp>
 #include <SushiAI/language.hpp>
 
 using namespace SushiAI;
