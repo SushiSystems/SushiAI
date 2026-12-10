@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-10 — tooling: Required sushicore 0.24.0, which removes the pre-commit hook (`cli/pyproject.toml`, `tools/settings.py`).
 - 2026-12-10 — tools: Removed the pre-commit hook; the checkers run through `python -m sushicore.tools check .` and CI, and the commit-msg hook stays (`tools/hooks/`).
 - 2026-12-10 — tooling: Dropped the `Backlog:` commit line, set the tooling minimum to sushicore 0.23.0 and renumbered the design phases 1 to n (`tools/settings.py`, `docs/design/`).
 - 2026-12-06 — umbrella: Dropped the include of `SushiAI/SushiAI.hpp` from the vision and language umbrellas, so a consumer includes both; no module or test includes an umbrella (`modules/layers/umbrella/README.md`).
