@@ -120,7 +120,7 @@ add_test(NAME Medium_App.TrainRunsAndReportsOneCompile
 )
 set_tests_properties(Medium_App.TrainRunsAndReportsOneCompile PROPERTIES
     LABELS "medium"
-    TIMEOUT 10
+    TIMEOUT 120
     PASS_REGULAR_EXPRESSION "compiles[ \t]*:[ \t]*1[^0-9]"
 )
 
@@ -135,7 +135,7 @@ add_test(NAME Medium_App.InferenceLoadsACheckpointAndReportsOneCompile
 )
 set_tests_properties(Medium_App.InferenceLoadsACheckpointAndReportsOneCompile PROPERTIES
     LABELS "medium"
-    TIMEOUT 10
+    TIMEOUT 120
     DEPENDS Medium_App.TrainRunsAndReportsOneCompile
     PASS_REGULAR_EXPRESSION "compiles[ \t]*:[ \t]*1[^0-9]"
 )

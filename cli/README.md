@@ -64,6 +64,12 @@ shared SushiStack dependency tree, so its environment work is what
 toolchain's `bin` and `lib` on `PATH`. The sibling checkouts in the cache key come from
 `PROFILE` and are not listed a second time.
 
+## sycl_jit_cache.py
+
+Every binary `sa` runs gets `SYCL_CACHE_PERSISTENT=1` and `SYCL_CACHE_DIR` pointing at
+`sycl_cache/` of its build tree, so the SYCL runtime compiles a kernel from SPIR-V once per
+tree, not once per process. A value the environment already sets is kept.
+
 ## memory_limit.py
 
 `sa test` and `sa run` put the CLI process into a Windows job object whose committed memory

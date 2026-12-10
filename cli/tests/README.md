@@ -176,3 +176,8 @@ is `sushicore.discovery`'s and is tested there; what this CLI can break is passi
 catalog and the `--all` flag. The tests build a checkout with one registered example beside a
 second built program, and pin both ends: a pick numbers the example alone, and a pick with
 `--all` reaches the second program.
+
+## test_sycl_jit_cache.py
+
+An empty environment gets the persistent SYCL cache in the build tree, and a cache the
+environment already names is kept.

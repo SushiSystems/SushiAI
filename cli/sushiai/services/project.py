@@ -36,6 +36,7 @@ from . import build_trees, discovery, library_packages
 from .distributed import K_DISTRIBUTED_VARIABLE, distributed_define
 from .sanitizer import Sanitizer, sanitize_define
 from .service_console import ServiceConsole
+from .sycl_jit_cache import keep_jit_cache
 from .sycl_targets import read_sycl_targets, record_sycl_targets
 from .toolbox import Toolbox
 
@@ -130,10 +131,12 @@ def _run_env(tools: Toolbox, cfg: Config, build_dir: Path) -> dict[str, str]:
     """Returns the environment a binary of *build_dir* runs under.
 
     It is the build environment with the run-time folders of the packages the tree linked first
-    on the search path, so that no command that runs a binary resolves the packages again.
+    on the search path, so that no command that runs a binary resolves the packages again, and
+    the SYCL runtime's persistent cache in the tree.
     """
     env = tools.load_build_env(cfg, build_dir)
     library_packages.prepend_run_dirs(cfg, env, library_packages.read_run_dirs(build_dir))
+    keep_jit_cache(env, build_dir)
     return env
 
 

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-10 — cli: Made `sa test` and `sa run` keep the SYCL runtime's persistent kernel cache in the build tree, and let the three program tests run 120 s so a cold first compile can finish (`sycl_jit_cache.py`).
 - 2026-12-10 — ci: Removed the job that built SushiAI against SushiRuntime and SushiBLAS main (`.github/workflows/ci.yml`).
 - 2026-12-10 — dependencies: Moved the pins to SushiRuntime v0.8.0, SushiBLAS v0.4.0 and SushiLog v0.5.3; SushiProfiler stays at v0.5.2 (`cli/sushistack.deps.toml`, `.github/workflows/ci.yml`).
 - 2026-12-10 — tooling: Required sushicore 0.24.0, which removes the pre-commit hook (`cli/pyproject.toml`, `tools/settings.py`).
