@@ -8,9 +8,9 @@ runs:
         python-version: "3.11"
         cache: pip
         cache-dependency-path: sushiai/cli/pyproject.toml
-    - name: python -m pip install -e "./sushiai/cli[test]"
+    - name: python -m pip install -c sushiai/.github/constraints.txt -e "./sushiai/cli[test]"
       shell: bash
-      run: python -m pip install -e "./sushiai/cli[test]"
+      run: python -m pip install -c sushiai/.github/constraints.txt -e "./sushiai/cli[test]"
     # A library package is built by that library's own CLI, so every Sushi library checked out
     # beside sushiai/ installs its CLI too. Each goes into its own pipx environment, because
     # each pins its own sushicore range and one environment cannot hold two of them.
@@ -18,7 +18,7 @@ runs:
       shell: bash
       run: |
         for project in */cli/pyproject.toml; do
-          [ "$project" = "sushiai/cli/pyproject.toml" ] || pipx install --python python "./${project%/pyproject.toml}"
+          [ "$project" = "sushiai/cli/pyproject.toml" ] || pipx install --python python --pip-args="--constraint $PWD/sushiai/.github/constraints.txt" "./${project%/pyproject.toml}"
         done
     - name: sudo apt-get install -y ccache
       if: runner.os == 'Linux'

@@ -1,0 +1,2 @@
+# The sushicore every CI job installs. Raise it in a commit of its own after a sushicore release.
+sushicore==0.24.0
