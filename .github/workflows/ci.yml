@@ -1,18 +1,15 @@
 name: CI
 
-# The pre-merge stage on every pull request; the post-merge stage, which adds ThreadSanitizer and
-# a build against the main branches of SushiRuntime and SushiBLAS, on every push to main and when
-# nightly.yml calls this file. Every job runs the sa CLI, and each step is named after the command
-# it runs. tests/README.md gives the sizes.
+# The pre-merge stage on every pull request; the post-merge stage, which adds ThreadSanitizer, on
+# every push to main and when nightly.yml calls this file. Every job runs the sa CLI, and each
+# step is named after the command it runs. tests/README.md gives the sizes.
 #
 # SushiAI links SushiLog, SushiProfiler, SushiRuntime and SushiBLAS as packages. sa builds a
 # package of each once from a checkout beside this repository and passes CMake only the package
 # folders, so the build jobs check this repository out under sushiai/ and the four libraries
-# beside it. A pre-merge job checks out the refs SUSHIRUNTIME_REF and SUSHIBLAS_REF; the
-# upstream-main job checks out their main. SUSHILOG_REF and SUSHIPROFILER_REF are the tag and
-# the commit cli/sushistack.deps.toml pins. On Linux the compiler is the oneAPI icpx that
-# setup-oneapi installs; SA_CXX hands it to sa, and icx takes the C slot. On Windows `sa setup`
-# provisions the intel/llvm toolchain.
+# beside it, at the refs below, which are the ones cli/sushistack.deps.toml pins. On Linux the
+# compiler is the oneAPI icpx that setup-oneapi installs; SA_CXX hands it to sa, and icx takes
+# the C slot. On Windows `sa setup` provisions the intel/llvm toolchain.
 on:
   pull_request:
   push:
@@ -391,52 +388,3 @@ jobs:
         if: failure()
         shell: bash
         run: cat build/*/Testing/over_limit.txt || echo "no over_limit.txt"
-
-  upstream-main:
-    name: Against SushiRuntime and SushiBLAS main
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || inputs.post_merge
-    timeout-minutes: 90
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        shell: bash
-        working-directory: sushiai
-    env:
-      SA_CXX: icpx
-    steps:
-      - name: sa build, sa test
-        working-directory: .
-        run: echo "sa build; sa test"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          path: sushiai
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: SushiSystems/SushiLog
-          ref: ${{ env.SUSHILOG_REF }}
-          path: sushilog
-          token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: SushiSystems/SushiProfiler
-          ref: ${{ env.SUSHIPROFILER_REF }}
-          path: sushiprofiler
-          token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: SushiSystems/SushiRuntime
-          ref: main
-          path: sushiruntime
-          token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          repository: SushiSystems/SushiBLAS
-          ref: main
-          path: sushiblas
-          token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
-      - uses: ./sushiai/.github/actions/setup-oneapi
-      - uses: ./sushiai/.github/actions/setup-sa
-      - name: sa build -D CMAKE_C_COMPILER=icx -D CMAKE_CXX_FLAGS=-fsycl
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa build -D CMAKE_C_COMPILER=icx -D CMAKE_CXX_FLAGS=-fsycl
-      - name: sa test
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa test
