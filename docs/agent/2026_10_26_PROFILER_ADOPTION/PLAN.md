@@ -1,7 +1,7 @@
 # SushiAI on SushiProfiler: plan
 
 **Status:** Open — written 2026-10-26; A1, T1 to T5 are on disk against SushiProfiler v0.4.1, and the owner's build confirms them
-**Implements:** PROFILING#P1, PROFILING#P2, PROFILING#P3, PROFILING#P4, PROFILING#P5
+**Implements:** PROFILING 1, PROFILING 2, PROFILING 3, PROFILING 4, PROFILING 5
 
 Spec: `SPEC.md` in this folder. Every task closes on one `sa build` and `sa test` at one job (the
 owner moved every build to the end of the programme), its tests passing, and

@@ -1,6 +1,6 @@
 # Layered execution
 
-**Status:** Open — A0 to A4 built and not yet compiled or run; A5 to A7 wait on the owner's machines
+**Status:** Open — phases 1 to 5 building, not yet compiled or run; phases 6 to 8 wait on the owner's machines
 **About:** SushiAI's share of the stack's layered execution: it leaves SushiBLAS's engine graph and trains one model over the owner's five machines.
 **Modules:** applications/programs, modules/core/execution
 
@@ -11,7 +11,7 @@ it trains one model over the owner's five machines through SushiRuntime's distri
 with SushiBLAS carrying the tensor side. This document also holds the programme's backlog entry,
 since SushiAI is the repository whose run needs every other share.
 
-## Decision
+## Solution
 
 Made on 2026-10-19.
 
@@ -31,6 +31,10 @@ Made on 2026-10-19.
 | First run | YOLOv3-tiny on the five machines |
 | Order | SushiRuntime's share first, SushiBLAS's second, SushiAI's third |
 
+## Literature review
+
+None.
+
 ## Design
 
 ### The shares of the stack
@@ -39,9 +43,9 @@ Each repository of the stack holds its own share in a document of this name:
 
 | Repository | Its share |
 | --- | --- |
-| SushiRuntime | Placement class and key, scopes, topology, placement rules, the distributed layer's needs (R1 to R14) |
-| SushiBLAS | An engine without its own graph, the per-index seam, two general operations, the cluster module (B1 to B13) |
-| SushiAI | This document (A0 to A7) |
+| SushiRuntime | Placement class and key, scopes, topology, placement rules, the distributed layer's needs (its phases 1 to 14) |
+| SushiBLAS | An engine without its own graph, the per-index seam, two general operations, the cluster module (its phases 1 to 13) |
+| SushiAI | This document (phases 1 to 8) |
 | SushiEngine | Two lanes behind one contract: SushiRuntime and SushiBLAS, or the engine's native runtime and BLAS; placement scopes; physics islands on several machines in the runtime lane (E1 to E17) |
 
 ### Roles
@@ -135,14 +139,14 @@ The five devices hold 6 to 12 GB and run at different speeds. The cluster sectio
 spec gives each replica two numbers: its rows per step `r_k` and its micro-batch `m_k`, with `m_k`
 dividing `r_k`. A 6 GB device takes a smaller micro-batch and more of them; a faster device takes
 more rows. The global batch is `B = Σ r_k`, and the sum weights replica `k` by `r_k / B`, so the
-update is the one a single machine would make over all `B` rows, whatever the split. A7 measures
+update is the one a single machine would make over all `B` rows, whatever the split. Phase 8 measures
 each machine's rows per second and sets `r_k` from it.
 
 #### What the link carries
 
 With 4 workers and `P` bytes of gradients, the master sends `4P` and receives `4P` per step over
 its one 1 Gbps link. The table is arithmetic at line rate (117 MB/s of payload), not a
-measurement; the runtime's R13 and this document's A7 replace it with measured numbers.
+measurement; the runtime's phase 13 and this document's phase 8 replace it with measured numbers.
 
 | Model | Parameters | `P` in float32 | Each direction |
 | --- | --- | --- | --- |
@@ -158,9 +162,9 @@ At 1 Gbps the exchange is the cost to beat. Three things lower it:
 2. **Gradients in their own type.** A model whose gradients are `Half` sends half the bytes.
 3. **Worker-to-worker links.** A ring all-reduce would cut each machine's traffic to `1.6P` per
    direction and spread it over five links. It needs links the layer does not have; the
-   runtime's R14 holds it, and it is designed only if A7 measures the master's link as the bound.
+   runtime's phase 14 holds it, and it is designed only if phase 8 measures the master's link as the bound.
 
-Whether five machines beat the fastest one alone is not known until A7. A YOLOv3-tiny step on one
+Whether five machines beat the fastest one alone is not known until phase 8. A YOLOv3-tiny step on one
 device has not been timed on the GPU; if it takes well under the 1.2 s above, the exchange
 dominates and only the three items above can change the answer.
 
@@ -208,8 +212,8 @@ builds that disagreed on one would refuse each other instead of exchanging wrong
 
 SushiBLAS's share is its own `LAYERED_EXECUTION.md`. What this run takes from it: `TensorPack`,
 `ClusterBinding`, `record_remote()` and `bind_views()` in `modules/engine/cluster/`, and
-`ElementwiseOps::ordered_sum()` (its B11 and B12); and an `Engine` without a graph (its B5), which
-this document's A0 prepares.
+`ElementwiseOps::ordered_sum()` (its phases 11 and 12); and an `Engine` without a graph (its phase 5), which
+this document's phase 1 prepares.
 
 ### SushiAI
 
@@ -253,12 +257,12 @@ unchanged. The `train` program builds the bricks when the spec has a cluster sec
 `sushiai_worker` loads the same model file and spec, builds `ReplicaStep` and `ReplicaKernel`,
 and serves through `WorkerAgent`. `sa build --distributed` sets the three options.
 
-#### What A2 settled
+#### What phase 3 settled
 
 `ReplicaStep` runs its compiled step on a `Runtime` of its own (one scheduler thread, floating
 workers), because SushiRuntime refuses a graph run of the runtime a registered kernel runs in
-(its R11). It reads the model only through `ReplicaModel`, since `TrainingGraph` and `ModelState`
-live in the layers tier above `core`; the worker program implements it (A4). The replica node's
+(its phase 11). It reads the model only through `ReplicaModel`, since `TrainingGraph` and `ModelState`
+live in the layers tier above `core`; the worker program implements it (phase 5). The replica node's
 parameters are, in order, the replica index, the replica count, the run index and the seed; the
 epoch and the batch travel in a position pack, the node's second input, because a compiled step
 replays its nodes' parameters as they were recorded and the position changes every step. The result pack holds the gradients in parameter order, the loss, then
@@ -267,7 +271,7 @@ parameter and result layouts. Gradients over several micro-batches are averaged 
 micro-batch order, since the pack and the gradients live in two runtimes' contexts; one
 micro-batch is copied byte for byte.
 
-#### What A3 settled
+#### What phase 4 settled
 
 `GradientExchange` and `ParameterPublish` are `StepRecorder`s that `TrainingStep` takes as
 `before_update` and `after_update`, around the optimizer. A step recorder records through one
@@ -275,7 +279,7 @@ micro-batch is copied byte for byte.
 `Recorder` of the graph, so the exchange opens placement scopes and records remote tasks without
 an interface any recorder refuses. Integer gradients and statistics sum with weight 1, the only
 weight `ordered_sum()` takes for integers, so their totals are exact; floating ones take
-`r_k / B`. The epoch and batch come from a replay counter that resume sets (A4).
+`r_k / B`. The epoch and batch come from a replay counter that resume sets (phase 5).
 
 #### SOLID
 
@@ -304,23 +308,23 @@ makes false change in its own commit.
 
 | Id | Phase | State |
 | --- | --- | --- |
-| A0 | SushiAI records only on graphs it owns: `run_recorded()` and `discard_recorded()` of `modules/core/execution` replaced, the checkpoint savers and the tests that used the engine's graph moved. Files: `modules/core/execution`, `modules/layers/io`, `tests/`. Waits on: nothing. Done when: No SushiAI file calls `Engine::execute()`, `discard_recorded()` or `Engine::recorder()`, and the suites pass | building |
-| A1 | `ReplicaPlan` and `ClusterSection`, the spec's cluster section turned into placement rules. Files: `modules/core/distribution/`. Waits on: `sushiruntime` R4. Done when: A test turns a five-replica section into rows, micro-batches, weights and rules, and refuses a micro-batch that does not divide its rows | building |
-| A2 | `ReplicaStep` and `ReplicaKernel`. Files: `modules/core/distribution/`. Waits on: A1, `sushiblas` B12, `sushiruntime` R11. Done when: One replica on `InProcessFabric` returns the gradients of a single-machine step over the same rows, bit for bit | building |
-| A3 | `GradientExchange` and `ParameterPublish` in `TrainingStep`'s recorder list. Files: `modules/core/distribution/`, `modules/layers/train/`. Waits on: A2, `sushiblas` B11, `sushiruntime` R10, R12. Done when: Two replicas on `InProcessFabric` give summed gradients equal to one step over the whole batch within the test's tolerance, two pinned runs equal each other bit for bit, and a pack of every type crosses | building |
-| A4 | `sushiai_worker` and the `train` program's cluster section; `sa build --distributed`. Files: `applications/programs/`, `cli/`. Waits on: A3. Done when: Both programs build and a two-process run on one machine trains one step from a spec | building |
-| A5 | Two machines, one Linux and one Windows. Files: `docs/guides/`. Waits on: A4. Done when: A YOLOv3-tiny step runs across the two and the guide page shows how | planned |
-| A6 | Five machines, YOLOv3-tiny. Files: `docs/guides/`, this document. Waits on: A5, `sushiruntime` R13. Done when: The step time on five machines and on the fastest one alone are measured, with the link's time separated out, and `r_k` set from each machine's rows per second | planned |
-| A7 | Decide on worker-to-worker links. Files: this document. Waits on: A6. Done when: The measurements of A6 are written here, and the runtime's R14 is either opened or withdrawn | planned |
-| A8 | Work sharing through the engine: the work_sharing key of a training file goes to Engine::set_work_sharing, and the row split device_split is withdrawn. Done when: a version 6 file with time sets the engine to Time, and a shared step reaches the unshared loss on two devices. | planned |
+| 1 | SushiAI records only on graphs it owns: `run_recorded()` and `discard_recorded()` of `modules/core/execution` replaced, the checkpoint savers and the tests that used the engine's graph moved. Files: `modules/core/execution`, `modules/layers/io`, `tests/`. Waits on: nothing. Done when: No SushiAI file calls `Engine::execute()`, `discard_recorded()` or `Engine::recorder()`, and the suites pass | building |
+| 2 | `ReplicaPlan` and `ClusterSection`, the spec's cluster section turned into placement rules. Files: `modules/core/distribution/`. Waits on: `sushiruntime` LAYERED_EXECUTION phase 4. Done when: A test turns a five-replica section into rows, micro-batches, weights and rules, and refuses a micro-batch that does not divide its rows | building |
+| 3 | `ReplicaStep` and `ReplicaKernel`. Files: `modules/core/distribution/`. Waits on: phase 2, `sushiblas` LAYERED_EXECUTION phase 12, `sushiruntime` LAYERED_EXECUTION phase 11. Done when: One replica on `InProcessFabric` returns the gradients of a single-machine step over the same rows, bit for bit | building |
+| 4 | `GradientExchange` and `ParameterPublish` in `TrainingStep`'s recorder list. Files: `modules/core/distribution/`, `modules/layers/train/`. Waits on: phase 3, `sushiblas` LAYERED_EXECUTION phase 11, `sushiruntime` LAYERED_EXECUTION phases 10 and 12. Done when: Two replicas on `InProcessFabric` give summed gradients equal to one step over the whole batch within the test's tolerance, two pinned runs equal each other bit for bit, and a pack of every type crosses | building |
+| 5 | `sushiai_worker` and the `train` program's cluster section; `sa build --distributed`. Files: `applications/programs/`, `cli/`. Waits on: phase 4. Done when: Both programs build and a two-process run on one machine trains one step from a spec | building |
+| 6 | Two machines, one Linux and one Windows. Files: `docs/guides/`. Waits on: phase 5. Done when: A YOLOv3-tiny step runs across the two and the guide page shows how | planned |
+| 7 | Five machines, YOLOv3-tiny. Files: `docs/guides/`, this document. Waits on: phase 6, `sushiruntime` LAYERED_EXECUTION phase 13. Done when: The step time on five machines and on the fastest one alone are measured, with the link's time separated out, and `r_k` set from each machine's rows per second | planned |
+| 8 | Decide on worker-to-worker links. Files: this document. Waits on: phase 7. Done when: The measurements of phase 7 are written here, and the runtime's phase 14 is either opened or withdrawn | planned |
+| 9 | Work sharing through the engine: the work_sharing key of a training file goes to Engine::set_work_sharing, and the row split device_split is withdrawn. Done when: a version 6 file with time sets the engine to Time, and a shared step reaches the unshared loss on two devices. | planned |
 
-A0 has no dependency and can land first; SushiBLAS's B5 waits on it. The owner chooses inline or
+Phase 1 has no dependency and can land first; SushiBLAS's phase 5 waits on it. The owner chooses inline or
 waves.
 
 ### Work
 
 <!-- work:begin -->
-- [2026_10_24_LAYERED_EXECUTION](../../agent/2026_10_24_LAYERED_EXECUTION/PLAN.md): A0, A1, A2, A3, A4, A5, A6, A7
+- [2026_10_24_LAYERED_EXECUTION](../../agent/2026_10_24_LAYERED_EXECUTION/PLAN.md): 1, 2, 3, 4, 5, 6, 7, 8
 <!-- work:end -->
 
 ## Open questions

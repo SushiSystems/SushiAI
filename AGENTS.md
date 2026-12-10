@@ -32,9 +32,8 @@ python -m sushicore.tools check .
    at once.
 3. Before changing a module: `sa design owner <path>`, and `sa backlog here <path>` for
    the open entries on it.
-4. Finishing: `sa backlog close <ID>` in the same commit, and the changelog line it prints.
-   The commit message ends with `Backlog: <ID>`, or `Backlog: none (<reason>)`; an open entry on a
-   changed file is closed or named there.
+4. Finishing: `sa backlog close <ID>`, and the changelog line it prints. A commit needs no
+   entry and does not wait on it.
 5. Once per clone: `python -m sushicore.tools install-hooks .`.
 
 State is read with these commands. It is never read from a markdown file or the git log.
@@ -43,7 +42,7 @@ State is read with these commands. It is never read from a markdown file or the 
 
 Load `sushiskills` and `sushisystems-specific` before any work. Then load every skill the row of
 the task names, before the work; nothing else needs to be read to find them. A task touches
-several rows: the change itself, and then its tests, a page that describes it, its backlog line and
+several rows: the change itself, and then its tests, a page that describes it, and
 its commit message. Load the skills of every row its steps reach, not only the first. Each is loaded by
 its name: a harness with a skill tool calls it, and any other opens `<name>/SKILL.md` in its skill
 folder, `~/.claude/skills` or `~/.agents/skills`.
@@ -60,7 +59,7 @@ folder, `~/.claude/skills` or `~/.agents/skills`.
 | Doxygen headers and comments in source | `source-comments`, `sushisystems-licence` |
 | Log calls, categories, levels | `logging`, `sushisystems-logging` |
 | Any file under `docs/` or a module README, or a name, path or command a page describes | `documentation` |
-| What is left or next, a defect found, work finished, a commit's backlog line | `backlog`, `sushisystems-tooling` |
+| What is left or next, a defect found, work finished | `backlog`, `sushisystems-tooling` |
 | What a module is meant to be, who owns it, a decision made, a phase moving | `design`, `sushisystems-tooling` |
 | More than one agent on one piece of work | `multi-agent-work` |
 | Which model and effort a session or a dispatch runs on | `model-routing` |

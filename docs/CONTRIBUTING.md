@@ -1,8 +1,8 @@
 # Contributing to SushiAI
 
 SushiAI is currently a personal project developed by Mustafa Garip. Its state is
-recorded in [`docs/design/PROGRAMME/README.md`](design/PROGRAMME/README.md): stage 1, the
-SushiBLAS v0.1.0 migration, is built and passing, and the naming half of stage 2
+recorded in [`docs/design/PROGRAMME/README.md`](design/PROGRAMME/README.md): phase 2, the
+SushiBLAS v0.1.0 migration, is built and passing, and the naming half of phase 3
 is done. To maintain a unified vision while the architecture is still being
 designed, **external pull requests are not being accepted at this stage**. Bug
 reports and design discussion are welcome, and this document is the reference
@@ -151,7 +151,7 @@ states an invariant. The `cpp-code-style` skill sets the 100-column limit.
 - A programmer's misuse stops the process with `SA_FATAL_IF` (`failure/check.hpp`).
 - No exception crosses the public surface. A sibling's exception becomes a `Status` only in
   the guards of `seam/seam.hpp`.
-- This is the target of stage 2 of [`PROGRAMME.md`](design/PROGRAMME/README.md). The tree does not
+- This is the target of phase 3 of [`PROGRAMME.md`](design/PROGRAMME/README.md). The tree does not
   meet it yet; [`KNOWN_ISSUES.md`](backlog/README.md) lists where it does not.
 
 ### Build-system names are prefixed with the full program name
@@ -218,11 +218,9 @@ fix(distribution): run the distributed layer on device-resident tensors
 build(deps): require sushicore 0.21.1
 ```
 
-### Commit body and last line
+### Commit body
 
-The body is optional: paragraphs wrapped at 72 columns. The last line names the backlog entry the
-commit serves, `Backlog: <ID>`, or `Backlog: none (<reason>)`; the commit-msg hook refuses a
-message without it.
+The body is optional: paragraphs wrapped at 72 columns. The message carries no backlog line.
 
 ---
 

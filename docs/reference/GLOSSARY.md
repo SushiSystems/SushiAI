@@ -81,7 +81,7 @@ paths are relative to `include/SushiAI/` of the module that owns them, `modules/
 | Domain | A tier that is a field of use built on the layers. `vision` is the only one, and no domain may depend on another (`docs/design/DOMAIN_MODULES/README.md`) |
 | `hub` | The SushiStack workspace CLI, which installs module CLIs and provisions several checkouts |
 | ST, SB, AI | The three tracks of the 2026-08 roadmap, now superseded by `PROGRAMME.md`: stack and CLI wiring, SushiBLAS repair, SushiAI construction. `AI-0` to `AI-7` are the steps of the third (`ROADMAP.md`) |
-| Stage | A numbered step of `PROGRAMME.md`, 0 to 6. Stage 1 is the SushiBLAS v0.1.0 migration; stage 2 is the error contract and naming |
+| Stage | A phase of `PROGRAMME.md`, 1 to 11; stage n of a past changelog entry or work folder is phase n + 1. Phase 2 is the SushiBLAS v0.1.0 migration; phase 3 is the error contract and naming |
 | Checker | A script under `tools/` that reads the repository and reports where it breaks a skill |
 | Work folder | `docs/agent/<YYYY_MM_DD>_<WORK_NAME>/`, holding the `SPEC.md`, `PLAN.md` and `REPORT.md` of one piece of agent work |
 

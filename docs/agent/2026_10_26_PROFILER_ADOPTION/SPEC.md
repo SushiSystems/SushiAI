@@ -1,7 +1,7 @@
 # SushiAI on SushiProfiler: specification
 
 **Status:** Open — written 2026-10-26; P1 to P5 are on disk against SushiProfiler v0.4.1, and the owner's build confirms them
-**Implements:** PROFILING#P1, PROFILING#P2, PROFILING#P3, PROFILING#P4, PROFILING#P5
+**Implements:** PROFILING 1, PROFILING 2, PROFILING 3, PROFILING 4, PROFILING 5
 
 The topic is `docs/design/PROFILING/README.md`; its Decision table holds the rulings. This page
 fixes the interfaces and what each changes.

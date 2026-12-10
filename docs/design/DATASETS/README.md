@@ -1,6 +1,6 @@
 # Datasets
 
-**Status:** Open — phases 1 to 7 and NS1 written, not yet built
+**Status:** Open — phases 1 to 8 written, not yet built
 **About:** How SushiAI reads training data for more than one kind of task, from the layouts data is commonly kept in, without a class per named dataset.
 **Modules:** none
 
@@ -9,7 +9,7 @@
 How SushiAI reads training data for more than one kind of task, from the layouts data is
 commonly kept in, without a class per named dataset.
 
-## Decision
+## Solution
 
 Made by the owner on 2026-10-11.
 
@@ -28,6 +28,10 @@ Decided by the engineer, open to the owner's objection:
 | Downloading | The library reads what is on disk. It holds no network code and ships no dataset |
 | Instance segmentation | Outside 0.1.0. The polygon labels are already read and kept, so it adds a task and a head later, not a reader |
 | Where decoding runs | Once, into the raw cache of `vision/imaging`, as ruled for YOLO26. A training epoch reads raw pixels, never a JPEG |
+
+## Literature review
+
+None.
 
 ## Design
 
@@ -205,10 +209,10 @@ recall beside it.
 | 5 | The binary and multi-label objectives and their metrics | building |
 | 6 | `coco_json`, `voc_xml`, `mask_png` | building |
 | 7 | `vision/segment`, its objectives, its head, and a model that overfits one batch | building |
-| NS1 | Training transforms at any height and width: fit_within, a mosaic canvas of twice each side, ImageSize through the training, mask and validation pipelines and the default row | building |
+| 8 | Training transforms at any height and width: fit_within, a mosaic canvas of twice each side, ImageSize through the training, mask and validation pipelines and the default row | building |
 
 Each phase's code can be written before SushiBLAS follows SushiRuntime v0.4.0; none can be
-verified before it. Phase NS1 is [NON_SQUARE_INPUTS.md](NON_SQUARE_INPUTS.md).
+verified before it. Phase 8 is [NON_SQUARE_INPUTS.md](NON_SQUARE_INPUTS.md).
 
 ### Work
 

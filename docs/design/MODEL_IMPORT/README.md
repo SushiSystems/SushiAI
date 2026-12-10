@@ -1,6 +1,6 @@
 # Model import
 
-**Status:** Open — phases 1 to 3 and 5 to 9 built, phase 4 building, export phase E1 building, E2 to E4 planned
+**Status:** Open — phases 1 to 3 and 5 to 9 built, phases 4 and 10 building, phases 11 to 13 planned
 **About:** How a model of another framework enters SushiAI once, through one door, and is trained and run afterwards from SushiAI's own files; and how a SushiAI model leaves as another framework's files.
 **Modules:** modules/layers/io, modules/layers/interchange, modules/vision/importers
 
@@ -10,7 +10,7 @@ How a model of another framework (Darknet, Ultralytics, ONNX and Caffe graphs; P
 safetensors and NumPy weight files) enters SushiAI once, through one door, and is trained and run afterwards
 from SushiAI's own files with no file of the other framework in sight.
 
-## Decision
+## Solution
 
 Made by the owner on 2026-10-11.
 
@@ -21,6 +21,10 @@ Made by the owner on 2026-10-11.
 | The task section | Inside the model file |
 | The extensions | The model file is `.json`. The weight file is `.sushi`, the official SushiAI weight file; it replaces `.ckpt` and `weights.sacp`. The bytes are the checkpoint format unchanged |
 | Darknet's `.cfg` | An input of the import step. Training a Darknet-era model does not need it afterwards |
+
+## Literature review
+
+None.
 
 ## Design
 
@@ -253,13 +257,13 @@ a parity suite compares them, as the Darknet suites do. No YOLOX source enters t
 | 7 | `ProtobufWire`, axis translation, constant folding, the ONNX importer. Proven by: The ONNX export of YOLOX-X imports to the outputs of phase 6 | built |
 | 8 | `ProtobufText`, the Caffe importer. Proven by: A Caffe model's outputs against a dump of a Caffe run | built |
 | 9 | `NpyReader` and `.npz`; Ultralytics `.pt`, which pickles module objects and widens the accepted names. Proven by: The YOLO26 fixture read from its `.pt` | built |
-| E1 | The export door and the weight writers: sushiai export weights to safetensors and PyTorch | building |
-| E2 | The ONNX exporter | planned |
-| E3 | The Caffe exporter | planned |
-| E4 | The Darknet exporter | planned |
+| 10 | The export door and the weight writers: sushiai export weights to safetensors and PyTorch | building |
+| 11 | The ONNX exporter | planned |
+| 12 | The Caffe exporter | planned |
+| 13 | The Darknet exporter | planned |
 
 [ULTRALYTICS.md](ULTRALYTICS.md) holds the design of the `.pt` part of phase 9 and the readers of
-phase 5 it pulled forward. [EXPORT.md](EXPORT.md) holds the export design of phases E1 to E4.
+phase 5 it pulled forward. [EXPORT.md](EXPORT.md) holds the export design of phases 10 to 13.
 
 Phase 4 stays open until the parity suites read the imported files (B-58). The proofs of phases 6
 and 7 are Large tests that skip without their data (`SA_YOLOX_DATA_DIR`,

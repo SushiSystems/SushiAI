@@ -1,6 +1,6 @@
 # Graph capabilities
 
-**Status:** Open — phase 0 of 4; plan written and its decisions ruled, nothing implemented
+**Status:** Open — phases 1 to 4 planned; plan written and its decisions ruled, nothing implemented
 **About:** The changes below SushiAI's layers tier that lift the limits found while the language, dataset, model-import and Darknet work was written in October 2026.
 **Modules:** modules/core/autograd, modules/core/graph
 
@@ -19,7 +19,7 @@ Nothing in this plan was built or measured: builds are closed until SushiBLAS fo
 SushiRuntime v0.4.0. Every cost stated here is read from the code or is an estimate, and each
 estimate names the benchmark that would replace it.
 
-## Decision
+## Solution
 
 No item changes or removes an existing public declaration of SushiBLAS or SushiRuntime, so no
 consumer, SushiEngine included, has to change to keep compiling. The author of this plan did
@@ -40,6 +40,10 @@ the engineer of the SushiAI session, who took the recommendation in each case:
 | 8 | Releases | SushiBLAS tags a MINOR release at the end of phase 2 and of phase 3; SushiAI moves its pin in one `build(deps)` commit each time | Engineer |
 | 9 | B7 and B8 | Inside the last build of the v0.4.0 migration: two test files and two paragraphs | Engineer |
 
+## Literature review
+
+None.
+
 ## Design
 
 ### The items
@@ -52,7 +56,7 @@ included: small is 1 to 3, medium 4 to 8, large more than 8.
 | Id | Limit | Owner | Unblocks in SushiAI | Size | Depends on |
 | --- | --- | --- | --- | --- | --- |
 | R1 | Host-written memory read by a replayed plan is relied on and stated nowhere | R | G1, and what the gather offsets, the mask vectors and `StepScalars` already do | small | none |
-| R2 | A run over several machines | R | Moved to [`LAYERED_EXECUTION.md`](../LAYERED_EXECUTION/README.md) | not sized | that design's phase 0 |
+| R2 | A run over several machines | R | Moved to [`LAYERED_EXECUTION.md`](../LAYERED_EXECUTION/README.md) | not sized | that design's phase 1 |
 | B1 | A random fill fixes its seed and offset when recorded | B | Dropout (G1) | medium | R1 |
 | B2 | Row gather goes through a sparse product: int32 `r * V + label`, no bounds rule, host-filled offsets | B | Losses over integer labels of any size (G5), the embedding | large | none |
 | B3 | No broadcasting: operands of one elementwise call share one shape | B | Broadcast operations in the IR (G3), shorter special forms (G4) | large | none |

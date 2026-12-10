@@ -1,6 +1,6 @@
 # Non-square inputs
 
-Phase NS1 of [DATASETS](README.md).
+Phase 8 of [DATASETS](README.md).
 
 ## Problem
 
@@ -12,7 +12,7 @@ one side, the mosaic canvas was `2s` by `2s`, the load fitted the long side to `
 importer wrote a square input and divided both sides of an anchor by one side, and an `imgsz`
 list in a checkpoint fell back to 640 without a word.
 
-## Decision
+## Solution
 
 The size a transform produces is an `Imaging::ImageSize`, height and width, everywhere a side
 stood. A square is the special case, not a separate path, and it reproduces the reference to the

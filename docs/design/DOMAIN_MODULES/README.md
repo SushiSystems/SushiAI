@@ -1,6 +1,6 @@
 # Domain modules
 
-**Status:** Open — built; the build of the training parity tests is pending. Plan and report: `docs/agent/2026_10_09_DOMAIN_MODULES/`
+**Status:** Open — phase 1 built; phase 2, the build of the training parity tests, planned. Plan and report: `docs/agent/2026_10_09_DOMAIN_MODULES/`
 **About:** How SushiAI keeps each field of use apart from the library every field shares, so that a field can be added, built and removed without an edit to another.
 **Modules:** none
 
@@ -11,7 +11,7 @@ reinforcement learning later) apart from the library every field shares, so that
 added, built and removed without an edit to another. The tree follows the `repository-layout`
 skill of SushiSkills, as SushiEngine does.
 
-## Decision
+## Solution
 
 Each was made by the owner on 2026-10-09.
 
@@ -37,6 +37,10 @@ Decided by the engineer the owner delegated them to:
 | Include path of a domain's module | `<SushiAI/vision/<module>/x.hpp>`. Module names such as `blocks` and `datasets` repeat in every domain, and the domain in the path keeps them apart. The skill's `<Project>/<module>/` holds for the other tiers |
 | CMake target of a module | One target per module, declared by `sushiai_add_module`, as SushiEngine's `sushiengine_add_module` does. The modules are object libraries archived into two libraries, so the package exports two names |
 | Files of no module | `version`, the two umbrella headers and vision's registration are small modules of their own |
+
+## Literature review
+
+None.
 
 ## Design
 
@@ -134,8 +138,8 @@ SushiBLAS's `SB_BUILD_TESTS` does. Each module's tests build an object library f
 
 | Id | Phase | State |
 | --- | --- | --- |
-| D1 | The module tree, the split of `vision/detect`, `vision/importers` and `vision/training` | built |
-| D2 | The build of the training parity tests | planned |
+| 1 | The module tree, the split of `vision/detect`, `vision/importers` and `vision/training` | built |
+| 2 | The build of the training parity tests | planned |
 
 ### Work
 
