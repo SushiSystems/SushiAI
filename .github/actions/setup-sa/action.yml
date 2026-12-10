@@ -17,8 +17,10 @@ runs:
     - name: pipx install ./<library>/cli for each checked-out Sushi library
       shell: bash
       run: |
+        # pip reads a Windows path, which Git Bash's $PWD is not.
+        constraints="$(python -c 'import pathlib; print(pathlib.Path("sushiai/.github/constraints.txt").resolve().as_posix())')"
         for project in */cli/pyproject.toml; do
-          [ "$project" = "sushiai/cli/pyproject.toml" ] || pipx install --python python --pip-args="--constraint $PWD/sushiai/.github/constraints.txt" "./${project%/pyproject.toml}"
+          [ "$project" = "sushiai/cli/pyproject.toml" ] || pipx install --python python --pip-args="--constraint $constraints" "./${project%/pyproject.toml}"
         done
     - name: sudo apt-get install -y ccache
       if: runner.os == 'Linux'
