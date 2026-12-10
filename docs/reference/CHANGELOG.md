@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-11 — ci: Moved the nightly quarantined job to the pinned SushiRuntime v0.8.0, SushiBLAS v0.4.0, SushiLog v0.5.3 and SushiProfiler v0.5.2 (`.github/workflows/nightly.yml`).
 - 2026-12-11 — docs: Checked the manual against the code, removed the README's code fragment, which did not compile, and corrected the false statements about the C++ standard, dependencies and commands (`README.md`, `docs/`).
 - 2026-12-10 — tests: Cut the depthwise convolution gradient check to two channels, since three took 5.1 s alone in CI, over the 5 s limit (`test_gradients.cpp`).
 - 2026-12-10 — ci: Raised the build jobs to 150 minutes and ThreadSanitizer to 180, since a cold build alone takes about 70 (`.github/workflows/ci.yml`).
