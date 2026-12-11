@@ -166,7 +166,7 @@ whole, and refuses a larger one before reading it.
 
 | Version | Release | Change |
 | --- | --- | --- |
-| 1 | 0.1.0, not yet released | The first version |
+| 1 | v0.1.0 | The first version |
 
 ## Tests
 

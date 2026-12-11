@@ -9,4 +9,3 @@
 | B-179 | P3 | open | Make the checker tests independent of where TMP points | sushicore.tools.check_all passes with TMP and TEMP set to a folder inside the repository |  |  |  | 2026-11-14 |
 | B-209 | P2 | blocked | sa build links a sibling checkout over the pinned tag, so it can build an old library | the fix from the dependency is taken | external: the fix from the dependency | `cli/sushistack.deps.toml` | dependency | 2026-11-14 |
 | B-212 | P2 | blocked | TSan: data race at SushiBLAS graph_task_sink.cpp:65, GraphPairTask body read on a worker | the fix from the dependency is taken | external: the fix from the dependency | `.github/workflows/ci.yml` | dependency | 2026-11-14 |
-| B-221 | P2 | open | find_package(SushiAI) never looks for SushiProfiler, which the exported targets link | SushiAIConfig.cmake finds SushiProfiler when built with it, and tests/package configures against such a package |  | `cmake/SushiAIConfig.cmake.in` |  | 2026-12-11 |

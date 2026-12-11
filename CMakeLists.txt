@@ -15,7 +15,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(Vcpkg)      # (Windows) locate vcpkg + set the toolchain file
 include(Toolchain)  # pick the default SYCL compiler (clang++) before the probe
 
-project(SushiAI VERSION 0.1.0 LANGUAGES CXX C)
+project(SushiAI VERSION 0.2.0 LANGUAGES CXX C)
 
 # The C runtime and the imported-package mapping come before the first find_package, which reads
 # the mapping when it creates an imported target.

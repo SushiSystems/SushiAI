@@ -131,7 +131,7 @@ outside it is `InvalidFile` naming the id and its byte offset.
 
 | Version | Release | Change |
 | --- | --- | --- |
-| 1 | 0.1.0, not yet released | The first version |
+| 1 | v0.1.0 | The first version |
 
 ## Windows
 
@@ -226,7 +226,7 @@ outside the vocabulary, an option index past the options and a number that is no
 
 | Version | Release | Change |
 | --- | --- | --- |
-| 1 | 0.1.0, not yet released | The first version |
+| 1 | v0.1.0 | The first version |
 
 ## DecisionDataset
 
