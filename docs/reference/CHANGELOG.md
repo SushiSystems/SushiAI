@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-14 — ci: Pinned the sushicore every CI job installs to 0.25.0 (`.github/constraints.txt`).
 - 2026-12-14 — tooling: Required sushicore 0.25.0, whose `check` runs the unlinked checker (`cli/pyproject.toml`, `tools/settings.py`).
 
 ## v0.2.0 — 2026-12-11
