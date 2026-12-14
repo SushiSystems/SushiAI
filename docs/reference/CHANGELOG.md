@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 2026-12-14 — tooling: Required sushicore 0.25.0, whose `check` runs the unlinked checker (`cli/pyproject.toml`, `tools/settings.py`).
+
 ## v0.2.0 — 2026-12-11
 
 - 2026-12-11 — cli: Described `sa test --filter` as the GoogleTest filter it is and gave an example that selects cases (B-222, `cli.py`).
