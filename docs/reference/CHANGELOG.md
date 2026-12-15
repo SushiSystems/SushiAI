@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-15 — dependencies: Pinned sushicore to exactly 0.25.4, so a new sushicore release no longer changes the checkers CI runs here (`cli/pyproject.toml`).
 - 2026-12-15 — dependencies: Upgraded SushiBLAS to v0.4.1, which pins the same SushiRuntime v0.8.1, so the Windows CI setup no longer stops on a pin conflict (`cli/sushistack.deps.toml`).
 - 2026-12-15 — dependencies: Pinned SushiRuntime v0.8.1, whose CLI starts on sushicore 0.25.1 and later (`cli/sushistack.deps.toml`).
 - 2026-12-15 — tooling: Required sushicore 0.25.4, whose unlinked checker leaves Unity projects out (`cli/pyproject.toml`, `tools/settings.py`).
