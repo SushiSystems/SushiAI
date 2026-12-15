@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 env:
-  SUSHIRUNTIME_REF: v0.8.0
+  SUSHIRUNTIME_REF: v0.8.1
   SUSHIBLAS_REF: v0.4.0
   SUSHILOG_REF: v0.5.3
   SUSHIPROFILER_REF: v0.5.2

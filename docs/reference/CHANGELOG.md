@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-15 — dependencies: Pinned SushiRuntime v0.8.1, whose CLI starts on sushicore 0.25.1 and later (`cli/sushistack.deps.toml`).
 - 2026-12-15 — tooling: Required sushicore 0.25.4, whose unlinked checker leaves Unity projects out (`cli/pyproject.toml`, `tools/settings.py`).
 - 2026-12-15 — tooling: Required sushicore 0.25.3, which reads binary Unity references and FindAssets type filters (`cli/pyproject.toml`, `tools/settings.py`).
 - 2026-12-15 — tooling: Required sushicore 0.25.2, whose unlinked checker keeps each stack's rules in its adapters (`cli/pyproject.toml`, `tools/settings.py`).
