@@ -13,6 +13,8 @@ permissions:
   contents: read
 
 env:
+  # Every pip install of every job reads the sushicore version this file pins.
+  PIP_CONSTRAINT: ${{ github.workspace }}/.github/constraints.txt
   SUSHIRUNTIME_REF: v0.8.1
   SUSHIBLAS_REF: v0.4.1
   SUSHILOG_REF: v0.5.3
@@ -29,6 +31,9 @@ jobs:
     secrets: inherit
 
   quarantined:
+    env:
+      # This job checks the repository out into sushiai/.
+      PIP_CONSTRAINT: ${{ github.workspace }}/sushiai/.github/constraints.txt
     name: Quarantined tests (reported, never gating)
     timeout-minutes: 90
     runs-on: ubuntu-latest
