@@ -1,7 +1,8 @@
 # How it works
 
-One training program, written against the library, with what each step does. The [tutorial](TUTORIAL.md) walks the same path from an empty checkout.
-
+Below is a whole training run: a small classifier with 32 inputs and 6 classes, trained on
+synthetic data. Skim the code first. The four things that matter are explained under it. If you'd
+rather type along from an empty folder, use the [tutorial](TUTORIAL.md).
 
 ```cpp
 #include <SushiAI/SushiAI.hpp>
@@ -16,7 +17,7 @@ sa::Status train()
     sb::Engine engine(runtime);
     sa::RuntimeExecutionBackend backend(runtime, engine);
 
-    // A model is an aggregate list, not a registration ritual.
+    // 32 inputs, one hidden layer of 128, 6 classes.
     sa::NN::Sequential model{
         sa::NN::Linear{32, 128}, sa::NN::ReLU{}, sa::NN::Linear{128, 6},
     };
@@ -57,17 +58,18 @@ sa::Status train()
 ```
 Source: not compiled
 
-Every step that allocates, compiles or runs returns a `Result` or a `Status`;
-`SA_TRY` and `SA_TRY_ASSIGN` return the failure to the caller.
-`applications/examples/source/example.cpp` is this program with the dataset chosen at run time:
-MNIST when its
-files are present, synthetic data otherwise.
+1. `Sequential` is the model. You list the layers in order and that's the definition.
+2. `build_classifier` records the forward pass, the loss and the gradients as one graph. Nothing
+   has run on the GPU yet.
+3. `Trainer::make` compiles that graph. This is the only compile in the whole run.
+4. `fit` replays the compiled graph for every batch.
 
-SushiAI writes no SYCL: no file here names a `sycl::` type or submits to a
-queue, and every compute call goes through `SushiBLAS::sushiblas` (linked
-`PUBLIC`). The rows under `modules/core/graph/source/lowering/` turn IR into those calls. The
-optimizers do hand SushiBLAS a device functor for their fused
-update: plain arithmetic that SushiBLAS's own elementwise seam inlines into
-its own kernel. See
-[ARCHITECTURE.md](../architecture/ARCHITECTURE.md) for the full picture and
-[the programme](../design/PROGRAMME/README.md) for what comes next.
+Anything that can fail returns a `Result` or a `Status`. `SA_TRY` and `SA_TRY_ASSIGN` hand the
+error back to your caller, so you don't write the `if` each time.
+
+You never write GPU code. SushiAI turns the graph into SushiBLAS calls and SushiBLAS runs them on
+the device. [The architecture page](../architecture/ARCHITECTURE.md) shows how that works.
+
+To run this for real, use `sa run sushiai_example`. Its source is
+`applications/examples/source/example.cpp`, the same program, and it trains on MNIST if you have
+the files.
