@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-17 — packaging: Fixed a consumer package running on the CPU on a machine with an NVIDIA GPU: it now ships what the CUDA adapter imports from the compiler (`cmake/SushiAIInstallRuntimeLibraries.cmake`).
 - 2026-12-17 — cli: Raised sushicore to 0.25.6, so a download `sa setup` refuses no longer breaks the next run on Windows (`cli/pyproject.toml`).
 - 2026-12-17 — packaging: Added `sushiai_import`, its model files and the shared libraries SushiAI loads to a consumer package, so a C API consumer runs from the package alone (`cmake/SushiAIConsumerRuntime.cmake`).
 - 2026-12-17 — tests: Fixed the ThreadSanitizer lane timing out on a slow runner: CTest timeouts scale with the sanitizer, and the inference test takes its checkpoint from a CTest fixture (`cmake/SushiAISanitizers.cmake`).

@@ -26,14 +26,17 @@ function(sushiai_install_consumer_runtime)
     if(WIN32 AND TARGET sushiai_vision_c)
         list(APPEND owners sushiai_vision_c)
     endif()
-    set(globs "")
+    set(folders "")
     foreach(owner IN LISTS owners)
-        string(APPEND globs " \"$<TARGET_FILE_DIR:${owner}>/${pattern}\"")
+        list(APPEND folders "$<TARGET_FILE_DIR:${owner}>")
     endforeach()
+    get_filename_component(compiler_folder "${CMAKE_CXX_COMPILER}" DIRECTORY)
     install(CODE "
-        file(GLOB sushiai_runtime_files ${globs})
-        file(INSTALL DESTINATION \"\${CMAKE_INSTALL_PREFIX}/${destination}\"
-            TYPE SHARED_LIBRARY FILES \${sushiai_runtime_files})")
+        set(SUSHIAI_RUNTIME_FOLDERS \"${folders}\")
+        set(SUSHIAI_RUNTIME_PATTERN \"${pattern}\")
+        set(SUSHIAI_RUNTIME_DESTINATION \"${destination}\")
+        set(SUSHIAI_COMPILER_FOLDER \"${compiler_folder}\")")
+    install(SCRIPT "${PROJECT_SOURCE_DIR}/cmake/SushiAIInstallRuntimeLibraries.cmake")
 
     if(TARGET sushiai_import)
         set_target_properties(sushiai_import PROPERTIES
