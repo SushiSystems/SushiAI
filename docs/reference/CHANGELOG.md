@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-17 — packaging: Added `sushiai_import`, its model files and the shared libraries SushiAI loads to a consumer package, so a C API consumer runs from the package alone (`cmake/SushiAIConsumerRuntime.cmake`).
 - 2026-12-17 — tests: Fixed the ThreadSanitizer lane timing out on a slow runner: CTest timeouts scale with the sanitizer, and the inference test takes its checkpoint from a CTest fixture (`cmake/SushiAISanitizers.cmake`).
 ## v0.3.1 — 2026-12-16
 

@@ -140,7 +140,8 @@ def build(
         help="Build in this tree, below the checkout, instead of build/<name>-<type>."),
     lean: bool = typer.Option(
         False, "--lean",
-        help="Build no tests, programs or examples; used by consumer package builds."),
+        help="Build what a consumer package ships: the libraries, sushiai_import and the "
+             "shared libraries they load. No tests, other programs or examples."),
 ) -> None:
     """Configure and build the project.
 

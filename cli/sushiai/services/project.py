@@ -233,6 +233,11 @@ def _configure_args(tools: Toolbox, cfg: Config, root: Path, build_dir: Path, bu
     return args + list(define_args)
 
 
+#: What `sa build --lean` sets: the libraries, the importer and what a consumer loads with them.
+K_LEAN_DEFINES = ("SA_BUILD_TESTS=OFF", "SA_BUILD_APPLICATIONS=OFF", "SA_BUILD_IMPORTER=ON",
+                  "SA_INSTALL_RUNTIME=ON")
+
+
 def build(tools: Toolbox, build_type: BuildType,
           defines: Sequence[str] | None = None,
           sanitizer: Sanitizer | None = None,
@@ -258,7 +263,7 @@ def build(tools: Toolbox, build_type: BuildType,
     """
     console = tools.console
     console.header("Project Build")
-    lean_defines = ("SA_BUILD_TESTS=OFF", "SA_BUILD_APPLICATIONS=OFF") if lean else ()
+    lean_defines = K_LEAN_DEFINES if lean else ()
     try:
         define_args = _define_args([*lean_defines, *(defines or ()), *sanitize_define(sanitizer),
                                     *distributed_define(distributed)])

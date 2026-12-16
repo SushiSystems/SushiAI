@@ -52,6 +52,8 @@ include(SushiAIBuildPolicy)
 # with add_subdirectory turns it off to skip the suite.
 option(SA_BUILD_TESTS "Build the SushiAI test suite" ON)
 option(SA_BUILD_APPLICATIONS "Build the SushiAI CLI programs and examples" ON)
+option(SA_BUILD_IMPORTER "Build sushiai_import, which a consumer package ships" ${SA_BUILD_APPLICATIONS})
+option(SA_INSTALL_RUNTIME "Install sushiai_import, the model files it reads and the shared libraries SushiAI loads" OFF)
 
 # A domain is built when SushiAI is the top-level project and left out when a consumer pulls the
 # tree in with add_subdirectory; a consumer that wants the domain sets the option.
@@ -82,8 +84,12 @@ sushiai_check_version_header()
 
 # --- Subdirectories ---
 add_subdirectory(modules)
-if(SA_BUILD_APPLICATIONS)
+if(SA_BUILD_APPLICATIONS OR SA_BUILD_IMPORTER)
     add_subdirectory(applications)
+endif()
+if(SA_INSTALL_RUNTIME)
+    include(SushiAIConsumerRuntime)
+    sushiai_install_consumer_runtime()
 endif()
 
 # --- Package files ---

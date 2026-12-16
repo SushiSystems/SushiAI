@@ -55,3 +55,5 @@ def test_build_lean_and_build_dir_forward_defines(project_root: Path, monkeypatc
     assert str(project_root / "build" / "pkg-test") in configure_cmd
     assert "-DSA_BUILD_TESTS=OFF" in configure_cmd
     assert "-DSA_BUILD_APPLICATIONS=OFF" in configure_cmd
+    assert "-DSA_BUILD_IMPORTER=ON" in configure_cmd
+    assert "-DSA_INSTALL_RUNTIME=ON" in configure_cmd

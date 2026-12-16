@@ -96,7 +96,7 @@ sa build --report         # print the time and memory per kind of edge after the
 sa build --jobs 4         # compile with four jobs; left out, the hardware threads
 sa build --distributed    # build the distributed layer and sushiai_worker
 sa build --no-distributed # stop building them
-sa build --lean           # the libraries alone: no tests, programs or examples
+sa build --lean           # a consumer package: the libraries, sushiai_import, what they load
 sa build --build-dir build/pkg-x   # build in this tree instead of build/<name>-<type>
 sa build --sanitize address-undefined   # ASan and UBSan on host code, in build/asan-debug; thread for TSan, in build/tsan-debug
 ```

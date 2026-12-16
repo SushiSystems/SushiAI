@@ -22,8 +22,6 @@ else()
     list(APPEND SUSHIAI_PROGRAM_DOMAINS source/domains_language_none.cpp)
 endif()
 
-set(SUSHIAI_PROGRAM_TARGETS sushiai_train sushiai_inference sushiai_import sushiai_export)
-
 # A distributed build trains a spec's cluster section; any other build refuses
 # it and names the flag that builds it.
 if(SA_ENABLE_DISTRIBUTED)
@@ -72,25 +70,27 @@ if(SA_BUILD_LANGUAGE)
 endif()
 sushiai_apply_build_policy(sushiai_program_shared)
 
-add_executable(sushiai_train source/train.cpp)
-target_link_libraries(sushiai_train PRIVATE sushiai_program_shared)
-add_executable(sushiai_inference source/inference.cpp)
-target_link_libraries(sushiai_inference PRIVATE sushiai_program_shared)
-add_executable(sushiai_import source/import.cpp)
-target_link_libraries(sushiai_import PRIVATE sushiai_program_shared)
-add_executable(sushiai_export source/export.cpp)
-target_link_libraries(sushiai_export PRIVATE sushiai_program_shared)
-set(SUSHIAI_PROGRAM_TARGETS sushiai_train sushiai_inference sushiai_import sushiai_export)
+# A consumer package builds the importer alone; the other programs come with the applications.
+set(SUSHIAI_PROGRAMS import)
+if(SA_BUILD_APPLICATIONS)
+    list(APPEND SUSHIAI_PROGRAMS train inference export)
+endif()
+set(SUSHIAI_PROGRAM_TARGETS "")
+foreach(program IN LISTS SUSHIAI_PROGRAMS)
+    add_executable(sushiai_${program} source/${program}.cpp)
+    target_link_libraries(sushiai_${program} PRIVATE sushiai_program_shared)
+    list(APPEND SUSHIAI_PROGRAM_TARGETS sushiai_${program})
+endforeach()
 
 # The worker serves a cluster's replicas, so only a distributed build has one.
-if(SA_ENABLE_DISTRIBUTED)
+if(SA_BUILD_APPLICATIONS AND SA_ENABLE_DISTRIBUTED)
     add_executable(sushiai_worker source/sushiai_worker.cpp)
     target_link_libraries(sushiai_worker PRIVATE sushiai_program_shared)
     list(APPEND SUSHIAI_PROGRAM_TARGETS sushiai_worker)
 endif()
 
 # The tokenizer uses no registry, so it takes none of the shared sources.
-if(SA_BUILD_LANGUAGE)
+if(SA_BUILD_APPLICATIONS AND SA_BUILD_LANGUAGE)
     add_executable(sushiai_tokenize source/tokenize.cpp)
     list(APPEND SUSHIAI_PROGRAM_TARGETS sushiai_tokenize)
 endif()
