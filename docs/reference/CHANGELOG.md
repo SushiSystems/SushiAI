@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.3.0 — 2026-12-16
+
 - 2026-12-16 — inference: Added the vision inference module, which runs a detection model on one frame and decodes anchor, anchor-free and YOLOX outputs into boxes (`modules/vision/inference/`).
 - 2026-12-16 — c_api: Added `SushiAI::vision_c`, a C ABI over the detector, found with `find_package(SushiAI COMPONENTS vision_c)` without SYCL, SushiBLAS or SushiRuntime on the consumer's build (`modules/vision/c_api/`).
 - 2026-12-16 — cli: Added `sa package`, `sa build --build-dir` and `sa build --lean`, so a consumer's CLI builds SushiAI as a package with SushiAI's own toolchain (`cli.py`, `cli/sushistack.deps.toml`).
