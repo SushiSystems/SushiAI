@@ -182,12 +182,13 @@ endfunction()
 # through GTEST_SHUFFLE and GTEST_RANDOM_SEED of the caller's environment, and a death test starts
 # its child outside the sharding, so both keep working inside a shard.
 function(sushiai_add_shard_test program name filter labels timeout index shards)
+    sushiai_test_timeout(${timeout} scaled_timeout)
     add_test(NAME ${name}
         COMMAND ${program} --gtest_filter=${filter}
             --gtest_output=xml:${SUSHIAI_GTEST_RESULTS_DIR}/${name}.xml)
     set_tests_properties(${name} PROPERTIES
         LABELS "${labels}"
-        TIMEOUT ${timeout}
+        TIMEOUT ${scaled_timeout}
         ENVIRONMENT "GTEST_TOTAL_SHARDS=${shards};GTEST_SHARD_INDEX=${index}")
     # A large shard runs on the real accelerator, of which the resource file CTest gets holds one
     # slot each, so two large shards never share one.

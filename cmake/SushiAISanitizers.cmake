@@ -16,6 +16,18 @@
 set(SA_SANITIZE "" CACHE STRING
     "Sanitizers for host code, as -fsanitize= takes them: empty, address,undefined or thread.")
 
+# Sets <result> to the CTest timeout of a test that a plain build stops after <seconds>. A
+# sanitized program runs several times slower; under TSan its first kernel compile alone takes
+# about 95 s.
+function(sushiai_test_timeout seconds result)
+    set(scale 1)
+    if(SA_SANITIZE)
+        set(scale 4)
+    endif()
+    math(EXPR scaled "${seconds} * ${scale}")
+    set(${result} ${scaled} PARENT_SCOPE)
+endfunction()
+
 add_library(sushiai_sanitizers INTERFACE)
 
 if(SA_SANITIZE)

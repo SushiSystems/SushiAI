@@ -54,6 +54,7 @@ sushiai_add_tier_test_programs()
 # of the line, and without it "compiles : 12" would satisfy a bare "...: 1".
 # The demo reads MNIST, so it exists only in a build with the vision domain.
 if(TARGET sushiai_demo_mlp)
+    sushiai_test_timeout(120 demo_timeout)
     add_test(NAME Medium_Demo.MLPRunsAndReportsOneCompile
         COMMAND sushiai_demo_mlp
             --epochs 1 --batches 2 --batch-size 8 --hidden 16
@@ -61,7 +62,7 @@ if(TARGET sushiai_demo_mlp)
     )
     set_tests_properties(Medium_Demo.MLPRunsAndReportsOneCompile PROPERTIES
         LABELS "medium"
-        TIMEOUT 120
+        TIMEOUT ${demo_timeout}
         PASS_REGULAR_EXPRESSION "compiles[ \t]*:[ \t]*1[^0-9]"
     )
 endif()

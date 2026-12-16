@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-17 — tests: Fixed the ThreadSanitizer lane timing out on a slow runner: CTest timeouts scale with the sanitizer, and the inference test takes its checkpoint from a CTest fixture (`cmake/SushiAISanitizers.cmake`).
 ## v0.3.1 — 2026-12-16
 
 - 2026-12-16 — deps: Fixed the SushiRuntime v0.8.1 pin, which named the v0.8.0 commit and made `sa setup` refuse on a machine without a checkout (`cli/sushistack.deps.toml`).
