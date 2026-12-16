@@ -5,6 +5,19 @@
 
 @PACKAGE_INIT@
 
+# Pure-C ABI component: requesting ONLY COMPONENTS vision_c loads SushiAI::vision_c with no
+# SYCL, SushiBLAS, SushiRuntime, JPEG or PNG dependency on the consumer's toolchain.
+if(SushiAI_FIND_COMPONENTS STREQUAL "vision_c")
+    if(@SA_BUILD_VISION@)
+        include("${CMAKE_CURRENT_LIST_DIR}/SushiAIVisionCTargets.cmake")
+        set(SushiAI_vision_c_FOUND TRUE)
+    else()
+        set(SushiAI_vision_c_FOUND FALSE)
+    endif()
+    check_required_components(SushiAI)
+    return()
+endif()
+
 # SushiAIConfig.cmake — what find_package(SushiAI) gives a consumer.
 #
 # The contract is deliberately narrow. A consumer gets the include
@@ -51,5 +64,9 @@ if(@SA_BUILD_VISION@)
 endif()
 
 include("${CMAKE_CURRENT_LIST_DIR}/SushiAITargets.cmake")
+if(@SA_BUILD_VISION@)
+    include("${CMAKE_CURRENT_LIST_DIR}/SushiAIVisionCTargets.cmake")
+    set(SushiAI_vision_c_FOUND TRUE)
+endif()
 
 check_required_components(SushiAI)

@@ -61,6 +61,7 @@ several checkouts at once. Run `sa config` to see what the CLI resolved.
 | Command | What it's for |
 |---------|----------------|
 | `sa build` / `test` / `run` / `clean` | Build, test, run, and clean the C++ project |
+| `sa package` | Install a built tree to a prefix, `build/dist` by default, and archive it |
 | `sa docs` | Build the Doxygen API reference into `build/docs/api-site/html/` |
 | `sa docs bundle` | Pack the published manual pages and the API reference into one archive |
 | `sa demo mlp` | Train an MLP end to end and report the compile count |
@@ -95,6 +96,8 @@ sa build --report         # print the time and memory per kind of edge after the
 sa build --jobs 4         # compile with four jobs; left out, the hardware threads
 sa build --distributed    # build the distributed layer and sushiai_worker
 sa build --no-distributed # stop building them
+sa build --lean           # the libraries alone: no tests, programs or examples
+sa build --build-dir build/pkg-x   # build in this tree instead of build/<name>-<type>
 sa build --sanitize address-undefined   # ASan and UBSan on host code, in build/asan-debug; thread for TSan, in build/tsan-debug
 ```
 

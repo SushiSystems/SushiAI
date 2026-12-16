@@ -14,6 +14,7 @@ sushiai_add_module(NAME umbrella TIER vision
         vision/exporters
         vision/imaging
         vision/importers
+        vision/inference
         vision/registration
         vision/segment
         vision/training)

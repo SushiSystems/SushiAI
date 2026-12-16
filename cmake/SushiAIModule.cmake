@@ -181,8 +181,10 @@ endfunction()
 # linked.
 function(sushiai_add_module)
     set(multi_value_keywords SOURCES DEVICE_SOURCES PUBLIC_DEPENDS PRIVATE_DEPENDS EXTERNAL_PUBLIC
-        EXTERNAL_PRIVATE_INCLUDES EXTERNAL_PRIVATE_LINKS PUBLIC_DEFINITIONS TESTS)
-    cmake_parse_arguments(ARG "INTERNAL;UNINSTALLED_HEADERS" "NAME;TIER" "${multi_value_keywords}" ${ARGN})
+        EXTERNAL_PRIVATE_INCLUDES EXTERNAL_PRIVATE_LINKS PUBLIC_DEFINITIONS PRIVATE_DEFINITIONS
+        TESTS)
+    cmake_parse_arguments(ARG "INTERNAL;UNINSTALLED_HEADERS;STANDALONE" "NAME;TIER"
+        "${multi_value_keywords}" ${ARGN})
 
     if(NOT ARG_NAME OR NOT ARG_TIER)
         message(FATAL_ERROR "sushiai_add_module: NAME and TIER are required.")
@@ -222,8 +224,15 @@ function(sushiai_add_module)
         sushiai_apply_build_policy(${target})
         sushiai_check_device_sources(${target} "${ARG_SOURCES}" "${ARG_DEVICE_SOURCES}")
         sushiai_apply_sycl(${target} DEVICE_SOURCES ${ARG_DEVICE_SOURCES})
-        set_property(GLOBAL APPEND PROPERTY SUSHIAI_OBJECTS_${library}
-            "$<TARGET_OBJECTS:${target}>")
+        if(ARG_STANDALONE)
+            set_target_properties(${target} PROPERTIES
+                POSITION_INDEPENDENT_CODE ON
+                CXX_VISIBILITY_PRESET hidden
+                VISIBILITY_INLINES_HIDDEN ON)
+        else()
+            set_property(GLOBAL APPEND PROPERTY SUSHIAI_OBJECTS_${library}
+                "$<TARGET_OBJECTS:${target}>")
+        endif()
     else()
         add_library(${target} INTERFACE)
         set(public_scope INTERFACE)
@@ -233,8 +242,14 @@ function(sushiai_add_module)
 
     if(ARG_PUBLIC_DEFINITIONS)
         target_compile_definitions(${target} ${public_scope} ${ARG_PUBLIC_DEFINITIONS})
-        set_property(GLOBAL APPEND PROPERTY SUSHIAI_PUBLIC_DEFINITIONS_${library}
-            ${ARG_PUBLIC_DEFINITIONS})
+        if(NOT ARG_STANDALONE)
+            set_property(GLOBAL APPEND PROPERTY SUSHIAI_PUBLIC_DEFINITIONS_${library}
+                ${ARG_PUBLIC_DEFINITIONS})
+        endif()
+    endif()
+
+    if(ARG_PRIVATE_DEFINITIONS)
+        target_compile_definitions(${target} PRIVATE ${ARG_PRIVATE_DEFINITIONS})
     endif()
 
     foreach(dependency IN LISTS ARG_PUBLIC_DEPENDS ARG_PRIVATE_DEPENDS)
@@ -285,10 +300,12 @@ function(sushiai_add_module)
             "$<TARGET_PROPERTY:${external},INTERFACE_COMPILE_DEFINITIONS>")
     endforeach()
 
-    if(ARG_UNINSTALLED_HEADERS)
-        set_property(GLOBAL APPEND PROPERTY SUSHIAI_BUILD_INCLUDE_ROOTS_${library} "${include_root}")
-    else()
-        set_property(GLOBAL APPEND PROPERTY SUSHIAI_INCLUDE_ROOTS_${library} "${include_root}")
+    if(NOT ARG_STANDALONE)
+        if(ARG_UNINSTALLED_HEADERS)
+            set_property(GLOBAL APPEND PROPERTY SUSHIAI_BUILD_INCLUDE_ROOTS_${library} "${include_root}")
+        else()
+            set_property(GLOBAL APPEND PROPERTY SUSHIAI_INCLUDE_ROOTS_${library} "${include_root}")
+        endif()
     endif()
 
     foreach(test IN LISTS ARG_TESTS)
@@ -297,7 +314,7 @@ function(sushiai_add_module)
     endforeach()
 
     # A header's page (<name>.md) sits beside it and is not installed.
-    if(NOT ARG_UNINSTALLED_HEADERS)
+    if(NOT ARG_UNINSTALLED_HEADERS AND NOT ARG_STANDALONE)
         install(DIRECTORY "${include_root}/" DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
             FILES_MATCHING PATTERN "*.hpp")
     endif()
@@ -473,4 +490,59 @@ function(sushiai_add_library)
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
         RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
         INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+endfunction()
+
+# sushiai_add_vision_c_library()
+#
+# Builds the pure-C ABI shared library sushiai_vision_c (SushiAI::vision_c) from
+# modules/vision/c_api/source/vision_c.cpp and exports it in its own SushiAIVisionCTargets
+# export set so consumers requesting COMPONENTS vision_c inherit no SYCL, SushiBLAS or
+# SushiRuntime dependencies.
+function(sushiai_add_vision_c_library)
+    set(c_api_root "${CMAKE_CURRENT_SOURCE_DIR}/vision/c_api")
+    add_library(sushiai_vision_c SHARED $<TARGET_OBJECTS:sushiai_module_vision_c_api>)
+    add_library(SushiAI::vision_c ALIAS sushiai_vision_c)
+
+    target_include_directories(sushiai_vision_c PUBLIC
+        "$<BUILD_INTERFACE:${c_api_root}/include>"
+        "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
+    target_link_libraries(sushiai_vision_c PRIVATE sushiai_vision sushiai)
+    sushiai_apply_build_policy(sushiai_vision_c)
+
+    if(PROJECT_VERSION_MAJOR EQUAL 0)
+        set(soversion "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
+    else()
+        set(soversion "${PROJECT_VERSION_MAJOR}")
+    endif()
+
+    set_target_properties(sushiai_vision_c PROPERTIES
+        EXPORT_NAME vision_c
+        OUTPUT_NAME sushiai_vision_c
+        VERSION ${PROJECT_VERSION}
+        SOVERSION ${soversion}
+        CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED ON
+        POSITION_INDEPENDENT_CODE ON
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON)
+
+    install(TARGETS sushiai_vision_c
+        EXPORT SushiAIVisionCTargets
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}"
+        INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
+
+    install(DIRECTORY "${c_api_root}/include/"
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}"
+        FILES_MATCHING PATTERN "*.h")
+
+    install(EXPORT SushiAIVisionCTargets
+        FILE SushiAIVisionCTargets.cmake
+        NAMESPACE SushiAI::
+        DESTINATION "${SA_INSTALL_CMAKEDIR}")
+
+    export(EXPORT SushiAIVisionCTargets
+        FILE "${PROJECT_BINARY_DIR}/SushiAIVisionCTargets.cmake"
+        NAMESPACE SushiAI::)
 endfunction()

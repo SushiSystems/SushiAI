@@ -239,13 +239,17 @@ def build(tools: Toolbox, build_type: BuildType,
           distributed: bool | None = None,
           sycl_targets: str | None = None,
           report: bool = False,
-          jobs: int | None = None) -> int:
+          jobs: int | None = None,
+          build_dir: str | Path | None = None,
+          lean: bool = False) -> int:
     """Configures and builds the tree of *build_type*; a malformed -D entry returns 2.
 
     *sanitizer* picks the tree and sets the sanitizers of its host code, *distributed* sets the
     distributed layer and *sycl_targets* the device targets of the SushiBLAS package; None keeps
-    the cached value of each of those two. *report* prints and writes the measurements of the
-    compile, and *jobs* replaces the hardware thread count the compile runs.
+    the cached value of each of those two. *build_dir* overrides the tree location below the
+    checkout, *lean* skips tests, programs and examples for consumer package builds, *report*
+    prints and writes the measurements of the compile, and *jobs* replaces the hardware thread
+    count the compile runs.
 
     Raises:
         sushicore.errors.ConfigError: The tree was configured as another build type, or a -D
@@ -254,8 +258,9 @@ def build(tools: Toolbox, build_type: BuildType,
     """
     console = tools.console
     console.header("Project Build")
+    lean_defines = ("SA_BUILD_TESTS=OFF", "SA_BUILD_APPLICATIONS=OFF") if lean else ()
     try:
-        define_args = _define_args([*(defines or ()), *sanitize_define(sanitizer),
+        define_args = _define_args([*lean_defines, *(defines or ()), *sanitize_define(sanitizer),
                                     *distributed_define(distributed)])
     except DefineError as error:
         console.error(str(error))
@@ -263,7 +268,12 @@ def build(tools: Toolbox, build_type: BuildType,
     root = find_project_root()
     cfg = tools.load_config()
     cmake_build_type = _CMAKE_BUILD_TYPE[build_type]
-    build_dir = build_trees.build_dir(root, build_type.value, sanitizer)
+    if build_dir is not None:
+        raw_dir = Path(build_dir)
+        target_dir = raw_dir if raw_dir.is_absolute() else (root / raw_dir)
+    else:
+        target_dir = build_trees.build_dir(root, build_type.value, sanitizer)
+    build_dir = target_dir
     refuse_another_build_type(build_dir, cmake_build_type, defines or ())
     build_admission.refuse_a_stopped_gate(build_dir)
     refuse_unreusable_tree(tools.driver, build_dir, generator=cfg.generator, root=root,

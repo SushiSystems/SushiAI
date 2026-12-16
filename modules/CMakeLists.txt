@@ -29,6 +29,8 @@ if(SA_BUILD_VISION)
     sushiai_add_library(NAME sushiai_vision EXPORT_NAME vision
         UMBRELLA "${CMAKE_CURRENT_SOURCE_DIR}/vision/umbrella/include/SushiAI/vision.hpp"
         DEPENDS sushiai)
+
+    sushiai_add_vision_c_library()
 endif()
 
 if(SA_BUILD_LANGUAGE)

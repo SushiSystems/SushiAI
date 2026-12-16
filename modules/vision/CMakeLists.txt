@@ -16,6 +16,8 @@ add_subdirectory(training)
 add_subdirectory(blocks)
 add_subdirectory(datasets)
 add_subdirectory(registration)
+add_subdirectory(inference)
+add_subdirectory(c_api)
 add_subdirectory(umbrella)
 
 # The modules only the tests use; see cmake/SushiAITestProgram.cmake.

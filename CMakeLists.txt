@@ -51,6 +51,7 @@ include(SushiAIBuildPolicy)
 # SA_BUILD_TESTS is ON because `sa test` needs a test binary; a consumer that pulls this tree in
 # with add_subdirectory turns it off to skip the suite.
 option(SA_BUILD_TESTS "Build the SushiAI test suite" ON)
+option(SA_BUILD_APPLICATIONS "Build the SushiAI CLI programs and examples" ON)
 
 # A domain is built when SushiAI is the top-level project and left out when a consumer pulls the
 # tree in with add_subdirectory; a consumer that wants the domain sets the option.
@@ -81,7 +82,9 @@ sushiai_check_version_header()
 
 # --- Subdirectories ---
 add_subdirectory(modules)
-add_subdirectory(applications)
+if(SA_BUILD_APPLICATIONS)
+    add_subdirectory(applications)
+endif()
 
 # --- Package files ---
 include(CMakePackageConfigHelpers)

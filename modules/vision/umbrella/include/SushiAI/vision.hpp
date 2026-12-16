@@ -244,3 +244,13 @@
 #include <SushiAI/vision/exporters/caffe_export.hpp>
 #include <SushiAI/vision/exporters/darknet_export.hpp>
 #include <SushiAI/vision/exporters/onnx_export.hpp>
+#include <SushiAI/vision/inference/anchor_detection_decoder.hpp>
+#include <SushiAI/vision/inference/detection.hpp>
+#include <SushiAI/vision/inference/detection_decoder.hpp>
+#include <SushiAI/vision/inference/detection_decoder_registry.hpp>
+#include <SushiAI/vision/inference/detection_session.hpp>
+#include <SushiAI/vision/inference/frame_view.hpp>
+#include <SushiAI/vision/inference/free_detection_decoder.hpp>
+#include <SushiAI/vision/inference/host_readback.hpp>
+#include <SushiAI/vision/inference/image_preprocessor.hpp>
+#include <SushiAI/vision/inference/yolox_detection_decoder.hpp>

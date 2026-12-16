@@ -72,6 +72,8 @@ set(SUSHIAI_MODULE_TIERS
     vision/importers     vision
     vision/exporters     vision
     vision/training      vision
+    vision/inference     vision
+    vision/c_api         vision
     vision/registration  vision
     vision/umbrella      vision
     vision/darknet_forward_cases vision

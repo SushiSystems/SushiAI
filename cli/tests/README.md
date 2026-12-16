@@ -181,3 +181,8 @@ second built program, and pin both ends: a pick numbers the example alone, and a
 
 An empty environment gets the persistent SYCL cache in the build tree, and a cache the
 environment already names is kept.
+
+## test_package.py
+
+Checks that `sa package` is registered with the options a consumer's CLI passes, and that
+`sa build --build-dir` and `sa build --lean` reach the configure.

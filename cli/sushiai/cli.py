@@ -20,6 +20,7 @@ from sushicore.design import register_design_commands
 from sushicore.docs_bundle import ApiSource, register_docs_commands
 from sushicore.entry import run as run_entry
 from sushicore.provision.commands import ModuleProvision, register_provision_commands
+from sushicore.provision.package_command import register_package_command
 from sushicore.root_options import register_root_options
 from sushicore.typer_help import help_group
 
@@ -134,6 +135,12 @@ def build(
         None, "--jobs", "-j", min=1,
         help="Compile jobs. When omitted the hardware threads run, and "
              "CMAKE_BUILD_PARALLEL_LEVEL is honoured."),
+    build_dir: Optional[str] = typer.Option(
+        None, "--build-dir", metavar="PATH",
+        help="Build in this tree, below the checkout, instead of build/<name>-<type>."),
+    lean: bool = typer.Option(
+        False, "--lean",
+        help="Build no tests, programs or examples; used by consumer package builds."),
 ) -> None:
     """Configure and build the project.
 
@@ -142,7 +149,8 @@ def build(
     remove the tree with `sa clean --yes` to start over.
     """
     raise typer.Exit(project_svc.build(_toolbox(), type, define, sanitize, distributed,
-                                       sycl_targets, report=report, jobs=jobs))
+                                       sycl_targets, report=report, jobs=jobs,
+                                       build_dir=build_dir, lean=lean))
 
 
 @app.command(
@@ -434,13 +442,23 @@ def profile(ctx: typer.Context) -> None:
 
 register_diagnostic_commands(app, DIAGNOSTICS, program=PROFILE.program, panel=K_DIAGNOSTICS)
 
-register_provision_commands(app, ModuleProvision(
+_provision = ModuleProvision(
     profile=PROFILE,
     project_root=find_project_root,
     load_config=load_config,
     console=lambda: _toolbox().console,
     locate=lambda name: load_config().locate_sibling(find_project_root(), name),
     panel=K_DIAGNOSTICS,
+    uses_base=True,
+)
+register_provision_commands(app, _provision)
+register_package_command(app, ModuleProvision(
+    profile=PROFILE,
+    project_root=find_project_root,
+    load_config=load_config,
+    console=lambda: _toolbox().console,
+    locate=lambda name: load_config().locate_sibling(find_project_root(), name),
+    panel=K_PROJECT,
     uses_base=True,
 ))
 
