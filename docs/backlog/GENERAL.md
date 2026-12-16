@@ -9,3 +9,4 @@
 | B-179 | P3 | open | Make the checker tests independent of where TMP points | sushicore.tools.check_all passes with TMP and TEMP set to a folder inside the repository |  |  |  | 2026-11-14 |
 | B-209 | P2 | blocked | sa build links a sibling checkout over the pinned tag, so it can build an old library | the fix from the dependency is taken | external: the fix from the dependency | `cli/sushistack.deps.toml` | dependency | 2026-11-14 |
 | B-212 | P2 | blocked | TSan: data race at SushiBLAS graph_task_sink.cpp:65, GraphPairTask body read on a worker | the fix from the dependency is taken | external: the fix from the dependency | `.github/workflows/ci.yml` | dependency | 2026-11-14 |
+| B-223 | P1 | open | The Windows CI job fails while building the SushiBLAS package | The Windows (small, medium) job builds SushiBLAS and runs the tests on main. |  |  |  | 2026-12-16 |

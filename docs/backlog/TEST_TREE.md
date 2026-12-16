@@ -14,3 +14,4 @@
 | B-197 | P2 | open | Bring the three Darknet one-batch overfit cases under 120 s | TheCostOfOneBatchFallsUnderATenth of YOLOv3, v4 and v7 each pass in a large run inside 120 s |  | `modules/vision/darknet_training_cases/source/darknet_training.cpp` |  | 2026-11-25 |
 | B-201 | P2 | open | Catch a host read of device memory on the host test backend | a test that dereferences a Kernels tensor on the host fails under HostExecutionBackend, not only on CUDA |  | `modules/core/allocation/source/allocation.cpp` |  | 2026-11-25 |
 | B-210 | P2 | blocked | SushiCore: sa test --filter with a regex becomes a GoogleTest filter that matches no test | the fix from the dependency is taken | external: the fix from the dependency | `cli/sushiai/services/project.py` | dependency | 2026-11-14 |
+| B-224 | P1 | open | Medium program tests fail under ThreadSanitizer in CI | sa test --type relwithdebinfo --sanitize thread --label medium passes in CI. |  |  |  | 2026-12-16 |
