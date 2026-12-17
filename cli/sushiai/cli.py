@@ -10,6 +10,7 @@ layer in ``sushiai.services``.
 
 from __future__ import annotations
 
+from importlib.util import find_spec
 from typing import Optional
 
 import typer
@@ -288,6 +289,18 @@ register_design_commands(
     report=lambda line: _toolbox().console.success(line),
     group_cls=_help_group,
 )
+
+if find_spec("sushicore.map") is not None:
+    from sushicore.map import register_map_command
+
+    register_map_command(
+        app,
+        program=PROFILE.program,
+        panel=K_PROJECT,
+        project_root=find_project_root,
+        report=lambda line: _toolbox().console.success(line),
+        group_cls=_help_group,
+    )
 
 K_ALIASES.command(app, "doxygen", _docs_alias, "sa doxygen")
 

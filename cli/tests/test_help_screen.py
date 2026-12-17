@@ -20,7 +20,7 @@ from sushiai.services.project import K_DEFAULT_TYPE
 pytestmark = pytest.mark.medium
 
 K_GROUPS = {
-    "Project": ["build", "test", "run", "clean", "package", "docs", "backlog", "design"],
+    "Project": ["build", "test", "run", "clean", "package", "docs", "backlog", "design", "map"],
     "Models": ["train", "inference", "import", "export", "tokenize", "profile", "demo"],
     "Diagnostics": ["config", "env", "setup", "doctor", "link", "unlink"],
 }

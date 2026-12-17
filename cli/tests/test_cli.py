@@ -27,7 +27,7 @@ from sushiai.services.profiler import run_profiler
 from sushiai.services.project import K_DEFAULT_TYPE
 
 #: The groups sushicore adds whole; their commands are sushicore's to list, so only the group is checked.
-K_SUSHICORE_GROUPS = ("backlog", "design")
+K_SUSHICORE_GROUPS = ("backlog", "design", "map")
 K_VISIBLE_COMMANDS = [
     "build", "clean", "config", "demo mlp", "docs", "docs bundle", "doctor", "env", "export",
     "import", "inference", "link", "package", "profile", "run", "setup", "test", "tokenize",
