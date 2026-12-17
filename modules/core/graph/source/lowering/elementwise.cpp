@@ -33,8 +33,8 @@
 #include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/logic/logic.hpp>
 #include <SushiBLAS/elementwise/elementwise.hpp>
-#include <SushiBLAS/elementwise/dispatch.hpp>
 #include <SushiBLAS/random/random.hpp>
+#include <SushiAI/device_kernels/graph_kernels.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/graph/lowering/context.hpp>
@@ -158,14 +158,8 @@ namespace SushiAI
             static_assert(Ops::K_DYNAMIC_SCALE.name == std::string_view(K_TASK_NAME),
                           "the task name must be the string its OpID hashes");
 
-            SushiBLAS::Dispatch::execute_unary_inplace(
-                context.recorder(), y, K_TASK_NAME, Ops::K_DYNAMIC_SCALE.id,
-                SushiBLAS::Dispatch::bind_reads(
-                    [](auto v, auto f)
-                    {
-                        return v * f[0];
-                    },
-                    SushiBLAS::Dispatch::read_as_element(factor)));
+            DeviceKernels::record_dynamic_scale(context.recorder(), y, factor, K_TASK_NAME,
+                                                Ops::K_DYNAMIC_SCALE.id);
             context.count(2);
             return Status();
         }

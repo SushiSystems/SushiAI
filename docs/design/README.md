@@ -7,6 +7,7 @@ Each topic maps to one design document.
 <!-- topics:begin -->
 | Topic | State | About |
 | --- | --- | --- |
+| [BUILD_THROUGHPUT](BUILD_THROUGHPUT/README.md) | Open | Single shared-library SYCL device link, SushiBuild adoption, single-pass runtime deployment, shared PCH and host test unity batching |
 | [DATASETS](DATASETS/README.md) | Open | How SushiAI reads training data for more than one kind of task, from the layouts data is commonly kept in, without a class per named dataset. |
 | [DOMAIN_MODULES](DOMAIN_MODULES/README.md) | Open | How SushiAI keeps each field of use apart from the library every field shares, so that a field can be added, built and removed without an edit to another. |
 | [EAGER_FRONT_END](EAGER_FRONT_END/README.md) | Open | How a SushiAI program traces its model again on every step and compiles and records again only the regions whose structure changed. |

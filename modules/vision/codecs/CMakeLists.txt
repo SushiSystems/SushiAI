@@ -8,7 +8,7 @@
 # libjpeg-turbo and libpng are named by this module's sources alone; see
 # NOTICE.md and sushiai_add_module().
 find_package(JPEG REQUIRED)
-# A Debug tree links the Release libjpeg, as it links every imported package (SushiAIAbiPinning.cmake).
+# A Debug tree links the Release libjpeg, as it links every imported package (sushi_pin_abi() in SushiBuild).
 # vcpkg's debug build uses the debug C runtime, which this tree does not, and the heap then breaks.
 if(JPEG_LIBRARY_RELEASE)
     set_property(TARGET JPEG::JPEG PROPERTY IMPORTED_LOCATION_DEBUG "${JPEG_LIBRARY_RELEASE}")

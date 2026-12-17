@@ -1,0 +1,128 @@
+# Build throughput
+
+**Status:** Open — phases 1-4 to be verified
+**About:** Single shared-library SYCL device link, SushiBuild adoption, single-pass runtime deployment, shared PCH and host test unity batching
+**Modules:** `cmake`
+
+## Problem
+
+SushiAI compiles only 10 SYCL device units in the entire repository (8 library units across
+`modules/core/graph` and `modules/core/optim`, plus 2 test units), yet device linking dominates
+every build. Existing `.ninja_log` recordings (summing latest recorded durations per edge rather
+than a single clean wall run) show:
+
+- **`build/default-debug` (140.8 CPU-min total):** 12 SYCL device links take 3,697.4 s (61.6
+  CPU-min, 44% of the build; mean 308.1 s, max 392.8 s in `tests/sushiai_core_tests.exe`), while
+  all 10 device compiles take only 3.3 CPU-min combined.
+- **`build/default-release` (447.0 CPU-min total):** 13 SYCL device links take 14,588.8 s (243.1
+  CPU-min, 54% of the build; mean 1,122.2 s, max 2,561.0 s in `tests/sushiai_language_tests.exe`).
+- **`build/pkg-6d92f0255d30` (55.0 CPU-min total):** 2 device links take 619.2 s (`sushiai_import.exe`
+  = 410.9 s).
+
+Two root causes multiply that single device link by 12 to 13 executables. First,
+`cmake/SushiAIModule.cmake` builds `sushiai`, `sushiai_vision` and `sushiai_language` as `STATIC`
+libraries (`add_library(${ARG_NAME} STATIC ${objects})`). Every test executable and application
+(`sushiai_core_tests`, `sushiai_vision_tests`, `sushiai_language_tests`, `sushiai_train`,
+`sushiai_export`, `sushiai_inference`, `sushiai_import`, `sushiai_demo_mlp`, `sushiai_example`)
+therefore re-runs the full SYCL device link over the same 8 object files. Second,
+`SushiBLAS::sushiblas` leaks `PUBLIC` device-link options into every consumer, and
+`cmake/SushiAISyclTarget.cmake` attaches `-O3` via `sushiai_device_link` to every target through
+`cmake/SushiAIBuildPolicy.cmake` (and falls back to `PUBLIC -fsycl`).
+
+Four secondary costs compound host build times: `CMakeLists.txt` still requires CMake 3.20 and
+duplicates toolchain, ABI pinning, debug-info and SYCL policy modules instead of
+`include(SushiBuild)`; `build/default-debug/CMakeCache.txt` points `build_gate.py` at an installed
+`site-packages` copy instead of the workspace `sushicore`; every executable runs a `POST_BUILD`
+`vcpkg z-applocal` hook; and 1,275 host compiles (715 host test units = 44.7 CPU-min Debug, 98.4
+CPU-min Release) run with zero PCH, zero unity test batching and no `ccache`.
+
+## Solution
+
+Move SushiAI's 8 library device units behind a `SHARED` library boundary so device linking runs
+once per build instead of once per executable, adopt `include(SushiBuild)` from `sushicore`, and
+accelerate host compiles with shared PCH, unity test batches and single-pass runtime deployment.
+
+- Upgrade `CMakeLists.txt` to CMake 3.29 and `include(SushiBuild)`, deleting duplicated
+  local vcpkg, toolchain, ABI-pinning, debug-info and `cmake/SushiAISyclTarget.cmake` policy
+  logic. Re-configure on
+  the workspace editable `sushicore` so `build_gate.py` matches the rest of the stack.
+- Place the 8 library device units (`modules/core/graph/source/lowering/` and
+  `modules/core/optim/source/`) into a `SHARED` library (`sushiai_device` or shared `sushiai` core
+  DLL) whose `-fsycl` device-link flags stay `PRIVATE`. Host-only executables and tests link the
+  import library and consume private-link `SushiBLAS::sushiblas`, eliminating 11 of 12 device links
+  (and all 12 once the 2 device test units move their kernel launches into compiled helpers).
+- Disable per-target `VCPKG_APPLOCAL_DEPS` and deploy runtime DLLs once per output directory via
+  `sushicore`'s single-pass vcpkg runtime helper.
+- Apply `REUSE_FROM` donor precompiled headers (`sushiai_test_pch`) across host test targets
+  without custom fixture-dir macros (skipping `DEVICE_SOURCES`). Unity batching across host test
+  modules is deferred until anonymous-namespace symbol overlaps (detected in 25 of 30 multi-file
+  test modules) can be resolved with compiler verification.
+
+## Literature review
+
+- **John Lakos, *Large-Scale C++ Software Design* (Addison-Wesley, 1996).** Physical packaging of
+  expensive implementation units behind a shared binary boundary prevents transitive link-cost
+  amplification across downstream executables.
+- **Intel oneAPI DPC++ / SYCL Shared Library Packaging.** Linking device bitcode once into a shared
+  library lets downstream executables bind via a standard host import library without invoking
+  `sycl-post-link` or `ptxas`.
+- **CMake `target_precompile_headers` (`REUSE_FROM`) and `UNITY_BUILD`**
+  ([cmake.org](https://cmake.org/cmake/help/latest/command/target_precompile_headers.html)). Taken:
+  reused PCH donors and host-only test batching.
+
+## Design
+
+### SOLID boundaries
+
+- **Single Responsibility & Link Isolation (shared device boundary).** Only 8 of 649 library `.cpp`
+  files compile SYCL kernels: 5 lowering files in `modules/core/graph` (`elementwise.cpp`,
+  `fused.cpp`, `loss.cpp`, `mask.cpp` and its sibling lowering unit) and 3 optimizer files in
+  `modules/core/optim` (`adamw.cpp`, `gradient_clip.cpp`, `sgd.cpp`). Moving them behind one
+  `SHARED` library boundary isolates the single reason to run a SYCL device link. Every other module
+  and executable stays pure host code that links an import library.
+- **Interface Segregation (`SushiAI::vision_c` and host consumers).** `sushiai_vision_c` already
+  demonstrates a clean shared boundary in `cmake/SushiAIModule.cmake`; extending that shared-library
+  model to the device-owning core prevents SYCL link flags from leaking into C-ABI tests, CLI apps
+  and domain test binaries.
+- **Dependency Inversion (`include(SushiBuild)`).** `cmake/SushiAIBuildPolicy.cmake` stops copying
+  `sushiai_device_link` (`-O3`) onto every target globally and delegates toolchain, LLD linking,
+  ABI pinning, `-gline-tables-only`, PCH, unity tests and SYCL targeting to `sushicore`.
+- **Clean test device seam.** The 2 test files listed under `DEVICE_SOURCES`
+  (`tests/core/eager/CMakeLists.txt` and `tests/layers/umbrella/CMakeLists.txt`) either stay as the
+  only two test binaries carrying a tiny device pass or delegate their smoke kernels through the
+  shared device library so every test executable links host-only.
+
+### Expected link reduction (to be verified by measurement)
+
+Replacing 12–13 static-archive device links with 1 shared-library device link removes ~90% of
+SushiAI's link CPU time (~55 CPU-min in Debug, ~220 CPU-min in Release) before any host PCH or
+unity gains are counted. Exact before/after numbers will be recorded with `sa build --report` on
+`build/default-debug` once approved.
+
+### Alternatives set aside
+
+- **Keeping `sushiai` static and reducing `-fsycl-max-parallel-link-jobs`.** Rejected because tuning
+  link jobs does not stop 13 executables from re-running `sycl-post-link` and `ptxas` over the same
+  8 device objects.
+- **Converting every module into its own shared library.** Rejected because only 2 modules contain
+  device units; one shared device library (or one shared `sushiai` core library) gives the full
+  device-link savings with minimal Windows `dllexport` surface.
+
+## Phases
+
+| Id | Phase | State |
+| --- | --- | --- |
+| 1 | Adopt include(SushiBuild) on CMake 3.29, unify the workspace sushicore launcher and consume private-link SushiBLAS | building |
+| 2 | Move the eight library SYCL device units into a shared library so device linking runs once instead of per executable | building |
+| 3 | Replace per-executable vcpkg z-applocal post-build hooks with single-pass SushiVcpkgRuntime staging | building |
+| 4 | Enable reused precompiled headers and unity batching across host library and test targets | building |
+
+## Open questions
+
+- **Granularity of the shared boundary.** Decide whether to promote the whole `sushiai` core library
+  to `SHARED` (matching `sushilog`, `sushiprofiler`, `sushiruntime` and `sushiblas`) or extract a
+  dedicated internal `sushiai_device` shared library holding only the 8 device units and export
+  only their launch functions (much smaller `SA_API` export diff).
+- **The two device test sources.** Decide whether `test_region_executor.cpp` and
+  `test_engine_smoke.cpp` keep a narrow test device link or invoke a compiled smoke kernel exported
+  by the shared device library so zero test executables device-link.

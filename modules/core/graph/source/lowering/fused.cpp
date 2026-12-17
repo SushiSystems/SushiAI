@@ -29,17 +29,12 @@
 
 #include <SushiAI/graph/lowering/fused.hpp>
 
-#include <array>
 #include <cstddef>
 #include <cstdint>
-#include <type_traits>
-#include <utility>
 #include <SushiBLAS/blas/blas.hpp>
-#include <SushiBLAS/blas/dispatch.hpp>
 #include <SushiBLAS/elementwise/elementwise.hpp>
-#include <SushiBLAS/elementwise/dispatch.hpp>
 #include <SushiBLAS/nonlinear/nonlinear.hpp>
-#include <SushiBLAS/arithmetic/safe_math.hpp>
+#include <SushiAI/device_kernels/graph_kernels.hpp>
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/graph/fusion.hpp>
@@ -51,77 +46,6 @@ namespace SushiAI
     {
         namespace
         {
-            /** @brief Adds a per-column bias to the GEMM's result. */
-            struct BiasEpilogue
-            {
-                /** @brief Returns @p value plus the bias of column @p col. */
-                template<typename T>
-                T operator()(T value, std::int64_t, std::int64_t col, const T* bias) const
-                {
-                    return value + bias[col];
-                }
-            };
-
-            /** @brief Adds a per-column bias, then SushiBLAS's ReLU. */
-            struct BiasReLUEpilogue
-            {
-                /** @brief Returns the ReLU of @p value plus the bias of column @p col. */
-                template<typename T>
-                T operator()(T value, std::int64_t, std::int64_t col, const T* bias) const
-                {
-                    const T y = value + bias[col];
-                    return SushiBLAS::Dispatch::greater_than_zero(y) ? y : T(0);
-                }
-            };
-
-            /** @brief Adds a per-column bias, then SushiBLAS's logistic sigmoid. */
-            struct BiasSigmoidEpilogue
-            {
-                /** @brief Returns the sigmoid of @p value plus the bias of column @p col. */
-                template<typename T>
-                T operator()(T value, std::int64_t, std::int64_t col, const T* bias) const
-                {
-                    const T y = value + bias[col];
-                    return T(1) / (T(1) + SushiBLAS::Dispatch::safe_exp(-y));
-                }
-            };
-
-            /** @brief Adds a per-column bias, then SushiBLAS's tanh. */
-            struct BiasTanhEpilogue
-            {
-                /** @brief Returns the tanh of @p value plus the bias of column @p col. */
-                template<typename T>
-                T operator()(T value, std::int64_t, std::int64_t col, const T* bias) const
-                {
-                    return SushiBLAS::Dispatch::safe_tanh(value + bias[col]);
-                }
-            };
-
-            /** @brief Adds a per-column bias, stores the sum in a second buffer, then GELU. */
-            struct BiasGELUSpillEpilogue
-            {
-                /// @brief Element distance between two rows of the buffer.
-                std::int64_t aux_row_stride;
-
-                /// @brief Element distance between two columns of the buffer.
-                std::int64_t aux_col_stride;
-
-                /** @brief Stores the biased @p value at (@p row, @p col) and returns its GELU. */
-                template<typename T>
-                T operator()(T value, std::int64_t row, std::int64_t col, const T* bias,
-                             T* aux) const
-                {
-                    const T y = value + bias[col];
-
-                    aux[row * aux_row_stride + col * aux_col_stride] = y;
-
-                    // The constants are those of the SushiBLAS GELU kernel.
-                    const T y3 = y * y * y;
-                    const T inner = T(0.7978845608028654) * (y + T(0.044715) * y3);
-                    return T(0.5) * y * (T(1) + SushiBLAS::Dispatch::safe_tanh(inner));
-                }
-            };
-
             /** @brief Names the in-place activation a fused GEMM row ends in. */
             using ActivationKernel =
                 SushiBLAS::TaskHandle (SushiBLAS::NonLinearOps::*)(SushiBLAS::Tensor&);
@@ -131,14 +55,13 @@ namespace SushiAI
              * @param form The form the node matched; a member of the GEMM_BIAS family.
              * @param identity The operation the whole-match task is recorded under.
              * @param tail The activation after the bias, or null when @p form has none.
-             * @param make_epilogue Returns the epilogue of @p form from `(bias, aux)`; aux is
-             *        null unless the form spills.
+             * @param launch_whole Launches the fused GEMM kernel for @p form via sushiai_device.
              */
-            template<typename MakeEpilogue>
+            template<typename LaunchWhole>
             [[nodiscard]] Status record_fused_gemm(const LoweringContext& context, FusedForm form,
                                                    const Ops::OpName& identity,
                                                    ActivationKernel tail,
-                                                   MakeEpilogue&& make_epilogue)
+                                                   LaunchWhole&& launch_whole)
             {
                 const bool spills = fused_form_spills(form);
                 context.require_arity(3, spills ? 2u : 1u);
@@ -201,18 +124,15 @@ namespace SushiAI
                 // context.select() refuses every answer but form, GEMMBias and None.
                 if (choice.form == form)
                 {
-                    SushiBLAS::Dispatch::execute_gemm(
-                        context.recorder(), a, b, c, transpose_a, transpose_b, 1.0, 0.0,
-                        identity.name.data(), identity.id,
-                        std::forward<MakeEpilogue>(make_epilogue)(bias, aux));
+                    launch_whole(context.recorder(), a, b, bias, c, aux, transpose_a, transpose_b,
+                                 identity.name.data(), identity.id);
                     tasks += 1;
                 }
                 else if (choice.form == FusedForm::GEMMBias)
                 {
-                    SushiBLAS::Dispatch::execute_gemm(
-                        context.recorder(), a, b, c, transpose_a, transpose_b, 1.0, 0.0,
-                        Ops::K_GEMM_BIAS.name.data(), Ops::K_GEMM_BIAS.id,
-                        SushiBLAS::Dispatch::gemm_epilogue(BiasEpilogue{}).reads(bias));
+                    DeviceKernels::record_gemm_bias(context.recorder(), a, b, bias, c, transpose_a,
+                                                    transpose_b, Ops::K_GEMM_BIAS.name.data(),
+                                                    Ops::K_GEMM_BIAS.id);
                     tasks += 1;
                 }
                 else
@@ -248,10 +168,14 @@ namespace SushiAI
         {
             return record_fused_gemm(
                 context, FusedForm::GEMMBias, Ops::K_GEMM_BIAS, nullptr,
-                [](const SushiBLAS::Tensor& bias, SushiBLAS::Tensor*)
+                [](SushiBLAS::TaskRecorder& recorder, const SushiBLAS::Tensor& a,
+                   const SushiBLAS::Tensor& b, const SushiBLAS::Tensor& bias,
+                   SushiBLAS::Tensor& c, SushiBLAS::Tensor*,
+                   SushiBLAS::Core::Transpose trans_a, SushiBLAS::Core::Transpose trans_b,
+                   const char* name, SushiRuntime::OperationID op_id)
                 {
-                    return SushiBLAS::Dispatch::gemm_epilogue(BiasEpilogue{})
-                        .reads(bias);
+                    DeviceKernels::record_gemm_bias(recorder, a, b, bias, c, trans_a, trans_b,
+                                                    name, op_id);
                 });
         }
 
@@ -260,10 +184,14 @@ namespace SushiAI
             return record_fused_gemm(
                 context, FusedForm::GEMMBiasReLU, Ops::K_GEMM_BIAS_RELU,
                 &SushiBLAS::NonLinearOps::relu,
-                [](const SushiBLAS::Tensor& bias, SushiBLAS::Tensor*)
+                [](SushiBLAS::TaskRecorder& recorder, const SushiBLAS::Tensor& a,
+                   const SushiBLAS::Tensor& b, const SushiBLAS::Tensor& bias,
+                   SushiBLAS::Tensor& c, SushiBLAS::Tensor*,
+                   SushiBLAS::Core::Transpose trans_a, SushiBLAS::Core::Transpose trans_b,
+                   const char* name, SushiRuntime::OperationID op_id)
                 {
-                    return SushiBLAS::Dispatch::gemm_epilogue(BiasReLUEpilogue{})
-                        .reads(bias);
+                    DeviceKernels::record_gemm_bias_relu(recorder, a, b, bias, c, trans_a, trans_b,
+                                                         name, op_id);
                 });
         }
 
@@ -272,10 +200,14 @@ namespace SushiAI
             return record_fused_gemm(
                 context, FusedForm::GEMMBiasSigmoid, Ops::K_GEMM_BIAS_SIGMOID,
                 &SushiBLAS::NonLinearOps::sigmoid,
-                [](const SushiBLAS::Tensor& bias, SushiBLAS::Tensor*)
+                [](SushiBLAS::TaskRecorder& recorder, const SushiBLAS::Tensor& a,
+                   const SushiBLAS::Tensor& b, const SushiBLAS::Tensor& bias,
+                   SushiBLAS::Tensor& c, SushiBLAS::Tensor*,
+                   SushiBLAS::Core::Transpose trans_a, SushiBLAS::Core::Transpose trans_b,
+                   const char* name, SushiRuntime::OperationID op_id)
                 {
-                    return SushiBLAS::Dispatch::gemm_epilogue(BiasSigmoidEpilogue{})
-                        .reads(bias);
+                    DeviceKernels::record_gemm_bias_sigmoid(recorder, a, b, bias, c, trans_a,
+                                                            trans_b, name, op_id);
                 });
         }
 
@@ -284,10 +216,14 @@ namespace SushiAI
             return record_fused_gemm(
                 context, FusedForm::GEMMBiasTanh, Ops::K_GEMM_BIAS_TANH,
                 &SushiBLAS::NonLinearOps::tanh,
-                [](const SushiBLAS::Tensor& bias, SushiBLAS::Tensor*)
+                [](SushiBLAS::TaskRecorder& recorder, const SushiBLAS::Tensor& a,
+                   const SushiBLAS::Tensor& b, const SushiBLAS::Tensor& bias,
+                   SushiBLAS::Tensor& c, SushiBLAS::Tensor*,
+                   SushiBLAS::Core::Transpose trans_a, SushiBLAS::Core::Transpose trans_b,
+                   const char* name, SushiRuntime::OperationID op_id)
                 {
-                    return SushiBLAS::Dispatch::gemm_epilogue(BiasTanhEpilogue{})
-                        .reads(bias);
+                    DeviceKernels::record_gemm_bias_tanh(recorder, a, b, bias, c, trans_a, trans_b,
+                                                         name, op_id);
                 });
         }
 
@@ -296,34 +232,16 @@ namespace SushiAI
             return record_fused_gemm(
                 context, FusedForm::GEMMBiasGELU, Ops::K_GEMM_BIAS_GELU,
                 &SushiBLAS::NonLinearOps::gelu,
-                [](const SushiBLAS::Tensor& bias, SushiBLAS::Tensor* aux)
+                [](SushiBLAS::TaskRecorder& recorder, const SushiBLAS::Tensor& a,
+                   const SushiBLAS::Tensor& b, const SushiBLAS::Tensor& bias,
+                   SushiBLAS::Tensor& c, SushiBLAS::Tensor* aux,
+                   SushiBLAS::Core::Transpose trans_a, SushiBLAS::Core::Transpose trans_b,
+                   const char* name, SushiRuntime::OperationID op_id)
                 {
-                    return SushiBLAS::Dispatch::gemm_epilogue(
-                               BiasGELUSpillEpilogue{aux->strides[0], aux->strides[1]})
-                        .reads(bias)
-                        .writes_at(*aux, aux->strides[0], aux->strides[1]);
+                    DeviceKernels::record_gemm_bias_gelu(recorder, a, b, bias, c, *aux, trans_a,
+                                                         trans_b, name, op_id);
                 });
         }
-
-        namespace
-        {
-            /** @brief Records the one task of (exp(a) - b) * @p alpha, with the factor as given. */
-            template <typename Alpha>
-            void record_exp_sub_scale(const LoweringContext& context,
-                                      const std::array<SushiBLAS::Tensor*, 3>& operands,
-                                      Alpha alpha)
-            {
-                SushiBLAS::Dispatch::execute_zip_inplace(
-                    context.recorder(), operands,
-                    Ops::K_EXP_SUB_SCALE.name.data(), Ops::K_EXP_SUB_SCALE.id,
-                    [alpha](auto& value, auto& logit, auto& target)
-                    {
-                        using T = std::decay_t<decltype(value)>;
-                        value = (SushiBLAS::Dispatch::safe_exp(logit) - target)
-                              * static_cast<T>(alpha);
-                    });
-            }
-        } // namespace
 
         Status lower_exp_sub_scale(const LoweringContext& context) noexcept
         {
@@ -362,13 +280,9 @@ namespace SushiAI
             }
             else
             {
-                const std::array<SushiBLAS::Tensor*, 3> operands{&out, &a, &b};
-
-                // A kernel that captures a double needs a device with double precision.
-                if (result.dtype == DType::Float64)
-                    record_exp_sub_scale(context, operands, alpha);
-                else
-                    record_exp_sub_scale(context, operands, static_cast<float>(alpha));
+                DeviceKernels::record_exp_sub_scale(
+                    context.recorder(), out, a, b, alpha, result.dtype == DType::Float64,
+                    Ops::K_EXP_SUB_SCALE.name.data(), Ops::K_EXP_SUB_SCALE.id);
                 tasks = 1;
             }
 

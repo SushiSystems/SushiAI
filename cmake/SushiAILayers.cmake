@@ -39,6 +39,7 @@ set(SUSHIAI_MODULE_TIERS
     execution            core
     allocation           core
     version              core
+    device_kernels       core
     graph                core
     config               core
     autograd             core

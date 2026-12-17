@@ -19,7 +19,7 @@ function(sushiai_install_consumer_runtime)
 
     # Each folder is taken whole: the SYCL runtime, its adapters and hwloc ship beside
     # SushiRuntime's library, and vcpkg puts the image codecs beside sushiai_vision_c as it links.
-    set(owners SushiLog::SushiLog SushiRuntime::shared_library SushiBLAS::sushiblas)
+    set(owners SushiLog::SushiLog SushiRuntime::shared_library SushiBLAS::sushiblas sushiai_device)
     if(SA_ENABLE_PROFILER)
         list(APPEND owners SushiProfiler::SushiProfiler)
     endif()

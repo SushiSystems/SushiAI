@@ -99,3 +99,5 @@ The list is generated in `docs/design/README.md`.
 **MODEL_IMPORT**: How a model of another framework (Darknet today; PyTorch weight files, ONNX and Caffe by the format engine below) enters SushiAI once, through one door, and is trained and run afterwards... See [the design](../design/MODEL_IMPORT/README.md).
 **PROFILING**: How SushiAI measures where a training step and an inference batch spend their time, through SushiProfiler alone, down to the IR node each kernel belongs to. See [the design](../design/PROFILING/README.md).
 
+**BUILD_THROUGHPUT**: Single shared-library SYCL device link, SushiBuild policy adoption, single-pass runtime deployment, shared PCH and host test unity batching. See [the design](../design/BUILD_THROUGHPUT/README.md).
+

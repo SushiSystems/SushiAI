@@ -24,28 +24,26 @@ else()
     message(STATUS "SushiAI: every unit takes the device pass (toolchain='${SushiRuntime_SYCL_TOOLCHAIN}')")
 endif()
 
-# sushiai_device_link: the device optimisation level of a link, -O3 in every build type. A Debug
-# build compiles host code at -O0, and the device passes and the device link would follow it; the
-# kernels the tests run would then be too slow to test. On the link -O3 reaches only the device
-# link, since the host objects are compiled. SushiAIBuildPolicy.cmake applies this target to every
-# target of the tree, executables included, which are where the device link runs.
+# sushiai_device_link is retained as an empty INTERFACE target for compatibility; device link
+# options are applied privately ONLY to sushiai_device and executables with DEVICE_SOURCES or
+# DEVICE_LINK, never globally to host-only targets.
 add_library(sushiai_device_link INTERFACE)
 
-# The device optimisation of a device unit, -O3 in every build type. -Xarch_device reaches the
-# frontend of every device target; the per-triple -Xsycl-target-frontend spelling reaches it too,
-# but the driver reports it unused, which -Werror turns into a failure.
+# The device optimisation of a device unit, -O3 in every build type.
 set(K_SUSHIAI_DEVICE_OPTIMISATION "SHELL:-Xarch_device -O3")
-if(SA_SYCL_PER_SOURCE)
-    target_link_options(sushiai_device_link INTERFACE -O3)
-endif()
 
-# sushiai_apply_sycl(<target> [DEVICE_SOURCES <src>...])
-#   Applies the SYCL policy to <target>. The DEVICE_SOURCES, which must be sources of <target>
-#   in the current directory, compile with the options of SushiBLAS::device_code; the other units
-#   compile for the host. Without per-source compilation every unit takes the device pass, and
-#   -fsycl is PUBLIC.
+# sushiai_apply_sycl(<target> [DEVICE_SOURCES <src>...] [DEVICE_LINK])
+#   Applies the SYCL policy to <target>. On intel-llvm (SA_SYCL_PER_SOURCE):
+#     - DEVICE_SOURCES compiles only those sources with SushiBLAS::device_code's compile options.
+#     - Executables and shared libraries receive SushiBLAS::device_code's link options PRIVATE
+#       only when DEVICE_SOURCES or DEVICE_LINK is given; pure-host executables take no -fsycl link.
+#   Without per-source compilation every unit takes the device pass, and -fsycl is PUBLIC.
 function(sushiai_apply_sycl target)
-    cmake_parse_arguments(ARG "" "" "DEVICE_SOURCES" ${ARGN})
+    cmake_parse_arguments(ARG "DEVICE_LINK" "" "DEVICE_SOURCES" ${ARGN})
+    if(ARG_UNPARSED_ARGUMENTS)
+        message(FATAL_ERROR
+            "sushiai_apply_sycl(${target}): unexpected argument(s) '${ARG_UNPARSED_ARGUMENTS}'.")
+    endif()
 
     if(NOT SA_SYCL_PER_SOURCE)
         add_sycl_to_target(TARGET ${target})
@@ -58,20 +56,21 @@ function(sushiai_apply_sycl target)
 
     if(ARG_DEVICE_SOURCES)
         get_target_property(device_compile SushiBLAS::device_code INTERFACE_COMPILE_OPTIONS)
-        # A source's COMPILE_OPTIONS does not expand SHELL: groups, so each group becomes its
-        # arguments here.
-        set(source_options "")
-        foreach(option IN LISTS device_compile K_SUSHIAI_DEVICE_OPTIMISATION)
-            if(option MATCHES "^SHELL:(.*)$")
-                separate_arguments(group NATIVE_COMMAND "${CMAKE_MATCH_1}")
-                list(APPEND source_options ${group})
-            else()
-                list(APPEND source_options "${option}")
-            endif()
-        endforeach()
+        sushi_sycl_source_options(source_options ${device_compile} ${K_SUSHIAI_DEVICE_OPTIMISATION})
         add_sycl_to_target(TARGET ${target} SOURCES ${ARG_DEVICE_SOURCES})
         set_source_files_properties(${ARG_DEVICE_SOURCES}
             DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
             PROPERTIES COMPILE_OPTIONS "${source_options}")
+    endif()
+
+    if(ARG_DEVICE_SOURCES OR ARG_DEVICE_LINK)
+        get_target_property(type ${target} TYPE)
+        if(type STREQUAL "EXECUTABLE" OR type STREQUAL "SHARED_LIBRARY")
+            get_target_property(device_link SushiBLAS::device_code INTERFACE_LINK_OPTIONS)
+            if(NOT device_link)
+                sushi_sycl_device_options(_sa_unused device_link)
+            endif()
+            target_link_options(${target} PRIVATE ${device_link})
+        endif()
     endif()
 endfunction()

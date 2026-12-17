@@ -29,13 +29,11 @@
 
 #include <SushiAI/graph/lowering/loss.hpp>
 
-#include <array>
 #include <cstdint>
 #include <SushiBLAS/blas/blas.hpp>
-#include <SushiBLAS/broadcast/broadcast.hpp>
-#include <SushiBLAS/broadcast/dispatch.hpp>
 #include <SushiBLAS/elementwise/elementwise.hpp>
 #include <SushiBLAS/reductions/reductions.hpp>
+#include <SushiAI/device_kernels/graph_kernels.hpp>
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/shape/shape.hpp>
@@ -117,16 +115,9 @@ namespace SushiAI
             elementwise.exp(dx);
 
             // dx = dy - exp(log_probabilities) * rowsum(dy): the call leaves -exp(.) * rowsum(dy).
-            constexpr const char* K_TASK_NAME = Ops::K_LOG_SOFTMAX_BACKWARD.name.data();
-            const std::array<SushiBLAS::BroadcastOperand, 1> row_sum_vector{
-                {{&row_sums, SushiBLAS::BroadcastAxis::Leading}}};
-            SushiBLAS::Dispatch::execute_broadcast(
-                context.recorder(), dx, row_sum_vector, dx, K_TASK_NAME,
-                Ops::K_LOG_SOFTMAX_BACKWARD.id,
-                [](auto probability, auto row_sum)
-                {
-                    return -probability * row_sum;
-                });
+            DeviceKernels::record_log_softmax_backward_scale(
+                context.recorder(), row_sums, dx, Ops::K_LOG_SOFTMAX_BACKWARD.name.data(),
+                Ops::K_LOG_SOFTMAX_BACKWARD.id);
             blas.axpy(1.0, dy, dx);
 
             context.count(5);

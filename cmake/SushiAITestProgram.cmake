@@ -13,39 +13,8 @@ if(NOT DEFINED SUSHIAI_TIER_ORDER)
     include(SushiAILayers)
 endif()
 
-# Puts the cmake folder of the installed sushicore package on CMAKE_MODULE_PATH, where
-# include(SushiTestSupport) looks. The CLI passes the folder itself; a configure from
-# CMakePresets.json asks the Python interpreter's sushicore for it, so no machine path is kept.
-function(sushiai_find_sushicore_modules)
-    foreach(folder IN LISTS CMAKE_MODULE_PATH)
-        if(EXISTS "${folder}/SushiTestSupport.cmake")
-            return()
-        endif()
-    endforeach()
-    find_package(Python 3.11 QUIET COMPONENTS Interpreter)
-    if(NOT Python_Interpreter_FOUND)
-        message(FATAL_ERROR "include(SushiTestSupport) needs the sushicore package, and no "
-                            "Python 3.11 interpreter was found to ask for its cmake folder")
-    endif()
-    execute_process(
-        COMMAND "${Python_EXECUTABLE}" -c
-                "import sushicore.cmake_modules as m; print(m.K_CMAKE_MODULES.as_posix())"
-        OUTPUT_VARIABLE folder
-        ERROR_VARIABLE error
-        RESULT_VARIABLE result
-        OUTPUT_STRIP_TRAILING_WHITESPACE)
-    if(NOT result EQUAL 0 OR NOT EXISTS "${folder}/SushiTestSupport.cmake")
-        message(FATAL_ERROR "${Python_EXECUTABLE} has no sushicore package with "
-                            "SushiTestSupport.cmake; install the CLI with pip install -e ./cli. "
-                            "${error}")
-    endif()
-    message(STATUS "Found the sushicore CMake modules: ${folder}")
-    set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${folder}" PARENT_SCOPE)
-endfunction()
-
-# sushi_test_support() of the sushicore package, whose cmake folder the function above finds.
-sushiai_find_sushicore_modules()
-include(SushiTestSupport)
+# sushiai_find_sushicore_modules() and include(SushiBuild) (which loads SushiTestSupport)
+# run in the root CMakeLists.txt before project().
 
 # A test's size comes from its GoogleTest suite-name prefix, Small_, Medium_ or Large_, and each
 # size has its own label and timeout in seconds; see the testing skill. A test named here keeps its
@@ -302,6 +271,9 @@ function(sushiai_add_test_program)
     if(ARG_DEVICE_SOURCES)
         sushiai_check_device_sources(${program} "${ARG_SOURCES}" "${ARG_DEVICE_SOURCES}")
         sushiai_apply_sycl(${program} DEVICE_SOURCES ${ARG_DEVICE_SOURCES})
+        if(ARG_OWNER)
+            set_property(GLOBAL PROPERTY SUSHIAI_TIER_HAS_DEVICE_${tier} TRUE)
+        endif()
     endif()
 
     sushiai_module_target(engine_fixture fixture_target)
@@ -330,11 +302,53 @@ function(sushiai_add_test_program)
         target_include_directories(${program} PRIVATE ${ARG_INCLUDES})
     endif()
 
+    set(_sa_uses_fixture_dir FALSE)
+    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+        set(_sa_uses_fixture_dir TRUE)
+    else()
+        foreach(_src IN LISTS ARG_SOURCES)
+            if(IS_ABSOLUTE "${_src}")
+                set(_src_path "${_src}")
+            else()
+                set(_src_path "${CMAKE_CURRENT_SOURCE_DIR}/${_src}")
+            endif()
+            file(READ "${_src_path}" _src_text)
+            string(FIND "${_src_text}" "SA_TEST_FIXTURE_DIR" _fix_pos)
+            if(NOT _fix_pos EQUAL -1)
+                set(_sa_uses_fixture_dir TRUE)
+                break()
+            endif()
+        endforeach()
+    endif()
+
     target_compile_definitions(${program} PRIVATE
-        SA_TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
         SA_REPOSITORY_ROOT="${PROJECT_SOURCE_DIR}")
+    if(_sa_uses_fixture_dir)
+        target_compile_definitions(${program} PRIVATE
+            SA_TEST_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
+    endif()
 
     sushiai_apply_build_policy(${program})
+
+    if(SA_SYCL_PER_SOURCE AND ARG_OWNER AND NOT _sa_uses_fixture_dir AND NOT ARG_LINKS)
+        if(NOT TARGET sushiai_test_pch)
+            sushi_precompile_headers_donor(sushiai_test_pch
+                EXTRA <gtest/gtest.h>
+                LINK $<COMPILE_ONLY:sushiai> GTest::gtest ${fixture_target}
+                DEFINITIONS SA_REPOSITORY_ROOT="${PROJECT_SOURCE_DIR}")
+            sushiai_apply_build_policy(sushiai_test_pch)
+            set_target_properties(sushiai_test_pch PROPERTIES
+                CXX_STANDARD 17
+                CXX_STANDARD_REQUIRED ON)
+        endif()
+        list(LENGTH ARG_SOURCES _sa_total_srcs)
+        list(LENGTH ARG_DEVICE_SOURCES _sa_dev_srcs)
+        if(_sa_total_srcs GREATER _sa_dev_srcs)
+            sushi_precompile_headers(${program}
+                REUSE_FROM sushiai_test_pch
+                SKIP ${ARG_DEVICE_SOURCES})
+        endif()
+    endif()
 
     if(ARG_APPLICATION)
         sushiai_finish_test_program(${program})
@@ -352,12 +366,14 @@ function(sushiai_finish_test_program program)
     if(WIN32)
         add_custom_command(TARGET ${program} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "$<TARGET_FILE:sushiai_device>"
+                "$<TARGET_FILE:SushiBLAS::sushiblas>"
                 "$<TARGET_FILE:SushiRuntime::shared_library>"
                 "$<TARGET_FILE:SushiLog::SushiLog>"
                 "$<TARGET_FILE:GTest::gtest>"
                 ${release_runtime_dlls}
                 $<TARGET_FILE_DIR:${program}>
-            COMMENT "Copying the runtime, log and GTest DLLs beside ${program}...")
+            COMMENT "Copying the runtime, device, BLAS, log and GTest DLLs beside ${program}...")
     endif()
 endfunction()
 
@@ -383,7 +399,8 @@ function(sushiai_add_tier_test_programs)
             foreach(link IN LISTS links)
                 if(TARGET ${link})
                     get_target_property(link_type ${link} TYPE)
-                    if(link_type STREQUAL "OBJECT_LIBRARY")
+                    get_target_property(link_standalone ${link} SUSHIAI_STANDALONE)
+                    if(link_type STREQUAL "OBJECT_LIBRARY" AND NOT link_standalone)
                         list(APPEND linked_objects ${link})
                     endif()
                 endif()
@@ -392,7 +409,12 @@ function(sushiai_add_tier_test_programs)
         list(REMOVE_DUPLICATES linked_objects)
         target_link_libraries(${program} PRIVATE ${linked_objects})
         sushiai_sum_cases(${program} ${objects})
-        sushiai_apply_sycl(${program})
+        get_property(tier_has_device GLOBAL PROPERTY SUSHIAI_TIER_HAS_DEVICE_${tier})
+        if(tier_has_device)
+            sushiai_apply_sycl(${program} DEVICE_LINK)
+        else()
+            sushiai_apply_sycl(${program})
+        endif()
         sushiai_apply_build_policy(${program})
         sushiai_finish_test_program(${program})
     endforeach()

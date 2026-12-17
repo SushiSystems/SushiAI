@@ -228,7 +228,8 @@ function(sushiai_add_module)
             set_target_properties(${target} PROPERTIES
                 POSITION_INDEPENDENT_CODE ON
                 CXX_VISIBILITY_PRESET hidden
-                VISIBILITY_INLINES_HIDDEN ON)
+                VISIBILITY_INLINES_HIDDEN ON
+                SUSHIAI_STANDALONE ON)
         else()
             set_property(GLOBAL APPEND PROPERTY SUSHIAI_OBJECTS_${library}
                 "$<TARGET_OBJECTS:${target}>")
@@ -264,7 +265,12 @@ function(sushiai_add_module)
 
     foreach(dependency IN LISTS ARG_PUBLIC_DEPENDS)
         sushiai_module_target("${dependency}" dependency_target)
-        target_link_libraries(${target} ${public_scope} ${dependency_target})
+        get_target_property(dep_standalone ${dependency_target} SUSHIAI_STANDALONE)
+        if(dep_standalone)
+            target_link_libraries(${target} ${public_scope} "$<COMPILE_ONLY:${dependency_target}>")
+        else()
+            target_link_libraries(${target} ${public_scope} ${dependency_target})
+        endif()
     endforeach()
 
     if(ARG_PRIVATE_DEPENDS AND NOT ARG_SOURCES)
@@ -274,7 +280,12 @@ function(sushiai_add_module)
 
     foreach(dependency IN LISTS ARG_PRIVATE_DEPENDS)
         sushiai_module_target("${dependency}" dependency_target)
-        target_link_libraries(${target} PRIVATE ${dependency_target})
+        get_target_property(dep_standalone ${dependency_target} SUSHIAI_STANDALONE)
+        if(dep_standalone)
+            target_link_libraries(${target} PRIVATE "$<COMPILE_ONLY:${dependency_target}>")
+        else()
+            target_link_libraries(${target} PRIVATE ${dependency_target})
+        endif()
     endforeach()
 
     sushiai_promote_imported(${ARG_EXTERNAL_PUBLIC} ${ARG_EXTERNAL_PRIVATE_LINKS})
@@ -545,4 +556,44 @@ function(sushiai_add_vision_c_library)
     export(EXPORT SushiAIVisionCTargets
         FILE "${PROJECT_BINARY_DIR}/SushiAIVisionCTargets.cmake"
         NAMESPACE SushiAI::)
+endfunction()
+
+# sushiai_add_device_library()
+#
+# Builds the shared SYCL device-kernel library sushiai_device (SushiAI::device) from
+# modules/core/device_kernels so SYCL device linking runs once in this DLL with PRIVATE link
+# options rather than once per downstream test or application executable.
+function(sushiai_add_device_library)
+    add_library(sushiai_device SHARED $<TARGET_OBJECTS:sushiai_module_device_kernels>)
+    add_library(SushiAI::device ALIAS sushiai_device)
+
+    target_link_libraries(sushiai_device PRIVATE
+        SushiBLAS::sushiblas
+        SushiRuntime::core
+        SushiRuntime::api)
+    sushiai_apply_build_policy(sushiai_device)
+    sushiai_apply_sycl(sushiai_device DEVICE_LINK)
+
+    if(PROJECT_VERSION_MAJOR EQUAL 0)
+        set(soversion "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
+    else()
+        set(soversion "${PROJECT_VERSION_MAJOR}")
+    endif()
+
+    set_target_properties(sushiai_device PROPERTIES
+        EXPORT_NAME device
+        OUTPUT_NAME sushiai_device
+        VERSION ${PROJECT_VERSION}
+        SOVERSION ${soversion}
+        CXX_STANDARD 17
+        CXX_STANDARD_REQUIRED ON
+        POSITION_INDEPENDENT_CODE ON
+        CXX_VISIBILITY_PRESET hidden
+        VISIBILITY_INLINES_HIDDEN ON)
+
+    install(TARGETS sushiai_device
+        EXPORT SushiAITargets
+        LIBRARY DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}"
+        RUNTIME DESTINATION "${CMAKE_INSTALL_BINDIR}")
 endfunction()

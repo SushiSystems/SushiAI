@@ -76,6 +76,7 @@ K_UMBRELLA_USERS: tuple[str, ...] = (
 K_UMBRELLA_PUBLIC: tuple[str, ...] = ("modules/**/include/SushiAI/**/*.hpp",)
 K_UMBRELLA_EXCLUDED: tuple[str, ...] = (
     "modules/core/darknet_reference/include/**",
+    "modules/core/device_kernels/include/**",
     "modules/core/engine_fixture/include/**",
     "modules/core/failure_expectations/include/**",
     "modules/core/model_text/include/**",

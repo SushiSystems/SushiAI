@@ -1,0 +1,36 @@
+# CMakeLists.txt
+# SushiAI - https://github.com/SushiSystems/SushiAI
+# Copyright (c) 2026-present Mustafa Garip & Sushi Systems
+# Licensed under the Apache License 2.0. See LICENSE.
+
+# device_kernels: internal SYCL device-kernel launch functions compiled once into sushiai_device.
+
+sushiai_add_module(
+    NAME device_kernels
+    TIER core
+    STANDALONE
+    SOURCES
+        source/adamw_kernels.cpp
+        source/elementwise_kernels.cpp
+        source/fused_kernels.cpp
+        source/gradient_clip_kernels.cpp
+        source/loss_kernels.cpp
+        source/mask_kernels.cpp
+        source/norm_kernels.cpp
+        source/sgd_kernels.cpp
+    DEVICE_SOURCES
+        source/adamw_kernels.cpp
+        source/elementwise_kernels.cpp
+        source/fused_kernels.cpp
+        source/gradient_clip_kernels.cpp
+        source/loss_kernels.cpp
+        source/mask_kernels.cpp
+        source/norm_kernels.cpp
+        source/sgd_kernels.cpp
+    EXTERNAL_PUBLIC
+        SushiBLAS::sushiblas
+        SushiRuntime::core
+        SushiRuntime::api
+    PRIVATE_DEFINITIONS
+        SUSHIAI_BUILDING_DEVICE
+)

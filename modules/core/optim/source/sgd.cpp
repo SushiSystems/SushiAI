@@ -37,9 +37,9 @@
 #include <utility>
 #include <vector>
 #include <SushiBLAS/blas/blas.hpp>
-#include <SushiBLAS/elementwise/dispatch.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/allocation/allocation.hpp>
+#include <SushiAI/device_kernels/optim_kernels.hpp>
 #include <SushiAI/execution/execution_backend.hpp>
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/ops/ops.hpp>
@@ -83,139 +83,6 @@ namespace SushiAI
 
             static_assert(Ops::K_SGD_UPDATE.name == std::string_view(K_TASK_NAME),
                           "the fused update's task name must be the string its OpID hashes");
-
-            /**
-             * @brief Applies one element's SGD update without momentum.
-             * @param staged The gradient with the loss scale, and the clip when there is one,
-             *               already taken out.
-             * @param decays Whether the coupled decay applies to this parameter.
-             */
-            template<typename T>
-            void apply_plain(T& theta, T staged, const float* s, bool decays)
-            {
-                const T decay = static_cast<T>(s[K_WEIGHT_DECAY]);
-                if (decays && decay != static_cast<T>(0)) staged = staged + decay * theta;
-
-                theta = theta + static_cast<T>(s[K_NEG_LEARNING_RATE]) * staged;
-            }
-
-            /**
-             * @brief Applies one element's SGD update through its momentum buffer @p b.
-             * @param staged The gradient with the loss scale, and the clip when there is one,
-             *               already taken out.
-             * @param decays Whether the coupled decay applies to this parameter.
-             */
-            template<typename T>
-            void apply_momentum(T& theta, T staged, T& b, const float* s, bool decays)
-            {
-                const T decay = static_cast<T>(s[K_WEIGHT_DECAY]);
-                if (decays && decay != static_cast<T>(0)) staged = staged + decay * theta;
-
-                const T momentum = static_cast<T>(s[K_MOMENTUM]);
-
-                // Assign staged gradient directly on first step to omit dampening.
-                if (static_cast<T>(s[K_FIRST_STEP]) != static_cast<T>(0))
-                    b = staged;
-                else
-                    b = b * momentum + static_cast<T>(s[K_RETAINED]) * staged;
-
-                if (static_cast<T>(s[K_NESTEROV]) != static_cast<T>(0))
-                    staged = staged + momentum * b;
-                else
-                    staged = b;
-
-                theta = theta + static_cast<T>(s[K_NEG_LEARNING_RATE]) * staged;
-            }
-
-            /**
-             * @brief Records the fused update of one parameter that has no momentum buffer.
-             * @param gate The loss scaler's counts, or null; a nonzero count skips the update.
-             * @param clip The clip's one-element factor, or null for no clip and no read.
-             */
-            void record_plain_kernel(SushiBLAS::TaskRecorder& recorder, ParameterSlot& slot,
-                                     const float* s, const std::int64_t* gate, std::size_t i,
-                                     const SushiBLAS::Tensor* clip, bool decays)
-            {
-                std::array<SushiBLAS::Tensor*, 2> operands{&slot.parameter, &slot.gradient};
-
-                if (clip == nullptr)
-                {
-                    SushiBLAS::Dispatch::execute_zip_inplace(recorder, operands,
-                        K_TASK_NAME, Ops::K_SGD_UPDATE.id,
-                        [s, gate, i, decays](auto& theta, auto& g)
-                        {
-                            using T = std::decay_t<decltype(theta)>;
-
-                            if (gate != nullptr && gate[i] != 0) return;
-
-                            // The unscaled gradient stays in a register; the buffer is kept.
-                            const T staged = g * static_cast<T>(s[K_INVERSE_LOSS_SCALE]);
-                            apply_plain<T>(theta, staged, s, decays);
-                        });
-                    return;
-                }
-
-                SushiBLAS::Dispatch::execute_zip_inplace(recorder, operands,
-                    K_TASK_NAME, Ops::K_SGD_UPDATE.id,
-                    SushiBLAS::Dispatch::bind_reads(
-                        [s, gate, i, decays](auto& theta, auto& g, auto clip_factor)
-                        {
-                            using T = std::decay_t<decltype(theta)>;
-
-                            if (gate != nullptr && gate[i] != 0) return;
-
-                            const T staged = g * static_cast<T>(s[K_INVERSE_LOSS_SCALE])
-                                           * clip_factor[0];
-                            apply_plain<T>(theta, staged, s, decays);
-                        },
-                        SushiBLAS::Dispatch::read_as_element(*clip)));
-            }
-
-            /**
-             * @brief Records the fused update of one parameter through its momentum @p buffer.
-             * @param gate The loss scaler's counts, or null; a nonzero count skips the update.
-             * @param clip The clip's one-element factor, or null for no clip and no read.
-             */
-            void record_momentum_kernel(SushiBLAS::TaskRecorder& recorder, ParameterSlot& slot,
-                                        SushiBLAS::Tensor& buffer, const float* s,
-                                        const std::int64_t* gate, std::size_t i,
-                                        const SushiBLAS::Tensor* clip, bool decays)
-            {
-                std::array<SushiBLAS::Tensor*, 3> operands{
-                    &slot.parameter, &slot.gradient, &buffer,
-                };
-
-                if (clip == nullptr)
-                {
-                    SushiBLAS::Dispatch::execute_zip_inplace(recorder, operands,
-                        K_TASK_NAME, Ops::K_SGD_UPDATE.id,
-                        [s, gate, i, decays](auto& theta, auto& g, auto& b)
-                        {
-                            using T = std::decay_t<decltype(theta)>;
-
-                            if (gate != nullptr && gate[i] != 0) return;
-
-                            const T staged = g * static_cast<T>(s[K_INVERSE_LOSS_SCALE]);
-                            apply_momentum<T>(theta, staged, b, s, decays);
-                        });
-                    return;
-                }
-
-                SushiBLAS::Dispatch::execute_zip_inplace(recorder, operands,
-                    K_TASK_NAME, Ops::K_SGD_UPDATE.id,
-                    SushiBLAS::Dispatch::bind_reads(
-                        [s, gate, i, decays](auto& theta, auto& g, auto& b, auto clip_factor)
-                        {
-                            using T = std::decay_t<decltype(theta)>;
-
-                            if (gate != nullptr && gate[i] != 0) return;
-
-                            const T staged = g * static_cast<T>(s[K_INVERSE_LOSS_SCALE])
-                                           * clip_factor[0];
-                            apply_momentum<T>(theta, staged, b, s, decays);
-                        },
-                        SushiBLAS::Dispatch::read_as_element(*clip)));
-            }
         }
 
         Result<std::unique_ptr<SGD>> SGD::make(ExecutionBackend& backend,
@@ -358,10 +225,13 @@ namespace SushiAI
                 const bool decays = options_.decay_all || slot.decays;
 
                 if (has_momentum_)
-                    record_momentum_kernel(recorder, slot, state_[i].buffer, s, gate, i, clip,
-                                           decays);
+                    DeviceKernels::record_sgd_fused_momentum(
+                        recorder, slot.parameter, slot.gradient, state_[i].buffer, s, gate, i,
+                        clip, decays, K_TASK_NAME, Ops::K_SGD_UPDATE.id);
                 else
-                    record_plain_kernel(recorder, slot, s, gate, i, clip, decays);
+                    DeviceKernels::record_sgd_fused_plain(
+                        recorder, slot.parameter, slot.gradient, s, gate, i, clip, decays,
+                        K_TASK_NAME, Ops::K_SGD_UPDATE.id);
             }
 
             return slots().size();

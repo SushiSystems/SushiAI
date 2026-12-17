@@ -18,8 +18,11 @@ endif()
 add_subdirectory(core)
 add_subdirectory(layers)
 
+sushiai_add_device_library()
+
 sushiai_add_library(NAME sushiai EXPORT_NAME sushiai
-    UMBRELLA "${CMAKE_CURRENT_SOURCE_DIR}/layers/umbrella/include/SushiAI/SushiAI.hpp")
+    UMBRELLA "${CMAKE_CURRENT_SOURCE_DIR}/layers/umbrella/include/SushiAI/SushiAI.hpp"
+    DEPENDS sushiai_device)
 
 # A domain is its own library in the same export set; see
 # docs/design/DOMAIN_MODULES/README.md.

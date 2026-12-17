@@ -19,7 +19,7 @@
 # This whole directory is behind SA_BUILD_TESTS (root CMakeLists.txt).
 # ============================================================================
 
-cmake_minimum_required(VERSION 3.22)
+cmake_minimum_required(VERSION 3.29)
 
 # GTest::gtest is found in modules/CMakeLists.txt, which the internal modules need first.
 include(SushiAITestProgram)

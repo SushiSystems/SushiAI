@@ -41,13 +41,7 @@ sushiai_add_module(NAME graph TIER core
         source/precision.cpp
         source/rematerialise.cpp
         source/tensor_pool.cpp
-    DEVICE_SOURCES
-        source/lowering/elementwise.cpp
-        source/lowering/fused.cpp
-        source/lowering/loss.cpp
-        source/lowering/mask.cpp
-        source/lowering/norm.cpp
     PUBLIC_DEPENDS allocation dtype execution failure ops seam shape
-    PRIVATE_DEPENDS profile
+    PRIVATE_DEPENDS device_kernels profile
     EXTERNAL_PUBLIC SushiRuntime::api SushiRuntime::core SushiLog::text
     EXTERNAL_PRIVATE_LINKS ${SA_PROFILER_LINKS})

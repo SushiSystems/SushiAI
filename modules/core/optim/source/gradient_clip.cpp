@@ -37,12 +37,12 @@
 #include <type_traits>
 #include <utility>
 #include <vector>
-#include <SushiBLAS/elementwise/dispatch.hpp>
 #include <SushiBLAS/reductions/reductions.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/allocation/host_copy.hpp>
+#include <SushiAI/device_kernels/optim_kernels.hpp>
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/ops/ops.hpp>
 #include <SushiAI/seam/seam.hpp>
@@ -192,25 +192,8 @@ namespace SushiAI
                 const float* const s = scalars_.device_pointer();
                 const std::size_t count = norm_views_.size();
 
-                SushiBLAS::Dispatch::execute_unary_inplace(
-                    recorder, scale_, K_TASK_NAME, Ops::K_CLIP_SCALE.id,
-                    SushiBLAS::Dispatch::bind_reads(
-                        [s, count](auto previous, auto norms)
-                        {
-                            using T = std::decay_t<decltype(previous)>;
-
-                            T squares = static_cast<T>(0);
-                            for (std::size_t k = 0; k < count; ++k)
-                                squares = squares + norms[k] * norms[k];
-
-                            const T norm = SushiBLAS::Dispatch::safe_sqrt(squares)
-                                         * static_cast<T>(s[K_INVERSE_LOSS_SCALE]);
-                            const T limit = static_cast<T>(s[K_MAX_NORM]);
-
-                            // A norm that is not a number compares false and leaves the factor 1.
-                            return norm > limit ? limit / norm : static_cast<T>(1);
-                        },
-                        SushiBLAS::Dispatch::read_as_element(norms_)));
+                DeviceKernels::record_gradient_clip_scale(
+                    recorder, scale_, norms_, s, count, K_TASK_NAME, Ops::K_CLIP_SCALE.id);
 
                 return count + 1;
             });

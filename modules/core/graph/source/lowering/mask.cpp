@@ -30,14 +30,12 @@
 #include <SushiAI/graph/lowering/mask.hpp>
 
 #include <algorithm>
-#include <array>
 #include <cstdint>
 #include <limits>
 #include <vector>
-#include <SushiBLAS/broadcast/dispatch.hpp>
-#include <SushiBLAS/functor_map/scalar_binding.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiAI/allocation/host_copy.hpp>
+#include <SushiAI/device_kernels/graph_kernels.hpp>
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/failure/result.hpp>
@@ -148,19 +146,9 @@ namespace SushiAI
                           keep_vector(context, length, scores_value.dtype));
 
             // The select replaces a masked score even when it is infinite, which `x * 0` cannot.
-            constexpr const char* K_TASK_NAME = Ops::K_CAUSAL_MASK.name.data();
-            const std::array<SushiBLAS::BroadcastOperand, 1> vectors{
-                {{&keep, SushiBLAS::BroadcastAxis::Trailing}}};
-            SushiBLAS::Dispatch::execute_broadcast(
-                context.recorder(), scores, vectors, masked, K_TASK_NAME,
-                Ops::K_CAUSAL_MASK.id,
-                SushiBLAS::Dispatch::bind_scalars(
-                    [](auto x, auto keep_factor, auto replacement)
-                    {
-                        return keep_factor != decltype(keep_factor)(0) ? x : replacement;
-                    },
-                    SushiBLAS::Dispatch::ElementScalar(fill)),
-                {fill});
+            DeviceKernels::record_causal_mask(
+                context.recorder(), scores, keep, masked, fill, Ops::K_CAUSAL_MASK.name.data(),
+                Ops::K_CAUSAL_MASK.id);
             context.count(1);
             return Status();
         }
