@@ -639,7 +639,7 @@ namespace
 TEST_P(Medium_RunCheckpointState, ARunStateRecordTheOptimizerDisagreesOnIsRefusedByName)
 {
     const StateRow& row = GetParam();
-    const SaTest::ScratchFile file("sushiai_run_checkpoint_state.sushi");
+    const SaTest::ScratchFile file(("sushiai_run_checkpoint_state_" + row.name + ".sushi").c_str());
 
     SA_ASSERT_OK_AND_ASSIGN(const RunPointer writer,
                             make_run(backend(), Kind::SGD, 11, row.written));
@@ -692,7 +692,7 @@ namespace
 TEST_P(Medium_RunCheckpointProgress, ARunCheckpointHoldsTheSeedAndThePositionOfItsRun)
 {
     const ProgressRow& row = GetParam();
-    const SaTest::ScratchFile file("sushiai_run_checkpoint_progress.sushi");
+    const SaTest::ScratchFile file(("sushiai_run_checkpoint_progress_" + row.name + ".sushi").c_str());
     SA_ASSERT_OK_AND_ASSIGN(const RunPointer run, make_run(backend(), Kind::SGD, 11));
 
     // A save that states no progress writes the start of a run under the seed 0.
@@ -814,7 +814,7 @@ namespace
 TEST_P(Medium_RunCheckpointBadProgress, AProgressRecordOfAnotherTypeOrRangeIsRefused)
 {
     const BadProgressRow& row = GetParam();
-    const SaTest::ScratchFile file("sushiai_run_checkpoint_bad_progress.sushi");
+    const SaTest::ScratchFile file(("sushiai_run_checkpoint_bad_progress_" + row.name + ".sushi").c_str());
 
     SA_ASSERT_OK_AND_ASSIGN(const RunPointer run, make_run(backend(), Kind::SGD, 11));
     SA_EXPECT_OK(IO::save_run_checkpoint(file.path(), *run->state, *run->optimizer));
