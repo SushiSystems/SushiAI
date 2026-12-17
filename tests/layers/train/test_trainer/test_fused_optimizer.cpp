@@ -499,12 +499,6 @@ TEST_F(Medium_FusedOptimizerDeathTest, SteppingAnOptimizerThatIsAlreadyInThePlan
         Train::Trainer::make(backend, built, pool, objective, *optimizer));
     EXPECT_TRUE(optimizer->is_in_compiled_step());
 
-    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Data::SyntheticClassification> dataset,
-                            Data::SyntheticClassification::make(backend, data_options()));
-    Data::Batch dataset_batch;
-    ASSERT_TRUE(SaTest::status_is_ok(dataset->read(0, dataset_batch)));
-    SA_EXPECT_OK(trainer->run_step(dataset_batch));
-
     SA_EXPECT_FATAL((void)optimizer->step(), "already recorded into a compiled step",
                     "twice per batch");
 }

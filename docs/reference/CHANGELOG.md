@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-17 — tests: Fixed a death test exceeding its time limit on the Linux runner by dropping a training step it did not need (`tests/layers/train/test_trainer/test_fused_optimizer.cpp`).
 - 2026-12-17 — deps: Raised SushiBLAS to v0.4.2, which fixes the `llvm-spirv` failure that stopped its Windows build (`cli/sushistack.deps.toml`).
 - 2026-12-17 — packaging: Fixed a consumer package running on the CPU on a machine with an NVIDIA GPU: it now ships what the CUDA adapter imports from the compiler (`cmake/SushiAIInstallRuntimeLibraries.cmake`).
 - 2026-12-17 — cli: Raised sushicore to 0.25.6, so a download `sa setup` refuses no longer breaks the next run on Windows (`cli/pyproject.toml`).
