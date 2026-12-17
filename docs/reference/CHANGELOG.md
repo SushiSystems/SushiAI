@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-17 — cli: Raised sushicore to 0.25.7, the first release that carries `sa map` (`cli/pyproject.toml`).
 - 2026-12-17 — cli: Added `sa map`, which opens a zoomable map of the repository's modules and answers who depends on whom (`cli/`).
 - 2026-12-17 — tests: Fixed checkpoint tests failing at random on Windows, where parallel rows wrote one temporary file (`tests/layers/io/test_run_checkpoint.cpp`).
 - 2026-12-17 — inference: Folded batch normalisations into their convolutions in a detection session, which cuts YOLOX-X model time by about 25% on an RTX 3080 Ti (`modules/layers/nn/source/norm_fold.cpp`).
