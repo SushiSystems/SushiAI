@@ -33,6 +33,7 @@
 #include <memory>
 #include <string_view>
 #include <tuple>
+#include <type_traits>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/graph/ir.hpp>
@@ -42,6 +43,7 @@
 #include <SushiAI/nn/identity.hpp>
 #include <SushiAI/nn/module.hpp>
 #include <SushiAI/nn/node.hpp>
+#include <SushiAI/nn/norm_fold.hpp>
 #include <SushiAI/nn/silu.hpp>
 #include <SushiAI/nn/trace.hpp>
 
@@ -108,9 +110,22 @@ namespace SushiAI
              */
             Graph::ValueID forward(const NN::Trace& trace, Graph::ValueID x) noexcept
             {
-                x = NN::trace_layer(conv, trace, x);
-                x = NN::trace_layer(bn, trace, x);
-                return NN::trace_layer(act, trace, x);
+                return NN::trace_layer(act, trace, normalise(trace, x));
+            }
+
+            /**
+             * @brief Traces the convolution and the normalisation, as one convolution when
+             *        the trace folds and the convolution can take the fold.
+             */
+            Graph::ValueID normalise(const NN::Trace& trace, Graph::ValueID x) noexcept
+            {
+                if constexpr (std::is_same_v<Convolution, NN::Conv2d>)
+                {
+                    if (NN::folds_into(conv, trace))
+                        return NN::trace_folded(conv, bn, trace, x);
+                }
+
+                return NN::trace_layer(bn, trace, NN::trace_layer(conv, trace, x));
             }
 
             /**

@@ -36,6 +36,7 @@ sushiai_add_module(NAME nn TIER layers
         source/model_state.cpp
         source/node_attributes.cpp
         source/node_registry.cpp
+        source/norm_fold.cpp
         source/silu.cpp
         source/softmax.cpp
         source/trace.cpp

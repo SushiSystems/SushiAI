@@ -113,6 +113,16 @@ namespace SushiAI
                                   const Graph::Traced& input) noexcept;
 
             /**
+             * @brief Traces the convolution with @p offsets as its bias, in place of its own.
+             * @param offsets An [out_channels] value of builder.graph().
+             * @pre groups is 1.
+             * @return What forward() returns.
+             */
+            Graph::Traced forward_with_offsets(const Graph::GraphBuilder& builder,
+                                               const Graph::Traced& input,
+                                               Graph::ValueID offsets) noexcept;
+
+            /**
              * @brief Computes the per-sample shape forward() produces.
              * @param input A per-sample [H, W, in_channels] shape that the window fits.
              * @return The per-sample [out_h, out_w, out_channels] shape, or

@@ -111,6 +111,14 @@ namespace SushiAI
             Graph::ValueID trace_evaluation(const Trace& trace, Graph::ValueID x) noexcept;
 
             /**
+             * @brief Declares this layer's state and returns the leaf of its shift, emitting
+             *        no operation; a folded trace reads the shift as a convolution's bias.
+             * @param x A value of the element type the state takes.
+             */
+            [[nodiscard]] Result<Graph::ValueID> declare_shift(const Graph::GraphBuilder& builder,
+                                                               Graph::ValueID x) noexcept;
+
+            /**
              * @brief Returns the per-sample shape either form produces, which is @p input.
              * @param input Any shape; a trace form refuses one that is not [H, W, channels].
              */

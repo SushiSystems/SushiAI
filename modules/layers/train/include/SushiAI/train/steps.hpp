@@ -52,6 +52,7 @@
 #include <SushiAI/nn/input_leaves.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
 #include <SushiAI/nn/module.hpp>
+#include <SushiAI/nn/norm_fold.hpp>
 #include <SushiAI/nn/trace.hpp>
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/training_graph.hpp>
@@ -83,6 +84,12 @@ namespace SushiAI
 
             /** @brief Whether stored K_IM2COL results are recomputed at their later readers. */
             bool rematerialise = true;
+
+            /**
+             * @brief Whether an evaluation trace folds batch normalisations into their
+             *        convolutions; the caller applies TracedStep::folds to the loaded state.
+             */
+            bool fold_batch_norms = false;
         };
 
         /** @brief Holds one forward-only graph and what a step reads from it. */
@@ -120,6 +127,9 @@ namespace SushiAI
              *        fills from the batch roles of the same names.
              */
             NN::InputLeafList extra_inputs;
+
+            /** @brief Lists the normalisations the trace folded, for NN::apply_norm_folds(). */
+            NN::NormFoldList folds;
         };
 
         /**
@@ -416,6 +426,9 @@ namespace SushiAI
                     NN::Trace trace = NN::Trace::evaluation(builder);
                     trace.collect_tables(step.tables);
                     trace.provide_inputs(step.extra_inputs);
+                    if (options.fold_batch_norms)
+                        trace.collect_folds(step.folds);
+
                     SA_TRY_ASSIGN(step.outputs, trace_outputs(model, trace, step.input));
                 }
 

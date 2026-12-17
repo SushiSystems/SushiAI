@@ -124,6 +124,7 @@ namespace SushiAI::Vision::Inference
         SA_TRY_ASSIGN(const Shape batch_shape, Train::batch_shape(1, model_spec.input_shape));
         Train::GraphOptions graph_options;
         graph_options.dtype = model_spec.input_dtype;
+        graph_options.fold_batch_norms = true;
         SA_TRY_ASSIGN(Train::TracedStep traced,
                       Train::build_evaluation_graph(*impl->graph, batch_shape, graph_options));
         impl->traced.emplace(std::move(traced));
@@ -135,6 +136,8 @@ namespace SushiAI::Vision::Inference
             SA_ZONE("io", "checkpoint");
             SA_TRY(IO::load_checkpoint(weights_path, *impl->state));
         }
+
+        SA_TRY(NN::apply_norm_folds(*impl->state, impl->traced->folds.folds()));
 
         SA_TRY_ASSIGN(impl->step, Train::EvaluationStep::make(backend, *impl->traced, *impl->state,
                                                               impl->pool));

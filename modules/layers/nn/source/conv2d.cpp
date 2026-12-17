@@ -120,6 +120,65 @@ namespace SushiAI
                                                  window, window, "bias", dtype));
                 return builder.broadcast_add(filtered, b, Graph::BroadcastSide::Trailing);
             }
+
+            /**
+             * @brief Traces @p layer over @p input.
+             * @param offsets The bias to add, or K_NO_VALUE for the layer's own, if it has one.
+             */
+            [[nodiscard]] Graph::Traced trace_convolution(Conv2d& layer,
+                                                          const Graph::GraphBuilder& builder,
+                                                          const Graph::Traced& input,
+                                                          Graph::ValueID offsets) noexcept
+            {
+                SA_TRY_ASSIGN(const Graph::ValueID x, input);
+
+                // The shape and the type are held by value; declaring a parameter grows the table.
+                const Shape image = builder.graph().value(x).shape;
+                const DType dtype = builder.graph().value(x).dtype;
+
+                SA_REFUSE_IF(builder, image.rank() != 4,
+                             "Conv2d({}, {}) needs a rank-4 [N, H, W, {}] input; got {}",
+                             layer.in_channels, layer.out_channels, layer.in_channels,
+                             image.to_string());
+                SA_REFUSE_IF(builder, builder.graph().value(x).layout != Graph::TensorLayout::NHWC,
+                             "Conv2d needs an NHWC input; got {} tagged NCHW. Cross with "
+                             "layout_convert first (CV-3).",
+                             image.to_string());
+                SA_TRY_ASSIGN(const Graph::SpatialExtents out,
+                              builder.observe(fit_window(layer,
+                                                         Shape{image[1], image[2], image[3]})));
+
+                const int64_t window = layer.geometry.kernel_h * layer.geometry.kernel_w;
+                if (is_depthwise(layer))
+                    return trace_depthwise(layer, builder, x, dtype, window);
+
+                const int64_t group_inputs = layer.in_channels / layer.groups;
+                const int64_t fan_in = window * group_inputs;
+                const int64_t fan_out = window * layer.out_channels / layer.groups;
+
+                SA_TRY_ASSIGN(const Graph::ValueID w,
+                              layer.weight.declare(builder,
+                                                   Shape{layer.out_channels, layer.geometry.kernel_h,
+                                                         layer.geometry.kernel_w, group_inputs},
+                                                   ParameterRole::Weight, fan_in, fan_out, "weight",
+                                                   dtype));
+                layer.weight.set_layout(StateLayout::KernelLast);
+
+                Graph::ValueID b = offsets;
+                if (offsets == Graph::K_NO_VALUE && layer.use_bias)
+                {
+                    SA_TRY_ASSIGN(b, layer.bias.declare(builder, Shape{layer.out_channels},
+                                                        ParameterRole::Bias,
+                                                        ParameterInit::constant_value(layer.bias_init),
+                                                        fan_in, fan_out, "bias", dtype));
+                }
+
+                if (layer.groups > 1)
+                    return Detail::trace_grouped_convolution(builder, x, w, b, layer.geometry,
+                                                             out.height, out.width, layer.groups);
+
+                return builder.conv2d_with_extents(x, w, b, layer.geometry, out.height, out.width);
+            }
         } // namespace
 
         Conv2d Conv2d::same_padded(int64_t in_channels, int64_t out_channels, int64_t kernel,
@@ -142,51 +201,14 @@ namespace SushiAI
         Graph::Traced Conv2d::forward(const Graph::GraphBuilder& builder,
                                       const Graph::Traced& input) noexcept
         {
-            SA_TRY_ASSIGN(const Graph::ValueID x, input);
+            return trace_convolution(*this, builder, input, Graph::K_NO_VALUE);
+        }
 
-            // The shape and the type are held by value; declaring a parameter grows their table.
-            const Shape image = builder.graph().value(x).shape;
-            const DType dtype = builder.graph().value(x).dtype;
-
-            SA_REFUSE_IF(builder, image.rank() != 4,
-                         "Conv2d({}, {}) needs a rank-4 [N, H, W, {}] input; got {}",
-                         in_channels, out_channels, in_channels, image.to_string());
-            SA_REFUSE_IF(builder, builder.graph().value(x).layout != Graph::TensorLayout::NHWC,
-                         "Conv2d needs an NHWC input; got {} tagged NCHW. Cross with "
-                         "layout_convert first (CV-3).",
-                         image.to_string());
-            SA_TRY_ASSIGN(const Graph::SpatialExtents out,
-                          builder.observe(fit_window(*this, Shape{image[1], image[2], image[3]})));
-
-            const int64_t window = geometry.kernel_h * geometry.kernel_w;
-            if (is_depthwise(*this))
-                return trace_depthwise(*this, builder, x, dtype, window);
-
-            const int64_t group_inputs = in_channels / groups;
-            const int64_t fan_in = window * group_inputs;
-            const int64_t fan_out = window * out_channels / groups;
-
-            SA_TRY_ASSIGN(const Graph::ValueID w,
-                          weight.declare(builder,
-                                         Shape{out_channels, geometry.kernel_h, geometry.kernel_w,
-                                               group_inputs},
-                                         ParameterRole::Weight, fan_in, fan_out, "weight",
-                                         dtype));
-            weight.set_layout(StateLayout::KernelLast);
-
-            Graph::ValueID b = Graph::K_NO_VALUE;
-            if (use_bias)
-            {
-                SA_TRY_ASSIGN(b, bias.declare(builder, Shape{out_channels}, ParameterRole::Bias,
-                                              ParameterInit::constant_value(bias_init), fan_in,
-                                              fan_out, "bias", dtype));
-            }
-
-            if (groups > 1)
-                return Detail::trace_grouped_convolution(builder, x, w, b, geometry, out.height,
-                                                         out.width, groups);
-
-            return builder.conv2d_with_extents(x, w, b, geometry, out.height, out.width);
+        Graph::Traced Conv2d::forward_with_offsets(const Graph::GraphBuilder& builder,
+                                                   const Graph::Traced& input,
+                                                   Graph::ValueID offsets) noexcept
+        {
+            return trace_convolution(*this, builder, input, offsets);
         }
 
         Result<Shape> Conv2d::output_shape(const Shape& input) const noexcept

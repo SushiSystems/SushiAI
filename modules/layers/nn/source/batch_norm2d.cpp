@@ -221,6 +221,14 @@ namespace SushiAI
             return trace.value_or_fail(trace_running_statistics(*this, trace, x), x);
         }
 
+        Result<Graph::ValueID> BatchNorm2d::declare_shift(const Graph::GraphBuilder& builder,
+                                                          Graph::ValueID x) noexcept
+        {
+            SA_TRY_ASSIGN(const DeclaredState state, declare_state(*this, builder, x));
+
+            return state.beta;
+        }
+
         Result<Shape> BatchNorm2d::output_shape(const Shape& input) const noexcept
         {
             return input;

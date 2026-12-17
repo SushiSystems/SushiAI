@@ -139,6 +139,7 @@
 #include <SushiAI/nn/module_node.hpp>
 #include <SushiAI/nn/node.hpp>
 #include <SushiAI/nn/node_registry.hpp>
+#include <SushiAI/nn/norm_fold.hpp>
 #include <SushiAI/nn/node_attributes.hpp>
 #include <SushiAI/nn/silu.hpp>
 #include <SushiAI/nn/host_table.hpp>

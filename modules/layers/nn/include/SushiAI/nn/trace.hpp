@@ -51,6 +51,8 @@ namespace SushiAI
 {
     namespace NN
     {
+        class NormFoldList;
+
         /** @brief Names what a traced layer emits: its training form or its evaluation form. */
         enum class TraceMode : std::uint8_t
         {
@@ -349,6 +351,15 @@ namespace SushiAI
                 void collect_tables(HostTableSink& tables) noexcept;
 
                 /**
+                 * @brief Asks the layers to fold their normalisations and to list them in @p folds.
+                 * @param folds Must outlive the trace; its folds are applied to the loaded state.
+                 */
+                void collect_folds(NormFoldList& folds) noexcept;
+
+                /** @brief Returns the list collect_folds() was given, or null. */
+                [[nodiscard]] NormFoldList* folds() const noexcept;
+
+                /**
                  * @brief Names the leaves a graph builder declared for the extra inputs of the
                  *        model, which extra_input() reads.
                  * @param leaves Must outlive the trace.
@@ -407,6 +418,9 @@ namespace SushiAI
 
                 /** @brief Points at the sink of the host tables; null until one is named. */
                 HostTableSink* tables_ = nullptr;
+
+                /** @brief Holds the list of collect_folds(), or null. */
+                NormFoldList* folds_ = nullptr;
 
                 /** @brief Points at the leaves of the extra inputs; null until they are named. */
                 const InputLeafList* inputs_ = nullptr;

@@ -14,6 +14,7 @@ Each test file has a page beside it that says what its cases pin.
 | `test_mish.cpp` | [`test_mish.md`](test_mish.md) |
 | `test_model_graph.cpp` | [`test_model_graph.md`](test_model_graph.md) |
 | `test_model_outputs.cpp` | [`test_model_outputs.md`](test_model_outputs.md) |
+| `test_norm_fold.cpp` | [`test_norm_fold.md`](test_norm_fold.md) |
 | `test_module.cpp` | [`test_module.md`](test_module.md) |
 | `test_module_list.cpp` | [`test_module_list.md`](test_module_list.md) |
 | `test_node.cpp` | [`test_node.md`](test_node.md) |

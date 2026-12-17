@@ -293,6 +293,16 @@ namespace SushiAI
             tables_ = &tables;
         }
 
+        void Trace::collect_folds(NormFoldList& folds) noexcept
+        {
+            folds_ = &folds;
+        }
+
+        NormFoldList* Trace::folds() const noexcept
+        {
+            return folds_;
+        }
+
         void Trace::provide_inputs(const InputLeafList& leaves) noexcept
         {
             inputs_ = &leaves;

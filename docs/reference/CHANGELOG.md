@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-17 — inference: Folded batch normalisations into their convolutions in a detection session, which cuts YOLOX-X model time by about 25% on an RTX 3080 Ti (`modules/layers/nn/source/norm_fold.cpp`).
 - 2026-12-17 — tests: Fixed a death test exceeding its time limit on the Linux runner by dropping a training step it did not need (`tests/layers/train/test_trainer/test_fused_optimizer.cpp`).
 - 2026-12-17 — deps: Raised SushiBLAS to v0.4.2, which fixes the `llvm-spirv` failure that stopped its Windows build (`cli/sushistack.deps.toml`).
 - 2026-12-17 — packaging: Fixed a consumer package running on the CPU on a machine with an NVIDIA GPU: it now ships what the CUDA adapter imports from the compiler (`cmake/SushiAIInstallRuntimeLibraries.cmake`).

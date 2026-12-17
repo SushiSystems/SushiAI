@@ -46,6 +46,7 @@ sushiai_add_test_program(OWNER nn
         test_node.cpp
         test_node_attributes.cpp
         test_node_registry.cpp
+        test_norm_fold.cpp
         test_silu.cpp
         test_softmax.cpp
         test_trace.cpp

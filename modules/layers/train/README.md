@@ -137,6 +137,8 @@ The headers sit in `modules/layers/train/include/SushiAI/train/`.
 `GraphOptions::seed` seeds the random sites of a Training trace, which today are the dropout
 layers; `build_training_graph` and `build_probe_graph` pass it to `NN::Trace::training`, and
 it is 0 when the caller states none.
+`GraphOptions::fold_batch_norms` makes `build_evaluation_graph` fold batch normalisations into
+their convolutions; the pairs are `TracedStep::folds`, for `NN::apply_norm_folds`.
 `describe_input_leaf(graph.value(input))` returns the leaf's extents past the batch axis
 and that type as a `Data::InputDescription`, and `match_input(required, dataset)` compares it
 with `Data::describe_input(dataset)`. A difference is `Incompatible` and names the dataset

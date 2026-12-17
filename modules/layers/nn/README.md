@@ -40,6 +40,7 @@ three trace forms, `Result<Shape> output_shape(const Shape&) const`, and one `st
 | `module_list.hpp` | `ModuleList<T>` |
 | `model_state.hpp` | `StateKind`, `StateEntry`, `list_state_entries`, `ModelState` |
 | `trace.hpp` | `TraceMode`, `BufferUpdate`, `BufferUpdateSink`, `BufferUpdateList`, `discard_updates`, `Trace`, `TraceModule`, `ModalModule`, `Traceable`, `trace_layer` |
+| `norm_fold.hpp` | `NormFold`, `NormFoldList`, `folds_into`, `trace_folded`, `apply_norm_folds` |
 | `host_table.hpp` | `HostTable`, `HostTableSink`, `HostTableList` |
 | `input_leaves.hpp` | `ExtraInput`, `InputLeaf`, `InputLeafList` |
 | `layers.hpp` | `Linear`, `ReLU`, `GELU`, `Tanh`, `Sigmoid`, `Sequential` |
@@ -207,6 +208,14 @@ under one debug name. `RotaryEmbedding` of `language/blocks` declares its cosine
 this way. `tests/layers/nn/test_host_table.cpp` covers the declaration and its refusals.
 
 Source: MG 2.3. PLAN unit U6. The carrying form: `docs/design/LANGUAGE/README.md`, phase 5.
+
+### norm_fold.hpp
+
+An evaluation trace given a `NormFoldList` through `Trace::collect_folds` traces a convolution
+without its own bias and the `BatchNorm2d` after it as one convolution with an offset, and lists
+the pair. The caller runs `apply_norm_folds` once, after the checkpoint is loaded: it scales each
+listed filter and writes each offset. A trace with no list folds nothing, and neither does a
+convolution that has a bias.
 
 ## Layers
 
