@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-17 — cli: Raised sushicore to 0.25.8 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-17 — cli: Raised sushicore to 0.25.7, the first release that carries `sa map` (`cli/pyproject.toml`).
 - 2026-12-17 — cli: Added `sa map`, which opens a zoomable map of the repository's modules and answers who depends on whom (`cli/`).
 - 2026-12-17 — tests: Fixed checkpoint tests failing at random on Windows, where parallel rows wrote one temporary file (`tests/layers/io/test_run_checkpoint.cpp`).
