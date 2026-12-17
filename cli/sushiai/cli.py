@@ -82,6 +82,11 @@ def _show_page_while_unbuilt(ctx: typer.Context, target: str) -> None:
         typer.echo(ctx.get_help())
 
 
+def _distributed_option(what: str) -> bool:
+    """Returns the --distributed option of a command that *what* from a build tree."""
+    return typer.Option(False, "--distributed", help=f"{what} the tree built with --distributed.")
+
+
 def _toolbox() -> Toolbox:
     """Returns the toolbox the running command was given, else the one of a real run."""
     context = get_current_context(silent=True)
@@ -123,11 +128,10 @@ def build(
         help="Ahead-of-time device targets, e.g. \"spir64;nvidia_gpu_sm_86\". They go to the "
              "SushiBLAS package, so another list is another package. Left out, the list of "
              "the last build stays; an empty string clears it."),
-    distributed: Optional[bool] = typer.Option(
-        None, "--distributed/--no-distributed",
+    distributed: bool = typer.Option(
+        False, "--distributed/--no-distributed",
         help="Build the distributed layer of the stack, modules/core/distribution and "
-             "sushiai_worker, or stop building them. Left out, the setting of the last "
-             "build stays."),
+             "sushiai_worker, in a tree of its own: build/distributed-<type>."),
     report: bool = typer.Option(
         False, "--report",
         help="After the build, print the count and wall time per kind of edge, the peak "
@@ -191,6 +195,7 @@ def test(
     sanitize: Optional[Sanitizer] = typer.Option(
         None, "--sanitize", case_sensitive=False,
         help="Run the tests of the sanitizer tree: address-undefined | thread."),
+    distributed: bool = _distributed_option("Run the tests of"),
 ) -> None:
     """Run the test suite via CTest labels.
 
@@ -201,7 +206,8 @@ def test(
     --repeat and --jobs are rejected there.
     """
     raise typer.Exit(project_svc.test(_toolbox(), suite, filter, repeat, memory_limit, cli, jobs,
-                                      build_type=type, sanitizer=sanitize))
+                                      build_type=type, sanitizer=sanitize,
+                                      distributed=distributed))
 
 
 @app.command(
@@ -236,16 +242,19 @@ def run(
     sanitize: Optional[Sanitizer] = typer.Option(
         None, "--sanitize", case_sensitive=False,
         help="Run from the sanitizer tree: address-undefined | thread."),
+    distributed: bool = _distributed_option("Run from"),
 ) -> None:
     """Run a built executable. Args after `--` are forwarded to it."""
     raise typer.Exit(project_svc.run(_toolbox(), target=target, sort=pick or sort,
                                      app_args=list(ctx.args),
                                      memory_limit_gb=memory_limit, build_type=type,
-                                     sanitizer=sanitize, list_all=list_all))
+                                     sanitizer=sanitize, list_all=list_all,
+                                     distributed=distributed))
 
 
 register_clean_command(
     app, lambda ctx: project_svc.clean_target(_toolbox()), program="sa", panel=K_PROJECT,
+    variants=build_trees.K_TREE_VARIANTS,
     names={None: build_trees.K_DEFAULT_TREE,
            **{sanitizer.value: name for sanitizer, name in build_trees.K_SANITIZER_TREES.items()}},
     build_types=[build_type.value for build_type in BuildType])
@@ -332,7 +341,10 @@ def demo_mlp(ctx: typer.Context) -> None:
            "sa train train.json --profile profile.json",
     context_settings=K_FORWARDING,
 )
-def train(ctx: typer.Context) -> None:
+def train(
+    ctx: typer.Context,
+    distributed: bool = _distributed_option("Run the trainer of"),
+) -> None:
     """Train a model described by a JSON configuration.
 
     Usage: sa train <train.json> [--profile <profile.json>]. The configuration
@@ -345,7 +357,8 @@ def train(ctx: typer.Context) -> None:
     """
     _show_page_while_unbuilt(ctx, K_TRAIN_TARGET)
     raise typer.Exit(
-        project_svc.run_app(_toolbox(), K_TRAIN_TARGET, "SushiAI Train", list(ctx.args)))
+        project_svc.run_app(_toolbox(), K_TRAIN_TARGET, "SushiAI Train", list(ctx.args),
+                            distributed))
 
 
 @app.command(

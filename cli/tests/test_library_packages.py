@@ -181,14 +181,15 @@ def test_a_distributed_build_builds_the_packages_distributed(parts):
 
 
 @pytest.mark.medium
-def test_a_build_that_leaves_distributed_out_keeps_what_the_tree_has(parts):
+def test_a_default_tree_cached_as_distributed_is_refused(parts):
     root, cfg, recorded = parts
     _configured_tree(root)
     (_tree(root) / "CMakeCache.txt").write_text("SA_ENABLE_DISTRIBUTED:BOOL=ON\n")
 
-    assert project.build(recorded.tools, BuildType.release) == 0
+    with pytest.raises(ConfigError, match="sa clean --type release --yes"):
+        project.build(recorded.tools, BuildType.release)
 
-    assert set(cfg.asked[0]["options"]) == {"sushiruntime", "sushiblas"}
+    assert cfg.asked == []
 
 
 @pytest.mark.medium

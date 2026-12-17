@@ -33,7 +33,7 @@ from sushicore.tree_reuse import refuse_unreusable_tree
 from .. import memory_limit
 from ..config import PROFILE, Config, find_project_root
 from . import build_trees, discovery, library_packages
-from .distributed import K_DISTRIBUTED_VARIABLE, distributed_define
+from .distributed import K_DISTRIBUTED_VARIABLE
 from .sanitizer import Sanitizer, sanitize_define
 from .service_console import ServiceConsole
 from .sycl_jit_cache import keep_jit_cache
@@ -95,28 +95,28 @@ def _build_root(root: Path) -> Path:
     return root / "build"
 
 
-def _build_hint(build_type: BuildType, sanitizer: Sanitizer | None) -> str:
-    """Returns the `sa build` command that makes the tree of *build_type* and *sanitizer*."""
-    hint = f"sa build --type {build_type.value}"
+def _tree_flags(build_type: BuildType, sanitizer: Sanitizer | None, distributed: bool) -> str:
+    """Returns the flags that select the tree of *build_type*, *sanitizer* and *distributed*."""
+    flags = f"--type {build_type.value}"
     if sanitizer is not None and sanitizer is not Sanitizer.none:
-        hint += f" --sanitize {sanitizer.value}"
-    return hint
+        flags += f" --sanitize {sanitizer.value}"
+    if distributed:
+        flags += " --distributed"
+    return flags
 
 
 def _built_tree(console: ServiceConsole, root: Path, build_type: BuildType,
-                sanitizer: Sanitizer | None = None) -> Path | None:
-    """Returns the tree of *build_type* and *sanitizer*, or None after naming the command to run."""
-    tree = build_trees.build_dir(root, build_type.value, sanitizer)
+                sanitizer: Sanitizer | None = None, distributed: bool = False) -> Path | None:
+    """Returns the tree of the three selectors, or None after naming the command to run."""
+    tree = build_trees.build_dir(root, build_type.value, sanitizer, distributed)
     if tree.is_dir():
         return tree
-    console.error(f"{tree} not found. Run `{_build_hint(build_type, sanitizer)}` first.")
+    console.error(f"{tree} not found. Run `sa build {_tree_flags(build_type, sanitizer, distributed)}` first.")
     return None
 
 
-def _distributed(build_dir: Path, requested: bool | None) -> bool:
-    """Returns whether the distribution module is built: *requested*, else what the tree caches."""
-    if requested is not None:
-        return requested
+def _is_distributed(build_dir: Path) -> bool:
+    """Returns whether the tree at *build_dir* was configured with the distribution module."""
     return cached_value(build_dir, K_DISTRIBUTED_VARIABLE) == "ON"
 
 
@@ -241,7 +241,7 @@ K_LEAN_DEFINES = ("SA_BUILD_TESTS=OFF", "SA_BUILD_APPLICATIONS=OFF", "SA_BUILD_I
 def build(tools: Toolbox, build_type: BuildType,
           defines: Sequence[str] | None = None,
           sanitizer: Sanitizer | None = None,
-          distributed: bool | None = None,
+          distributed: bool = False,
           sycl_targets: str | None = None,
           report: bool = False,
           jobs: int | None = None,
@@ -249,9 +249,9 @@ def build(tools: Toolbox, build_type: BuildType,
           lean: bool = False) -> int:
     """Configures and builds the tree of *build_type*; a malformed -D entry returns 2.
 
-    *sanitizer* picks the tree and sets the sanitizers of its host code, *distributed* sets the
-    distributed layer and *sycl_targets* the device targets of the SushiBLAS package; None keeps
-    the cached value of each of those two. *build_dir* overrides the tree location below the
+    *sanitizer* picks the tree and sets the sanitizers of its host code, *distributed* builds the
+    distributed layer in a tree of its own, and *sycl_targets* sets the device targets of the
+    SushiBLAS package; None keeps the recorded targets. *build_dir* overrides the tree location below the
     checkout, *lean* skips tests, programs and examples for consumer package builds, *report*
     prints and writes the measurements of the compile, and *jobs* replaces the hardware thread
     count the compile runs.
@@ -264,9 +264,11 @@ def build(tools: Toolbox, build_type: BuildType,
     console = tools.console
     console.header("Project Build")
     lean_defines = K_LEAN_DEFINES if lean else ()
+    features = build_trees.tree_features(distributed)
+    build_trees.K_TREE_VARIANTS.refuse_defines(defines or ())
     try:
         define_args = _define_args([*lean_defines, *(defines or ()), *sanitize_define(sanitizer),
-                                    *distributed_define(distributed)])
+                                    *build_trees.K_TREE_VARIANTS.defines(features)])
     except DefineError as error:
         console.error(str(error))
         return 2
@@ -277,9 +279,14 @@ def build(tools: Toolbox, build_type: BuildType,
         raw_dir = Path(build_dir)
         target_dir = raw_dir if raw_dir.is_absolute() else (root / raw_dir)
     else:
-        target_dir = build_trees.build_dir(root, build_type.value, sanitizer)
+        target_dir = build_trees.build_dir(root, build_type.value, sanitizer, distributed)
+    owns_name = build_dir is None
     build_dir = target_dir
     refuse_another_build_type(build_dir, cmake_build_type, defines or ())
+    if owns_name:
+        build_trees.K_TREE_VARIANTS.refuse_another_variant(
+            build_dir, features,
+            f"sa clean {_tree_flags(build_type, sanitizer, distributed)} --yes")
     build_admission.refuse_a_stopped_gate(build_dir)
     refuse_unreusable_tree(tools.driver, build_dir, generator=cfg.generator, root=root,
                            program="sa")
@@ -298,7 +305,7 @@ def build(tools: Toolbox, build_type: BuildType,
     try:
         packages = library_packages.resolve(
             cfg, root, build_type.value, cfg.resolved_compiler(root),
-            _distributed(build_dir, distributed), targets, console.info, console.warn,
+            distributed, targets, console.info, console.warn,
             sanitizer)
     except PackageError as error:
         console.error(str(error))
@@ -354,7 +361,7 @@ def _enter_memory_limit(console: ServiceConsole, limit_gb: float | None) -> bool
 def test(tools: Toolbox, suite: Suite = Suite.gating, filter: str | None = None, repeat: int = 0,
          memory_limit_gb: float | None = None, cli: bool = False,
          jobs: int | None = None, build_type: BuildType = K_DEFAULT_TYPE,
-         sanitizer: Sanitizer | None = None) -> int:
+         sanitizer: Sanitizer | None = None, distributed: bool = False) -> int:
     """Run the test suite via CTest labels.
 
     For GTest-level knobs (per-case filtering, shuffle, break-on-failure) run
@@ -370,7 +377,7 @@ def test(tools: Toolbox, suite: Suite = Suite.gating, filter: str | None = None,
     if cli:
         return test_cli(tools, root, suite)
     cfg = tools.load_config()
-    build_dir = _built_tree(console, root, build_type, sanitizer)
+    build_dir = _built_tree(console, root, build_type, sanitizer, distributed)
     if build_dir is None:
         return 1
 
@@ -571,7 +578,7 @@ def test_package(tools: Toolbox, cfg: Config, root: Path, build_dir: Path,
     try:
         packages = library_packages.resolve(
             cfg, root, build_type.lower(), cfg.resolved_compiler(root),
-            _distributed(build_dir, None), _sycl_targets(build_dir, None),
+            _is_distributed(build_dir), _sycl_targets(build_dir, None),
             console.info, console.warn)
     except PackageError as error:
         console.error(str(error))
@@ -640,13 +647,13 @@ def test_package(tools: Toolbox, cfg: Config, root: Path, build_dir: Path,
 def run(tools: Toolbox, target: str | None = None, sort: bool = False,
         app_args: list[str] | None = None, memory_limit_gb: float | None = None,
         build_type: BuildType = K_DEFAULT_TYPE, sanitizer: Sanitizer | None = None,
-        list_all: bool = False) -> int:
+        list_all: bool = False, distributed: bool = False) -> int:
     """Runs an executable of the tree of *build_type* and *sanitizer*, forwarding *app_args*."""
     console = tools.console
     console.header("Project Run")
     root = find_project_root()
     cfg = tools.load_config()
-    build_dir = _built_tree(console, root, build_type, sanitizer)
+    build_dir = _built_tree(console, root, build_type, sanitizer, distributed)
     if build_dir is None:
         return 1
 
@@ -691,8 +698,9 @@ def demo(tools: Toolbox, name: str, app_args: Sequence[str] | None = None) -> in
     return run_app(tools, target, f"SushiAI Demo: {name}", list(app_args or ()))
 
 
-def run_app(tools: Toolbox, target: str, title: str, app_args: Sequence[str]) -> int:
-    """Runs the built program *target* of the default tree, forwarding *app_args* to it.
+def run_app(tools: Toolbox, target: str, title: str, app_args: Sequence[str],
+            distributed: bool = False) -> int:
+    """Runs the built program *target* of the default or the distributed tree with *app_args*.
 
     Returns:
         1 when the tree or the program is missing, otherwise the program's own exit code.
@@ -702,7 +710,7 @@ def run_app(tools: Toolbox, target: str, title: str, app_args: Sequence[str]) ->
 
     root = find_project_root()
     cfg = tools.load_config()
-    build_dir = _built_tree(console, root, K_DEFAULT_TYPE)
+    build_dir = _built_tree(console, root, K_DEFAULT_TYPE, distributed=distributed)
     if build_dir is None:
         return 1
 

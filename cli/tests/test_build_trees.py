@@ -27,3 +27,15 @@ def test_each_build_type_and_sanitizer_has_a_tree_of_its_own(build_type, sanitiz
     root = Path("checkout")
     arguments = () if sanitizer is None else (sanitizer,)
     assert build_trees.build_dir(root, build_type, *arguments) == root / "build" / tree
+
+
+@pytest.mark.small
+@pytest.mark.parametrize(("build_type", "sanitizer", "tree"), [
+    ("release", None, "distributed-release"),
+    ("debug", Sanitizer.address_undefined, "asan-distributed-debug"),
+])
+def test_a_distributed_build_has_a_tree_of_its_own(build_type, sanitizer, tree):
+    """The feature's word comes after the sanitizer and before the build type."""
+    root = Path("checkout")
+    found = build_trees.build_dir(root, build_type, sanitizer, distributed=True)
+    assert found == root / "build" / tree

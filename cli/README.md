@@ -157,7 +157,10 @@ from before SB-0 and SB-2.
 
 `build()` names its tree with `services/build_trees.py`: `build/<name>-<type>`, where the name is
 `default`, or `asan` and `tsan` for the two sanitizer sets, so a sanitizer set is fixed by its
-tree. `K_DEFAULT_TYPE` is sushicore's `K_DEFAULT_BUILD_TYPE`, Debug. Before a configure,
+tree. `--distributed` adds its word to the name, as in `distributed-release`, through sushicore's
+`TreeVariants`; `build`, `test`, `run`, `train` and `clean` take it, a command without it works in
+the plain tree with the layer off, and a plain tree configured with the layer on is refused until
+`sa clean` removes it. `K_DEFAULT_TYPE` is sushicore's `K_DEFAULT_BUILD_TYPE`, Debug. Before a configure,
 `refuse_another_build_type` stops a tree that was configured as another type and a `-D` that
 sets `CMAKE_BUILD_TYPE`, `refuse_unreusable_tree` stops a tree of another generator or source
 folder and names `sa clean`, and `refuse_a_stopped_gate` stops a build while the gate's `stop` file
