@@ -19,6 +19,9 @@ them with, and [`docs/guides/RUNNING_MODELS.md`](../../docs/guides/RUNNING_MODEL
 | `inference.cpp` | `sushiai inference <model.json> <model.sushi> <eval.json or image> [--profile <profile.json>]` |
 | `import.cpp` | `sushiai import <format> <files...> --output <directory> [--task <task.json>] [--force]` and `sushiai import weights <model.json> <weights-file> --map <map.json> --output <file.sushi> [--force]` |
 | `export.cpp` | `sushiai export <format> <model.json> [<weights.sushi>] --output <directory> [--training <train.json>] [--name <stem>] [--force]` and `sushiai export weights <safetensors\|torch> <model.json> <weights.sushi> --output <file> [--map <map.json>] [--force]` |
+| `average.cpp` | `sushiai average <checkpoint.sushi>... --output <file.sushi> [--force]` |
+| `lr_find.cpp` | `sushiai lr-find <train.json> [--min-rate <rate>] [--max-rate <rate>] [--steps <count>] [--smoothing <weight>] [--stop-factor <factor>]`; [`docs/guides/FINDING_A_LEARNING_RATE.md`](../../docs/guides/FINDING_A_LEARNING_RATE.md) describes the sweep, what it prints and what it leaves out |
+| `inspect.cpp` | `sushiai inspect model <model.json>` and `sushiai inspect training <train.json> [--budget-mib <count>]`; [`docs/guides/INSPECTING_A_RUN.md`](../../docs/guides/INSPECTING_A_RUN.md) describes the listing, the dry run on the host and the budget |
 | `sushiai_worker.cpp` | `sushiai_worker <train.json> --master host:port --name <worker> [flags]`, built only when `SA_ENABLE_DISTRIBUTED` is on |
 | `tokenize.cpp` | `sushiai tokenize train <corpus> --vocabulary-size <N> --output <vocab.savb>` and `sushiai tokenize encode <corpus> --vocabulary <vocab.savb> --output <corpus.satk>` |
 
@@ -35,11 +38,16 @@ the ones SushiRuntime's worker agent defines.
 | `model_state_entries.hpp`, `model_state_entries.cpp` | `model_state_entries`: builds a model file's graph, traces it once over one sample and lists its parameters and buffers as `NN::StateEntry` through `NN::list_state_entries`, with no engine and no tensor allocated |
 | `weights_import.hpp`, `weights_import.cpp` | `WeightsImportRequest`, `WeightsImportReport`, `compose_weight_sources`, which adds one row per weight container, and `import_weights_file`, the logic of `sushiai import weights` |
 | `model_export.hpp`, `model_export.cpp` | `ModelExportRequest`, `ModelExportReport` and `export_model_files`, the logic of `sushiai export <format>` |
+| `checkpoint_mean.hpp`, `checkpoint_mean.cpp` | `CheckpointMeanRequest`, `read_checkpoint_mean_request` and `write_checkpoint_mean`, the logic of `sushiai average` |
 | `weights_export.hpp`, `weights_export.cpp` | `WeightWriterEntry`, `WeightsExportRequest`, `WeightsExportReport`, `compose_weight_writers`, which adds one row per weight format, and `export_weights_file`, the logic of `sushiai export weights` |
 | `inference_run.hpp`, `inference_run.cpp` | `PreparedInference`, `InferenceRegistry`, `report_inference` and `print_inference_header`: the report table |
 | `training_run.hpp`, `training_run.cpp` | `PreparedRun`, `RunSummary`, `RunRegistry` and `run_training`: the run table; `finished_progress` and `check_start_batch`, which both runs call |
-| `epoch_loop.hpp`, `epoch_loop.cpp` | `run_epoch_loop`, the epoch and report loop over an `EpochPlan` and a rate setter, and `run_epochs`, which fills the plan and the setter from a `PreparedRun`; the trainer run and the cluster run share them, and `is_reported_epoch`, the cadence the vision run prints at |
-| `trainer_run.hpp`, `trainer_run.cpp` | `register_runs`, which sets the fallback run: `Train::Trainer` |
+| `epoch_loop.hpp`, `epoch_loop.cpp` | `run_epoch_loop`, the epoch and report loop over an `EpochPlan` and a rate setter, which returns a `LoopEnd`; `run_epochs`, which fills the plan and the setter from a `PreparedRun`; `progress_behind`; the trainer run and the cluster run share them, and `is_reported_epoch`, the cadence the vision run prints at |
+| `stop_request.hpp`, `signal_stop_request.hpp`, `signal_stop_request.cpp` | `StopRequest`, the question a run asks behind each update, and `SignalStopRequest`, which answers it from SIGINT and SIGTERM |
+| `trainer_run.hpp`, `trainer_run.cpp` | `make_run_trainer`, which builds the `Train::Trainer` of a `PreparedRun`, and `register_runs`, which sets the fallback run over it |
+| `run_header_text.hpp`, `run_header_text.cpp` | `describe_update` and `learnable_scalars`, which the headers of `sushiai train` and `sushiai lr-find` print |
+| `rate_find_request.hpp`, `rate_find_program.hpp`, each with its `.cpp` | `RateFindRequest` and `read_rate_find_request`, the command line of `sushiai lr-find`; `sweep_spec`, which returns a training file without what a run writes, watches or resumes; `check_rate_find_file`; `find_rate_of_file`, which builds that file through `prepare_run`, drives a `Train::LRFinder` over a `Train::TrainerSweepStep` and returns a `RateFindOutcome`; and `print_rate_find`, the logic of `sushiai lr-find` |
+| `inspect_request.hpp`, `model_inspection.hpp`, `training_inspection.hpp`, `run_footprint.hpp`, `footprint_remedies.hpp`, `fusion_summary.hpp`, `byte_text.hpp`, each with its `.cpp` | The logic of `sushiai inspect`: `read_inspect_request`; `inspect_model` and `print_model_inspection`, the table of a model's state; `inspect_training_file`, which prepares the run through `prepare_run` on the backend it is given and runs no step, and `print_training_inspection`; `measure_footprint`, the bytes of a `RunBuild`; `suggest_remedies`, one function a remedy; `count_fused` and `count_declines` over a `Graph::FusionReport`; `byte_text` |
 | `run_start.hpp`, `run_start.cpp` | `start_state` and `describe_start`: a run initialised, started from `weights` or resumed, and the `IO::RunProgress` it starts at |
 | `profile_arguments.hpp`, `profile_arguments.cpp` | `read_profile_arguments`: takes the `--profile <config>` pair out of a command line, wherever it stands |
 | `profile_session.hpp`, `profile_session.cpp` | `check_profile_config`, which checks configuration text without a session, `ProfileSession` and `end_profiled_run`: reads a SushiProfiler configuration, starts a session over the runtime, binds the `train.step` and `inference.batch` timelines and, on `close()`, stops the session and hands the record to its writers; compiled when `SA_ENABLE_PROFILER` is on |
@@ -59,7 +67,8 @@ the ones SushiRuntime's worker agent defines.
 | `training_program.hpp`, `training_program.cpp` | `run_training_file`, which has two entry points, one over an `ExecutionBackend` (a file with a cluster section is refused) and one over a `RuntimeBackend` (the cluster attaches to its runtime), the second of which `train.cpp` gets from the `RuntimeExecutionBackend` it builds beside its engine, and `TrainingOutcome`: what `sushiai train` does once it holds a parsed training file, from the registries to the checkpoint; `train.cpp` and the anchor test call it |
 | `image_input.hpp`, `image_input.cpp`, `image_input_none.cpp` | `is_image_path` and `image_data_document`: the data block that reads one image file with the `image_file` reader; the second file is compiled when `SA_BUILD_VISION` is off and refuses an image |
 | `inference_preparation.hpp`, `inference_preparation.cpp` | `prepare_inference`, `InferenceRequest`, `InferenceHooks` and `InferenceBuild`: build the data, the model, the evaluation graph, the state and the compiled forward pass of `sushiai inference` and the `PreparedInference` over them; `run_inference_file` calls it, and the detection tests call it with a fill hook that initialises the weights and a wrap hook that hides a role |
-| `run_preparation.hpp`, `run_preparation.cpp` | `prepare_run` and `RunBuild`: build the setup, the rate schedule and the optimizer of a training file, start the state as the file says and build the `PreparedRun` over them; `run_training_file` calls it, and the vision run tests call it |
+| `run_preparation.hpp`, `run_preparation.cpp` | `prepare_run` and `RunBuild`: build the setup, the rate schedule, the optimizer and the loss scaler of a training file, start the state as the file says and build the `PreparedRun` over them; `run_training_file` calls it, and the vision run tests call it |
+| `graph_controls.hpp`, `graph_controls.cpp` | `GraphControls`: reads the `precision`, `fusion` and `rematerialise` of a training file and writes them into the options of a trace; a `TrainingSetup` owns it; see "Precision, fusion and rematerialisation" |
 | `row_feed.hpp`, `row_feed.cpp` | `RowFeed`: reads rows of one batch into the leaves of a setup's training graph and copies the inputs; a replica feeds through it |
 | `work_sharing_setting.hpp`, `work_sharing_setting.cpp` | `apply_work_sharing` and `engine_work_sharing`: hand a training file's `work_sharing` to an engine; see "Work sharing" |
 | `inference_program.hpp`, `inference_program.cpp` | `run_inference_file` and the class-count report of a model without a task: what `sushiai inference` does once it holds the parsed files; `inference.cpp` and the anchor test call it |
@@ -123,16 +132,18 @@ to build.
 4. Fill a `Train::ObjectiveContext`: the batch, the class count of the dataset's `labels` or
    `classes` role (0 when it has neither), the sample shape, the `task` section of the model
    and the output shapes. Build the objective from it through the objective registry.
-5. Read the schedule with `Optim::read_rate_schedule`, which refuses a rate stated twice and returns a step or a cosine schedule; both loops take either.
+5. Read the schedule with `Optim::read_rate_schedule`, which refuses a rate stated twice and returns the schedule of any type in `Optim::K_SCHEDULE_REGISTRY` behind `Optim::RateSchedule`; both loops take it.
 6. Build the training graph, match the roles the objective reads against the dataset, create
    the state and bind the parameters. The probe graph
    and the training graph take the element type of their input leaf from `input.dtype` of the
    model file, so a model whose first row is an `embedding` states `"dtype": "int32"`. Both
    take `GraphOptions::seed` from the `seed` of the training file through
-   `Config::read_run_seed`.
-7. Build the optimizer, then give the state its starting values with `start_state`:
-   initialised, loaded from `weights`, or loaded with the run state from `resume`. It fills
-   the `IO::RunProgress` the run starts at. Bind the buffer updates.
+   `Config::read_run_seed`, and the precision policy, the fusion options and the
+   rematerialisation switch from its `GraphControls`.
+7. Build the optimizer and, for a run that scales its loss, the `Optim::LossScaler` it screens
+   with. Then give the state its starting values with `start_state`: initialised, loaded from
+   `weights`, or loaded with the run state from `resume`, which holds the loss scale of a
+   scaled run. It fills the `IO::RunProgress` the run starts at. Bind the buffer updates.
 8. Hand all of it to the run the objective type names, then write the checkpoint with
    `IO::save_run_checkpoint` and the progress the run returned.
 
@@ -222,10 +233,10 @@ inference` and `"weights"` read the model state of the same file and leave the r
 
 `epochs` counts the epochs of this run. A run that starts at epoch index `e` reads the epochs
 `e` to `e + epochs - 1`, and `finished_progress` records `e + epochs` and batch 0 as where it
-stands. The driver writes its checkpoint when the run returns, so the batch it writes is
-always 0; the format and both loops carry a batch above 0 for a caller that saves inside an
-epoch, and the first pass of such a run is the rest of that epoch. The progress lines number
-the epochs of this run from 1.
+stands. The driver writes its checkpoint when the run returns, so the batch it writes is 0
+unless a stop request ended the run inside an epoch ("Ending a run from outside"). The first
+pass of a run resumed at a batch above 0 is the rest of that epoch, and it counts as one of
+its `epochs`. The progress lines number the epochs of this run from 1.
 
 A checkpoint whose run state has no progress records is refused as `resume` and loads as
 `weights`; `modules/layers/io/README.md` has the message.
@@ -266,6 +277,195 @@ states a split into parts on the devices of the machine and of live workers, siz
 shortest step or the least energy; with `"off"` every operation runs whole. The program names no
 device and no share: SushiBLAS states the split and SushiRuntime places the parts. The header
 prints the setting on its `Sharing` line.
+
+### Precision, fusion and rematerialisation
+
+A training file of version 7 may state three keys that configure the graph of its run.
+`GraphControls::read` reads them once, and `TrainingSetup::make` applies them to the probe trace
+and the training trace alike.
+
+| Key | Values | Without the key |
+| --- | --- | --- |
+| `precision` | `"fp32"`, `"fp16"`, or `{"type": ..., "loss_scaling": ...}` | `"fp32"` |
+| `fusion` | `true`, `false`, or `{"enabled": ..., "disabled": [...]}` | every fused form on |
+| `rematerialise` | `"im2col"` or `"off"` | `"im2col"` |
+
+`"fp16"` runs the cast pass under `Graph::MixedPrecisionPolicy`, which narrows the
+compute-bound operations to half and keeps the rest in the type of the model. Such a run scales
+its loss unless the file states `"loss_scaling": false`: `prepare_run` builds an
+`Optim::LossScaler` over the graph's loss-scale leaf and attaches it to the optimizer before
+`start_state`, so a resumed run restores its scale. `loss_scaling` is `true`, `false`, or an
+object with any of `initial`, `growth`, `backoff`, `growth_interval`, `minimum` and `maximum`;
+`modules/core/optim/README.md` gives their defaults and limits. A step whose gradients overflow
+changes no parameter and halves the scale.
+
+`disabled` lists fused forms by the names `Graph::fused_form_name` gives them, such as
+`gemm+bias+gelu`. The header prints the precision and the scale the first step runs at on its
+`Precision` line, `fp16, loss scale from 65536` for a file that states `"fp16"` alone. The step
+is compiled once whatever the three keys state.
+
+A file that scales its loss and has a `cluster` section is `Unsupported`: the replicas of a
+cluster hold no scaler. A cluster file that narrows states `"loss_scaling": false`. An optimizer
+whose update is recorded as separate operations refuses a scaler, as
+`Optimizer::set_loss_scaler` says.
+
+```json
+{
+    "sushiai_train": 7,
+    "model": "model.json",
+    "objective": {"type": "cross_entropy"},
+    "data": {"type": "rings", "batch_size": 8, "batches": 2, "classes": 4},
+    "optimizer": {"type": "adamw", "learning_rate": 3e-3},
+    "epochs": 2,
+    "precision": {"type": "fp16", "loss_scaling": {"initial": 1024}},
+    "fusion": {"disabled": ["gemm+bias+gelu"]},
+    "rematerialise": "off"
+}
+```
+
+Source: `tests/applications/programs/source/test_graph_controls.cpp`,
+`tests/applications/programs/source/tiny_run_files.hpp`
+
+### Parameter groups
+
+A training file of version 7 may state `parameter_groups`, the rule that sorts the parameters of
+the model into the groups the optimizer steps them by. `prepare_run` reads it with
+`Train::read_parameter_groups`, writes the group of each parameter into its slot with
+`Train::assign_slot_groups` and hands the groups to `Optim::make_optimizer`.
+
+| `parameter_groups` | The groups |
+| --- | --- |
+| absent | Weights in one group and every other role in a group that takes no weight decay |
+| `[{"match": "backbone.*", "lr_scale": 0.1}, ...]` | One per rule, tried in order; a parameter no rule takes keeps the optimizer's rate and decay |
+| `{"type": "llrd", "decay": 0.75}` | One per block: block `l` of `L` steps at `decay^(L - l)` of the rate |
+| `{"type": "mup", "width_mult": 4}` | The hidden weights step at `1 / width_mult` of the rate |
+
+A group scales the learning rate the schedule sets, and a rule that states `weight_decay`
+replaces the optimizer's for its parameters. A bias, a normalisation scale and an embedding
+table take no decay in any group unless the optimizer states `decay_all`. A rule or a pattern
+that takes no parameter of the model refuses the run, and the message names it.
+`modules/layers/train/README.md`, section "Parameter groups", gives every key of the four forms.
+
+The tiny run's file with one more member:
+
+```json
+"parameter_groups": [
+    {"match": "*.bias", "lr_scale": 2},
+    {"match": "*", "lr_scale": 0.25}
+]
+```
+
+Source: `tests/applications/programs/source/test_run_preparation.cpp`,
+`tests/applications/programs/source/tiny_run_files.hpp`
+
+### One update over several batches
+
+A training file of version 7 may state `grad_accum_steps`, a positive whole number: the batches
+one update reads. The trainer run hands it to `Train::TrainerOptions::accumulation_steps`, and
+`run_epoch_loop` then drives the loop in runs of that many batches, counted by a
+`Train::UpdateCycle`, the counter `Trainer::fit` uses. It sets the scheduled rate
+before the first batch of a run, calls `Trainer::run_step` for each batch, and calls
+`Trainer::apply_update` after the last one, which applies the mean gradient of the run in one
+update. The batches an epoch leaves over form a shorter run of their own, so no sum is carried
+into the next epoch.
+
+| With `grad_accum_steps` of N | Counts |
+| --- | --- |
+| The optimizer's step count, and so the iteration of a `schedule` | updates |
+| `checkpoint_every` in `batches` | updates; the progress names the batch after the last one the update read |
+| The run count a checkpoint records | batches, since each replay of the graph draws its random numbers |
+| The loss a progress line prints | the last batch of the epoch |
+
+A resumed run starts a run of batches at the batch its checkpoint names, which is the first batch
+after an update. The header prints `Update     : every batch`, or
+`the mean gradient of N batches`. The `anchor` and anchor-free runs and a cluster run apply an
+update in every batch: `check_update_per_batch` (`training_run.hpp`) refuses a file that asks
+them for more, and the message names `grad_accum_steps`. `modules/layers/train/README.md`, section "One update over several
+batches", says how the two plans are compiled.
+
+### A running average of the weights
+
+A training file of version 7 may state `ema`, which `prepare_run` reads with
+`Optim::read_ema_section`. The build then owns an `Optim::WeightEMA` over every float parameter
+and buffer of the model, listed by `Train::bind_ema_slots`, and made with the loss scaler of the
+run as its `Optim::UpdateGate` when it has one. Nothing outside `prepare_run` names the type: the
+build hands the average out through the interfaces it implements.
+`PreparedRun::after_update` hands it to the run as a `Graph::StepRecorder`:
+the trainer run, the `anchor` run and the anchor-free run record it behind their update, so the
+average moves inside the compiled step and the compile count stays 1. A file that states `ema` and
+a `cluster` section is refused.
+
+`PreparedRun::keepers` lists the average for every checkpoint the run writes, and `start_state`
+passes the list to `IO::load_run_checkpoint`. A run checkpoint therefore holds one `ema.<name>`
+record per averaged tensor and the count `ema.updates`, and a resumed run goes on with both. A
+file with `ema` cannot resume a checkpoint written without it, nor the reverse; the refusal names
+the record. A run that does not resume calls `WeightEMA::restart` once its weights are
+initialised or loaded, so the average starts at the weights the run starts with.
+
+When the file states `averaged_weights`, a path resolved like `checkpoint`, the driver writes
+the averaged weights there after the run: `Optim::with_evaluation_weights` puts the average of
+`RunBuild::averaged_weights()` into the model state, `IO::save_checkpoint` writes the state, and
+the trained weights are put back, also when the write fails. The file is a model checkpoint, the
+kind `"weights"` and `sushiai inference` read. The header prints
+`RunBuild::average_description()`: `Average    : none`, `exponential, decay D, every N` or
+`uniform, after update S, every N`.
+`modules/core/optim/README.md`, section "A running average of the weights", gives every key.
+
+The tiny run's file with two more members:
+
+```json
+"ema": {"decay": 0.5, "warmup_tau": 0},
+"averaged_weights": "averaged.sushi"
+```
+
+Source: `tests/applications/programs/source/test_training_program.cpp`,
+`tests/applications/programs/source/tiny_run_files.hpp`
+
+### The life of a run
+
+A training file of version 7 may state `validation`, `early_stopping`, `checkpoint_policy`,
+`spike_guard` and `metric_sinks`. `prepare_run` builds a `RunLifecycle` when the file has any of
+the five and none otherwise, so a file without them runs as before.
+`modules/layers/train/README.md`, section "What a run does at the end of an epoch", describes
+the units; the programs add the three parts that touch the outside:
+
+- `ValidationPass` owns the dataset of `validation`, its evaluation graph, its pool and its step
+  over the state of the run. The data must read the training batch size and supply the roles the
+  objective requires. With `use_ema` it evaluates under `Optim::with_evaluation_weights`.
+- `RunCheckpointStore` is the `Train::CheckpointStore` of the policy. It writes a run checkpoint
+  of the state, the optimizer and the keepers at the end of the epoch, creating the folder.
+- `RunLifecycle` opens one file per entry of `metric_sinks`, truncating it for a fresh run and
+  appending for a resumed one whose file already holds records.
+
+The trainer run calls `RunLifecycle::after_step` behind each step and sets it as
+`EpochSteps::after_epoch`. `run_epoch_loop` returns a `LoopEnd`, whose epochs are fewer than the
+file's when the early stopping ended the run, and `progress_behind` records where it stood. The
+order at the end of an epoch is: validate when due and print the validation line, hand the
+progress to the store, write the records, feed the early stopping, then the checkpoint policy.
+
+A spike is logged as a WARN under the programs category with the loss, the mean and the
+deviation. After `max_consecutive` spikes in a row the run ends with `InvalidDescription` and
+names `clip_norm` and the learning rate as the remedies.
+
+The validation measures the metrics of the objective and no loss, so `early_stopping` and
+`checkpoint_policy` of a file with `validation` name a `metric` and its `mode`, or set `split`
+to `train`. The `anchor` run, the anchor-free run and a run on a cluster drive their own epochs
+and refuse a file with any of the five keys as `Unsupported`.
+
+Source: `tests/applications/programs/source/test_run_lifecycle.cpp`
+
+### Ending a run from outside
+
+`run_epoch_loop` asks the `StopRequest` of the `PreparedRun` once behind each update. A request
+ends the loop there, with the batch a resumed run reads next in its `LoopEnd`; when the update
+closed an epoch, the epoch's end runs first. The driver then prints
+`interrupted: a resumed run goes on at batch B of epoch E` and writes `checkpoint` as every run
+does, with that progress. `train.cpp` builds a `SignalStopRequest` for a file that states
+`"save_on_signal": true`: it holds SIGINT and SIGTERM, a first signal sets the request, a second
+ends the process, and the program exits with 130. The key needs `checkpoint`. The `anchor` and
+anchor-free runs and a run on a cluster never ask a request and refuse one as `Unsupported`.
+
+Source: `tests/applications/programs/source/test_training_program.cpp`
 
 ### The compile-count line
 
@@ -570,6 +770,28 @@ take that name. `export_weights_file` in `weights_export.cpp` does the work:
    `state_dict`. A new format adds its row there and edits no other source.
 4. `IO::write_exported_model` writes the file, refusing an existing one unless `--force` is
    given.
+
+## average.cpp
+
+`sushiai average <checkpoint.sushi>... --output <file.sushi> [--force]` writes the uniform mean of
+the model states of several checkpoints as one, the averaging of a model soup. The checkpoints may
+be the final files of several runs of one model, or the files one run wrote at several points.
+`average.cpp` prints the usage and the report. `read_checkpoint_mean_request` in
+`checkpoint_mean.cpp` reads the words into a `CheckpointMeanRequest`, and `write_checkpoint_mean`
+refuses an output that exists unless `--force` is given, creates the output's folder and calls
+`IO::average_checkpoints`.
+
+The driver creates no engine and reads no model file: the first checkpoint fixes the records, and
+a checkpoint that differs from it in a record is refused by name. The output holds model state and
+no run state, so it is a file for `"weights"` and for `sushiai inference`, and a run cannot resume
+from it. `modules/layers/io/README.md`, section "The mean of several checkpoints", says what the
+mean does with each element type.
+
+```
+sa run sushiai_average -- run_a.sushi run_b.sushi run_c.sushi --output soup.sushi
+```
+
+Source: `tests/applications/programs/source/test_checkpoint_mean.cpp`
 
 ## Designs
 

@@ -15,8 +15,10 @@ if(SA_BUILD_VISION)
         source/test_detection_report.cpp
         source/test_detection_reports.cpp
         source/test_image_input.cpp
+        source/test_inference_preparation.cpp
         source/test_inference_program.cpp
         source/test_model_export.cpp
+        source/test_run_preparation.cpp
         source/test_training_program.cpp
         source/test_vision_training_runs.cpp)
     list(APPEND SUSHIAI_PROGRAM_TEST_LINKS sushiai_vision)
@@ -56,16 +58,33 @@ sushiai_add_test_program(APPLICATION programs
     SOURCES
         source/test_domains.cpp
         source/test_row_feed.cpp
+        source/test_run_footprint.cpp
+        source/test_run_header_text.cpp
         source/test_work_sharing_setting.cpp
         source/compile_programs_log_category.cpp
+        source/compile_stop_request.cpp
+        source/test_byte_text.cpp
+        source/test_checkpoint_mean.cpp
         source/test_epoch_loop.cpp
+        source/test_footprint_remedies.cpp
+        source/test_fusion_summary.cpp
+        source/test_graph_controls.cpp
         source/test_host_readback.cpp
         source/test_inference_run.cpp
+        source/test_inspect_request.cpp
+        source/test_model_inspection.cpp
         source/test_model_state_entries.cpp
+        source/test_rate_find_program.cpp
+        source/test_rate_find_request.cpp
         source/test_registries.cpp
+        source/test_run_checkpoint_store.cpp
+        source/test_run_lifecycle.cpp
         source/test_run_start.cpp
+        source/test_signal_stop_request.cpp
         source/test_trainer_run.cpp
+        source/test_training_inspection.cpp
         source/test_training_run.cpp
+        source/test_validation_pass.cpp
         source/test_weights_export.cpp
         source/test_weights_import.cpp
         source/test_profile_arguments.cpp

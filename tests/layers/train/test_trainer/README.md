@@ -4,6 +4,8 @@ The test sources kept in this folder. The suite prefix of a case gives its ctest
 
 | File | Tests |
 | --- | --- |
+| `test_accumulation.cpp` | Tests the Trainer whose update reads several batches: run_step, apply_update and fit. |
+| `test_after_update.cpp` | Tests the recorder a Trainer records behind its update, with a weight average. |
 | `test_compile_once.cpp` | Tests that a training step compiles once and that every replay of it dispatches work. |
 | `test_convergence.cpp` | Tests that an MLP converges on the synthetic dataset and that its updates follow their rules. |
 | `test_dense_objectives.cpp` | Tests the binary, multi-label and regression objectives through Train::Trainer. |

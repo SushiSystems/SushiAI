@@ -39,6 +39,7 @@
 #include <SushiAI/optim/step_scalars.hpp>
 
 using namespace SushiAI;
+using Optim::check_scalar_range;
 using Optim::check_scalar_write;
 using Optim::StepScalars;
 
@@ -132,4 +133,35 @@ TEST(Small_StepScalarsWriteLength, AWriteOfAnotherLengthIsRefusedWithBothCounts)
 TEST(Small_StepScalarsWriteLength, AWriteOfTheBuffersCountIsAccepted)
 {
     SA_EXPECT_OK(check_scalar_write(3, 3));
+}
+
+/** @brief Tests that a ranged write replaces its range and leaves the slots around it. */
+TEST_F(Small_StepScalars, AWriteAtReplacesOnlyItsRange)
+{
+    SA_ASSERT_OK_AND_ASSIGN(StepScalars scalars, StepScalars::make(backend.engine(), K_COUNT));
+    scalars.write(span_of(std::vector<float>{0.5f, -2.0f, 3.25f}));
+
+    scalars.write_at(1, span_of(std::vector<float>{8.0f}));
+
+    EXPECT_EQ(slots_of(scalars), (std::vector<float>{0.5f, 8.0f, 3.25f}));
+}
+
+/** @brief Tests that a ranged write that runs past the buffer is refused with its numbers. */
+TEST(Small_StepScalarsWriteLength, AWriteAtPastTheBufferIsRefusedWithItsNumbers)
+{
+    SA_EXPECT_FAILURE(check_scalar_range(3, 2, 2), StatusCode::InvalidDescription,
+                      "holds 3 slots", "2 values", "from slot 2");
+}
+
+/** @brief Tests that a ranged write that starts past the buffer is refused. */
+TEST(Small_StepScalarsWriteLength, AWriteAtThatStartsPastTheBufferIsRefused)
+{
+    SA_EXPECT_FAILURE(check_scalar_range(3, 4, 0), StatusCode::InvalidDescription,
+                      "from slot 4");
+}
+
+/** @brief Tests that a ranged write that ends at the last slot is accepted. */
+TEST(Small_StepScalarsWriteLength, AWriteAtThatEndsAtTheLastSlotIsAccepted)
+{
+    SA_EXPECT_OK(check_scalar_range(3, 1, 2));
 }

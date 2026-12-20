@@ -1,0 +1,124 @@
+# Vision
+
+**Status:** Open — phases 1-9 to be verified
+**About:** How SushiAI trains and runs detection, segmentation and classification models on images, as the first domain.
+**Modules:** `modules/vision/blocks`, `modules/vision/detect`, `modules/vision/segment`, `modules/vision/inference`, `modules/vision/training`, `modules/vision/registration`, `modules/vision/c_api`
+
+## Problem
+
+How SushiAI builds, trains and runs a model that reads images: a classifier, a detector with anchor
+boxes, a detector without them, and a semantic segmenter. Vision was the first domain and grew one
+programme stage at a time, so its intent sits in five work folders and in the phase tables of three
+other topics. Four things are unplaced or missing:
+
+1. No page says which module of `modules/vision/` holds what, the way
+   [LANGUAGE](../LANGUAGE/README.md) does for text.
+2. `modules/vision/blocks` holds the convolutional blocks of the YOLO family and two heads. It has
+   no patch embedding, no transformer block and no ConvNeXt block, so a model file cannot compose a
+   ViT or a ConvNeXt backbone.
+3. The detection losses stop at what the imported models train with: the anchor delta, the
+   distribution focal loss and the IoU terms. A classification loss weighted by box quality, an
+   assignment that keeps small targets, and a schedule between the one-to-many and the one-to-one
+   head are absent.
+4. Evaluation reads one view of an image and merges boxes by suppression alone.
+
+## Solution
+
+Rulings made on 2026-12-20 by the engineer. The owner asked for a vision topic beside the language
+one, and for each topic to own the modules its subject lives in:
+
+| Subject | Ruling |
+| --- | --- |
+| Scope | The domain tier `modules/vision`: its blocks, the host side of detection and segmentation, the detection training steps, inference, the registries and the C interface |
+| What other topics keep | Reading images and labels (`vision/datasets`, `vision/codecs`, `vision/imaging`) is [DATASETS](../DATASETS/README.md). Bringing a model in and writing one out (`vision/importers`, `vision/exporters`) is [MODEL_IMPORT](../MODEL_IMPORT/README.md). The layers a block is built from are `modules/layers/nn`, which [ADAPTATION](../ADAPTATION/README.md) owns |
+| Phases 1 to 5 | They are stages 4, 6 and 7 of [PROGRAMME](../PROGRAMME/README.md) and the work folders that carry them, placed here in the state they had. Their detail stays in those folders until each closes |
+| Phases 6 to 9 | Moved from ADAPTATION phases 2 and 4 of 2026-12-19, which listed them among the layers and objectives of every domain |
+| No generations | No row, key, value or code path names a model generation; a model is whatever its file composes (ruling of 2026-10-25 in `docs/agent/2026_10_25_ULTRALYTICS_DETECTORS/PLAN.md`) |
+| Tier rule | No module of `vision` includes a header of `modules/language`, nor the reverse ([DOMAIN_MODULES](../DOMAIN_MODULES/README.md)). A unit both domains need goes to `layers/nn` or `layers/train` |
+
+## Literature review
+
+- **Anchor detectors.** Redmon and Farhadi (2018), YOLOv3; Bochkovskiy et al. (2020), YOLOv4; Wang et
+  al. (2022), YOLOv7; Jocher (2020), YOLOv5 release 7.0. Taken: the anchor grid, the box coding and
+  the per-head delta, reproduced against Darknet's own tensors
+  (`docs/agent/2026_10_09_DARKNET_YOLO/REPORT.md`).
+- **Anchor-free detectors.** Ge et al. (2021), YOLOX; Li et al. (2020), the distribution focal loss;
+  Feng et al. (2021), task-aligned assignment; Ultralytics YOLOv8, YOLO11 and YOLO26. Taken: one
+  anchor-free unit for the three Ultralytics models, the decoupled head of YOLOX, and the
+  one-to-one branch of YOLO26 that needs no suppression.
+- **Backbones.** Dosovitskiy et al. (2020), ViT; Darcet et al. (2024), register tokens; Heo et al.
+  (2024), rotary positions in two dimensions; Liu et al. (2022), ConvNeXt; Woo et al. (2023),
+  global response normalisation; Hu et al. (2018), squeeze and excitation.
+- **Quality losses.** Zhang et al. (2021), varifocal loss; Huang et al. (2025), the
+  matchability-aware loss of DEIM; Peng et al. (2025), the localisation self-distillation of D-FINE;
+  Abraham and Khan (2019), the focal Tversky loss.
+- **Evaluation.** Solovyev et al. (2021), weighted box fusion. Taken over suppression for merging
+  views, since it averages the boxes of a cluster where suppression drops all but one.
+
+Nothing of a reference implementation's source enters the repository; a reference produces tensors
+outside it and the tests compare against them.
+
+## Design
+
+### The tier
+
+`vision` is a domain tier beside `language`: a library, an umbrella header, a test binary per
+module and the C library `sushiai_vision_c`.
+
+| Module of `modules/vision/` | Holds |
+| --- | --- |
+| `blocks` | The blocks of the YOLO family built from `nn` layers (`Conv`, `Bottleneck`, `C3k`, `C3`, `C3k2`, `C2f`, `SPPF`, `Attention`, `PSABlock`, `C2PSA`, `Focus`) and the heads `DetectHead`, `SegmentHead` and the decoupled head |
+| `detect` | The host side of detection over plain arrays, in four parts: the root (IoU, suppression, top-k, average precision), `anchor/`, `free/` and `yolox/` |
+| `segment` | The host side of semantic segmentation: the mask painted from polygon outlines, the confusion matrix and the three numbers read from it |
+| `training` | The detection training whose loss the graph cannot state as one expression: the loss root that hands a host-computed delta to autograd, the anchor objective and its two-pass step, the anchor-free objective and its step, and the pixel cross-entropy and dice objectives |
+| `inference` | `ImagePreprocessor`, `HostReadback`, the three detection decoders with their registry, and `DetectionSession` |
+| `registration` | The functions that fill the node, dataset, objective and task registries with vision rows |
+| `c_api` | The C interface over `DetectionSession`, with no SYCL, SushiBLAS or STL type in its header |
+
+`datasets`, `codecs` and `imaging` belong to DATASETS; `importers` and `exporters` belong to
+MODEL_IMPORT.
+
+### The families
+
+| Family | Models | Unit |
+| --- | --- | --- |
+| Anchor boxes | YOLOv3-tiny, YOLOv3, YOLOv4-tiny, YOLOv4, YOLOv5 (release 7.0), YOLOv7-tiny, YOLOv7 | `detect/anchor`, the `anchor_detection` task, `AnchorTrainingStep` with its deltas computed on the host |
+| Anchor-free | YOLOv8, YOLO11, YOLO26 | `detect/free`, a loss graph on the device; the host computes the assignment only and writes it as leaves |
+| YOLOX | YOLOX | `detect/yolox` and the decoupled head ([MODEL_IMPORT](../MODEL_IMPORT/README.md) phase 6) |
+| Segmentation | A backbone with `SegmentHead` | `segment`, `pixel_cross_entropy` and `dice` ([DATASETS](../DATASETS/README.md) phase 7) |
+
+### Phases 6 to 9
+
+[BACKBONES_AND_QUALITY.md](BACKBONES_AND_QUALITY.md) holds the interfaces: `PatchEmbed`,
+`RotaryEmbedding2D`, `ViTBlock`, `ConvNeXtBlock` and `SqueezeExcite` for phase 6; the IoU wiring of
+`varifocal`, `MAL`, `GO-LSD`, `STAL` and `ProgLoss` for phase 7; `FocalTverskyObjective` for phase
+8; `WeightedBoxFusion` and the evaluators over several views for phase 9. Each depends on a phase
+of another topic, in this order:
+
+| Phase | Needs first |
+| --- | --- |
+| 6 | ADAPTATION phases 4 and 5 (`RMSNorm`, `LayerScale`, `DropPath`, `GatedFeedForward`, `RotaryTurn`) |
+| 7 | ADAPTATION phases 10, 11 and 13 (`varifocal`, `ScheduledSumObjective`, `DistillationObjective`) |
+| 8 | Nothing; it sits beside `dice` |
+| 9 | Nothing for `WeightedBoxFusion`; the evaluators need one compiled `EvaluationStep` per scale |
+
+## Phases
+
+| Id | Phase | State |
+| --- | --- | --- |
+| 1 | Convolutional networks: the block library and its model-file rows, a rank-4 input, batch normalisation and multi-input layers (PROGRAMME stage 4, docs/agent/2026_10_07_CV_CLOSE). Done when: a CNN trains on MNIST from a JSON file | building |
+| 2 | Anchor detectors: YOLOv3-tiny, v3, v4-tiny, v4, v5 and v7 through one anchor unit and AnchorTrainingStep (PROGRAMME stage 7, docs/agent/2026_10_09_DARKNET_YOLO). Done when: each model's forward pass on imported weights equals its reference and YOLOv3-tiny trains from the command line | building |
+| 3 | YOLO26 on the anchor-free unit with its one-to-one branch (PROGRAMME stage 6, docs/agent/2026_10_07_YOLO26 and 2026_10_26_ONE_TO_ONE_LOSS). Done when: stages a to e of its map pass: body forward, imported-weight parity, loss parity, overfit, full run | building |
+| 4 | YOLOv8 and YOLO11 on the anchor-free unit, from the command line (docs/agent/2026_10_25_ULTRALYTICS_DETECTORS). Done when: each trains on coco128 with a falling loss and prints detections and mAP@0.5 through sushiai inference | building |
+| 5 | Inference for a host program: ImagePreprocessor, the decoder registry, DetectionSession and the C interface sushiai_vision_c. Done when: a C program detects on a frame through the library with one compile of the step | building |
+| 6 | Transformer and ConvNeXt backbones in vision/blocks: PatchEmbed with register tokens, RotaryEmbedding2D, ViTBlock, ConvNeXtBlock and SqueezeExcite. Done when: each block passes its gradient check and a ViT-Tiny and a ConvNeXt-Tiny overfit one batch from a model file | planned |
+| 7 | Detection quality: the IoU quality target of varifocal, the matchability-aware loss, GO-LSD, small-target-aware assignment and the ProgLoss schedule between the two heads of YOLO26. Done when: each term passes its gradient check and a small target below the floor still receives a positive match | planned |
+| 8 | FocalTverskyObjective beside dice. Done when: it passes its gradient check and equals dice at alpha = beta = 0.5, gamma = 1 | planned |
+| 9 | WeightedBoxFusion in vision/detect and the detection and classification evaluators over flipped and scaled views. Done when: fusing one view returns its boxes unchanged and fusing a view with its flip equals the host reference | planned |
+
+## Open questions
+
+- **Which YOLOv4 head the 0.47 s step trained.** B-220 waits for the owner's ruling between the
+  anchor and the anchor-free head.
+- **A classifier's model files.** Stage 4 of the programme trains a CNN on MNIST from a JSON file.
+  Whether ViT-Tiny and ConvNeXt-Tiny of phase 6 ship as example folders beside it is not decided.

@@ -137,10 +137,13 @@ namespace SushiAI
             const std::int64_t batch_rows = trace_batch(rows, dataset->batch_size());
             SA_TRY_ASSIGN(const Shape batch_shape, Train::batch_shape(batch_rows, sample_shape));
 
+            SA_TRY_ASSIGN(std::unique_ptr<GraphControls> controls, GraphControls::read(spec));
+
             // The probe trace states the published shapes an objective factory may read.
             Train::GraphOptions graph_options;
             graph_options.dtype = model_spec.input_dtype;
             graph_options.seed = seed;
+            controls->apply(graph_options);
             SA_TRY_ASSIGN(const Train::TracedStep probe,
                           Train::build_probe_graph(model, batch_shape, graph_options));
 
@@ -154,6 +157,10 @@ namespace SushiAI
 
             std::unique_ptr<TrainingSetup> setup(new TrainingSetup(
                 std::move(dataset), std::move(model), std::move(given), engine));
+
+            // The options above view the controls, which keep their address through the move.
+            setup->controls_ = std::move(controls);
+            setup->input_dtype_ = model_spec.input_dtype;
 
             SA_TRY_ASSIGN(setup->objective_,
                           Train::make_objective(registries.objectives, spec.objective_type,
@@ -214,6 +221,11 @@ namespace SushiAI
             return built_;
         }
 
+        const GraphControls& TrainingSetup::controls() const noexcept
+        {
+            return *controls_;
+        }
+
         NN::ModelState& TrainingSetup::state() noexcept
         {
             return *state_;
@@ -232,6 +244,14 @@ namespace SushiAI
         const std::vector<Train::BufferUpdateSlot>& TrainingSetup::updates() const noexcept
         {
             return updates_;
+        }
+
+        Result<Train::TracedStep> TrainingSetup::trace_evaluation(const Shape& batch_shape)
+        {
+            Train::GraphOptions options;
+            options.dtype = input_dtype_;
+
+            return Train::build_evaluation_graph(model_, batch_shape, *objective_, options);
         }
 
         std::vector<Train::BufferUpdateSlot> TrainingSetup::take_updates() noexcept

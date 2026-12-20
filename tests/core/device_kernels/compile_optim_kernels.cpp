@@ -32,5 +32,31 @@
 
 static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_adamw_fused_slot)>::value,
               "record_adamw_fused_slot must be declared as a host-callable function");
+static_assert(
+    std::is_function<decltype(SushiAI::DeviceKernels::record_adamw_cautious_slot)>::value,
+    "record_adamw_cautious_slot must be declared as a host-callable function");
+static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_agreement_mask)>::value,
+              "record_agreement_mask must be declared as a host-callable function");
+static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_agreement_scale)>::value,
+              "record_agreement_scale must be declared as a host-callable function");
+static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_adopt_fused_slot)>::value,
+              "record_adopt_fused_slot must be declared as a host-callable function");
 static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_gradient_clip_scale)>::value,
               "record_gradient_clip_scale must be declared as a host-callable function");
+static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_gradient_zero)>::value,
+              "record_gradient_zero must be declared as a host-callable function");
+static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_gradient_clamp)>::value,
+              "record_gradient_clamp must be declared as a host-callable function");
+static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_gradient_block_rms)>::value,
+              "record_gradient_block_rms must be declared as a host-callable function");
+static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_unit_norms)>::value,
+              "record_unit_norms must be declared as a host-callable function");
+static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_unit_means)>::value,
+              "record_unit_means must be declared as a host-callable function");
+static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_unit_clip)>::value,
+              "record_unit_clip must be declared as a host-callable function");
+static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_unit_centre)>::value,
+              "record_unit_centre must be declared as a host-callable function");
+static_assert(
+    std::is_function<decltype(SushiAI::DeviceKernels::record_global_overflow_reduce)>::value,
+    "record_global_overflow_reduce must be declared as a host-callable function");

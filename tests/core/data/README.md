@@ -74,7 +74,7 @@ fail if it ever becomes solvable.
 
 The fixture fills a `Data::DatasetRegistry` through `Data::register_datasets`, which adds the
 "rings" row the dataset cases name. The optimizer cases call `Optim::make_optimizer` with the
-types "adamw" and "lion".
+types "adamw" and "no_such_optimizer".
 
 ### RingsLabelsEveryBatchBalanced
 
@@ -106,7 +106,8 @@ is why `dataset.hpp` warns about `set_seed`. Two datasets of seed 42 hold the sa
 
 ### AnUnknownOptimizerTypeListsEveryTypeThisBuildHas
 
-The type "lion" raises an error whose message contains "lion", "optimizer type", 'adamw' and 'sgd'.
+The type "no_such_optimizer" raises an error whose message contains that name, "optimizer type",
+'adamw' and 'sgd'.
 The case runs on a `HostExecutionBackend`: the registry lookup refuses before any optimizer is
 built, so it needs no device.
 

@@ -101,3 +101,7 @@ The list is generated in `docs/design/README.md`.
 
 **BUILD_THROUGHPUT**: Single shared-library SYCL device link, SushiBuild policy adoption, single-pass runtime deployment, shared PCH and host test unity batching. See [the design](../design/BUILD_THROUGHPUT/README.md).
 
+**TRAINING_ENGINE**: Modern optimization, learning-rate schedules, parameter groups, gradient accumulation, weight averaging, stability guards, train.json v7 precision configuration, and training lifecycle observers. See [the design](../design/TRAINING_ENGINE/README.md).
+
+**ADAPTATION**: Parameter freezing, variance-preserving initialization, cross-domain layers and vision backbones, PEFT adapters, quality and distillation objectives, cross-domain calibration, TTA, quantization-aware training, and structured pruning. See [the design](../design/ADAPTATION/README.md).
+

@@ -40,7 +40,8 @@ namespace SushiAI
     {
         /**
          * @brief Sets the rate of the next update of @p optimizer from @p schedule.
-         * @tparam Schedule A type with rate_at(std::int64_t): StepSchedule or CosineSchedule.
+         * @tparam Schedule A type with rate_at(std::int64_t): RateSchedule, or a schedule
+         *                  type such as StepSchedule.
          * @pre The schedule passed its validation, and no rate it gives is negative or not
          *      finite; either stops the process.
          * @return The rate set: schedule.rate_at(optimizer.step_count() + 1).
@@ -55,13 +56,6 @@ namespace SushiAI
             optimizer.set_learning_rate(rate);
             return rate;
         }
-
-        /**
-         * @brief Sets the rate of the next update of @p optimizer from the schedule held.
-         * @pre As the form over one schedule type.
-         * @return The rate set: rate_at(schedule, optimizer.step_count() + 1).
-         */
-        double apply_step_schedule(const RateSchedule& schedule, Optimizer& optimizer) noexcept;
 
     } // namespace Optim
 } // namespace SushiAI

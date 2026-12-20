@@ -19,6 +19,7 @@
 /* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or        */
 /* implied. See the License for the specific language governing           */
 /* permissions and limitations under the License.                         */
+/**************************************************************************/
 
 /**
  * @file detection_run_check.cpp
@@ -33,7 +34,6 @@
 #include <SushiAI/data/roles.hpp>
 #include <SushiAI/data/target.hpp>
 #include <SushiAI/failure/check.hpp>
-#include <SushiAI/optim/apply_step_schedule.hpp>
 #include <SushiAI/train/role_match.hpp>
 #include <SushiAI/vision/training/truth_from_roles.hpp>
 
@@ -62,11 +62,6 @@ namespace SushiAI::Vision::Training
         SA_FAIL_IF(dataset.batch_size() != subject.batch, StatusCode::Incompatible,
                    "The '{}' data has a batch of {}, but the {} {}", dataset.name(),
                    dataset.batch_size(), subject.batch_origin, subject.batch);
-
-        if (plan.schedule != nullptr)
-        {
-            SA_TRY(Optim::validate_rate_schedule(*plan.schedule));
-        }
 
         const Data::TargetDescription* const boxes =
             Data::find_target(dataset.targets(), Data::K_ROLE_BOXES);

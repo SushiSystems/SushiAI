@@ -40,12 +40,16 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/allocation/host_copy.hpp>
 #include <SushiAI/classifier_objective/classifier_objective.hpp>
+#include <SushiAI/config/value.hpp>
 #include <SushiAI/data/target.hpp>
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/data/dataset.hpp>
@@ -68,11 +72,19 @@
 #include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/optim/adamw.hpp>
 #include <SushiAI/optim/apply_step_schedule.hpp>
+#include <SushiAI/optim/adopt.hpp>
+#include <SushiAI/optim/composite_optimizer.hpp>
+#include <SushiAI/optim/lion.hpp>
+#include <SushiAI/optim/musgd.hpp>
 #include <SushiAI/optim/optimizer.hpp>
+#include <SushiAI/optim/optimizer_registry.hpp>
+#include <SushiAI/optim/run_state.hpp>
+#include <SushiAI/optim/run_state_keeper.hpp>
 #include <SushiAI/optim/sgd.hpp>
 #include <SushiAI/optim/step_schedule.hpp>
 #include <SushiAI/scratch_files/scratch_file.hpp>
 #include <SushiAI/shape/shape.hpp>
+#include <SushiAI/tensor_values/tensor_values.hpp>
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/steps.hpp>
 #include <SushiAI/train/trainer.hpp>
@@ -107,7 +119,24 @@ namespace
     {
         SGD,   /**< SGD, with the momentum the run states. */
         AdamW, /**< AdamW with weight decay. */
+        Lion,  /**< Lion with weight decay. */
+        MuSGD, /**< MuSGD, whose matrix slots keep a second momentum. */
+        Adopt, /**< ADOPT, whose first step and bound follow the step count. */
+        CautiousAdamW, /**< AdamW with both cautious options, which keep no state. */
+        MuonWithAdamW, /**< A composite: Muon on the weights, AdamW on the biases. */
     };
+
+    /** @brief Holds the composite of Kind::MuonWithAdamW; its rates are scaled by the run's. */
+    constexpr std::string_view K_MUON_WITH_ADAMW = R"({
+        "parts": [
+            {"min_rank": 2, "optimizer": {"type": "muon", "learning_rate": 0.4}},
+            {"optimizer": {"type": "adamw", "learning_rate": 0.2, "weight_decay": 0.01}}
+        ]
+    })";
+
+    static_assert(Optim::K_COMPOSITE_NAME_LIMIT <= IO::K_MAX_NAME_LENGTH,
+                  "the name of a composite is the owner of its run state, which a checkpoint "
+                  "stores as a name");
 
     /**
      * @struct TrainedRun
@@ -160,10 +189,47 @@ namespace
                           Optim::SGD::make(backend, std::move(slots), options));
             return std::unique_ptr<Optim::Optimizer>(std::move(made));
         }
+        if (kind == Kind::Lion)
+        {
+            Optim::LionOptions options;
+            options.learning_rate = 0.01;
+            options.weight_decay = 0.01;
+            SA_TRY_ASSIGN(std::unique_ptr<Optim::Lion> made,
+                          Optim::Lion::make(backend, std::move(slots), options));
+            return std::unique_ptr<Optim::Optimizer>(std::move(made));
+        }
+        if (kind == Kind::Adopt)
+        {
+            Optim::AdoptOptions options;
+            options.learning_rate = 0.01;
+            options.weight_decay = 0.01;
+            SA_TRY_ASSIGN(std::unique_ptr<Optim::Adopt> made,
+                          Optim::Adopt::make(backend, std::move(slots), options));
+            return std::unique_ptr<Optim::Optimizer>(std::move(made));
+        }
+        if (kind == Kind::MuonWithAdamW)
+        {
+            SA_TRY_ASSIGN(const Config::Value attributes,
+                          Config::parse_json(K_MUON_WITH_ADAMW, "<test>"));
+            return Optim::make_optimizer(backend, Optim::K_COMPOSITE_TYPE, std::move(slots),
+                                         attributes, "optimizer");
+        }
+
+        if (kind == Kind::MuSGD)
+        {
+            Optim::MuSGDOptions options;
+            options.learning_rate = 0.05;
+            options.momentum = momentum;
+            SA_TRY_ASSIGN(std::unique_ptr<Optim::MuSGD> made,
+                          Optim::MuSGD::make(backend, std::move(slots), options));
+            return std::unique_ptr<Optim::Optimizer>(std::move(made));
+        }
 
         Optim::AdamWOptions options;
         options.learning_rate = 0.01;
         options.weight_decay = 0.01;
+        options.cautious = kind == Kind::CautiousAdamW;
+        options.cautious_weight_decay = kind == Kind::CautiousAdamW;
         SA_TRY_ASSIGN(std::unique_ptr<Optim::AdamW> made,
                       Optim::AdamW::make(backend, std::move(slots), options));
         return std::unique_ptr<Optim::Optimizer>(std::move(made));
@@ -520,7 +586,14 @@ TEST_P(Medium_RunCheckpointResume, AResumedRunMatchesTheUninterruptedOneBitForBi
 INSTANTIATE_TEST_SUITE_P(
     Rows, Medium_RunCheckpointResume,
     ::testing::Values(KindRow{"SGDWithMomentum", Kind::SGD, "sushiai_run_checkpoint_sgd.sushi"},
-                      KindRow{"AdamW", Kind::AdamW, "sushiai_run_checkpoint_adamw.sushi"}),
+                      KindRow{"AdamW", Kind::AdamW, "sushiai_run_checkpoint_adamw.sushi"},
+                      KindRow{"Lion", Kind::Lion, "sushiai_run_checkpoint_lion.sushi"},
+                      KindRow{"MuSGD", Kind::MuSGD, "sushiai_run_checkpoint_musgd.sushi"},
+                      KindRow{"Adopt", Kind::Adopt, "sushiai_run_checkpoint_adopt.sushi"},
+                      KindRow{"CautiousAdamW", Kind::CautiousAdamW,
+                              "sushiai_run_checkpoint_cautious.sushi"},
+                      KindRow{"MuonWithAdamW", Kind::MuonWithAdamW,
+                              "sushiai_run_checkpoint_composite.sushi"}),
     [](const ::testing::TestParamInfo<KindRow>& info) { return info.param.name; });
 
 /** @brief Tests that both savers, called right after a step, write that step's weights. */
@@ -655,8 +728,9 @@ TEST_P(Medium_RunCheckpointState, ARunStateRecordTheOptimizerDisagreesOnIsRefuse
 INSTANTIATE_TEST_SUITE_P(
     Rows, Medium_RunCheckpointState,
     ::testing::Values(
-        StateRow{"Missing", 0.0, K_MOMENTUM, "does not supply", ".momentum'", "'sgd'"},
-        StateRow{"Surplus", K_MOMENTUM, 0.0, ".momentum'", "does not keep", "'sgd'"}),
+        StateRow{"Missing", 0.0, K_MOMENTUM, "does not supply", ".momentum'", "of this run"},
+        StateRow{"Surplus", K_MOMENTUM, 0.0, ".momentum'", "neither this 'sgd' optimizer",
+                 "keeps"}),
     [](const ::testing::TestParamInfo<StateRow>& info) { return info.param.name; });
 
 namespace
@@ -845,3 +919,128 @@ INSTANTIATE_TEST_SUITE_P(
                        },
                        StatusCode::InvalidFile, "'run.epoch'", "largest epoch index"}),
     [](const ::testing::TestParamInfo<BadProgressRow>& info) { return info.param.name; });
+
+namespace
+{
+    /** @brief Keeps one tensor and one count beside an optimizer, as a weight average does. */
+    class StubKeeper final : public Optim::RunStateKeeper
+    {
+        public:
+            /** @brief Allocates the tensor on @p engine and writes @p values and @p kept. */
+            StubKeeper(SushiBLAS::Engine& engine, const std::vector<double>& values,
+                       std::uint64_t kept)
+                : values_(SaTest::require_value(allocate_tensor(
+                      engine, Shape{static_cast<std::int64_t>(values.size())}, DType::Float32))),
+                  count_(kept)
+            {
+                SaTest::write_tensor(values_, values);
+            }
+
+            /** @brief Appends the tensor as "stub.values" and the count as "stub.count". */
+            [[nodiscard]] Status append_run_state(Optim::RunState& state) noexcept override
+            {
+                state.tensors.push_back(Optim::StateTensor{"stub.values", values_});
+                state.scalars.push_back(Optim::StateScalar{"stub.count", count_});
+                return Status();
+            }
+
+            /** @brief Takes the count from "stub.count". */
+            [[nodiscard]] Status restore_run_scalars(
+                SushiRuntime::span<const Optim::StateScalar> scalars) noexcept override
+            {
+                const Optim::StateScalar* const held = Optim::find_scalar(scalars, "stub.count");
+                count_ = std::get<std::uint64_t>(held->value);
+                return Status();
+            }
+
+            /** @brief Returns the values the tensor holds. */
+            [[nodiscard]] std::vector<double> values() const
+            {
+                return SaTest::read_tensor(values_);
+            }
+
+            /** @brief Returns the count the keeper lists. */
+            [[nodiscard]] std::uint64_t count() const noexcept
+            {
+                return count_;
+            }
+
+        private:
+            /// @brief The tensor the keeper lists.
+            SushiBLAS::Tensor values_;
+            /// @brief The count the keeper lists.
+            std::uint64_t count_;
+    };
+
+    /** @brief Returns the list of one keeper a save or a load takes. */
+    IO::RunStateKeepers only(Optim::RunStateKeeper*& keeper)
+    {
+        return IO::RunStateKeepers(&keeper, 1);
+    }
+} // namespace
+
+/** @brief Tests that a load restores the tensor and the count a keeper saved. */
+TEST_F(Medium_RunCheckpoint, AKeeperRoundTripsItsTensorAndItsCount)
+{
+    const SaTest::ScratchFile file("sushiai_run_keeper_round_trip.sushi");
+    SA_ASSERT_OK_AND_ASSIGN(const RunPointer saved, make_run(backend(), Kind::SGD, 11));
+    StubKeeper written(*engine, {1.5, -2.5}, 9);
+    Optim::RunStateKeeper* writer = &written;
+    SA_EXPECT_OK(IO::save_run_checkpoint(file.path(), *saved->state, *saved->optimizer,
+                                         IO::RunProgress(), only(writer)));
+
+    SA_ASSERT_OK_AND_ASSIGN(const RunPointer loaded, make_run(backend(), Kind::SGD, 22));
+    StubKeeper restored(*engine, {0.0, 0.0}, 0);
+    Optim::RunStateKeeper* reader = &restored;
+    SA_EXPECT_OK(IO::load_run_checkpoint(file.path(), *loaded->state, *loaded->optimizer,
+                                         nullptr, only(reader)));
+
+    EXPECT_THAT(restored.values(), ::testing::ElementsAre(1.5, -2.5));
+    EXPECT_EQ(restored.count(), 9u);
+}
+
+/** @brief Tests that the records of a keeper are refused by a load that has no keeper. */
+TEST_F(Medium_RunCheckpoint, TheRecordsOfAKeeperAreRefusedWithoutIt)
+{
+    const SaTest::ScratchFile file("sushiai_run_keeper_surplus.sushi");
+    SA_ASSERT_OK_AND_ASSIGN(const RunPointer run, make_run(backend(), Kind::SGD, 11));
+    StubKeeper written(*engine, {1.5, -2.5}, 9);
+    Optim::RunStateKeeper* writer = &written;
+    SA_EXPECT_OK(IO::save_run_checkpoint(file.path(), *run->state, *run->optimizer,
+                                         IO::RunProgress(), only(writer)));
+
+    SA_EXPECT_FAILURE(IO::load_run_checkpoint(file.path(), *run->state, *run->optimizer),
+                      StatusCode::Incompatible, "'stub.count'", "anything else of this run");
+}
+
+/** @brief Tests that a load with a keeper refuses a file that lacks the keeper's records. */
+TEST_F(Medium_RunCheckpoint, AFileWithoutTheRecordsOfAKeeperIsRefusedWithIt)
+{
+    const SaTest::ScratchFile file("sushiai_run_keeper_missing.sushi");
+    SA_ASSERT_OK_AND_ASSIGN(const RunPointer run, make_run(backend(), Kind::SGD, 11));
+    SA_EXPECT_OK(IO::save_run_checkpoint(file.path(), *run->state, *run->optimizer));
+    StubKeeper restored(*engine, {0.0, 0.0}, 0);
+    Optim::RunStateKeeper* reader = &restored;
+
+    SA_EXPECT_FAILURE(IO::load_run_checkpoint(file.path(), *run->state, *run->optimizer, nullptr,
+                                              only(reader)),
+                      StatusCode::Incompatible, "does not supply", "'stub.values'",
+                      "of this run");
+}
+
+/** @brief Tests that a keeper's tensor of another shape than the file's is refused. */
+TEST_F(Medium_RunCheckpoint, AKeepersTensorOfAnotherShapeIsRefused)
+{
+    const SaTest::ScratchFile file("sushiai_run_keeper_shape.sushi");
+    SA_ASSERT_OK_AND_ASSIGN(const RunPointer run, make_run(backend(), Kind::SGD, 11));
+    StubKeeper written(*engine, {1.5, -2.5}, 9);
+    Optim::RunStateKeeper* writer = &written;
+    SA_EXPECT_OK(IO::save_run_checkpoint(file.path(), *run->state, *run->optimizer,
+                                         IO::RunProgress(), only(writer)));
+    StubKeeper restored(*engine, {0.0, 0.0, 0.0}, 0);
+    Optim::RunStateKeeper* reader = &restored;
+
+    SA_EXPECT_FAILURE(IO::load_run_checkpoint(file.path(), *run->state, *run->optimizer, nullptr,
+                                              only(reader)),
+                      StatusCode::Incompatible, "'stub.values'", "this run's is [3]");
+}

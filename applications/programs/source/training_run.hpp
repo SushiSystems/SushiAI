@@ -44,7 +44,10 @@
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/data/dataset.hpp>
 #include <SushiAI/execution/execution_backend.hpp>
+#include <SushiAI/graph/precision.hpp>
+#include <SushiAI/graph/step_recorder.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
+#include <SushiAI/io/run_checkpoint.hpp>
 #include <SushiAI/io/run_progress.hpp>
 #include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/optim/optimizer.hpp>
@@ -59,11 +62,14 @@ namespace SushiAI
 {
     namespace Apps
     {
+        class RunLifecycle;
+        class StopRequest;
+
         /**
          * @struct PreparedRun
-         * @brief Holds what `sushiai train` built before the run starts; a run owns none of it. The backend
-         *        the run executes on is not part of it: a run takes it beside the PreparedRun, so
-         *        the same object is never named twice.
+         * @brief Holds what `sushiai train` built before the run starts; a run owns none of it.
+         *        The backend the run executes on is not part of it: a run takes it beside the
+         *        PreparedRun, so the same object is never named twice.
          */
         struct PreparedRun
         {
@@ -99,6 +105,19 @@ namespace SushiAI
 
             /** @brief Where the run starts: its seed, and the place a resumed run goes on at. */
             IO::RunProgress start{};
+
+            /** @brief The precision policy the graph was traced under; null narrows nothing. */
+            const Graph::PrecisionPolicy* precision = nullptr;
+            /** @brief What a run records behind its update; null records nothing. */
+            Graph::StepRecorder* after_update = nullptr;
+            /** @brief What a checkpoint of the run holds beside the optimizer's state. */
+            IO::RunStateKeepers keepers{};
+
+            /** @brief What the run does at the end of a step and of an epoch; null nothing. */
+            RunLifecycle* lifecycle = nullptr;
+
+            /** @brief What a run asks behind each update whether it ends; null never ends it. */
+            const StopRequest* stop = nullptr;
         };
 
         /**
@@ -112,15 +131,21 @@ namespace SushiAI
 
             /** @brief Where the run stands, as the checkpoint of the run records it. */
             IO::RunProgress progress{};
+
+            /** @brief Whether a stop request ended the run before the epochs of its file. */
+            bool interrupted = false;
         };
 
         /**
-         * @brief Returns where @p run stands once every epoch of its file has been trained.
+         * @brief Returns where @p run stands once it has trained @p epochs_run epochs.
          * @param step_runs The run count of the training step after the last update.
+         * @param epochs_run The epochs trained: those of the file, or fewer for a run that
+         *        its lifecycle ended early.
          * @return The seed the run started with and the first batch of the epoch after it.
          */
         [[nodiscard]] IO::RunProgress finished_progress(const PreparedRun& run,
-                                                        std::size_t step_runs) noexcept;
+                                                        std::size_t step_runs,
+                                                        std::int64_t epochs_run) noexcept;
 
         /** @brief Names the update a run has just finished, in the terms of the run. */
         struct UpdateAt
@@ -156,6 +181,28 @@ namespace SushiAI
          */
         [[nodiscard]] Status checkpoint_after_update(const PreparedRun& run, const UpdateAt& at,
                                                      std::size_t step_runs);
+
+        /**
+         * @brief Checks that @p run asks for one batch per update, for a run that applies its
+         *        update in every batch.
+         * @return InvalidDescription, with the count, for a "grad_accum_steps" above 1.
+         */
+        [[nodiscard]] Status check_update_per_batch(const PreparedRun& run);
+
+        /**
+         * @brief Checks that @p run has no lifecycle, for a run that cannot serve one.
+         * @param runner Names the run at the start of the refusal, "a run on a cluster".
+         * @return Unsupported, naming @p runner and the five keys, when it has one.
+         */
+        [[nodiscard]] Status check_no_lifecycle(const PreparedRun& run, std::string_view runner);
+
+        /**
+         * @brief Checks that @p run has no stop request, for a run that cannot end on one.
+         * @param runner Names the run at the start of the refusal.
+         * @return Unsupported, naming @p runner and 'save_on_signal', when it has one.
+         */
+        [[nodiscard]] Status check_no_stop_request(const PreparedRun& run,
+                                                   std::string_view runner);
 
         /**
          * @brief Checks that @p run can start at the batch its start names.

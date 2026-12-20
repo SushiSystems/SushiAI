@@ -175,9 +175,11 @@ afterwards. Parameters are compared by their bit patterns.
 
 ### AResumedRunMatchesTheUninterruptedOneBitForBit
 
-Run once for each row of `Medium_RunCheckpointResume`: SGD with momentum and AdamW.
-SGD with a momentum of 0.9. One run takes 12 updates without interruption. A second takes 6 and is
-saved. A third, built from another seed, differs before the load, equals the second after it with a
+Run once for each row of `Medium_RunCheckpointResume`: SGD with a momentum of 0.9, AdamW, Lion,
+MuSGD, whose matrix slots keep a second momentum, ADOPT, whose bound follows the step count,
+AdamW with both cautious options, and a composite of Muon on the weights with AdamW on the
+biases, whose run state is owned by the name of the composition. One run takes 12 updates without
+interruption. A second takes 6 and is saved. A third, built from another seed, differs before the load, equals the second after it with a
 step count of 6, and after 6 more updates equals the uninterrupted run bit for bit with a step count
 of 12. The same file loaded as weights alone leaves the step count at 0, and 6 more updates from
 there do not give the uninterrupted run's parameters.
@@ -207,9 +209,9 @@ file name, 'sgd' and 'adamw'.
 ### ARunStateRecordTheOptimizerDisagreesOnIsRefusedByName
 
 Run once for each row of `Medium_RunCheckpointState`. A file written without momentum, loaded into
-an SGD that keeps it, is refused for the `.momentum` record it does not supply. A file written
-with momentum, loaded into an SGD that keeps none, is refused for the surplus record. Both
-messages name the optimizer `sgd`.
+an SGD that keeps it, is refused for the `.momentum` record it does not supply "of this run". A
+file written with momentum, loaded into an SGD that keeps none, is refused for the surplus record,
+which "neither this 'sgd' optimizer" nor a keeper of the run keeps.
 
 ### ARunCheckpointHoldsTheSeedAndThePositionOfItsRun
 
@@ -241,6 +243,27 @@ The same file loads through `load_checkpoint`, and the parameters match the save
 Run once for each row of `Medium_RunCheckpointBadProgress`. The last record retyped as float64 is
 refused as `Incompatible` for `run.batch`. The payload of `run.epoch` made larger than the largest
 epoch index is refused as `InvalidFile`.
+
+### StubKeeper, only
+
+`StubKeeper` implements `Optim::RunStateKeeper` over one float32 tensor, listed as `stub.values`,
+and one count, listed as `stub.count`. `only` returns the list of one keeper a save or a load takes.
+
+### AKeeperRoundTripsItsTensorAndItsCount
+
+A save with a keeper of {1.5, -2.5} and a count of 9, loaded with a keeper of zeros: the second
+keeper holds {1.5, -2.5} and 9.
+
+### TheRecordsOfAKeeperAreRefusedWithoutIt, AFileWithoutTheRecordsOfAKeeperIsRefusedWithIt
+
+A file saved with a keeper and loaded without one is `Incompatible` for `stub.count`, with
+"anything else of this run". A file saved without one and loaded with one is `Incompatible` with "does not
+supply", `stub.values` and "of this run".
+
+### AKeepersTensorOfAnotherShapeIsRefused
+
+A keeper of three elements loads a file whose `stub.values` holds two: `Incompatible`, with the
+record and "this run's is [3]".
 
 ## test_checkpoint_format.cpp
 

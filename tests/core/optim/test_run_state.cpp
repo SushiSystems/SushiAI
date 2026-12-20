@@ -356,3 +356,40 @@ TEST(Small_LossScaleStateRestore, ARefusedRestoreLeavesTheScale)
 
     EXPECT_EQ(state.scale(), 8192.0);
 }
+
+/** @brief Tests that an optimizer appends its listing behind what a run state already holds. */
+TEST_F(Small_OptimizerRunState, AnOptimizerAppendsItsListingBehindWhatIsHeld)
+{
+    const std::unique_ptr<Optim::SGD> optimizer = make_sgd(0.9);
+    RunState state;
+    state.scalars.push_back(StateScalar{"other.count", std::uint64_t{7}});
+
+    SA_EXPECT_OK(optimizer->append_run_state(state));
+
+    ASSERT_EQ(state.scalars.size(), 2u);
+    EXPECT_EQ(state.scalars[0].name, "other.count");
+    EXPECT_EQ(state.scalars[1].name, Optim::K_STEP_COUNT_STATE);
+    EXPECT_EQ(state.tensors.size(), 2u);
+}
+
+/** @brief Tests that an optimizer takes its scalars from a listing that holds others too. */
+TEST_F(Small_OptimizerRunState, AnOptimizerRestoresFromAListingOfAWholeRun)
+{
+    const std::unique_ptr<Optim::SGD> optimizer = make_sgd(0.9);
+    std::vector<StateScalar> scalars = step_count_of(41);
+    scalars.push_back(StateScalar{"other.count", std::uint64_t{7}});
+
+    SA_EXPECT_OK(optimizer->restore_run_scalars(view(scalars)));
+
+    EXPECT_EQ(optimizer->step_count(), 41u);
+}
+
+/** @brief Tests that a listing without the step count is refused, naming it and the type. */
+TEST_F(Small_OptimizerRunState, AListingWithoutTheStepCountIsRefused)
+{
+    const std::unique_ptr<Optim::SGD> optimizer = make_sgd(0.9);
+    const std::vector<StateScalar> scalars{StateScalar{"other.count", std::uint64_t{7}}};
+
+    SA_EXPECT_FAILURE(optimizer->restore_run_scalars(view(scalars)), StatusCode::Incompatible,
+                      "'step_count'", "'sgd'");
+}

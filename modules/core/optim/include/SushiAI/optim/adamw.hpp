@@ -35,7 +35,9 @@
 #include <vector>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiAI/config/value.hpp>
 #include <SushiAI/failure/result.hpp>
+#include <SushiAI/optim/agreement_mask.hpp>
 #include <SushiAI/optim/optimizer.hpp>
 #include <SushiAI/optim/step_scalars.hpp>
 
@@ -70,6 +72,12 @@ namespace SushiAI
             /** @brief Decays every slot, also one whose ParameterSlot::decays is false. */
             bool decay_all = false;
 
+            /** @brief Decays only an element whose sign agrees with its update's. */
+            bool cautious_weight_decay = false;
+
+            /** @brief Steps only an element whose first moment agrees with its gradient. */
+            bool cautious = false;
+
             /**
              * @brief One fused kernel per parameter, or the twelve separate ops.
              *
@@ -81,8 +89,9 @@ namespace SushiAI
 
         /**
          * @brief Checks that @p options can be applied.
-         * @return Success, or InvalidDescription naming beta1 or beta2 outside [0, 1), or an eps
-         *         that is not positive; AdamW::make() runs it before it allocates anything.
+         * @return Success, or InvalidDescription naming beta1 or beta2 outside [0, 1), an eps
+         *         that is not positive, or a cautious option under the separate kernel;
+         *         AdamW::make() runs it before it allocates anything.
          */
         [[nodiscard]] Status check_adamw_options(const AdamWOptions& options) noexcept;
 
@@ -101,13 +110,16 @@ namespace SushiAI
         {
             public:
                 /**
-                 * @brief Validates the slots and options, then allocates and zeroes the state.
+                 * @brief Validates the slots, the options and the groups, then allocates and
+                 *        zeroes the state.
+                 * @param groups The groups the slots name by group_id; empty is one group that
+                 *               changes nothing.
                  * @return The optimizer, or the first failure of validation, of allocation or of
                  *         the run that zeroes the state.
                  */
                 [[nodiscard]] static Result<std::unique_ptr<AdamW>> make(
                     ExecutionBackend& backend, std::vector<ParameterSlot> parameters,
-                    AdamWOptions options = {}) noexcept;
+                    AdamWOptions options = {}, std::vector<ParameterGroup> groups = {}) noexcept;
 
                 /** @brief True when the update is fused, and therefore replayable. */
                 bool is_replay_invariant() const noexcept override
@@ -162,8 +174,8 @@ namespace SushiAI
                 /**
                  * @brief Records the update for every parameter into @p recorder.
                  * @param recorder The recorder the tasks are added to; nothing is executed.
-                 * @return One task per parameter when fused; twelve with decay
-                 *         and eleven without, when not.
+                 * @return One task per parameter when fused and four when cautious; twelve
+                 *         with decay and eleven without, when not fused.
                  */
                 std::size_t record_update(SushiBLAS::TaskRecorder& recorder) override;
 
@@ -189,7 +201,9 @@ namespace SushiAI
                  * @pre validate_slots(parameters) has returned success.
                  */
                 AdamW(ExecutionBackend& backend, std::vector<ParameterSlot> parameters,
-                      AdamWOptions options, std::vector<State> state, StepScalars scalars) noexcept;
+                      std::vector<ParameterGroup> groups, AdamWOptions options,
+                      std::vector<State> state, StepScalars scalars,
+                      std::unique_ptr<AgreementMask> agreement) noexcept;
 
                 /** @brief Records one fused kernel per parameter; returns the task count. */
                 std::size_t record_fused(SushiBLAS::TaskRecorder& recorder);
@@ -197,10 +211,30 @@ namespace SushiAI
                 /** @brief Records the twelve separate ops per parameter; returns the task count. */
                 std::size_t record_separate(SushiBLAS::TaskRecorder& recorder);
 
+                /** @brief Records the cautious update of every parameter; returns the tasks. */
+                std::size_t record_cautious(SushiBLAS::TaskRecorder& recorder);
+
                 AdamWOptions options_;
                 std::vector<State> state_;
                 StepScalars scalars_;
+
+                /** @brief The masks of the cautious option; null without it. */
+                std::unique_ptr<AgreementMask> agreement_;
         };
 
+        /**
+         * @brief Builds an AdamW optimizer from the keys of a configuration object.
+         * @param backend Allocates its state buffers and runs its update; must outlive it.
+         * @param attributes The optimizer's own keys; a key it does not know is refused.
+         * @param context What to call this optimizer in a diagnostic.
+         * @param groups The groups the slots name by group_id; empty is one that changes nothing.
+         * @return The optimizer, or the failure that refused its configuration.
+         */
+        [[nodiscard]] Result<std::unique_ptr<Optimizer>> make_adamw(
+            ExecutionBackend& backend,
+            std::vector<ParameterSlot> parameters,
+            const Config::Value& attributes,
+            std::string_view context,
+            std::vector<ParameterGroup> groups = {}) noexcept;
     } // namespace Optim
 } // namespace SushiAI

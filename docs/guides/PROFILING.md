@@ -48,7 +48,7 @@ The zones of a period belong to a group, and `breakdown` adds them up by group.
 | `io` | `checkpoint` | A checkpoint saved or loaded |
 | `compile` | `lower`, `runtime` | Lowering the graph and the runtime's plan, once per compiled step |
 | `eager` | `partition`, `plan`, `compile`, `execute`, `flush` | The stages of an eager step; `flush` holds the others |
-| `train` | `fit` | `Trainer::fit` as a whole |
+| `train` | `fit`, `validation` | `Trainer::fit` as a whole; one pass of a run's `validation` data |
 
 A zone outside every period, such as `io.checkpoint` before the first step, is counted as outside and is not in a period.
 

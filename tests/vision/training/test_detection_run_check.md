@@ -40,10 +40,6 @@ batches".
 A dataset of 3 images per batch fails with `Incompatible` naming `'stub'`, "batch of 3" and "heads
 were declared for 2".
 
-### AnInvalidScheduleIsRefused
-
-A step schedule of two steps and one scale fails with `InvalidDescription` naming "2 steps" and "1
-scales".
 
 ### ADatasetWithoutTheBoxesRoleIsRefused
 

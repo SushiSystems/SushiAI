@@ -36,9 +36,11 @@
 #include <vector>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiRuntime/core/sushi_ptr.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/optim/update_gate.hpp>
 
 namespace SushiAI
 {
@@ -87,7 +89,7 @@ namespace SushiAI
          * @class LossScaleState
          * @brief Host-side state machine tracking dynamic loss scale adjustments.
          */
-        class LossScaleState
+        class LossScaleState final
         {
             public:
                 /**
@@ -162,12 +164,12 @@ namespace SushiAI
 
         /**
          * @class LossScaler
-         * @brief The state machine, its device-resident scale, and the screen.
+         * @brief The state machine, its device-resident scale, and the screens of a step.
          *
-         * Non-copyable: kernels capture the addresses of both its buffers, so
-         * the object must be the only thing that owns them.
+         * Non-copyable: the tasks of a step read and write its count buffer, so
+         * the object must be the only thing that owns it.
          */
-        class LossScaler
+        class LossScaler final : public UpdateGate
         {
             public:
                 /**
@@ -184,7 +186,7 @@ namespace SushiAI
                     std::size_t parameter_count,
                     LossScaleOptions options = {}) noexcept;
 
-                ~LossScaler() = default;
+                ~LossScaler() override = default;
 
                 LossScaler(const LossScaler&) = delete;
                 LossScaler& operator=(const LossScaler&) = delete;
@@ -192,10 +194,11 @@ namespace SushiAI
                 LossScaler& operator=(LossScaler&&) = delete;
 
                 /**
-                 * @brief Records non-finite gradient count kernels for each parameter.
-                 * @param recorder Recorder the count tasks are added to; must outlive the call.
+                 * @brief Records one non-finite count per gradient and the task that totals them.
+                 * @param recorder Recorder the tasks are added to; must outlive the call.
                  * @param gradients Pointers to gradient tensors in slot order.
-                 * @return The number of gradients screened, or a failure from the seam.
+                 * @return The number of tasks recorded, one per gradient and one for the
+                 *         total, or a failure from the seam.
                  */
                 [[nodiscard]] Result<std::size_t> record_screens(
                     SushiBLAS::TaskRecorder& recorder,
@@ -208,11 +211,11 @@ namespace SushiAI
                 void before_replay() noexcept;
 
                 /**
-                 * @brief Reads the screens back and advances the state machine.
+                 * @brief Reads the step's total back and advances the state machine.
                  *
-                 * One host read of @c parameter_count 8-byte counts, at the step
-                 * boundary, after the device has been waited on - so it adds no
-                 * synchronisation the loop was not already paying.
+                 * One host read of one 8-byte count, at the step boundary, after
+                 * the device has been waited on - so it adds no synchronisation
+                 * the loop was not already paying.
                  */
                 void after_replay() noexcept;
 
@@ -223,10 +226,11 @@ namespace SushiAI
                 [[nodiscard]] Status restore(double scale, std::uint64_t good_steps) noexcept;
 
                 /**
-                 * @brief Returns the address of the non-finite counts, which only kernels read.
-                 * @return Pointer to base element of count buffer.
+                 * @brief Returns the count of non-finite gradient elements of the whole step.
+                 * @return One int64 element the total task writes; an update that reads it
+                 *         declares the read, and so runs after every screen of the step.
                  */
-                const std::int64_t* gate() const noexcept { return counts_; }
+                const SushiBLAS::Tensor& overflow() const noexcept override { return overflow_; }
 
                 /** @brief How many gradients this scaler screens. */
                 std::size_t parameter_count() const noexcept { return count_; }
@@ -238,7 +242,10 @@ namespace SushiAI
                 double inverse_scale() const noexcept { return state_.inverse_scale(); }
 
                 /** @brief Whether the step just completed was thrown away. */
-                bool last_step_skipped() const noexcept { return state_.last_step_skipped(); }
+                bool last_step_skipped() const noexcept override
+                {
+                    return state_.last_step_skipped();
+                }
 
                 /** @brief How many steps have been thrown away in total. */
                 std::uint64_t skipped_steps() const noexcept { return state_.skipped_steps(); }
@@ -258,21 +265,20 @@ namespace SushiAI
             private:
                 /**
                  * @brief Takes ownership of the device buffers and the state machine.
-                 * @param host_counts A host vector as long as @p all_counts.
-                 * @pre count_views is not empty; make() refuses a zero count first.
+                 * @param all_counts One view over every element of @p count_views.
+                 * @param overflow One element of the arena past the counts.
                  */
                 LossScaler(SushiBLAS::Tensor factor,
                            SushiRuntime::sushi_ptr<SushiBLAS::Storage> arena,
                            std::vector<SushiBLAS::Tensor> count_views,
-                           SushiBLAS::Tensor all_counts, std::vector<std::int64_t> host_counts,
+                           SushiBLAS::Tensor all_counts, SushiBLAS::Tensor overflow,
                            LossScaleState state) noexcept;
 
                 SushiBLAS::Tensor factor_;
                 SushiRuntime::sushi_ptr<SushiBLAS::Storage> arena_;
                 std::vector<SushiBLAS::Tensor> count_views_;
                 SushiBLAS::Tensor all_counts_;
-                std::vector<std::int64_t> host_counts_;
-                std::int64_t* counts_ = nullptr;
+                SushiBLAS::Tensor overflow_;
                 std::size_t count_ = 0;
                 LossScaleState state_;
         };

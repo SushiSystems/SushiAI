@@ -37,3 +37,20 @@ A buffer moved into a new object keeps the address taken before the move and its
 ## AWriteOfTheBuffersCountIsAccepted
 
 `check_scalar_write(3, 3)` succeeds.
+
+## AWriteAtReplacesOnlyItsRange
+
+After a write of 0.5, -2 and 3.25, `write_at(1, {8})` leaves the buffer at 0.5, 8 and 3.25.
+
+## AWriteAtPastTheBufferIsRefusedWithItsNumbers
+
+`check_scalar_range(3, 2, 2)` refuses with InvalidDescription and names "holds 3 slots", "2 values"
+and "from slot 2". `write_at()` stops the process on that refusal.
+
+## AWriteAtThatStartsPastTheBufferIsRefused
+
+`check_scalar_range(3, 4, 0)` refuses with InvalidDescription and names "from slot 4".
+
+## AWriteAtThatEndsAtTheLastSlotIsAccepted
+
+`check_scalar_range(3, 1, 2)` succeeds.

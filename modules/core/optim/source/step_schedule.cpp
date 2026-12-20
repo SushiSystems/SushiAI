@@ -32,6 +32,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <string>
+#include <SushiLog/text/text_format.hpp>
+#include <SushiLog/text/value_text.hpp>
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/status.hpp>
 
@@ -61,6 +64,13 @@ namespace SushiAI
                     rate *= scales[i];
             }
             return rate;
+        }
+
+        std::string StepSchedule::describe() const noexcept
+        {
+            return SushiLog::format_text("scheduled from {}, {} warm-up iterations, {} steps",
+                                         SushiLog::general(base_rate, 6), warmup_iterations,
+                                         steps.size());
         }
 
         Status validate_step_schedule(const StepSchedule& schedule) noexcept

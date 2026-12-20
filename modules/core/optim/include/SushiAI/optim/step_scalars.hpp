@@ -47,6 +47,14 @@ namespace SushiAI
         [[nodiscard]] Status check_scalar_write(std::size_t held, std::size_t given) noexcept;
 
         /**
+         * @brief Checks that @p given values written from @p offset fit a buffer of @p held slots.
+         * @return Success, or InvalidDescription naming the three numbers when the write runs
+         *         past the buffer; StepScalars::write_at() stops the process on it.
+         */
+        [[nodiscard]] Status check_scalar_range(std::size_t held, std::size_t offset,
+                                                std::size_t given) noexcept;
+
+        /**
          * @class StepScalars
          * @brief A tiny float vector in pinned host memory, rewritten from the host per step.
          *
@@ -88,6 +96,12 @@ namespace SushiAI
                  * @pre @p values holds exactly count() elements; a mismatch stops the process.
                  */
                 void write(SushiRuntime::span<const float> values) noexcept;
+
+                /**
+                 * @brief Overwrites @p values.size() scalars from @p offset on, before a replay.
+                 * @pre @p offset + @p values.size() is at most count(); more stops the process.
+                 */
+                void write_at(std::size_t offset, SushiRuntime::span<const float> values) noexcept;
 
                 /** @brief How many scalars the buffer holds. */
                 std::size_t count() const noexcept { return count_; }

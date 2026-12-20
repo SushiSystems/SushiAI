@@ -28,9 +28,8 @@
  * @author Mustafa Garip
  */
 
-#include <optional>
+#include <memory>
 #include <string_view>
-#include <variant>
 #include <gtest/gtest.h>
 #include <SushiAI/config/value.hpp>
 #include <SushiAI/failure/result.hpp>
@@ -38,7 +37,6 @@
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/optim/rate_schedule.hpp>
 #include <SushiAI/optim/run_schedule.hpp>
-#include <SushiAI/optim/step_schedule.hpp>
 
 namespace
 {
@@ -47,7 +45,6 @@ namespace
     using SushiAI::Config::Value;
     using SushiAI::Optim::RateSchedule;
     using SushiAI::Optim::read_rate_schedule;
-    using SushiAI::Optim::StepSchedule;
 
     /** @brief Holds a schedule section with a rate, a warm-up and one step. */
     constexpr std::string_view K_SCHEDULE = R"({
@@ -69,26 +66,27 @@ namespace
 TEST(Small_RunSchedule, ANullSectionYieldsNoSchedule)
 {
     SA_ASSERT_OK_AND_ASSIGN(
-        const std::optional<RateSchedule> schedule,
+        const std::unique_ptr<RateSchedule> schedule,
         read_rate_schedule(Value(), section_from(R"({"learning_rate": 0.01})")));
 
-    EXPECT_FALSE(schedule.has_value());
+    EXPECT_EQ(schedule, nullptr);
 }
 
 /** @brief Tests that a schedule beside an optimizer without a rate is read whole. */
 TEST(Small_RunSchedule, AScheduleIsReadWhenTheOptimizerStatesNoRate)
 {
     SA_ASSERT_OK_AND_ASSIGN(
-        const std::optional<RateSchedule> schedule,
+        const std::unique_ptr<RateSchedule> schedule,
         read_rate_schedule(section_from(K_SCHEDULE), section_from(R"({"momentum": 0.9})")));
 
-    ASSERT_TRUE(schedule.has_value());
-    ASSERT_TRUE(std::holds_alternative<StepSchedule>(*schedule));
-    const StepSchedule& step = std::get<StepSchedule>(*schedule);
-    EXPECT_EQ(step.base_rate, 0.00261);
-    EXPECT_EQ(step.warmup_iterations, 1000);
-    ASSERT_EQ(step.steps.size(), 1u);
-    EXPECT_EQ(step.steps[0], 400000);
+    ASSERT_NE(schedule, nullptr);
+    EXPECT_EQ(schedule->type_name(), "step");
+    EXPECT_EQ(schedule->base_rate(), 0.00261);
+
+    // Half of the 1000 warm-up at the default power of 4 is 1/16; 400000 is scaled by 0.1.
+    EXPECT_DOUBLE_EQ(schedule->rate_at(500), 0.00261 * 0.0625);
+    EXPECT_DOUBLE_EQ(schedule->rate_at(399999), 0.00261);
+    EXPECT_DOUBLE_EQ(schedule->rate_at(400000), 0.00261 * 0.1);
 }
 
 /** @brief Tests that the rate stated in both sections is refused, equal values included. */

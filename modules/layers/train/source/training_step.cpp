@@ -116,9 +116,9 @@ namespace SushiAI
 
         TrainingStep::TrainingStep(Optim::Optimizer& optimizer,
                                    std::vector<BufferUpdateSlot> updates,
-                                   bool optimizer_in_plan) noexcept
+                                   OptimizerPlacement placement) noexcept
             : optimizer_(&optimizer),
-              optimizer_in_plan_(optimizer_in_plan),
+              placement_(placement),
               updates_(std::move(updates)),
               recorders_(),
               lead_(),
@@ -135,11 +135,17 @@ namespace SushiAI
             SA_TRY(require_replay_invariant(optimizer, options.optimizer_placement));
 
             const bool in_plan = options.optimizer_placement == OptimizerPlacement::InPlan;
-            SA_FAIL_IF(!in_plan && options.after_update != nullptr,
+            const bool is_per_step = options.optimizer_placement == OptimizerPlacement::PerStep;
+            SA_FAIL_IF(is_per_step && options.after_update != nullptr,
                        StatusCode::InvalidDescription,
                        "TrainingStepOptions::after_update records behind the optimizer, but "
                        "OptimizerPlacement::PerStep steps the optimizer after the replay, so "
                        "the recorder would run before it. Use OptimizerPlacement::InPlan.");
+            SA_FAIL_IF(!in_plan && options.after_update != nullptr,
+                       StatusCode::InvalidDescription,
+                       "TrainingStepOptions::after_update records behind the optimizer, but "
+                       "OptimizerPlacement::Deferred records no update into the step. Record "
+                       "it behind the update where the update is applied.");
             const bool has_updates = !updates.empty();
 
             SA_TRY_ASSIGN(std::unique_ptr<TrainingStep> step,
@@ -147,7 +153,8 @@ namespace SushiAI
                                                          [&]()
             {
                 return std::unique_ptr<TrainingStep>(
-                    new TrainingStep(optimizer, std::move(updates), in_plan));
+                    new TrainingStep(optimizer, std::move(updates),
+                                     options.optimizer_placement));
             }));
 
             if (options.before_update != nullptr)
@@ -198,6 +205,14 @@ namespace SushiAI
             return run_rest();
         }
 
+        Status TrainingStep::update() noexcept
+        {
+            SA_FAIL_IF(pending() == 0, StatusCode::InvalidDescription,
+                       "No batch of this training step waits for an update: its run applies "
+                       "the update, or the owner of a Deferred step does");
+            return Status();
+        }
+
         Status TrainingStep::restore_run_count(std::size_t count) noexcept
         {
             if (lead_)
@@ -219,8 +234,8 @@ namespace SushiAI
         {
             SA_TRY(step_->run());
 
-            // A detached optimizer is stepped here, because the step does not record it.
-            if (!optimizer_in_plan_)
+            // A PerStep optimizer is stepped here, because the step does not record it.
+            if (placement_ == OptimizerPlacement::PerStep)
                 SA_TRY(optimizer_->step());
 
             return Status();

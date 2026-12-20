@@ -321,7 +321,8 @@ namespace SushiAI
                     {
                         parameters.push_back(ParameterBinding{name, parameter.id_in(graph),
                                                               Graph::K_NO_VALUE,
-                                                              parameter.role()});
+                                                              parameter.role(),
+                                                              parameter.layout()});
                     });
                     return Status();
                 }));

@@ -349,11 +349,15 @@ flag stays where the operation is declared; the check lives where the evidence
 is. `K_BATCHNORM_UPDATE_STATS` claims nothing and has no rule, because CV-7 keeps
 a BatchNorm's running statistics out of the differentiated graph entirely: it
 is recorded into the training step beside the graph, the way `K_SGD_UPDATE` and
-`K_ADAMW_UPDATE` are. Those three identities, `K_CLIP_SCALE` and the two layer-norm sub-task
-ids `K_LAYER_NORM_DEVIATION` and `K_LAYER_NORM_APPLY` are the six of `K_UNLOWERED`
-(`graph/lowering/unlowered.hpp`), the list of operations no node carries.
-A node that carried one would stop the process in `Lowering::record` with "No
-lowering for operation".
+`K_ADAMW_UPDATE` are. It and the two layer-norm sub-task ids,
+`K_LAYER_NORM_DEVIATION` and `K_LAYER_NORM_APPLY`, are the three of `K_UNLOWERED`
+(`graph/lowering/unlowered.hpp`): sub-tasks of a node's row that no node
+carries. The tasks of a step itself (`K_SGD_UPDATE`, `K_ADAMW_UPDATE`,
+`K_CLIP_SCALE`, `K_OVERFLOW_TOTAL`, `K_STEP_RELEASE`, `K_EMA_UPDATE`) are
+declared through `Ops::step_op`, which marks them as recorded beside the graph,
+so they need no place in that list. A node that carried an identity of either
+set would stop the process in `Lowering::record` with "No lowering for
+operation".
 
 **`graph/rematerialise.hpp` is deliberately not general (CV-10).**
 `rematerialise_im2col()` recomputes exactly one operation: it clones the
@@ -402,7 +406,7 @@ These sections have pages of their own:
 
 Open work is in the [backlog](../backlog/README.md), read with `sa backlog list`. It includes the
 scratch rules of the rows that have none, the log-softmax and `K_NLL_LOSS` fusions, the two batch
-copies, the whole-step overflow skip and bfloat16. Why `gradcheck` does not verify a
+copies and bfloat16. Why `gradcheck` does not verify a
 mixed-precision graph is recorded there too.
 
 The retired 2025-06 prototype (`core/tensor.h`, eager autograd, CUDA-only)

@@ -1,6 +1,6 @@
 # Domain modules
 
-**Status:** Open — phase 1 built; phase 2, the build of the training parity tests, planned. Plan and report: `docs/agent/2026_10_09_DOMAIN_MODULES/`
+**Status:** Open — phases 1, 2 to be verified
 **About:** How SushiAI keeps each field of use apart from the library every field shares, so that a field can be added, built and removed without an edit to another.
 **Modules:** none
 
@@ -139,7 +139,7 @@ SushiBLAS's `SB_BUILD_TESTS` does. Each module's tests build an object library f
 | Id | Phase | State |
 | --- | --- | --- |
 | 1 | The module tree, the split of `vision/detect`, `vision/importers` and `vision/training` | built |
-| 2 | The build of the training parity tests | planned |
+| 2 | The build of the training parity tests | built |
 
 ### Work
 

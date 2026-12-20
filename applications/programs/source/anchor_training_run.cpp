@@ -46,6 +46,7 @@
 #include <SushiAI/vision/training/anchor_objective.hpp>
 #include <SushiAI/vision/training/anchor_objective_factory.hpp>
 #include <SushiAI/vision/training/anchor_training_loop.hpp>
+#include <SushiAI/train/training_step.hpp>
 #include <SushiAI/vision/training/anchor_training_step.hpp>
 
 #include "epoch_loop.hpp"
@@ -88,6 +89,11 @@ namespace SushiAI
 
         Result<RunSummary> run_anchor(ExecutionBackend& backend, PreparedRun& run)
         {
+            SA_TRY(check_update_per_batch(run));
+            SA_TRY(check_no_lifecycle(run, "the run of an anchor-based detection objective"));
+            SA_TRY(check_no_stop_request(run,
+                                         "the run of an anchor-based detection objective"));
+
             // The registry returns the interface; the step takes the type behind it.
             SA_TRY_ASSIGN(const Vision::Training::AnchorObjective objective,
                           Vision::Training::build_anchor_objective(
@@ -98,11 +104,14 @@ namespace SushiAI
                 SA_TRY(start_anchor_biases(run));
             }
 
+            Train::TrainingStepOptions step_options;
+            step_options.after_update = run.after_update;
+
             SA_TRY_ASSIGN(
                 const std::unique_ptr<Vision::Training::AnchorTrainingStep> step,
                 Vision::Training::AnchorTrainingStep::make(
                     backend, objective, run.built, run.pool, run.optimizer,
-                    std::move(run.updates)));
+                    std::move(run.updates), step_options));
 
             SA_TRY(check_start_batch(run));
             SA_TRY(step->restore_run_count(static_cast<std::size_t>(run.start.step_runs)));
@@ -144,7 +153,7 @@ namespace SushiAI
 
             RunSummary summary;
             summary.compile_count = step->training().step().compile_count();
-            summary.progress = finished_progress(run, step->run_count());
+            summary.progress = finished_progress(run, step->run_count(), run.spec.epochs);
             return summary;
         }
 

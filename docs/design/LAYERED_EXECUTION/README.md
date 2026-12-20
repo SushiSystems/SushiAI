@@ -1,8 +1,8 @@
 # Layered execution
 
-**Status:** Open — phases 1 to 5 building, not yet compiled or run; phases 6 to 8 wait on the owner's machines
+**Status:** Open — phases 1-14 to be verified
 **About:** SushiAI's share of the stack's layered execution: it leaves SushiBLAS's engine graph and trains one model over the owner's five machines.
-**Modules:** applications/programs, modules/core/execution
+**Modules:** modules/core/execution, modules/core/distribution
 
 ## Problem
 
@@ -30,6 +30,18 @@ Made on 2026-10-19.
 | SushiBLAS's engine | Keeps no graph; SushiAI records only on graphs it owns |
 | First run | YOLOv3-tiny on the five machines |
 | Order | SushiRuntime's share first, SushiBLAS's second, SushiAI's third |
+
+Added on 2026-12-19: the owner selected inline execution for phases 10 to 12 (DiLoCo local-SGD,
+error-feedback gradient compression, and collective-gated ZeRO-1 sharding) and delegated their
+design to the engineer. See [LOW_BANDWIDTH_SCALING.md](LOW_BANDWIDTH_SCALING.md).
+
+Added on 2026-12-20 by the engineer, on the owner's instruction that each topic be divided by
+subject. This topic owns `modules/core/execution` and `modules/core/distribution`. The programs,
+`sushiai_worker` among them, are `applications/programs`, which
+[TRAINING_ENGINE](../TRAINING_ENGINE/README.md) owns; a change to the cluster section of the
+training program keeps this topic's rules. Phase 11 named six compressors under one criterion and is
+split: the seam with its two dense forms stays phase 11, the low-rank and sparse forms are phase
+13, and the two momentum forms are phase 14.
 
 ## Literature review
 
@@ -316,10 +328,15 @@ makes false change in its own commit.
 | 6 | Two machines, one Linux and one Windows. Files: `docs/guides/`. Waits on: phase 5. Done when: A YOLOv3-tiny step runs across the two and the guide page shows how | planned |
 | 7 | Five machines, YOLOv3-tiny. Files: `docs/guides/`, this document. Waits on: phase 6, `sushiruntime` LAYERED_EXECUTION phase 13. Done when: The step time on five machines and on the fastest one alone are measured, with the link's time separated out, and `r_k` set from each machine's rows per second | planned |
 | 8 | Decide on worker-to-worker links. Files: this document. Waits on: phase 7. Done when: The measurements of phase 7 are written here, and the runtime's phase 14 is either opened or withdrawn | planned |
-| 9 | Work sharing through the engine: the work_sharing key of a training file goes to Engine::set_work_sharing, and the row split device_split is withdrawn. Done when: a version 6 file with time sets the engine to Time, and a shared step reaches the unshared loss on two devices. | planned |
+| 9 | Work sharing through the engine: the work_sharing key of a training file goes to Engine::set_work_sharing, and the row split device_split is withdrawn. Done when: a version 6 file with time sets the engine to Time, and a shared step reaches the unshared loss on two devices. | built |
+| 10 | DiLoCo and Streaming DiLoCo local-SGD inner loop with staggered shard sync, ordered outer pseudo-gradient average, and outer Nesterov momentum over master-star transport. Done when: two replicas on InProcessFabric run H=16 inner steps per sync deterministically with Hx fewer wire bytes | planned |
+| 11 | CompressedGradientExchange behind StepRecorder with error feedback, in its dense forms fp16 and int8_block. Done when: each converges on a parity fixture and its wire bytes are a half and about a quarter of float32's | planned |
+| 12 | ZeRO-1 optimizer state partitioning across replicas and backward-communication overlap once SushiRuntime collectives land. Done when: per-replica optimizer state memory drops by N and two-replica runs match single-machine tolerance | planned |
+| 13 | Low-rank and sparse compression under the seam of phase 11: powersgd at rank r and topk with a local residual. Done when: each converges on the parity fixture and its wire bytes match the ratio its mode states | planned |
+| 14 | Momentum compression under the seam of phase 11: demo_dct and dion. Done when: each converges on the parity fixture and its wire bytes match the ratio its mode states | planned |
 
-Phase 1 has no dependency and can land first; SushiBLAS's phase 5 waits on it. The owner chooses inline or
-waves.
+Phase 1 has no dependency and can land first; SushiBLAS's phase 5 waits on it. Phases 10 to 12
+are specified in [LOW_BANDWIDTH_SCALING.md](LOW_BANDWIDTH_SCALING.md) (inline execution).
 
 ### Work
 

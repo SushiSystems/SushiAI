@@ -29,49 +29,47 @@
 
 #include <SushiAI/optim/cosine_schedule.hpp>
 
-#include <cmath>
 #include <cstdint>
+#include <string>
+#include <SushiLog/text/text_format.hpp>
+#include <SushiLog/text/value_text.hpp>
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/status.hpp>
+#include "schedule_curves.hpp"
 
 namespace SushiAI
 {
     namespace Optim
     {
-        namespace
-        {
-            /** @brief Holds pi, the argument at which the cosine of the decay reaches -1. */
-            constexpr double K_PI = 3.14159265358979323846;
-        } // namespace
-
         double CosineSchedule::rate_at(std::int64_t iteration) const noexcept
         {
             SA_FATAL_IF(iteration < 0, "a schedule is read at iteration 0 or later; got {}",
                         iteration);
 
             if (iteration < warmup_iterations)
-            {
-                const double fraction =
-                    static_cast<double>(iteration) / static_cast<double>(warmup_iterations);
-                return base_rate * fraction;
-            }
+                return Detail::warmup_rate(base_rate, iteration, warmup_iterations);
 
             if (iteration >= total_iterations)
                 return final_rate;
 
             // warmup_iterations <= iteration < total_iterations, so the divisor is positive.
-            const double progress =
-                static_cast<double>(iteration - warmup_iterations)
-                / static_cast<double>(total_iterations - warmup_iterations);
-            const double weight = 0.5 * (1.0 + std::cos(K_PI * progress));
+            const double progress = Detail::progress_of(iteration - warmup_iterations,
+                                                        total_iterations - warmup_iterations);
 
-            return final_rate + (base_rate - final_rate) * weight;
+            return Detail::blend(final_rate, base_rate, Detail::cosine_weight(progress));
+        }
+
+        std::string CosineSchedule::describe() const noexcept
+        {
+            return SushiLog::format_text(
+                "scheduled from {}, {} warm-up iterations, cosine to {} at iteration {}",
+                SushiLog::general(base_rate, 6), warmup_iterations,
+                SushiLog::general(final_rate, 6), total_iterations);
         }
 
         Status validate_cosine_schedule(const CosineSchedule& schedule) noexcept
         {
-            SA_FAIL_IF(schedule.warmup_iterations < 0, StatusCode::InvalidDescription,
-                       "a warm-up of {} iterations is negative", schedule.warmup_iterations);
+            SA_TRY(Detail::check_warmup(schedule.warmup_iterations));
 
             SA_FAIL_IF(schedule.total_iterations < schedule.warmup_iterations,
                        StatusCode::InvalidDescription,
@@ -79,16 +77,7 @@ namespace SushiAI
                        "iterations does",
                        schedule.total_iterations, schedule.warmup_iterations);
 
-            // The comparison is false for a NaN, which is refused with the negative rates.
-            SA_FAIL_IF(!(schedule.final_rate >= 0.0), StatusCode::InvalidDescription,
-                       "a final rate of {} is negative or not a number", schedule.final_rate);
-
-            SA_FAIL_IF(schedule.final_rate > schedule.base_rate, StatusCode::InvalidDescription,
-                       "a final rate of {} is above the base rate of {}; a cosine schedule "
-                       "decays",
-                       schedule.final_rate, schedule.base_rate);
-
-            return Status();
+            return Detail::check_final_rate(schedule.final_rate, schedule.base_rate, "cosine");
         }
 
     } // namespace Optim

@@ -51,6 +51,15 @@ namespace SushiAI
             return Status();
         }
 
+        Status check_scalar_range(std::size_t held, std::size_t offset, std::size_t given) noexcept
+        {
+            SA_FAIL_IF(offset > held || given > held - offset, StatusCode::InvalidDescription,
+                       "This step-scalar buffer holds {} slots but {} values were written from "
+                       "slot {}",
+                       held, given, offset);
+            return Status();
+        }
+
         Result<StepScalars> StepScalars::make(SushiBLAS::Engine& engine, std::size_t count) noexcept
         {
             SA_FAIL_IF(count == 0, StatusCode::InvalidDescription,
@@ -77,6 +86,15 @@ namespace SushiAI
             SA_FATAL_IF(!checked.is_ok(), "{}", checked.message());
 
             for (std::size_t i = 0; i < count_; ++i) data_[i] = values[i];
+        }
+
+        void StepScalars::write_at(std::size_t offset,
+                                   SushiRuntime::span<const float> values) noexcept
+        {
+            const Status checked = check_scalar_range(count_, offset, values.size());
+            SA_FATAL_IF(!checked.is_ok(), "{}", checked.message());
+
+            for (std::size_t i = 0; i < values.size(); ++i) data_[offset + i] = values[i];
         }
 
     } // namespace Optim

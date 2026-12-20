@@ -43,8 +43,13 @@
 #include <SushiAI/graph/step_recorder.hpp>
 #include <SushiAI/graph/step_recording.hpp>
 #include <SushiAI/optim/gradient_clip.hpp>
+#include <SushiAI/optim/gradient_transform_chain.hpp>
 #include <SushiAI/optim/loss_scaler.hpp>
+#include <SushiAI/optim/parameter_group.hpp>
+#include <SushiAI/optim/parameter_slot.hpp>
 #include <SushiAI/optim/run_state.hpp>
+#include <SushiAI/optim/run_state_keeper.hpp>
+#include <SushiAI/shape/shape.hpp>
 
 namespace SushiAI
 {
@@ -79,34 +84,12 @@ namespace SushiAI
         };
 
         /**
-         * @struct ParameterSlot
-         * @brief One parameter and its gradient, as the optimizer sees them.
-         *
-         * Tensors by value: a @c SushiBLAS::Tensor is a handle that shares its
-         * Storage, so a copy costs a reference-count bump and removes any
-         * dependence on where the pool keeps its map entries.
+         * @brief Checks that each slot names one of @p group_count groups.
+         * @return Success, or InvalidDescription naming the first slot whose group_id is not
+         *         below @p group_count.
          */
-        struct ParameterSlot
-        {
-            /** @brief The parameter's dotted name, e.g. "0.weight". */
-            std::string name;
-
-            /** @brief The parameter itself; updated in place. */
-            SushiBLAS::Tensor parameter;
-
-            /** @brief Its gradient, rewritten by every step. */
-            SushiBLAS::Tensor gradient;
-
-            /** @brief Whether weight decay applies; an optimizer's decay_all overrides false. */
-            bool decays = true;
-        };
-
-        /**
-         * @brief Checks that each slot's parameter and gradient agree and hold a real float.
-         * @param slots The slots to check, in the order they will be updated.
-         * @return Success, or an InvalidDescription status naming the first failing slot.
-         */
-        [[nodiscard]] Status validate_slots(SushiRuntime::span<const ParameterSlot> slots) noexcept;
+        [[nodiscard]] Status check_slot_groups(SushiRuntime::span<const ParameterSlot> slots,
+                                               std::size_t group_count) noexcept;
 
         /**
          * @brief Checks that @p rate is a step size an update can use.
@@ -118,7 +101,7 @@ namespace SushiAI
          * @class Optimizer
          * @brief Common base class providing parameter update recording and lifecycle hooks.
          */
-        class Optimizer : public Graph::StepRecorder
+        class Optimizer : public Graph::StepRecorder, public RunStateKeeper
         {
             public:
                 ~Optimizer() override = default;
@@ -143,8 +126,15 @@ namespace SushiAI
                 /** @brief How many parameters this optimizer updates. */
                 std::size_t parameter_count() const noexcept { return parameters_.size(); }
 
-                /** @brief How many updates have been applied; 0 before the first step(). */
-                std::uint64_t step_count() const noexcept { return step_; }
+                /**
+                 * @brief How many updates have been applied; 0 before the first step().
+                 *
+                 * A part of another optimizer reports the count of the whole.
+                 */
+                std::uint64_t step_count() const noexcept
+                {
+                    return whole_ == nullptr ? step_ : whole_->step_count();
+                }
 
                 /** @brief Returns the name a training file and a checkpoint give this type. */
                 [[nodiscard]] virtual std::string_view type_name() const noexcept = 0;
@@ -170,6 +160,18 @@ namespace SushiAI
                  */
                 [[nodiscard]] Status restore_scalars(SushiRuntime::span<const StateScalar> scalars) noexcept;
 
+                /** @brief Appends what run_state() lists to @p state. */
+                [[nodiscard]] Status append_run_state(RunState& state) noexcept final;
+
+                /**
+                 * @brief Restores the scalars of run_state() from a listing of a whole run.
+                 * @param scalars May also hold the scalars of other keepers, which are left.
+                 * @return Incompatible, naming the scalar, for one of run_state() that is
+                 *         missing or of the other kind.
+                 */
+                [[nodiscard]] Status restore_run_scalars(
+                    SushiRuntime::span<const StateScalar> scalars) noexcept final;
+
                 /** @brief Returns the step size the next update applies. */
                 [[nodiscard]] virtual double learning_rate() const noexcept = 0;
 
@@ -186,6 +188,9 @@ namespace SushiAI
                     return parameters_;
                 }
 
+                /** @brief The groups the slots name by group_id; never empty. */
+                const std::vector<ParameterGroup>& groups() const noexcept { return groups_; }
+
                 /**
                  * @brief Attaches a gradient loss scaler to this optimizer.
                  * @param scaler Loss scaler to attach, or nullptr to detach.
@@ -201,8 +206,8 @@ namespace SushiAI
                  * @brief Clips every later update to a global gradient norm of @p max_norm.
                  * @pre No step has recorded this optimizer's update yet; a later call is fatal.
                  * @return Success, or InvalidDescription for a norm that is not positive and
-                 *         finite, for a separate update kernel, for no parameter, or for
-                 *         gradients of more than one element type; or the allocation's failure.
+                 *         finite, for a separate update kernel, for no parameter, for gradients
+                 *         of more than one element type, or for a clip already enabled.
                  */
                 [[nodiscard]] Status enable_gradient_clip(double max_norm) noexcept;
 
@@ -214,7 +219,22 @@ namespace SushiAI
                 void set_clip_norm(double max_norm) noexcept;
 
                 /** @brief The clip of this optimizer's gradients, or null when it has none. */
-                const GradientClip* gradient_clip() const noexcept { return clip_.get(); }
+                const GradientClip* gradient_clip() const noexcept { return clip_; }
+
+                /**
+                 * @brief Appends @p transform to the rewrites of the gradients before the update.
+                 * @pre No step has recorded this optimizer's update yet; a later call is fatal.
+                 * @return Success, or InvalidDescription for a null transform and for one added
+                 *         behind enable_gradient_clip(), whose clip is the last stage.
+                 */
+                [[nodiscard]] Status add_gradient_transform(
+                    std::unique_ptr<GradientTransform> transform) noexcept;
+
+                /** @brief The rewrites of the gradients, in the order they are recorded. */
+                const GradientTransformChain& gradient_transforms() const noexcept
+                {
+                    return transforms_;
+                }
 
                 /**
                  * @brief Refreshes this step's numbers into device memory.
@@ -242,12 +262,32 @@ namespace SushiAI
 
             protected:
                 /**
-                 * @brief Stores the backend and the slots; checks nothing.
+                 * @brief Stores the backend, the slots and their groups; checks nothing.
                  * @param backend Runs the update of step(); must outlive the optimizer.
-                 * @pre validate_slots(parameters) has returned success.
+                 * @param groups As resolve_parameter_groups() returned them.
+                 * @pre validate_slots(parameters) and check_slot_groups(parameters,
+                 *      groups.size()) have returned success.
                  */
-                Optimizer(ExecutionBackend& backend,
-                          std::vector<ParameterSlot> parameters) noexcept;
+                Optimizer(ExecutionBackend& backend, std::vector<ParameterSlot> parameters,
+                          std::vector<ParameterGroup> groups) noexcept;
+
+                /** @brief Returns the step size the next update of group @p group applies. */
+                [[nodiscard]] double group_learning_rate(std::size_t group) const noexcept;
+
+                /**
+                 * @brief Returns the weight decay the next update of group @p group applies.
+                 * @param fallback The optimizer's own weight decay, kept unless the group
+                 *                 overrides it.
+                 */
+                [[nodiscard]] double group_weight_decay(std::size_t group,
+                                                        double fallback) const noexcept;
+
+                /**
+                 * @brief Returns whether the update of @p slot applies weight decay.
+                 * @param decay_all The optimizer's option that decays every slot.
+                 */
+                [[nodiscard]] bool slot_decays(const ParameterSlot& slot,
+                                               bool decay_all) const noexcept;
 
                 /**
                  * @brief Records one update for every parameter; the subclass's job.
@@ -260,7 +300,7 @@ namespace SushiAI
                 virtual std::size_t record_update(SushiBLAS::TaskRecorder& recorder) = 0;
 
                 /**
-                 * @brief Records loss scaler screens followed by parameter updates.
+                 * @brief Records the loss scaler's screens and total, the clip, then the updates.
                  * @param recorder The recorder the tasks are added to.
                  * @return Total number of device tasks recorded, or the failure of the recording.
                  */
@@ -289,15 +329,16 @@ namespace SushiAI
                 float inverse_loss_scale() const noexcept;
 
                 /**
-                 * @brief Returns pointer to device non-finite count buffer, or nullptr.
-                 * @return Pointer to per-parameter non-finite gradient counts.
+                 * @brief Returns the one-element count of the step's non-finite gradient elements.
+                 * @return The loss scaler's int64 total, or null when no scaler is attached; an
+                 *         update that reads it declares the read and skips on a non-zero count.
                  */
-                const std::int64_t* gradient_gate() const noexcept;
+                const SushiBLAS::Tensor* step_overflow() const noexcept;
 
                 /**
                  * @brief Returns the one-element factor an update multiplies its gradient by.
-                 * @return The clip's scale, of the gradients' element type, or null when no
-                 *         clip is enabled; an update that reads it declares the read.
+                 * @return The factor of the last gradient transform, of the gradients' element
+                 *         type, or null when it states none; an update that reads it declares it.
                  */
                 const SushiBLAS::Tensor* clip_scale() const noexcept;
 
@@ -314,15 +355,53 @@ namespace SushiAI
                 /** @brief Bumps the step counter; call once per step(). */
                 void advance() noexcept { ++step_; }
 
+                /**
+                 * @brief Makes @p part a part of this optimizer, from which it then reads the
+                 *        step count, the loss scale, the overflow flag and the clip factor.
+                 * @return Success, or InvalidDescription for a part that has a loss scaler or
+                 *         a gradient transform, has stepped, or is already held elsewhere.
+                 */
+                [[nodiscard]] Status attach_part(Optimizer& part) noexcept;
+
+                /**
+                 * @brief Records the update of @p part; may throw as record_update() does.
+                 * @pre attach_part(part) has returned success.
+                 */
+                std::size_t record_part(Optimizer& part, SushiBLAS::TaskRecorder& recorder);
+
+                /**
+                 * @brief Writes this step's scalars of @p part into device memory.
+                 * @pre attach_part(part) has returned success.
+                 */
+                void write_part_scalars(Optimizer& part);
+
+                /**
+                 * @brief Appends the state tensors of @p part; may throw as
+                 *        append_state_tensors() does.
+                 * @pre attach_part(part) has returned success.
+                 */
+                void append_part_state(Optimizer& part, std::vector<StateTensor>& tensors);
+
             private:
                 ExecutionBackend* backend_;
                 std::vector<ParameterSlot> parameters_;
+
+                /// @brief The groups the slots name by group_id; never empty.
+                std::vector<ParameterGroup> groups_;
                 std::uint64_t step_ = 0;
                 bool in_compiled_step_ = false;
                 LossScaler* scaler_ = nullptr;
 
-                /// @brief The global-norm clip; null until enable_gradient_clip() succeeds.
-                std::unique_ptr<GradientClip> clip_;
+                /// @brief The rewrites of the gradients, recorded ahead of the update.
+                GradientTransformChain transforms_;
+
+                /// @brief The clip the last transform holds; null until enable_gradient_clip().
+                GradientClip* clip_ = nullptr;
+
+                /// @brief The factor the last transform hands the update kernel, or null.
+                const SushiBLAS::Tensor* update_scale_ = nullptr;
+                /// @brief The optimizer this one is a part of, or null.
+                const Optimizer* whole_ = nullptr;
         };
 
     } // namespace Optim

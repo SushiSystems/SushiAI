@@ -14,13 +14,17 @@ backend makes, seals them there and replays them, so `compile_count()` is 1 befo
 `StepRecording`, which hands out the SushiBLAS task recorder and, on a backend that has one, the
 SushiRuntime recorder of the graph; `StepRecording(tasks, nullptr)` holds the task recorder
 alone, for a host backend, and its `graph()` stops the process. `StateID` names model state
-across graphs, and `Traced` carries a traced value or the failure that stopped the trace.
+across graphs, and `Traced` carries a traced value or the failure that stopped the trace. The
+module reads the three values of a training file that configure its passes: `precision`, `fusion`
+and `rematerialise`.
 
 ## Depends on
 
-The module declares `failure`, `dtype`, `shape`, `ops`, `seam`, `execution`, `allocation` as a
-public dependency; `compiled_step.hpp` and `fusion_selector.hpp` include `execution_backend.hpp`. It names `profile` privately, for the `compile` zones of `compiled_step.cpp`,
-and SushiProfiler with it; no header of the module includes either.
+The module declares `failure`, `dtype`, `shape`, `ops`, `seam`, `execution`, `allocation` and
+`config` as a public dependency; `compiled_step.hpp` and `fusion_selector.hpp` include
+`execution_backend.hpp`, and the three section headers include `config/value.hpp`. It names
+`profile` privately, for the `compile` zones of `compiled_step.cpp`, and SushiProfiler with it;
+no header of the module includes either.
 
 ## Public entry points
 
@@ -34,6 +38,7 @@ Each header is named by its include path under `include/`.
 | `SushiAI/graph/compiled_step.hpp` | `CompiledStep`, with its `compile` and `run`, and `check_compilable` |
 | `SushiAI/graph/dropout_mask.hpp` | `splitmix64_at`, `dropout_site_seed` |
 | `SushiAI/graph/fusion.hpp` | `FusedForm`, `fused_form_name`, `fused_form_from_name`, `fused_form_op`, `fused_form_of`, `FusionDecline`, `FusionOptions`, `FusedSubtree`, `DeclinedFusion`, `FusionReport`, `fuse` |
+| `SushiAI/graph/fusion_section.hpp` | `K_FUSION_SECTION`, `FusionSection`, with its `options`, `read_fusion_section` |
 | `SushiAI/graph/fusion_selector.hpp` | `FusionQuery`, `FusionChoice`, `FusionSelector`, `DeviceFusionSelector`, with `for_backend(const ExecutionBackend&)`, `FusionSelection` |
 | `SushiAI/graph/host_evaluator.hpp` | `HostEvaluator`, `host_evaluates` |
 | `SushiAI/graph/ir.hpp` | `ValueID`, `NodeID`, `Lifetime`, `lifetime_name`, `is_persistent`, `Attributes`, `TensorLayout`, `Value`, `Node`, `Graph` |
@@ -41,8 +46,10 @@ Each header is named by its include path under `include/`.
 | `SushiAI/graph/node_range.hpp` | `NodeRange`, `check_node_range` |
 | `SushiAI/graph/memory_plan.hpp` | `ArenaID`, `K_NO_ARENA`, `Arena`, `Placement`, `PlanOptions`, `MemoryPlan` |
 | `SushiAI/graph/precision.hpp` | `PrecisionQuery`, `PrecisionChoice`, `PrecisionPolicy`, `UniformPrecisionPolicy`, `MixedPrecisionPolicy`, `narrows_under_mixed_precision` |
+| `SushiAI/graph/precision_section.hpp` | `K_PRECISION_SECTION`, `K_FP32_PRECISION`, `K_FP16_PRECISION`, `PrecisionSection`, `read_precision_section`, `precision_name`, `make_precision_policy` |
 | `SushiAI/graph/in_memory_precision_policy.hpp` | `InMemoryPrecisionPolicy` |
 | `SushiAI/graph/rematerialise.hpp` | `rematerialise_im2col` |
+| `SushiAI/graph/rematerialise_section.hpp` | `K_REMATERIALISE_SECTION`, `K_REMATERIALISE_IM2COL`, `K_REMATERIALISE_OFF`, `read_rematerialise_section` |
 | `SushiAI/graph/replay_prelude.hpp` | `ReplayPrelude` |
 | `SushiAI/graph/state_id.hpp` | `StateID`, `K_NO_STATE`, `StateIdentity` |
 | `SushiAI/graph/step_recorder.hpp` | `StepRecorder`, `StepRecorderList` |
@@ -71,6 +78,33 @@ Each header is named by its include path under `include/`.
 | `SushiAI/graph/lowering/spatial.hpp` | `K_SPATIAL_LOWERINGS` |
 | `SushiAI/graph/lowering/unlowered.hpp` | `K_UNLOWERED` |
 | `SushiAI/graph/permuted_copy.hpp` | `PermutedCopy`, `CopyAxis`, `K_COPY_AXES`, `is_axis_permutation`, `inverse_axis_permutation`, `permutation_of`, `plan_permuted_copy` |
+
+## The values of a training file
+
+A training file of version 7 may state `precision`, `fusion` and `rematerialise`.
+`Config::parse_train` carries each as the file states it, and the three readers here turn it
+into what a pass takes. Each reads a null value, which is what a file without the key holds, as
+the default of its pass.
+
+| Key | Accepts | Reads as |
+| --- | --- | --- |
+| `precision` | `"fp32"`, `"fp16"`, or an object with `type` and, optionally, `loss_scaling` | A `PrecisionSection`: the low type, unset for `fp32` and `DType::Half` for `fp16`, and the `loss_scaling` member as stated |
+| `fusion` | A boolean, or an object with `enabled` and `disabled` | A `FusionSection`: whether the pass runs, and the forms it leaves unmatched |
+| `rematerialise` | `"im2col"` or `"off"` | Whether `rematerialise_im2col` runs |
+
+`make_precision_policy` returns a null pointer for a section with no low type and a
+`MixedPrecisionPolicy` over the low type otherwise. `precision_name` gives the name a file spells
+the section's precision with. The `loss_scaling` member is not read here:
+`Optim::read_loss_scaling` reads it, and `modules/core/optim/README.md` says what it accepts.
+
+An entry of `disabled` is a name as `fused_form_name` spells it, `gemm+bias+relu` for one. A name
+that is no fused form, `none` included, and a form named twice are each `InvalidDescription`
+naming the entry by its index. `FusionSection::options` returns `FusionOptions` whose `disabled`
+views the section, so the section outlives the pass that reads them.
+
+A value of another kind, a key an object does not have, and a name this build does not know are
+each `InvalidDescription`. `"bf16"` and `"fp8"` are such names, `stochastic_rounding` is such a
+key, and `"checkpoint"` is such a value of `rematerialise`.
 
 ## Seams for tests without a device
 

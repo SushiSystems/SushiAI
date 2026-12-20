@@ -1,8 +1,8 @@
 # Profiling
 
-**Status:** Open — phases 1 to 5 planned, code not yet written; phase 6 waits on their build
+**Status:** Open — phases 1-6 to be verified
 **About:** How SushiAI measures where a training step and an inference batch spend their time, through SushiProfiler alone, down to the IR node each kernel belongs to.
-**Modules:** modules/layers/train, modules/vision/training
+**Modules:** modules/core/profile, modules/core/profile_records
 
 ## Problem
 
@@ -52,11 +52,11 @@ A record of one profiled run answers three questions:
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | The `profile` module, its options and the SushiProfiler package | planned |
-| 2 | Zones and periods in training, inference, compilation and the eager session; the library's own timing removed | planned |
-| 3 | Graph labels and node origins from lowering | planned |
-| 4 | The programs' `--profile` session and `sa profile` | planned |
-| 5 | SushiRuntime and SushiBLAS consumed as packages | planned |
+| 1 | The `profile` module, its options and the SushiProfiler package | built |
+| 2 | Zones and periods in training, inference, compilation and the eager session; the library's own timing removed | built |
+| 3 | Graph labels and node origins from lowering | built |
+| 4 | The programs' `--profile` session and `sa profile` | built |
+| 5 | SushiRuntime and SushiBLAS consumed as packages | built |
 | 6 | Where a YOLOv5n step goes, written up from two records | planned |
 
 ## Open questions

@@ -219,6 +219,28 @@ TEST_F(Medium_TrainingStep, PerStepKeepsTheOptimizerOutOfThePlan)
     EXPECT_EQ(step->step().run_count(), 2u);
 }
 
+/** @brief Tests that a Deferred step neither records nor steps the optimizer. */
+TEST_F(Medium_TrainingStep, DeferredLeavesTheUpdateToTheOwnerOfTheStep)
+{
+    ClassifierParts parts;
+    parts.prepare(backend());
+    ASSERT_TRUE(parts.ready);
+
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::SGD> optimizer,
+                            Optim::SGD::make(backend(), parts.slots, Optim::SGDOptions{}));
+    TrainingStepOptions options;
+    options.optimizer_placement = OptimizerPlacement::Deferred;
+
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<TrainingStep> step,
+        TrainingStep::make(backend(), parts.built.graph, *parts.pool, *optimizer, {}, options));
+    SA_EXPECT_OK(step->run());
+
+    EXPECT_FALSE(step->optimizer_is_in_plan());
+    EXPECT_FALSE(optimizer->is_in_compiled_step());
+    EXPECT_EQ(optimizer->step_count(), 0u);
+}
+
 /** @brief Tests that the default step records the optimizer into its plan. */
 TEST_F(Medium_TrainingStep, TheDefaultStepHoldsTheOptimizerInThePlan)
 {
@@ -267,6 +289,26 @@ TEST_F(Medium_TrainingStep, OneRunOfTheDefaultStepCountsOnce)
 
     SA_EXPECT_OK(step->run());
     EXPECT_EQ(step->step().run_count(), 1u);
+}
+
+/** @brief Tests that a step whose run applies the update refuses an update of its own. */
+TEST_F(Medium_TrainingStep, AnUpdateApartFromTheRunIsRefused)
+{
+    ClassifierParts parts;
+    parts.prepare(backend());
+    ASSERT_TRUE(parts.ready);
+
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::SGD> optimizer,
+                            Optim::SGD::make(backend(), parts.slots, Optim::SGDOptions{}));
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<TrainingStep> step,
+        TrainingStep::make(backend(), parts.built.graph, *parts.pool, *optimizer, {}));
+    SA_EXPECT_OK(step->run());
+
+    SA_EXPECT_FAILURE(step->update(), StatusCode::InvalidDescription,
+                      "No batch of this training step waits for an update");
+    EXPECT_EQ(step->pending(), 0u);
+    EXPECT_EQ(optimizer->step_count(), 1u);
 }
 
 /** @brief Tests that a host stage splits the step and the host work runs once between parts. */
@@ -389,5 +431,25 @@ TEST_F(Medium_TrainingStep, AfterUpdateIsRefusedBesideAPerStepOptimizer)
     SA_EXPECT_FAILURE(TrainingStep::make(backend(), parts.built.graph, *parts.pool, *optimizer,
                                          {}, options),
                       StatusCode::InvalidDescription, "after_update", "InPlan");
+    EXPECT_EQ(after.records, 0);
+}
+
+/** @brief Tests that after_update is refused beside an optimizer the step does not record. */
+TEST_F(Medium_TrainingStep, AfterUpdateIsRefusedBesideADeferredOptimizer)
+{
+    ClassifierParts parts;
+    parts.prepare(backend());
+    ASSERT_TRUE(parts.ready);
+
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::SGD> optimizer,
+                            Optim::SGD::make(backend(), parts.slots, Optim::SGDOptions{}));
+    OrderProbe after(*optimizer);
+    TrainingStepOptions options;
+    options.optimizer_placement = OptimizerPlacement::Deferred;
+    options.after_update = &after;
+
+    SA_EXPECT_FAILURE(TrainingStep::make(backend(), parts.built.graph, *parts.pool, *optimizer,
+                                         {}, options),
+                      StatusCode::InvalidDescription, "after_update", "Deferred");
     EXPECT_EQ(after.records, 0);
 }

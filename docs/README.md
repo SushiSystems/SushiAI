@@ -14,6 +14,8 @@ the manual.
 | [Models and packaging](architecture/MODELS_AND_PACKAGING.md) | The model file, its driver, the registries, checkpoints and packaging |
 | [CLI guide](guides/CLI_GUIDE.md) | The `sa` commands that build, test, run and diagnose |
 | [Running models](guides/RUNNING_MODELS.md) | `sushiai train`, `inference`, `import`, `export` and `tokenize` |
+| [Finding a learning rate](guides/FINDING_A_LEARNING_RATE.md) | `sushiai lr-find`: the sweep, what it prints and what it leaves out |
+| [Inspecting a model and a run](guides/INSPECTING_A_RUN.md) | `sushiai inspect`: a model's state, and the graph and the bytes of a run before it starts |
 | [Profiling a run](guides/PROFILING.md) | `--profile` on `train` and `inference`, what a record holds and `sa profile` |
 | [Demo](guides/DEMO.md) | What `sa demo mlp` prints and what each number means |
 | [Integration guide](guides/INTEGRATION.md) | Consuming SushiAI from another CMake project |

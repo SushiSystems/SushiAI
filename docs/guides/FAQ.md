@@ -152,8 +152,6 @@ its GEMM under mixed precision. Section 5.3 of the
 `sa backlog list` prints the open work, the log-softmax and `K_NLL_LOSS` fusions and bfloat16
 among it. [Known issues](../backlog/README.md) records what behaves wrongly or narrowly today:
 
-- In mixed precision an overflowed gradient skips that parameter's update only; the other
-  parameters still step.
 - `gradcheck` cannot verify a mixed-precision graph. Check the rule in FLOAT64.
 - NVIDIA Pascal GPUs (GTX 1060, compute capability 6.1) fail when the OpenCL loader ingests
   SPIR-V. The workaround is to set `ONEAPI_DEVICE_SELECTOR` to `opencl:cpu`.

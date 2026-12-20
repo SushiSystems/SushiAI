@@ -104,8 +104,9 @@ an exception SushiBLAS throws while recording comes back as a status, and it
 annotates a refusal with the operation's name and the node id.
 
 Two `static_assert`s in `all.hpp` close the table against `Ops::K_ALL`: every
-identity has exactly one row or is listed in `K_UNLOWERED`, never both, and
-the two lists together are as long as `K_ALL`. Adding an operation is a
+identity has exactly one row, is listed in `K_UNLOWERED`, or is declared with
+`Ops::step_op` as a task a step records beside the graph, never two of the
+three, and the three sets together are as long as `K_ALL`. Adding an operation is a
 function in its domain's `.cpp` and a row in that domain's header. Adding a
 domain is one include and one `concat_lowerings` argument in `all.hpp`.
 

@@ -57,9 +57,11 @@
 #include <SushiAI/nn/model_graph.hpp>
 #include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/optim/cosine_schedule.hpp>
+#include <SushiAI/optim/cosine_schedule_section.hpp>
 #include <SushiAI/optim/rate_schedule.hpp>
 #include <SushiAI/optim/sgd.hpp>
 #include <SushiAI/optim/step_schedule.hpp>
+#include <SushiAI/optim/step_schedule_section.hpp>
 #include <SushiAI/train/buffer_update_recorder.hpp>
 #include <SushiAI/train/steps.hpp>
 #include <SushiAI/train/trainer.hpp>
@@ -292,12 +294,13 @@ TEST_F(Medium_AnchorTrainingLoop, EachUpdateTakesTheRateOfItsIteration)
 {
     ASSERT_NE(step_, nullptr);
     const Data::MaterialisedDataset dataset = make_dataset(K_BATCHES, K_BATCH, truth_roles());
-    const Optim::RateSchedule schedule = make_halving_schedule();
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::RateSchedule> schedule,
+                            Optim::make_rate_schedule(make_halving_schedule()));
 
     std::vector<AnchorProgress> seen;
     AnchorLoopOptions options;
     options.epochs = 2;
-    options.schedule = &schedule;
+    options.schedule = schedule.get();
     options.on_update = [&seen](const AnchorProgress& progress) { seen.push_back(progress); };
 
     SA_ASSERT_OK_AND_ASSIGN(const AnchorRunReport report,
@@ -327,12 +330,13 @@ TEST_F(Medium_AnchorTrainingLoop, ACosineScheduleSetsTheRateOfEachUpdate)
     cosine.base_rate = 0.1;
     cosine.total_iterations = 6;
     cosine.final_rate = 0.01;
-    const Optim::RateSchedule schedule = cosine;
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::RateSchedule> schedule,
+                            Optim::make_rate_schedule(cosine));
 
     std::vector<AnchorProgress> seen;
     AnchorLoopOptions options;
     options.epochs = 2;
-    options.schedule = &schedule;
+    options.schedule = schedule.get();
     options.on_update = [&seen](const AnchorProgress& progress) { seen.push_back(progress); };
 
     SA_ASSERT_OK_AND_ASSIGN(const AnchorRunReport report,

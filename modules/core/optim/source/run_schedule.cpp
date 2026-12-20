@@ -29,7 +29,7 @@
 
 #include <SushiAI/optim/run_schedule.hpp>
 
-#include <utility>
+#include <memory>
 
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/optim/rate_schedule_section.hpp>
@@ -38,11 +38,11 @@ namespace SushiAI
 {
     namespace Optim
     {
-        Result<std::optional<RateSchedule>> read_rate_schedule(
+        Result<std::unique_ptr<RateSchedule>> read_rate_schedule(
             const Config::Value& schedule, const Config::Value& optimizer_attributes) noexcept
         {
             if (schedule.is_null())
-                return std::optional<RateSchedule>();
+                return std::unique_ptr<RateSchedule>();
 
             SA_FAIL_IF(optimizer_attributes.has(K_LEARNING_RATE_KEY),
                        StatusCode::InvalidDescription,
@@ -50,14 +50,15 @@ namespace SushiAI
                        "A file with a schedule states the rate there; remove optimizer '{}'",
                        K_LEARNING_RATE_KEY, K_LEARNING_RATE_KEY);
 
-            SA_TRY_ASSIGN(RateSchedule read, read_rate_schedule_section(schedule));
+            SA_TRY_ASSIGN(std::unique_ptr<RateSchedule> read,
+                          read_rate_schedule_section(schedule));
 
             // The comparison is false for a NaN and for the 0 a key left out leaves.
-            const double base_rate = base_rate_of(read);
+            const double base_rate = read->base_rate();
             SA_FAIL_IF(!(base_rate > 0.0), StatusCode::InvalidDescription,
                        "schedule 'base_rate' must be stated and above zero; got {}", base_rate);
 
-            return std::optional<RateSchedule>(std::move(read));
+            return read;
         }
 
     } // namespace Optim

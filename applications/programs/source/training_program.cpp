@@ -37,21 +37,20 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <variant>
 #include <SushiAI/SushiAI.hpp>
 #include <SushiAI/execution/runtime_backend.hpp>
+#include <SushiAI/io/checkpoint.hpp>
 #include <SushiAI/io/run_checkpoint.hpp>
-#include <SushiAI/optim/cosine_schedule.hpp>
 #include <SushiAI/optim/rate_schedule.hpp>
 #include <SushiAI/optim/run_schedule.hpp>
-#include <SushiAI/optim/step_schedule.hpp>
+#include <SushiAI/optim/evaluation_weights.hpp>
 #include <SushiAI/profile/profile.hpp>
 #include <SushiBLAS/core/version.hpp>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiLog/text/text_format.hpp>
-#include <SushiLog/text/value_text.hpp>
 #include "cluster_training.hpp"
 #include "registries.hpp"
+#include "run_header_text.hpp"
 #include "run_preparation.hpp"
 #include "run_start.hpp"
 #include "training_setup.hpp"
@@ -63,47 +62,13 @@ namespace SushiAI
     {
         namespace
         {
-            /** @brief Returns what the header prints for a step schedule. */
-            [[nodiscard]] std::string describe_schedule(const Optim::StepSchedule& schedule)
-            {
-                return SushiLog::format_text("scheduled from {}, {} warm-up iterations, {} steps",
-                                               SushiLog::general(schedule.base_rate, 6),
-                                               schedule.warmup_iterations,
-                                               schedule.steps.size());
-            }
-
-            /** @brief Returns what the header prints for a cosine schedule. */
-            [[nodiscard]] std::string describe_schedule(const Optim::CosineSchedule& schedule)
-            {
-                return SushiLog::format_text(
-                    "scheduled from {}, {} warm-up iterations, cosine to {} at iteration {}",
-                    SushiLog::general(schedule.base_rate, 6), schedule.warmup_iterations,
-                    SushiLog::general(schedule.final_rate, 6),
-                    schedule.total_iterations);
-            }
-
             /** @brief Returns what the header prints for the rate of the run. */
             [[nodiscard]] std::string describe_rate(const Optim::RateSchedule* schedule)
             {
                 if (schedule == nullptr)
                     return "the optimizer's own";
 
-                return std::visit([](const auto& held)
-                {
-                    return describe_schedule(held);
-                }, *schedule);
-            }
-
-            /** @brief Returns how many learnable scalars the parameters of @p state hold. */
-            [[nodiscard]] std::int64_t learnable_scalars(const NN::ModelState& state)
-            {
-                std::int64_t total = 0;
-                for (const NN::StateEntry& entry : state.entries())
-                {
-                    if (entry.kind == NN::StateKind::Parameter)
-                        total += entry.shape.num_elements();
-                }
-                return total;
+                return schedule->describe();
             }
 
             /**
@@ -135,10 +100,12 @@ namespace SushiAI
              * @brief Runs the whole training file on @p backend.
              * @param cluster_training Trains a file with a cluster section; a file without one
              *        never calls it.
+             * @param stop Asked behind each update whether the run ends; null never ends it.
              */
             [[nodiscard]] Result<TrainingOutcome> train_file(
                 std::string_view origin, const Config::TrainSpec& spec,
-                ExecutionBackend& backend, const ClusterTraining& cluster_training)
+                ExecutionBackend& backend, const ClusterTraining& cluster_training,
+                const StopRequest* stop)
             {
                 SA_TRY(Config::check_start(spec, origin));
                 SA_TRY(prepare_checkpoint_folder(spec));
@@ -151,7 +118,7 @@ namespace SushiAI
 
                 SA_TRY_ASSIGN(const Registries registries, compose_registries());
 
-                // A cluster's master runs no graph, so its pool holds the results the exchange writes.
+                // A cluster's master runs no graph; its pool holds the results the exchange writes.
                 const SetupScope scope =
                     spec.cluster.is_null() ? SetupScope::Step : SetupScope::Results;
                 SA_TRY_ASSIGN(const std::unique_ptr<RunBuild> build,
@@ -174,7 +141,7 @@ namespace SushiAI
                           << SushiLog::format_text(
                                  "Model      : {} ({} layers, {} learnable scalars)\n",
                                  spec.model_path.string(), model.size(),
-                                 learnable_scalars(setup.state()))
+                                 learnable_scalars(setup.state().entries()))
                           << SushiLog::format_text("Weights    : {}\n", describe_start(spec))
                           << SushiLog::format_text("Objective  : {}\n", setup.objective().name())
                           << SushiLog::format_text("Data       : {} ({} x {})\n",
@@ -182,11 +149,17 @@ namespace SushiAI
                                                      dataset.batch_size())
                           << SushiLog::format_text("Optimizer  : {}\n", spec.optimizer_type)
                           << SushiLog::format_text("Rate       : {}\n", describe_rate(schedule))
+                          << SushiLog::format_text("Update     : {}\n",
+                                                     describe_update(spec.grad_accum_steps))
+                          << SushiLog::format_text("Average    : {}\n",
+                                                     build->average_description())
                           << SushiLog::format_text(
                                  "Graph      : {} IR nodes over {} values\n",
                                  built.graph.node_count(), built.graph.value_count())
                           << SushiLog::format_text("Sharing    : {}\n",
                                                      Config::work_sharing_name(spec.work_sharing))
+                          << SushiLog::format_text("Precision  : {}\n",
+                                                     setup.controls().describe())
                           << SushiLog::format_text("Seed       : {}\n", start.seed)
                           << SushiLog::format_text("Schedule   : {} epochs\n\n", spec.epochs);
 
@@ -196,6 +169,17 @@ namespace SushiAI
                            "'{}' states 'checkpoint_every' and a 'cluster' section; a cluster run "
                            "writes its checkpoint at the end only",
                            origin);
+                SA_FAIL_IF(!spec.cluster.is_null() && build->averaged_weights() != nullptr,
+                           StatusCode::Unsupported,
+                           "'{}' states 'ema' and a 'cluster' section; a cluster run keeps no "
+                           "weight average",
+                           origin);
+                SA_FAIL_IF(!spec.cluster.is_null() && (spec.save_on_signal || stop != nullptr),
+                           StatusCode::Unsupported,
+                           "'{}' states 'save_on_signal' and a 'cluster' section; a cluster run "
+                           "writes its checkpoint at the end only",
+                           origin);
+                prepared.stop = stop;
 
                 // A file with a cluster section trains over its replicas; see cluster_training.hpp.
                 const SushiRuntime::span<const Optim::ParameterSlot> slots(
@@ -213,17 +197,36 @@ namespace SushiAI
 
                 SA_FAIL_IF(summary.compile_count != 1, StatusCode::InvalidDescription,
                            "the step was compiled {} times", summary.compile_count);
+                if (summary.interrupted)
+                    std::cout << SushiLog::format_text(
+                        "interrupted: a resumed run goes on at batch {} of epoch {}\n",
+                        summary.progress.batch, summary.progress.epoch);
 
                 if (!spec.checkpoint.empty())
                 {
                     {
                         SA_ZONE("io", "checkpoint");
                         SA_TRY(IO::save_run_checkpoint(spec.checkpoint, setup.state(), optimizer,
-                                                       summary.progress));
+                                                       summary.progress, prepared.keepers));
                     }
-                    std::cout << SushiLog::format_text("wrote {} ({} scalars)\n",
-                                                         spec.checkpoint.string(),
-                                                         learnable_scalars(setup.state()));
+                    std::cout << SushiLog::format_text(
+                        "wrote {} ({} scalars)\n", spec.checkpoint.string(),
+                        learnable_scalars(setup.state().entries()));
+                }
+
+                // The state holds the averages while the file is written, and its own after.
+                if (!spec.averaged_weights.empty())
+                {
+                    {
+                        SA_ZONE("io", "checkpoint");
+                        SA_TRY(Optim::with_evaluation_weights(
+                            build->averaged_weights(), backend, [&]()
+                            {
+                                return IO::save_checkpoint(spec.averaged_weights, setup.state());
+                            }));
+                    }
+                    std::cout << SushiLog::format_text("wrote {} (averaged weights)\n",
+                                                         spec.averaged_weights.string());
                 }
 
                 return TrainingOutcome{summary, optimizer.step_count()};
@@ -232,7 +235,8 @@ namespace SushiAI
 
         Result<TrainingOutcome> run_training_file(std::string_view origin,
                                                   const Config::TrainSpec& spec,
-                                                  ExecutionBackend& backend)
+                                                  ExecutionBackend& backend,
+                                                  const StopRequest* stop)
         {
             SA_FAIL_IF(!spec.cluster.is_null(), StatusCode::Unsupported,
                        "the training file has a 'cluster' section, and the backend of this run "
@@ -244,12 +248,14 @@ namespace SushiAI
                                   SA_FAIL_IF(true, StatusCode::Unsupported,
                                              "a backend with no runtime cannot train a cluster");
                                   return RunSummary();
-                              });
+                              },
+                              stop);
         }
 
         Result<TrainingOutcome> run_training_file(std::string_view origin,
                                                   const Config::TrainSpec& spec,
-                                                  RuntimeBackend& backend)
+                                                  RuntimeBackend& backend,
+                                                  const StopRequest* stop)
         {
             return train_file(origin, spec, backend,
                               [&backend](PreparedRun& run,
@@ -257,7 +263,8 @@ namespace SushiAI
                                   -> Result<RunSummary>
                               {
                                   return run_cluster_training(backend, run, slots);
-                              });
+                              },
+                              stop);
         }
     } // namespace Apps
 } // namespace SushiAI

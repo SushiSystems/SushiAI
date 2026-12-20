@@ -2,7 +2,81 @@
 
 ## Unreleased
 
-- 2026-12-17 — cmake: Adopted `SushiBuild`, moved the eight SYCL kernel units into `sushiai_device_kernels`, added donor PCH and runtime staging, and removed obsolete shims; not built yet (`docs/design/BUILD_THROUGHPUT/README.md`).
+- 2026-12-20 — programs: Added `sushiai inspect`, which lists a model's state or prepares the run of a training file on the host and prints its fusion and its bytes without running a step; not built yet (`inspect.cpp`).
+- 2026-12-20 — programs: Added `sushiai lr-find`, which sweeps the learning rate of a training file, prints the loss at each rate and suggests one, and writes no file; not built yet (`lr_find.cpp`).
+- 2026-12-20 — cli: Added `sa inspect` and `sa lr-find`, which forward their arguments to `sushiai_inspect` and `sushiai_lr_find` (`cli/sushiai/cli.py`).
+- 2026-12-20 — programs: Added `make_run_trainer`, which builds the `Train::Trainer` of a prepared run for the trainer run and the range test; not built yet (`trainer_run.hpp`).
+- 2026-12-20 — train: Added `LRFinder` and `sweep_rates`, a range test over a `SweepStep` that puts back the weights, the run state and the rate it changed; not built yet (`lr_finder.hpp`).
+- 2026-12-20 — train: Added `TrainerSweepStep`, which runs one update of a `Trainer` at the rate a sweep gives it, over as many batches as the trainer accumulates; not built yet (`trainer_sweep_step.hpp`).
+- 2026-12-20 — train: Added `RateSweepOptions`, `LossSmoother` and `suggest_rate`, the rates, the smoothed loss and the suggestion of a range test; not built yet (`rate_sweep.hpp`, `loss_curve.hpp`).
+- 2026-12-20 — train: Added `TensorSnapshot` and `RunStateSnapshot`, which copy tensors and the run state of a keeper to host memory and write them back; not built yet (`tensor_snapshot.hpp`).
+- 2026-12-20 — optim: Added `CompositeOptimizer`, the `"composite"` optimizer row, which gives each slot to one of several optimizers and records them as one update; not built yet (`composite_optimizer.hpp`).
+- 2026-12-20 — optim: Added `Muon`, the `"muon"` optimizer row, which steps a matrix along its orthogonalised momentum with a decoupled weight decay; not built yet (`muon.hpp`).
+- 2026-12-20 — optim: Added `K_ORTHOGONALIZER_REGISTRY` with the rounds of Polar Express and of the static Newton-Schulz triple, which `NewtonSchulz::make` now takes as a list; not built yet (`orthogonalizer.hpp`).
+- 2026-12-20 — optim: Added `SlotRule` and `route_slots`, which give a slot to the first rule whose name patterns and minimum rank take it; not built yet (`slot_router.hpp`).
+- 2026-12-20 — optim: Moved the name patterns of the group rules from `layers/train` to `core/optim`, where `matches_name_pattern` and its two siblings are in the namespace `Optim`; not built yet (`name_pattern.hpp`).
+- 2026-12-20 — optim: Added `Optimizer::attach_part`, after which a part reads the step count, loss scale, overflow flag and clip factor of the optimizer that holds it; not built yet (`optimizer.hpp`).
+- 2026-12-20 — optim: Added `MuonDirectionOptions`, with which a `MuonDirection` takes the rounds and the scale of its caller, and `MuonStep::decay_factor`; not built yet (`muon_direction.hpp`).
+- 2026-12-20 — device_kernels: Changed `record_muon_apply` to multiply the parameter by `MuonScalar::K_DECAY_FACTOR` first, which makes the Muon tuple seven scalars; not built yet (`optim_kernels.hpp`).
+- 2026-12-20 — optim: Added `GradientTransform` and `GradientTransformChain`, which an `Optimizer` records between its overflow screens and its update through `add_gradient_transform`; not built yet (`gradient_transform_chain.hpp`).
+- 2026-12-20 — optim: Added the transforms `ZeroNonFinite`, `ClipByValue`, `ClipByBlockRMS` and `AdaptiveGradientClip`, one header each; not built yet (`modules/core/optim/`).
+- 2026-12-20 — optim: Added `GradientCentralization`, which takes the mean of each unit off the gradient of a weight of two or more axes; not built yet (`gradient_centralization.hpp`).
+- 2026-12-20 — optim: Added the `gradient_transforms` key to every optimizer row, an ordered list read through `K_GRADIENT_TRANSFORM_REGISTRY`; not built yet (`gradient_transform_registry.hpp`).
+- 2026-12-20 — optim: Changed `enable_gradient_clip` to append a `ClipByGlobalNorm` to the chain; a second call is refused where it replaced the clip before; not built yet (`optimizer.hpp`).
+- 2026-12-20 — optim: Moved `ParameterSlot` and `validate_slots` to a header of their own and added `ParameterSlot::unit_axis`, which `unit_layout_of` reads; not built yet (`parameter_slot.hpp`).
+- 2026-12-20 — optim: Moved the reader of each optimizer row, `make_adamw` and its four siblings, from the registry to its kind's own header and source; not built yet (`optimizer_registry.hpp`).
+- 2026-12-20 — device_kernels: Added the launchers of the gradient transforms, three elementwise and four that work by unit; not built yet (`gradient_transform_kernels.cpp`).
+- 2026-12-20 — train: Added `ParameterBinding::layout` and `unit_axis_of`, which give a depthwise kernel's slot its channel axis as `unit_axis`; not built yet (`parameter_groups.hpp`).
+- 2026-12-20 — ops: Added the step identities `K_GRADIENT_ZERO`, `K_GRADIENT_CLAMP` and `K_GRADIENT_BLOCK_RMS`; not built yet (`ops.hpp`).
+- 2026-12-20 — optim: Added `Adopt`, the `"adopt"` optimizer row, whose first step measures the gradient and whose later steps divide by the second moment before them; not built yet (`adopt.hpp`).
+- 2026-12-20 — optim: Added `cautious` and `cautious_weight_decay` to `AdamWOptions` and to the keys of the `"adamw"` row; not built yet (`adamw.hpp`).
+- 2026-12-20 — optim: Added `AgreementMask`, which marks the elements whose momentum agrees with their gradient and divides the mask by its mean; not built yet (`agreement_mask.hpp`).
+- 2026-12-20 — device_kernels: Added `record_adopt_fused_slot`, `record_adamw_cautious_slot`, `record_agreement_mask` and `record_agreement_scale`; not built yet (`optim_kernels.hpp`).
+- 2026-12-20 — tests: Added the Lion, ADOPT and cautious AdamW rows to the test that an overflowed step freezes every parameter; not built yet (`test_loss_scaling.cpp`).
+- 2026-12-20 — programs: Added `save_on_signal` to a training file of version 7: the first SIGINT or SIGTERM ends the run behind its update, writes `checkpoint` and exits with 130; not built yet (`applications/programs/`).
+- 2026-12-20 — programs: Added `StopRequest`, which `run_epoch_loop` asks behind each update, and `SignalStopRequest`, which answers it from the two signals; not built yet (`stop_request.hpp`).
+- 2026-12-20 — config: Added `TrainSpec::save_on_signal`, refused without `checkpoint`; a version 6 file refuses the key; not built yet (`train_config.hpp`).
+- 2026-12-20 — tests: Added the `Lion` and `MuSGD` rows of the bit-identical resume through a run checkpoint; not built yet (`tests/layers/io/test_run_checkpoint.cpp`).
+- 2026-12-20 — fusion_ir: Skip the whole step on overflow (B-108).
+- 2026-12-20 — yolo26: Add MuSGD, learning rates per parameter group and the weight EMA (B-39).
+- 2026-12-20 — programs: Added `validation`, `early_stopping`, `checkpoint_policy` and `spike_guard` to a training file of version 7, which the trainer run serves and the detection and cluster runs refuse (`applications/programs/`).
+- 2026-12-20 — programs: Added `metric_sinks` to a training file of version 7, which writes one record a split for each epoch to a JSONL or a CSV file and appends to it in a resumed run (`run_lifecycle.hpp`).
+- 2026-12-20 — train: Added `ValidationRunner`, `EarlyStopping`, `CheckpointPolicy` and `SpikeGuard`, which evaluate, stop, checkpoint and guard a run at the end of an epoch (`modules/layers/train/`).
+- 2026-12-20 — train: Added `RunMonitor`, which writes the records of an epoch and then feeds the early stopping and the checkpoint policy the value they watch (`run_monitor.hpp`).
+- 2026-12-20 — train: Added `MetricSink` with a JSONL and a CSV sink behind `K_METRIC_SINK_REGISTRY`, which write the mean loss and metrics of each epoch as one record a split (`metric_sink.hpp`).
+- 2026-12-20 — config: Added `ValidationSpec` and four unread lifecycle values to `TrainSpec`; a version 6 file refuses the five keys (`train_config.hpp`).
+- 2026-12-20 — programs: Changed `run_epoch_loop` and `run_epochs` to return a `LoopEnd` and `finished_progress` to take the epochs run, so a run that ended early records where it stood (`epoch_loop.hpp`).
+- 2026-12-20 — design: Opened the `VISION` topic and gave every topic the modules its subject lives in, so `layers/train` and the programs belong to `TRAINING_ENGINE` (`docs/design/`).
+- 2026-12-20 — design: Split the phases of six topics that named many units under one criterion, withdrew the obsolete ones and corrected the states of phases whose code is on disk (`docs/design/`).
+- 2026-12-20 — cmake: Fixed the configure failure of the core tier by adding `failure` before `profile` and `config` before `graph`, each ahead of the module that depends on it (`modules/core/CMakeLists.txt`).
+- 2026-12-20 — graph: Fixed the loss lowering, which named `SushiBLAS::BroadcastOps` without including its header and no longer compiled (`modules/core/graph/source/lowering/loss.cpp`).
+- 2026-12-20 — optim: Added `MuSGD`, the optimizer type `musgd`: SGD with momentum on every slot plus Muon's orthogonalised direction on every matrix slot, replay invariant (`musgd.hpp`).
+- 2026-12-20 — optim: Added `MuonDirection` and `NewtonSchulz`, which record the momentum of a matrix slot and the five gemm steps that orthogonalise it (`muon_direction.hpp`).
+- 2026-12-20 — optim: Added `Lion`, the optimizer type `lion`, which steps by the sign of an interpolated momentum in one fused kernel and keeps one tensor per slot (`lion.hpp`).
+- 2026-12-20 — device_kernels: Declared the scalar layout of each update kernel once, as `AdamWScalar`, `SGDScalar`, `MuonScalar` and `LionScalar`, in place of a copy per source (`optim_kernels.hpp`).
+- 2026-12-20 — programs: Added `sushiai average`, which writes the uniform mean of several checkpoints as one weight file (`applications/programs/source/average.cpp`).
+- 2026-12-20 — io: Added `average_checkpoints`, a host-side mean over the records of `.sushi` files that needs no model: float records are averaged and integer ones copied (`checkpoint_average.hpp`).
+- 2026-12-20 — ops: Added `step_op`, which declares a task a step records beside the graph, so `K_UNLOWERED` lists three node sub-tasks and a new optimizer edits `ops.hpp` alone (`modules/core/ops/`).
+- 2026-12-20 — optim: Removed the `RateSchedule` overload of `apply_step_schedule`, which the template over any type with `rate_at` already serves (`apply_step_schedule.hpp`).
+- 2026-12-20 — programs: Added `ema` and `averaged_weights` to a training file of version 7: a running average of the weights that a run resumes and writes to the file named (`applications/programs/`).
+- 2026-12-20 — io: Added `RunStateKeepers` to `save_run_checkpoint` and `load_run_checkpoint`, which save and restore each keeper behind the optimizer, itself a keeper; refusals now say "this run" (`run_checkpoint.hpp`).
+- 2026-12-20 — train: Added `bind_ema_slots` and `TrainerOptions::after_update`, which record a weight average behind every update of a trainer (`modules/layers/train/`).
+- 2026-12-20 — optim: Added `WeightEMA`, an exponential or uniform average of weights updated inside the compiled step, behind three interfaces it implements (`modules/core/optim/`).
+- 2026-12-20 — programs: Added `grad_accum_steps` to a training file of version 7, which applies the mean gradient of several batches in one update; the detection and cluster runs refuse it (`applications/programs/`).
+- 2026-12-20 — train: Added `MicroBatchStep` behind `BatchStep`, and `TrainerOptions::accumulation_steps`, which sum the gradients of several batches in one plan and apply their mean in another (`modules/layers/train/`).
+- 2026-12-20 — train: Added `OptimizerPlacement::Deferred`, a training step that records and steps no update, for an owner that applies it apart (`training_step.hpp`).
+- 2026-12-20 — optim: Added `GradientAccumulator` with one device launcher, which sums the gradients of several replays and releases their mean over the gradient tensors (`modules/core/optim/`).
+- 2026-12-20 — programs: Added `parameter_groups` to a training file of version 7, which gives parts of a model their own learning rate and weight decay by name pattern, block depth or width (`applications/programs/`).
+- 2026-12-20 — train: Added `ParameterGroupAssigner` with four rules that sort the parameters of a model into optimizer groups: by role, by name pattern, by block depth and by width (`modules/layers/train/`).
+- 2026-12-20 — optim: Added `ParameterGroup`, which scales the learning rate and replaces the weight decay of its slots, as a last argument of `AdamW::make`, `SGD::make` and `make_optimizer` (`modules/core/optim/`).
+- 2026-12-19 — programs: Added `precision`, `fusion` and `rematerialise` to a training file of version 7, so `sushiai train` runs fp16 mixed precision with loss scaling from the file (`applications/programs/`).
+- 2026-12-19 — config: Raised the training file to version 7, which carries three graph keys unread for `core/graph` and `core/optim` to read; versions 1 to 6 still read (`modules/core/config/`).
+- 2026-12-19 — optim: Changed a step with a non-finite gradient to leave every parameter as it was, where it froze only the parameter of that gradient (`modules/core/optim/`).
+- 2026-12-19 — optim: Replaced the per-parameter overflow gate of `LossScaler` and `Optimizer` with one total of the step, which changes the three fused update launchers (`optim_kernels.hpp`).
+- 2026-12-19 — tests: Fixed two program test files that no target compiled by adding them to the program tests (`tests/applications/programs/CMakeLists.txt`).
+- 2026-12-19 — optim: Added five learning-rate schedules to the schedule section of a training file: WSD, one-cycle, cosine restarts, linear and inverse square root (`modules/core/optim/`).
+- 2026-12-19 — optim: Replaced the `RateSchedule` variant with an interface and a registry of types, removing the free functions `rate_at`, `base_rate_of` and `validate_rate_schedule` (`rate_schedule.hpp`).
+- 2026-12-17 — cmake: Adopted `SushiBuild`, moved the eight SYCL kernel units into `sushiai_device_kernels`, added donor PCH and runtime staging, and removed obsolete shims (`docs/design/BUILD_THROUGHPUT/README.md`).
 - 2026-12-17 — cli: Moved distributed builds to a build tree of their own, selected with the same flag in every command that reads a tree (`cli/`).
 - 2026-12-17 — cli: Raised sushicore to 0.25.8 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-17 — cli: Raised sushicore to 0.25.7, the first release that carries `sa map` (`cli/pyproject.toml`).

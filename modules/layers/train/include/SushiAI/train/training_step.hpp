@@ -45,6 +45,7 @@
 #include <SushiAI/graph/step_recorder.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/optim/optimizer.hpp>
+#include <SushiAI/train/batch_step.hpp>
 #include <SushiAI/train/buffer_update_recorder.hpp>
 
 namespace SushiAI
@@ -65,6 +66,8 @@ namespace SushiAI
 
             /** @brief Steps the optimizer on its own after every replay, with its own flush. */
             PerStep,
+            /** @brief Records and steps no update; whoever owns the step applies it. */
+            Deferred,
         };
 
         /**
@@ -114,7 +117,7 @@ namespace SushiAI
          * @class TrainingStep
          * @brief Owns one compiled training replay, and the recorders behind the work it holds.
          */
-        class TrainingStep final
+        class TrainingStep final : public BatchStep
         {
             public:
                 /**
@@ -122,8 +125,8 @@ namespace SushiAI
                  * @param backend Must outlive the step, as must @p pool and @p optimizer.
                  * @param updates The buffer updates to blend on every replay; may be empty.
                  * @return The step; InvalidDescription for an InPlan optimizer that is not
-                 *         replay invariant, an after_update beside PerStep, or a host stage the
-                 *         graph cannot be cut at; or the first refusal of the compilation.
+                 *         replay invariant, an after_update beside another placement, or a host
+                 *         stage the graph cannot be cut at; or the compilation's first refusal.
                  */
                 [[nodiscard]] static Result<std::unique_ptr<TrainingStep>> make(
                     ExecutionBackend& backend, const Graph::Graph& graph, Graph::TensorPool& pool,
@@ -134,14 +137,23 @@ namespace SushiAI
                 TrainingStep& operator=(const TrainingStep&) = delete;
                 TrainingStep(TrainingStep&&) = delete;
                 TrainingStep& operator=(TrainingStep&&) = delete;
-                ~TrainingStep() = default;
+                ~TrainingStep() override = default;
 
                 /**
-                 * @brief Replays the compiled step, then steps the optimizer when it is not in
-                 *        the plan.
+                 * @brief Replays the compiled step, then steps a PerStep optimizer.
                  * @return Success, or the failure of the replay or of the optimizer's step.
                  */
-                [[nodiscard]] Status run() noexcept;
+                [[nodiscard]] Status run() noexcept override;
+
+                /**
+                 * @brief Refuses: no batch of this step waits for an update.
+                 * @return InvalidDescription; the run applies the update, or the owner of a
+                 *         Deferred step does.
+                 */
+                [[nodiscard]] Status update() noexcept override;
+
+                /** @brief Returns 0: no batch of this step waits for an update. */
+                [[nodiscard]] std::size_t pending() const noexcept override { return 0; }
 
                 /**
                  * @brief Replays the part before the host stage, calls @p host_work, then
@@ -170,7 +182,7 @@ namespace SushiAI
                  * @param count What step().run_count() of the saved run returned.
                  * @return What Graph::CompiledStep::restore_run_count() returns for a part.
                  */
-                [[nodiscard]] Status restore_run_count(std::size_t count) noexcept;
+                [[nodiscard]] Status restore_run_count(std::size_t count) noexcept override;
 
                 /** @brief Returns the part before the host stage, or null for a step with none. */
                 [[nodiscard]] const Graph::CompiledStep* lead() const noexcept
@@ -179,9 +191,9 @@ namespace SushiAI
                 }
 
                 /** @brief Returns whether the optimizer's update is recorded into the step. */
-                [[nodiscard]] bool optimizer_is_in_plan() const noexcept
+                [[nodiscard]] bool optimizer_is_in_plan() const noexcept override
                 {
-                    return optimizer_in_plan_;
+                    return placement_ == OptimizerPlacement::InPlan;
                 }
 
                 /** @brief Returns the optimizer whose update the step applies. */
@@ -197,7 +209,7 @@ namespace SushiAI
                 }
 
                 /** @brief Returns the compiled step; behind a host stage, the part after it. */
-                [[nodiscard]] const Graph::CompiledStep& step() const noexcept
+                [[nodiscard]] const Graph::CompiledStep& step() const noexcept override
                 {
                     return *step_;
                 }
@@ -207,10 +219,10 @@ namespace SushiAI
                  * @brief Stores the optimizer and the slots; the recorders are added by make().
                  * @param optimizer Must outlive the step; not owned.
                  * @param updates The slots the buffer recorder blends.
-                 * @param optimizer_in_plan Whether the optimizer is recorded into the step.
+                 * @param placement Where the update of the optimizer is applied.
                  */
                 TrainingStep(Optim::Optimizer& optimizer, std::vector<BufferUpdateSlot> updates,
-                             bool optimizer_in_plan) noexcept;
+                             OptimizerPlacement placement) noexcept;
 
                 /**
                  * @brief Replays the part before the host stage.
@@ -219,14 +231,14 @@ namespace SushiAI
                  */
                 [[nodiscard]] Status run_lead();
 
-                /** @brief Replays step(), then steps an optimizer that is not in the plan. */
+                /** @brief Replays step(), then steps a PerStep optimizer. */
                 [[nodiscard]] Status run_rest();
 
                 /// @brief The update rule; not owned.
                 Optim::Optimizer* optimizer_;
 
-                /// @brief Whether the optimizer is recorded into the step.
-                bool optimizer_in_plan_;
+                /// @brief Where the update of the optimizer is applied.
+                OptimizerPlacement placement_;
 
                 /// @brief Records the buffer updates behind the step's graph.
                 BufferUpdateRecorder updates_;

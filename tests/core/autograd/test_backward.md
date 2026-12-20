@@ -191,9 +191,11 @@ index and no policy may narrow its operand; the others keep their operand's type
 
 K_BATCHNORM_FOLD is in `stays`. It takes the square root of a variance plus epsilon.
 
-The closing `EXPECT_EQ` on the two list sizes holds because every identity is accounted for by
-`narrows` or by `stays`. A new operation cannot join the enum without someone deciding which
-list it belongs to.
+The closing `EXPECT_EQ` adds the two list sizes to `Ops::count_beside_graph`, the count of the
+identities declared with `Ops::step_op`, and compares the sum with the size of `Ops::K_ALL`.
+Every identity a node can carry is therefore in `narrows` or in `stays`, and a new operation
+cannot join the table without someone deciding which list it belongs to. A step operation is in
+neither: no node carries it, so the policy never sees it.
 
 ## TheDepthwiseIdentitiesKeepTheirDeclaredTypeUnderMixedPrecision
 

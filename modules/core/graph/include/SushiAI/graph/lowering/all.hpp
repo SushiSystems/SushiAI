@@ -126,8 +126,8 @@ namespace SushiAI
         }
 
         /**
-         * @brief Returns whether every identity of @p table has exactly one row or is listed in
-         *        K_UNLOWERED, and never both.
+         * @brief Returns whether every identity of @p table has exactly one row, is listed in
+         *        K_UNLOWERED or is declared through Ops::step_op, and never two of the three.
          */
         [[nodiscard]] constexpr bool every_identity_is_accounted_for(
             SushiRuntime::span<const Ops::OpName> table) noexcept
@@ -135,7 +135,8 @@ namespace SushiAI
             for (const Ops::OpName& entry : table)
             {
                 const std::size_t owners = lowering_row_count(entry.id)
-                                         + (is_unlowered(entry.id) ? 1u : 0u);
+                                         + (is_unlowered(entry.id) ? 1u : 0u)
+                                         + (entry.beside_graph ? 1u : 0u);
                 if (owners != 1u)
                 {
                     return false;
@@ -149,10 +150,13 @@ namespace SushiAI
                           SushiRuntime::span<const Ops::OpName>(Ops::K_ALL.data(),
                                                                 Ops::K_ALL.size())),
                       "An identity of ops/ops.hpp has no lowering row, has two, or has a row and "
-                      "is also listed in unlowered.hpp. A graph that held it would stop at "
-                      "Lowering::record with no hint at build time.");
+                      "is also listed in unlowered.hpp or declared a step operation. A graph "
+                      "that held it would stop at Lowering::record with no hint at build time.");
 
-        static_assert(K_LOWERINGS.size() + K_UNLOWERED.size() == Ops::K_ALL.size(),
+        static_assert(K_LOWERINGS.size() + K_UNLOWERED.size()
+                          + Ops::count_beside_graph(SushiRuntime::span<const Ops::OpName>(
+                                Ops::K_ALL.data(), Ops::K_ALL.size()))
+                          == Ops::K_ALL.size(),
                       "The lowering tables name an operation that ops/ops.hpp does not declare.");
 
     } // namespace Graph

@@ -53,8 +53,12 @@
 #include <SushiAI/nn/layers.hpp>
 #include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/optim/adamw.hpp>
+#include <SushiAI/optim/adopt.hpp>
+#include <SushiAI/optim/lion.hpp>
 #include <SushiAI/optim/loss_scaler.hpp>
 #include <SushiAI/optim/optimizer.hpp>
+#include <SushiAI/optim/run_state.hpp>
+#include <SushiAI/optim/sgd.hpp>
 #include <SushiAI/seeded_noise/host_noise.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/tensor_values/tensor_values.hpp>
@@ -222,6 +226,180 @@ namespace
                 return false;
 
         return true;
+    }
+
+    /** @brief Builds the optimizer of one row over the slots of a case. */
+    using OptimizerFactory = Result<std::unique_ptr<Optim::Optimizer>> (*)(
+        SushiAI::ExecutionBackend& backend, std::vector<Optim::ParameterSlot> slots);
+
+    /** @brief One update kernel an overflow must freeze: its name, optimizer and clip. */
+    struct WholeStepRow
+    {
+        const char* name;      /**< @brief Names the row in the test name. */
+        OptimizerFactory make; /**< @brief Builds the optimizer whose update is under test. */
+        double clip_norm;      /**< @brief Holds the clip norm, or 0 for an update with no clip. */
+    };
+
+    /** @brief Runs once per fused update kernel, over two parameters and one loss scaler. */
+    class Medium_LossScalingWholeStep : public ::testing::TestWithParam<WholeStepRow>
+    {
+        protected:
+            /**
+             * @brief Builds two parameters under the row's optimizer and takes one clean step.
+             * @see tests/layers/train/test_trainer/test_loss_scaling.md
+             */
+            void SetUp() override
+            {
+                engine = std::make_unique<SushiBLAS::Engine>(SaTest::TestEnvironment::runtime());
+                backend = std::make_unique<RuntimeExecutionBackend>(
+                    SaTest::TestEnvironment::runtime(), *engine);
+
+                SA_ASSERT_OK_AND_ASSIGN(clean_parameter,
+                                        allocate_tensor(*engine, Shape{K_ELEMENTS}));
+                SA_ASSERT_OK_AND_ASSIGN(clean_gradient,
+                                        allocate_tensor(*engine, Shape{K_ELEMENTS}));
+                SA_ASSERT_OK_AND_ASSIGN(poisoned_parameter,
+                                        allocate_tensor(*engine, Shape{K_ELEMENTS}));
+                SA_ASSERT_OK_AND_ASSIGN(poisoned_gradient,
+                                        allocate_tensor(*engine, Shape{K_ELEMENTS}));
+                SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor factor,
+                                        allocate_tensor(*engine, Shape{1}));
+                SaTest::write_tensor(clean_parameter, initial_parameter());
+                SaTest::write_tensor(poisoned_parameter, initial_parameter());
+
+                // The clean slot comes first, so its update is recorded before the other screen.
+                SA_ASSERT_OK_AND_ASSIGN(
+                    optimizer,
+                    GetParam().make(*backend,
+                                    {Optim::ParameterSlot{"clean", clean_parameter, clean_gradient},
+                                     Optim::ParameterSlot{"poisoned", poisoned_parameter,
+                                                          poisoned_gradient}}));
+
+                LossScaleOptions options;
+                options.initial = 1024.0;
+                SA_ASSERT_OK_AND_ASSIGN(scaler, LossScaler::make(*engine, factor, 2, options));
+                SA_EXPECT_OK(optimizer->set_loss_scaler(scaler.get()));
+                if (GetParam().clip_norm > 0.0)
+                    SA_EXPECT_OK(optimizer->enable_gradient_clip(GetParam().clip_norm));
+
+                const std::vector<std::vector<unsigned char>> initial = step_bytes();
+                SaTest::write_tensor(clean_gradient, finite_gradient());
+                SaTest::write_tensor(poisoned_gradient, finite_gradient());
+                SA_EXPECT_OK(optimizer->step());
+
+                // A clean step moves both parameters, or freezing them would prove nothing.
+                ASSERT_FALSE(scaler->last_step_skipped());
+                ASSERT_NE(step_bytes(), initial);
+            }
+
+            /** @brief Writes a finite gradient into slot one and an infinity into slot two. */
+            void poison_second_gradient()
+            {
+                std::vector<double> poisoned = finite_gradient();
+                poisoned[5] = std::numeric_limits<double>::infinity();
+                SaTest::write_tensor(clean_gradient, finite_gradient());
+                SaTest::write_tensor(poisoned_gradient, poisoned);
+            }
+
+            /** @brief Returns the bytes of both parameters and of every state tensor, in order. */
+            std::vector<std::vector<unsigned char>> step_bytes()
+            {
+                std::vector<std::vector<unsigned char>> bytes{
+                    SaTest::read_tensor_bytes(clean_parameter),
+                    SaTest::read_tensor_bytes(poisoned_parameter)};
+                const Optim::RunState state = SaTest::require_value(optimizer->run_state());
+                for (const Optim::StateTensor& kept : state.tensors)
+                    bytes.push_back(SaTest::read_tensor_bytes(kept.tensor));
+
+                return bytes;
+            }
+
+            std::unique_ptr<SushiBLAS::Engine> engine;        /**< @brief Owns the device state. */
+            std::unique_ptr<RuntimeExecutionBackend> backend; /**< @brief Runs the steps. */
+            SushiBLAS::Tensor clean_parameter;    /**< @brief Holds the first slot's parameter. */
+            SushiBLAS::Tensor clean_gradient;     /**< @brief Holds the first slot's gradient. */
+            SushiBLAS::Tensor poisoned_parameter; /**< @brief Holds the second slot's parameter. */
+            SushiBLAS::Tensor poisoned_gradient;  /**< @brief Holds the second slot's gradient. */
+            std::unique_ptr<LossScaler> scaler;         /**< @brief Screens both gradients. */
+            std::unique_ptr<Optim::Optimizer> optimizer; /**< @brief Holds the row's optimizer. */
+    };
+
+    /** @brief Builds an AdamW with a non-zero weight decay over @p slots. */
+    Result<std::unique_ptr<Optim::Optimizer>> make_decaying_adamw(
+        SushiAI::ExecutionBackend& backend, std::vector<Optim::ParameterSlot> slots)
+    {
+        Optim::AdamWOptions options;
+        options.learning_rate = 1e-2;
+        options.weight_decay = 1e-2;
+        SA_TRY_ASSIGN(std::unique_ptr<Optim::AdamW> optimizer,
+                      Optim::AdamW::make(backend, std::move(slots), options));
+        return std::unique_ptr<Optim::Optimizer>(std::move(optimizer));
+    }
+
+    /** @brief Builds an AdamW with a weight decay and both cautious options over @p slots. */
+    Result<std::unique_ptr<Optim::Optimizer>> make_cautious_adamw(
+        SushiAI::ExecutionBackend& backend, std::vector<Optim::ParameterSlot> slots)
+    {
+        Optim::AdamWOptions options;
+        options.learning_rate = 1e-2;
+        options.weight_decay = 1e-2;
+        options.cautious = true;
+        options.cautious_weight_decay = true;
+        SA_TRY_ASSIGN(std::unique_ptr<Optim::AdamW> optimizer,
+                      Optim::AdamW::make(backend, std::move(slots), options));
+        return std::unique_ptr<Optim::Optimizer>(std::move(optimizer));
+    }
+
+    /** @brief Builds a Lion with a non-zero weight decay over @p slots. */
+    Result<std::unique_ptr<Optim::Optimizer>> make_decaying_lion(
+        SushiAI::ExecutionBackend& backend, std::vector<Optim::ParameterSlot> slots)
+    {
+        Optim::LionOptions options;
+        options.learning_rate = 1e-2;
+        options.weight_decay = 1e-2;
+        SA_TRY_ASSIGN(std::unique_ptr<Optim::Lion> optimizer,
+                      Optim::Lion::make(backend, std::move(slots), options));
+        return std::unique_ptr<Optim::Optimizer>(std::move(optimizer));
+    }
+
+    /** @brief Builds an ADOPT with a non-zero weight decay over @p slots. */
+    Result<std::unique_ptr<Optim::Optimizer>> make_decaying_adopt(
+        SushiAI::ExecutionBackend& backend, std::vector<Optim::ParameterSlot> slots)
+    {
+        Optim::AdoptOptions options;
+        options.learning_rate = 1e-2;
+        options.weight_decay = 1e-2;
+        SA_TRY_ASSIGN(std::unique_ptr<Optim::Adopt> optimizer,
+                      Optim::Adopt::make(backend, std::move(slots), options));
+        return std::unique_ptr<Optim::Optimizer>(std::move(optimizer));
+    }
+
+    /** @brief Builds an SGD with a weight decay and the given momentum over @p slots. */
+    Result<std::unique_ptr<Optim::Optimizer>> make_decaying_sgd(
+        SushiAI::ExecutionBackend& backend, std::vector<Optim::ParameterSlot> slots,
+        double momentum)
+    {
+        Optim::SGDOptions options;
+        options.learning_rate = 1e-2;
+        options.weight_decay = 1e-2;
+        options.momentum = momentum;
+        SA_TRY_ASSIGN(std::unique_ptr<Optim::SGD> optimizer,
+                      Optim::SGD::make(backend, std::move(slots), options));
+        return std::unique_ptr<Optim::Optimizer>(std::move(optimizer));
+    }
+
+    /** @brief Builds an SGD that keeps no momentum buffer over @p slots. */
+    Result<std::unique_ptr<Optim::Optimizer>> make_plain_sgd(
+        SushiAI::ExecutionBackend& backend, std::vector<Optim::ParameterSlot> slots)
+    {
+        return make_decaying_sgd(backend, std::move(slots), 0.0);
+    }
+
+    /** @brief Builds an SGD with a momentum of 0.9 over @p slots. */
+    Result<std::unique_ptr<Optim::Optimizer>> make_momentum_sgd(
+        SushiAI::ExecutionBackend& backend, std::vector<Optim::ParameterSlot> slots)
+    {
+        return make_decaying_sgd(backend, std::move(slots), 0.9);
     }
 }
 
@@ -419,6 +597,58 @@ TEST_F(Medium_LossScaling, ACleanStepUnderTheSameScalerStillMovesEverything)
     EXPECT_NE(SaTest::read_tensor_bytes(parameter), theta_before);
     EXPECT_NE(SaTest::read_tensor_bytes(optimizer->first_moment(0)), m_before);
 }
+
+/**
+ * @brief Tests that one overflowed gradient freezes every parameter and state tensor of a step.
+ * @see tests/layers/train/test_trainer/test_loss_scaling.md
+ */
+TEST_P(Medium_LossScalingWholeStep, AnOverflowInOneGradientFreezesEveryParameter)
+{
+    const std::vector<std::vector<unsigned char>> before = step_bytes();
+    poison_second_gradient();
+
+    SA_EXPECT_OK(optimizer->step());
+
+    EXPECT_TRUE(scaler->last_step_skipped());
+    EXPECT_EQ(step_bytes(), before);
+}
+
+/**
+ * @brief Tests that a clean step after an overflowed one moves the parameters again.
+ * @see tests/layers/train/test_trainer/test_loss_scaling.md
+ */
+TEST_P(Medium_LossScalingWholeStep, ACleanStepAfterAnOverflowedOneMovesTheParameters)
+{
+    poison_second_gradient();
+    SA_EXPECT_OK(optimizer->step());
+    ASSERT_TRUE(scaler->last_step_skipped());
+    const std::vector<std::vector<unsigned char>> frozen = step_bytes();
+
+    SaTest::write_tensor(clean_gradient, finite_gradient());
+    SaTest::write_tensor(poisoned_gradient, finite_gradient());
+    SA_EXPECT_OK(optimizer->step());
+
+    EXPECT_FALSE(scaler->last_step_skipped());
+    EXPECT_NE(SaTest::read_tensor_bytes(clean_parameter), frozen[0]);
+    EXPECT_NE(SaTest::read_tensor_bytes(poisoned_parameter), frozen[1]);
+}
+
+INSTANTIATE_TEST_SUITE_P(Kernels, Medium_LossScalingWholeStep,
+                         ::testing::Values(
+                             WholeStepRow{"AdamW", &make_decaying_adamw, 0.0},
+                             WholeStepRow{"PlainSGD", &make_plain_sgd, 0.0},
+                             WholeStepRow{"MomentumSGD", &make_momentum_sgd, 0.0},
+                             WholeStepRow{"ClippedAdamW", &make_decaying_adamw, 1.0},
+                             WholeStepRow{"ClippedPlainSGD", &make_plain_sgd, 1.0},
+                             WholeStepRow{"ClippedMomentumSGD", &make_momentum_sgd, 1.0},
+                             WholeStepRow{"Lion", &make_decaying_lion, 0.0},
+                             WholeStepRow{"ClippedLion", &make_decaying_lion, 1.0},
+                             WholeStepRow{"Adopt", &make_decaying_adopt, 0.0},
+                             WholeStepRow{"ClippedAdopt", &make_decaying_adopt, 1.0},
+                             WholeStepRow{"CautiousAdamW", &make_cautious_adamw, 0.0},
+                             WholeStepRow{"ClippedCautiousAdamW", &make_cautious_adamw, 1.0}),
+                         [](const ::testing::TestParamInfo<WholeStepRow>& info)
+                         { return ::SushiAI::Test::parameter_name(info.param.name); });
 
 /**
  * @brief Tests that the step compiles once while the loss scale changes in the row's direction.

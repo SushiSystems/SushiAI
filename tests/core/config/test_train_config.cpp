@@ -453,11 +453,11 @@ TEST(Small_TrainConfig, ATypedBlockThatIsNotAnObjectIsAnError)
 TEST(Small_TrainConfig, AFutureTrainVersionIsAnError)
 {
     SA_EXPECT_FAILURE(train_from(R"({
-        "sushiai_train": 7, "model": "m.json",
+        "sushiai_train": 8, "model": "m.json",
         "objective": {"type": "cross_entropy"},
         "data": {"type": "rings"},
         "optimizer": {"type": "adamw"}
-    })"), StatusCode::InvalidFile, "version 7", "version 6");
+    })"), StatusCode::InvalidFile, "version 8", "version 7");
 }
 
 namespace
@@ -862,3 +862,300 @@ TEST(Small_TrainConfig, ADeviceSplitIsRefusedNamingWorkSharing)
         {"device": "gpu", "rows": 4}, {"device": "cpu", "rows": 4}])"),
                       StatusCode::Unsupported, "'device_split'", "work_sharing");
 }
+
+/** @brief Tests that a version 7 file without the three graph keys holds three null values. */
+TEST(Small_TrainConfig, AFileWithoutTheGraphKeysHoldsNullValues)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(7, ""));
+
+    EXPECT_TRUE(spec.precision.is_null());
+    EXPECT_TRUE(spec.fusion.is_null());
+    EXPECT_TRUE(spec.rematerialise.is_null());
+}
+
+/** @brief Tests that a version 7 file carries its three graph keys as the file states them. */
+TEST(Small_TrainConfig, AVersionSevenFileCarriesTheGraphKeysUnread)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(7, R"(,
+        "precision": {"type": "fp16", "loss_scaling": false},
+        "fusion": false, "rematerialise": "off")"));
+
+    ASSERT_EQ(spec.precision.kind(), Kind::Object);
+    EXPECT_TRUE(spec.precision.has("type"));
+    EXPECT_TRUE(spec.precision.has("loss_scaling"));
+    EXPECT_EQ(spec.fusion.kind(), Kind::Bool);
+    EXPECT_EQ(spec.rematerialise.kind(), Kind::String);
+}
+
+/** @brief Tests that a version 7 file carries its parameter groups as the value it states. */
+TEST(Small_TrainConfig, AVersionSevenFileCarriesTheParameterGroupsUnread)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(7, R"(,
+        "parameter_groups": {"type": "llrd", "decay": 0.75})"));
+
+    ASSERT_EQ(spec.parameter_groups.kind(), Kind::Object);
+    EXPECT_TRUE(spec.parameter_groups.has("decay"));
+}
+
+/** @brief Tests that a file without parameter groups holds a null value for them. */
+TEST(Small_TrainConfig, AFileWithoutParameterGroupsHoldsANullValue)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(7, ""));
+
+    EXPECT_TRUE(spec.parameter_groups.is_null());
+}
+
+/** @brief Tests that a version 7 file states how many batches one update reads. */
+TEST(Small_TrainConfig, AVersionSevenFileStatesItsAccumulationSteps)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(7, R"(, "grad_accum_steps": 4)"));
+
+    EXPECT_EQ(spec.grad_accum_steps, 4);
+}
+
+/** @brief Tests that a file without the key reads one batch per update. */
+TEST(Small_TrainConfig, AFileWithoutAccumulationStepsReadsOneBatchPerUpdate)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(7, ""));
+
+    EXPECT_EQ(spec.grad_accum_steps, 1);
+}
+
+/** @brief Tests that zero accumulation steps are refused, naming the key and the value. */
+TEST(Small_TrainConfig, ZeroAccumulationStepsAreRefused)
+{
+    SA_EXPECT_FAILURE(sharing_file(7, R"(, "grad_accum_steps": 0)"),
+                      StatusCode::InvalidDescription, "'grad_accum_steps' must be positive",
+                      "it is 0");
+}
+
+/** @brief Tests that accumulation steps stated as a number with a fraction are refused. */
+TEST(Small_TrainConfig, AccumulationStepsThatAreNoWholeNumberAreRefused)
+{
+    SA_EXPECT_FAILURE(sharing_file(7, R"(, "grad_accum_steps": 2.5)"),
+                      StatusCode::InvalidDescription, "'grad_accum_steps'");
+}
+
+/** @brief Tests that a version 7 file hands its "ema" value on unread. */
+TEST(Small_TrainConfig, AVersionSevenFileHoldsItsAverageUnread)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec,
+                            sharing_file(7, R"(, "ema": {"decay": 0.5, "no_such_key": 1})"));
+
+    ASSERT_EQ(spec.ema.kind(), Kind::Object);
+    EXPECT_TRUE(spec.ema.has("no_such_key"));
+}
+
+/** @brief Tests that a file without the key holds a null "ema" value. */
+TEST(Small_TrainConfig, AFileWithoutAnAverageHoldsANullValue)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(7, ""));
+
+    EXPECT_TRUE(spec.ema.is_null());
+}
+
+/** @brief Tests that the file of the averaged weights is resolved like the checkpoint. */
+TEST(Small_TrainConfig, TheFileOfTheAveragedWeightsIsResolvedLikeTheCheckpoint)
+{
+    SA_ASSERT_OK_AND_ASSIGN(
+        const TrainSpec spec,
+        sharing_file(7, R"(, "ema": {}, "checkpoint": "out/model.sushi",
+                             "averaged_weights": "out/averaged.sushi")"));
+
+    EXPECT_EQ(spec.averaged_weights.filename(), "averaged.sushi");
+    EXPECT_EQ(spec.averaged_weights.parent_path(), spec.checkpoint.parent_path());
+}
+
+/** @brief Tests that a file without the key names no file for the averaged weights. */
+TEST(Small_TrainConfig, AFileWithoutAveragedWeightsNamesNoFileForThem)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(7, R"(, "ema": {})"));
+
+    EXPECT_TRUE(spec.averaged_weights.empty());
+}
+
+/** @brief Tests that averaged weights without an average to fill them are refused. */
+TEST(Small_TrainConfig, AveragedWeightsWithoutAnAverageAreRefused)
+{
+    SA_EXPECT_FAILURE(sharing_file(7, R"(, "averaged_weights": "averaged.sushi")"),
+                      StatusCode::InvalidDescription, "'averaged_weights'", "no 'ema'");
+}
+
+/** @brief Tests that a file without "validation" holds none. */
+TEST(Small_TrainConfig, AFileWithoutValidationHoldsNone)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(7, ""));
+
+    EXPECT_FALSE(spec.validation.has_value());
+}
+
+/** @brief Tests that "validation" reads its data block and its two defaults. */
+TEST(Small_TrainConfig, AValidationObjectReadsItsDataBlockAndItsDefaults)
+{
+    SA_ASSERT_OK_AND_ASSIGN(
+        const TrainSpec spec,
+        sharing_file(7, R"(, "validation": {"data": {"type": "synthetic"}})"));
+
+    ASSERT_TRUE(spec.validation.has_value());
+    EXPECT_EQ(spec.validation->data.type, "synthetic");
+    EXPECT_EQ(spec.validation->every_epochs, 1);
+    EXPECT_FALSE(spec.validation->use_ema);
+}
+
+/** @brief Tests that "every_epochs" and "use_ema" read back as stated. */
+TEST(Small_TrainConfig, AValidationObjectReadsItsIntervalAndItsWeights)
+{
+    SA_ASSERT_OK_AND_ASSIGN(
+        const TrainSpec spec,
+        sharing_file(7, R"(, "ema": {}, "validation": {"data": {"type": "rings"},
+                             "every_epochs": 3, "use_ema": true})"));
+
+    ASSERT_TRUE(spec.validation.has_value());
+    EXPECT_EQ(spec.validation->every_epochs, 3);
+    EXPECT_TRUE(spec.validation->use_ema);
+}
+
+/** @brief Tests that a validation that is no object is refused. */
+TEST(Small_TrainConfig, AValidationThatIsNoObjectIsRefused)
+{
+    SA_EXPECT_FAILURE(sharing_file(7, R"(, "validation": "rings")"),
+                      StatusCode::InvalidDescription, "'validation'", "object");
+}
+
+/** @brief Tests that a validation without a data block is refused. */
+TEST(Small_TrainConfig, AValidationWithoutADataBlockIsRefused)
+{
+    SA_EXPECT_FAILURE(sharing_file(7, R"(, "validation": {})"),
+                      StatusCode::InvalidDescription, "'validation'", "data");
+}
+
+/** @brief Tests that a key the validation object does not know is refused. */
+TEST(Small_TrainConfig, AValidationRefusesAKeyItDoesNotKnow)
+{
+    SA_EXPECT_FAILURE(
+        sharing_file(7, R"(, "validation": {"data": {"type": "rings"}, "every": 2})"),
+        StatusCode::InvalidDescription, "'validation'", "every");
+}
+
+/** @brief Tests that an interval of zero epochs is refused. */
+TEST(Small_TrainConfig, AValidationEveryZeroEpochsIsRefused)
+{
+    SA_EXPECT_FAILURE(
+        sharing_file(7, R"(, "validation": {"data": {"type": "rings"}, "every_epochs": 0})"),
+        StatusCode::InvalidDescription, "'every_epochs'", "positive");
+}
+
+/** @brief Tests that validating the averaged weights of a file with no average is refused. */
+TEST(Small_TrainConfig, AValidationOfAveragedWeightsWithoutAnAverageIsRefused)
+{
+    SA_EXPECT_FAILURE(
+        sharing_file(7, R"(, "validation": {"data": {"type": "rings"}, "use_ema": true})"),
+        StatusCode::InvalidDescription, "'use_ema'", "no 'ema'");
+}
+
+/** @brief Tests that a version 7 file hands the four lifecycle values on unread. */
+TEST(Small_TrainConfig, AVersionSevenFileHoldsTheLifecycleKeysUnread)
+{
+    SA_ASSERT_OK_AND_ASSIGN(
+        const TrainSpec spec,
+        sharing_file(7, R"(, "early_stopping": {"no_such_key": 1},
+                             "checkpoint_policy": {"no_such_key": 1},
+                             "spike_guard": {"no_such_key": 1},
+                             "metric_sinks": [{"no_such_key": 1}])"));
+
+    EXPECT_TRUE(spec.early_stopping.has("no_such_key"));
+    EXPECT_TRUE(spec.checkpoint_policy.has("no_such_key"));
+    EXPECT_TRUE(spec.spike_guard.has("no_such_key"));
+    EXPECT_EQ(spec.metric_sinks.kind(), Kind::Array);
+}
+
+/** @brief Tests that a file without the four lifecycle keys holds a null value for each. */
+TEST(Small_TrainConfig, AFileWithoutTheLifecycleKeysHoldsNullValues)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(7, ""));
+
+    EXPECT_TRUE(spec.early_stopping.is_null());
+    EXPECT_TRUE(spec.checkpoint_policy.is_null());
+    EXPECT_TRUE(spec.spike_guard.is_null());
+    EXPECT_TRUE(spec.metric_sinks.is_null());
+}
+
+/** @brief Tests that a file without "save_on_signal" does not ask for it. */
+TEST(Small_TrainConfig, AFileWithoutSaveOnSignalDoesNotAskForIt)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec,
+                            sharing_file(7, R"(, "checkpoint": "out/model.sushi")"));
+
+    EXPECT_FALSE(spec.save_on_signal);
+}
+
+/** @brief Tests that "save_on_signal" beside a checkpoint is read as stated. */
+TEST(Small_TrainConfig, SaveOnSignalBesideACheckpointIsReadAsStated)
+{
+    SA_ASSERT_OK_AND_ASSIGN(
+        const TrainSpec spec,
+        sharing_file(7, R"(, "checkpoint": "out/model.sushi", "save_on_signal": true)"));
+
+    EXPECT_TRUE(spec.save_on_signal);
+}
+
+/** @brief Tests that "save_on_signal" without a checkpoint to write is refused. */
+TEST(Small_TrainConfig, SaveOnSignalWithoutACheckpointIsRefused)
+{
+    SA_EXPECT_FAILURE(sharing_file(7, R"(, "save_on_signal": true)"),
+                      StatusCode::InvalidDescription, "'save_on_signal'", "no 'checkpoint'");
+}
+
+/** @brief Tests that a false "save_on_signal" needs no checkpoint. */
+TEST(Small_TrainConfig, AFalseSaveOnSignalNeedsNoCheckpoint)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec,
+                            sharing_file(7, R"(, "save_on_signal": false)"));
+
+    EXPECT_FALSE(spec.save_on_signal);
+}
+
+/** @brief Tests that a "save_on_signal" that is no boolean is refused, naming the key. */
+TEST(Small_TrainConfig, ASaveOnSignalThatIsNoBooleanIsRefused)
+{
+    SA_EXPECT_FAILURE(
+        sharing_file(7, R"(, "checkpoint": "out/model.sushi", "save_on_signal": "yes")"),
+        StatusCode::InvalidDescription, "'save_on_signal'");
+}
+
+namespace
+{
+    /** @brief Names one key that a file older than version 7 may not state, with a value. */
+    struct GraphKeyRow
+    {
+        const char* key;    /**< @brief Names the key. */
+        const char* member; /**< @brief Holds the member a file states it with. */
+    };
+
+    /** @brief Runs once per key that version 7 added. */
+    class Small_TrainConfigGraphKeys : public ::testing::TestWithParam<GraphKeyRow> {};
+} // namespace
+
+/** @brief Tests that a version 6 file that states a key of version 7 is refused, naming it. */
+TEST_P(Small_TrainConfigGraphKeys, AVersionSixFileRefusesTheKey)
+{
+    SA_EXPECT_FAILURE(sharing_file(6, GetParam().member), StatusCode::InvalidDescription,
+                      std::string("'") + GetParam().key + "'");
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Keys, Small_TrainConfigGraphKeys,
+    ::testing::Values(GraphKeyRow{"precision", R"(, "precision": "fp16")"},
+                      GraphKeyRow{"fusion", R"(, "fusion": false)"},
+                      GraphKeyRow{"rematerialise", R"(, "rematerialise": "off")"},
+                      GraphKeyRow{"parameter_groups", R"(, "parameter_groups": [])"},
+                      GraphKeyRow{"grad_accum_steps", R"(, "grad_accum_steps": 2)"},
+                      GraphKeyRow{"ema", R"(, "ema": {})"},
+                      GraphKeyRow{"averaged_weights", R"(, "averaged_weights": "a.sushi")"},
+                      GraphKeyRow{"validation", R"(, "validation": {})"},
+                      GraphKeyRow{"early_stopping", R"(, "early_stopping": {})"},
+                      GraphKeyRow{"checkpoint_policy", R"(, "checkpoint_policy": {})"},
+                      GraphKeyRow{"spike_guard", R"(, "spike_guard": {})"},
+                      GraphKeyRow{"metric_sinks", R"(, "metric_sinks": [])"},
+                      GraphKeyRow{"save_on_signal", R"(, "save_on_signal": false)"}),
+    [](const ::testing::TestParamInfo<GraphKeyRow>& info) { return std::string(info.param.key); });

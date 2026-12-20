@@ -1,7 +1,8 @@
 # tests/layers/train/test_trainer/test_loss_scaling.cpp
 
 
-Suites: `Medium_LossScaling`, `Medium_LossScalingOverflow` and `Medium_LossScalingDirection`.
+Suites: `Medium_LossScaling`, `Medium_LossScalingOverflow`, `Medium_LossScalingWholeStep` and
+`Medium_LossScalingDirection`.
 
 This file tests loss scaling through the trainer and the optimizer: what an fp16 overflow leaves
 behind, that the scale is inert under fp32, what a skipped step leaves untouched, and that a moving
@@ -36,6 +37,26 @@ or that multiplied a zero moment by an infinity, would move them.
 
 The same scaler on finite gradients: the second step is not skipped, counts as step 2, and moves
 the parameter and the first moment.
+
+## AnOverflowInOneGradientFreezesEveryParameter
+
+Suite `Medium_LossScalingWholeStep`, twelve rows: AdamW, SGD without momentum, SGD with a
+momentum of 0.9, Lion, ADOPT and AdamW with both cautious options, each with a weight decay, and
+each again under a clip norm of 1. Every row
+is one fused update kernel with the reads it declares. The fixture builds two parameters under one
+loss scaler, the one named `clean` first, and takes a clean step that changes the parameters or
+the state, which is the precondition. The clean step of ADOPT is the one that measures: it writes
+the second moment and moves no parameter.
+
+The second step gives `clean` a finite gradient and puts one infinity into the other. The step is
+skipped, and both parameters and every state tensor of the optimizer keep their bytes. A skip
+decided per parameter moves `clean`, and under a clip it writes a NaN into it, because the norm of
+the step is infinite.
+
+## ACleanStepAfterAnOverflowedOneMovesTheParameters
+
+The same rows. After the overflowed step both gradients are finite again. The step is not skipped
+and both parameters change, so the total of one step does not carry into the next.
 
 ## TheStepIsCompiledOnceThoughTheScaleChanges
 

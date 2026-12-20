@@ -74,6 +74,14 @@ namespace SushiAI
              * Declared through @ref gradient_barrier_op, which states the rule.
              */
             bool blocks_gradient = false;
+
+            /**
+             * @brief Whether a step recorder records this operation beside the graph.
+             *
+             * Declared through @ref step_op. No node carries such an operation, so it has no
+             * lowering row and no backward rule.
+             */
+            bool beside_graph = false;
         };
 
         /**
@@ -112,6 +120,18 @@ namespace SushiAI
         constexpr OpName gradient_barrier_op(std::string_view n) noexcept
         {
             return OpName{n, OpID(OpID::hash(n.data(), n.size())), false, true};
+        }
+
+        /**
+         * @brief Builds an OpName of an operation a step recorder records beside the graph.
+         *
+         * An optimizer update, a clip, an average: the work a @c Graph::StepRecorder adds
+         * behind the nodes. @c graph/lowering/all.hpp accounts for such an identity without a
+         * row, so a new one is declared here and nowhere else.
+         */
+        constexpr OpName step_op(std::string_view n) noexcept
+        {
+            return OpName{n, OpID(OpID::hash(n.data(), n.size())), false, false, true};
         }
 
         /** @brief A graph leaf: a parameter or an input, produced by nothing. */
@@ -325,11 +345,37 @@ namespace SushiAI
 
         // Optimizer updates are tracked in tasks for collision avoidance and profiling.
         /** @brief One parameter's whole AdamW update, fused into one kernel. */
-        inline constexpr OpName K_ADAMW_UPDATE = op("sushiai.optim.adamw");
+        inline constexpr OpName K_ADAMW_UPDATE = step_op("sushiai.optim.adamw");
         /** @brief One parameter's whole SGD update, fused into one kernel. */
-        inline constexpr OpName K_SGD_UPDATE = op("sushiai.optim.sgd");
+        inline constexpr OpName K_SGD_UPDATE = step_op("sushiai.optim.sgd");
         /** @brief Folds the gradient norms of a step into the one factor its updates read. */
-        inline constexpr OpName K_CLIP_SCALE = op("sushiai.optim.clip_scale");
+        inline constexpr OpName K_CLIP_SCALE = step_op("sushiai.optim.clip_scale");
+        /** @brief Totals the non-finite gradient counts of a step into the one its updates read. */
+        inline constexpr OpName K_OVERFLOW_TOTAL = step_op("sushiai.optim.overflow_total");
+        /** @brief Writes the mean of the replays summed since the last release, zeroing the sum. */
+        inline constexpr OpName K_STEP_RELEASE = step_op("sushiai.optim.step_release");
+        /** @brief Moves the running average of a weight towards the weight after an update. */
+        inline constexpr OpName K_EMA_UPDATE = step_op("sushiai.optim.ema");
+        /** @brief Moves the momentum of a Muon direction and writes the direction it gives. */
+        inline constexpr OpName K_MUON_MOMENTUM = step_op("sushiai.optim.muon_momentum");
+        /** @brief Divides a Muon direction by its Frobenius norm. */
+        inline constexpr OpName K_MUON_NORMALISE = step_op("sushiai.optim.muon_normalise");
+        /** @brief Decays a parameter and adds an orthogonalised Muon direction to it. */
+        inline constexpr OpName K_MUON_APPLY = step_op("sushiai.optim.muon_apply");
+        /** @brief One parameter's whole Lion update, fused into one kernel. */
+        inline constexpr OpName K_LION_UPDATE = step_op("sushiai.optim.lion");
+        /** @brief One parameter's whole ADOPT update, fused into one kernel. */
+        inline constexpr OpName K_ADOPT_UPDATE = step_op("sushiai.optim.adopt");
+        /** @brief Marks the elements whose momentum agrees with their gradient. */
+        inline constexpr OpName K_AGREEMENT_MASK = step_op("sushiai.optim.agreement_mask");
+        /** @brief Divides an agreement mask by its mean. */
+        inline constexpr OpName K_AGREEMENT_SCALE = step_op("sushiai.optim.agreement_scale");
+        /** @brief Writes zero over every gradient element that is not finite. */
+        inline constexpr OpName K_GRADIENT_ZERO = step_op("sushiai.optim.gradient_zero");
+        /** @brief Holds every gradient element inside a bound. */
+        inline constexpr OpName K_GRADIENT_CLAMP = step_op("sushiai.optim.gradient_clamp");
+        /** @brief Scales a gradient down to a root mean square. */
+        inline constexpr OpName K_GRADIENT_BLOCK_RMS = step_op("sushiai.optim.gradient_block_rms");
 
         // Fused operation identities represent compiled kernel compositions.
         /** @brief GEMM with a bias broadcast folded into its store. */
@@ -376,7 +422,11 @@ namespace SushiAI
             K_BROADCAST_ADD, K_BROADCAST_SUB, K_BROADCAST_MUL, K_BROADCAST_DIV, K_SUM_ALONG,
             K_CAUSAL_MASK, K_LAYER_NORM, K_LAYER_NORM_BACKWARD, K_LAYER_NORM_DEVIATION,
             K_LAYER_NORM_APPLY, K_DROPOUT,
-            K_ADAMW_UPDATE, K_SGD_UPDATE, K_CLIP_SCALE,
+            K_ADAMW_UPDATE, K_SGD_UPDATE, K_CLIP_SCALE, K_OVERFLOW_TOTAL,
+            K_STEP_RELEASE, K_EMA_UPDATE,
+            K_MUON_MOMENTUM, K_MUON_NORMALISE, K_MUON_APPLY, K_LION_UPDATE, K_ADOPT_UPDATE,
+            K_AGREEMENT_MASK, K_AGREEMENT_SCALE,
+            K_GRADIENT_ZERO, K_GRADIENT_CLAMP, K_GRADIENT_BLOCK_RMS,
             K_GEMM_BIAS, K_GEMM_BIAS_RELU, K_GEMM_BIAS_SIGMOID, K_GEMM_BIAS_TANH, K_GEMM_BIAS_GELU,
             K_EXP_SUB_SCALE,
             K_RESHAPE, K_TRANSPOSE, K_LAYOUT_CONVERT, K_STOP_GRADIENT,
@@ -420,6 +470,32 @@ namespace SushiAI
             for (const OpName& entry : K_ALL)
                 if (entry.id == id) return entry.name;
             return "sushiai.unknown";
+        }
+
+        /** @brief Counts the identities of @p table that a step recorder records. */
+        constexpr std::size_t count_beside_graph(SushiRuntime::span<const OpName> table) noexcept
+        {
+            std::size_t count = 0;
+            for (const OpName& entry : table)
+            {
+                if (entry.beside_graph)
+                    ++count;
+            }
+            return count;
+        }
+
+        /**
+         * @brief Reports whether @p op is recorded by a step recorder, beside the graph.
+         * @return True when @p op was declared through @ref step_op.
+         */
+        constexpr bool is_beside_graph(OpID op) noexcept
+        {
+            for (const OpName& entry : K_ALL)
+            {
+                if (entry.id == op)
+                    return entry.beside_graph;
+            }
+            return false;
         }
 
         /**

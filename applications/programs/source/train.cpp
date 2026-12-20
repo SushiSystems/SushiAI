@@ -30,6 +30,7 @@
 
 #include <cstdlib>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <SushiAI/SushiAI.hpp>
@@ -40,6 +41,7 @@
 #include "cluster_training.hpp"
 #include "profile_arguments.hpp"
 #include "profile_session.hpp"
+#include "signal_stop_request.hpp"
 #include "training_program.hpp"
 
 namespace sb = SushiBLAS;
@@ -66,13 +68,21 @@ namespace
         "\n"
         "  \"work_sharing\": \"time\" or \"energy\" lets the runtime cut each operation\n"
         "  that states a split into parts on several devices, sized for the shortest\n"
-        "  step or the least energy; \"off\", the default, runs every operation whole.\n";
+        "  step or the least energy; \"off\", the default, runs every operation whole.\n"
+        "\n"
+        "  \"save_on_signal\": true ends the run behind the update it is in when the\n"
+        "  process is interrupted or terminated, writes the checkpoint where the run\n"
+        "  stood and exits with 130; a second signal ends the process at once.\n";
+
+    /** @brief Holds the exit code of a run a signal ended, 128 + SIGINT as a shell reports it. */
+    constexpr int K_INTERRUPTED_EXIT = 130;
 
     /**
      * @brief Trains the model the configuration at `argv[1]` describes.
-     * @return Success, or the first failure a step of the run returned.
+     * @return The exit code of a run that trained, K_INTERRUPTED_EXIT for one a signal
+     *         ended; or the first failure a step of the run returned.
      */
-    [[nodiscard]] sa::Status run(int argc, char** argv)
+    [[nodiscard]] sa::Result<int> run(int argc, char** argv)
     {
         SA_TRY_ASSIGN(const sa::Apps::ProfileArguments arguments,
                       sa::Apps::read_profile_arguments(
@@ -81,7 +91,7 @@ namespace
             && (arguments.positional[0] == "-h" || arguments.positional[0] == "--help"))
         {
             std::cout << K_USAGE;
-            return sa::Status();
+            return EXIT_SUCCESS;
         }
 
         SA_FAIL_IF(arguments.positional.size() != 1, sa::StatusCode::InvalidDescription,
@@ -103,18 +113,27 @@ namespace
             SA_TRY_ASSIGN(profile, sa::Apps::ProfileSession::open(*arguments.config, runtime));
         }
 
+        // The request holds the two signals until the run has written its checkpoint.
+        std::unique_ptr<sa::Apps::SignalStopRequest> stop;
+        if (spec.save_on_signal)
+        {
+            SA_TRY_ASSIGN(stop, sa::Apps::SignalStopRequest::make());
+        }
+
         const sa::Result<sa::Apps::TrainingOutcome> trained =
-            sa::Apps::run_training_file(spec_path, spec, backend);
-        return sa::Apps::end_profiled_run(profile, trained.status());
+            sa::Apps::run_training_file(spec_path, spec, backend, stop.get());
+        SA_TRY(sa::Apps::end_profiled_run(profile, trained.status()));
+        return trained.value().summary.interrupted ? K_INTERRUPTED_EXIT : EXIT_SUCCESS;
     }
 } // namespace
 
 int main(int argc, char** argv)
 {
-    const sa::Status status = run(argc, argv);
-    if (status.is_ok())
-        return EXIT_SUCCESS;
+    const sa::Result<int> code = run(argc, argv);
+    if (code.has_value())
+        return code.value();
 
+    const sa::Status status = code.status();
     std::cerr << "sushiai train failed: " << status.message() << "\n"
               << "  kind: " << sa::status_code_name(status.code()) << "\n";
     return EXIT_FAILURE;

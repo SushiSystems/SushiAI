@@ -25,10 +25,23 @@ permutation in attribute slots 0 to 4; its gradient is the same op with the inve
 `K_LAYER_NORM_APPLY` name the two sub-tasks of the layer-norm row; no node carries them, so they
 are listed in `K_UNLOWERED`. Every identity above is a row of `K_ALL`.
 
+## Operations a step records beside the graph
+
+`step_op` declares the identity of a task that a training step records beside the graph and that
+no node carries: `K_ADAMW_UPDATE`, `K_SGD_UPDATE`, `K_CLIP_SCALE`, `K_OVERFLOW_TOTAL`,
+`K_STEP_RELEASE`, `K_EMA_UPDATE`, `K_MUON_MOMENTUM`, `K_MUON_NORMALISE`, `K_MUON_APPLY`,
+`K_LION_UPDATE`, `K_ADOPT_UPDATE`, `K_AGREEMENT_MASK`, `K_AGREEMENT_SCALE`, `K_GRADIENT_ZERO`,
+`K_GRADIENT_CLAMP` and `K_GRADIENT_BLOCK_RMS`. Such an identity sets `OpName::beside_graph`, takes a place in
+`K_ALL`, and needs neither a lowering row nor a place in `K_UNLOWERED`: `count_beside_graph`
+counts them for the two build-time checks of `graph/lowering/all.hpp`, and `is_beside_graph`
+answers for one identity. A new optimizer or gradient transform adds its identity here and
+nowhere else. A task recorded through `SushiBLAS::IndexOps`, such as the unit transforms of
+`core/optim`, carries a name alone and has no identity.
+
 ## Public entry points
 
 Each header is named by its include path under `include/`.
 
 | Header | Declares |
 | --- | --- |
-| `SushiAI/ops/ops.hpp` | `OpName`, `op`, `differentiable_op`, `gradient_barrier_op`, the identities such as `K_LEAF`, `K_MATMUL`, `K_BATCHNORM2D`, `K_SQRT`, `K_LOG`, `K_POW`, `K_UPSAMPLE2D_BILINEAR`, `K_TAKE_ALONG`, `K_PUT_ALONG`, `K_ARGMAX_ROWS`, the four `K_BROADCAST_*`, `K_SUM_ALONG` and `K_TRANSPOSE`, `K_ALL`, `GradientSource`, `Activation`, `K_ACTIVATIONS`, `activation_of` |
+| `SushiAI/ops/ops.hpp` | `OpName`, `op`, `differentiable_op`, `gradient_barrier_op`, `step_op`, `count_beside_graph`, `is_beside_graph`, the identities such as `K_LEAF`, `K_MATMUL`, `K_BATCHNORM2D`, `K_SQRT`, `K_LOG`, `K_POW`, `K_UPSAMPLE2D_BILINEAR`, `K_TAKE_ALONG`, `K_PUT_ALONG`, `K_ARGMAX_ROWS`, the four `K_BROADCAST_*`, `K_SUM_ALONG` and `K_TRANSPOSE`, `K_ALL`, `GradientSource`, `Activation`, `K_ACTIVATIONS`, `activation_of` |

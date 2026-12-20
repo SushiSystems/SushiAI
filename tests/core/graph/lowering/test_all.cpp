@@ -48,14 +48,32 @@ namespace SushiAI
         };
 
         /**
-         * @brief Tests that every identity has one row, unless it is listed as unlowered, and
-         *        that the rows plus the unlowered identities add up to the operation table.
+         * @brief Tests that every identity has one row, is listed as unlowered or is a step
+         *        operation, and that the three kinds add up to the operation table.
          */
-        TEST(Small_LoweringTable, EveryIdentityIsLoweredOrListedAsUnlowered)
+        TEST(Small_LoweringTable, EveryIdentityIsLoweredListedOrAStepOperation)
         {
-            EXPECT_TRUE(Graph::every_identity_is_accounted_for(
-                SushiRuntime::span<const Ops::OpName>(Ops::K_ALL.data(), Ops::K_ALL.size())));
-            EXPECT_EQ(Graph::K_LOWERINGS.size() + Graph::K_UNLOWERED.size(), Ops::K_ALL.size());
+            const SushiRuntime::span<const Ops::OpName> table(Ops::K_ALL.data(),
+                                                              Ops::K_ALL.size());
+
+            EXPECT_TRUE(Graph::every_identity_is_accounted_for(table));
+            EXPECT_EQ(Graph::K_LOWERINGS.size() + Graph::K_UNLOWERED.size()
+                          + Ops::count_beside_graph(table),
+                      Ops::K_ALL.size());
+        }
+
+        /** @brief Tests that an operation a step recorder records has no row. */
+        TEST(Small_LoweringTable, AStepOperationHasNoRow)
+        {
+            EXPECT_TRUE(Ops::is_beside_graph(Ops::K_SGD_UPDATE.id));
+            EXPECT_EQ(Graph::lowering_row_count(Ops::K_SGD_UPDATE.id), 0u);
+        }
+
+        /** @brief Tests that an operation a node carries is no step operation. */
+        TEST(Small_LoweringTable, ANodeOperationIsNoStepOperation)
+        {
+            EXPECT_FALSE(Ops::is_beside_graph(Ops::K_MATMUL.id));
+            EXPECT_EQ(Graph::lowering_row_count(Ops::K_MATMUL.id), 1u);
         }
 
         /** @brief Tests that an identity of K_UNLOWERED has no row. */

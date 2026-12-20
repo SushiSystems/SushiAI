@@ -54,6 +54,9 @@ namespace SushiAI
         /** @brief Holds what follows a parameter's name in the name of its momentum buffer. */
         inline constexpr std::string_view K_MOMENTUM_ROLE = ".momentum";
 
+        /** @brief Holds what follows a parameter's name in the name of its Muon momentum. */
+        inline constexpr std::string_view K_MUON_MOMENTUM_ROLE = ".muon_momentum";
+
         /** @brief Holds what follows a parameter's name in the name of its first moment. */
         inline constexpr std::string_view K_FIRST_MOMENT_ROLE = ".first_moment";
 

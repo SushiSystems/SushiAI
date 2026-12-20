@@ -32,6 +32,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 
 #include "training_run.hpp"
@@ -59,17 +60,26 @@ namespace SushiAI
             /** @brief Enters an epoch index of the data; empty for a run that reads none. */
             std::function<void(std::int64_t epoch_index)> enter_epoch;
 
-            /** @brief Sets the scheduled rate before each update; empty for a run with none. */
+            /** @brief Sets the scheduled rate before the first batch of each update, if set. */
             std::function<void()> set_rate;
 
-            /** @brief Runs one update over a batch index, after the rate is set. */
+            /** @brief Runs the step of a batch; it updates unless apply_update is set. */
             std::function<Status(std::size_t batch_index)> run_step;
+
+            /** @brief Applies the update of the batches run; empty when run_step does. */
+            std::function<Status()> apply_update;
 
             /** @brief Prints the progress line of an epoch, as epoch of epochs. */
             std::function<void(std::int64_t epoch, std::int64_t epochs)> report;
 
-            /** @brief Runs after each update, where a checkpoint may be due; empty for a run with none. */
+            /** @brief Runs after each update, where a checkpoint may be due; empty runs nothing. */
             std::function<Status(const UpdateAt& at)> after_update;
+
+            /**
+             * @brief Ends an epoch behind its progress line and returns whether the run goes
+             *        on; empty goes on. It is given the last update of the epoch.
+             */
+            std::function<Result<bool>(const UpdateAt& at)> after_epoch;
         };
 
         /**
@@ -82,23 +92,51 @@ namespace SushiAI
             std::int64_t first_epoch = 0; /**< The epoch index of the data the run enters first. */
             std::size_t first_batch = 0;  /**< The batch the first epoch starts at. */
             std::size_t batches = 0;      /**< The batches of one epoch. */
+            std::size_t accumulation = 1; /**< The batches one update reads at most. */
+        };
+
+        /**
+         * @struct LoopEnd
+         * @brief Holds where a loop stood when it ended.
+         */
+        struct LoopEnd
+        {
+            std::int64_t epochs = 0;    /**< The epochs the loop ran to their end. */
+            std::size_t next_batch = 0; /**< The batch a loop that went on would read next. */
+            bool interrupted = false;   /**< Whether a stop request ended the loop. */
         };
 
         /**
          * @brief Runs the epochs of @p plan, calling @p steps at each point of the loop.
+         * @param plan Its accumulation is positive; above 1 asks for steps.apply_update.
          * @param steps Its run_step and report are set.
-         * @return Success, or the first failure of an update.
+         * @param stop Asked once behind each update; a request ends the loop there, or behind
+         *        the end of the epoch when the update closed one. Null never ends the loop.
+         * @return Where the loop ended, or the first failure of a call.
          */
-        [[nodiscard]] Status run_epoch_loop(const EpochPlan& plan, const EpochSteps& steps);
+        [[nodiscard]] Result<LoopEnd> run_epoch_loop(const EpochPlan& plan,
+                                                     const EpochSteps& steps,
+                                                     const StopRequest* stop = nullptr);
 
         /**
          * @brief Runs every epoch of @p run from the batch its start names, setting the
          *        scheduled rate before each update and reporting as is_reported_epoch() says.
          * @param steps Its run_step and report are set; its set_rate is replaced by the
          *        run's schedule.
-         * @return Success, or the first failure of an update.
+         * @return What run_epoch_loop() returns over the "grad_accum_steps" and the stop
+         *         request of @p run.
          */
-        [[nodiscard]] Status run_epochs(const PreparedRun& run, const EpochSteps& steps);
+        [[nodiscard]] Result<LoopEnd> run_epochs(const PreparedRun& run,
+                                                 const EpochSteps& steps);
+
+        /**
+         * @brief Returns where @p run stands behind @p end.
+         * @param step_runs The run count of the training step after the last update.
+         * @return The seed the run started with, and the epoch and the batch it reads next.
+         */
+        [[nodiscard]] IO::RunProgress progress_behind(const PreparedRun& run,
+                                                      std::size_t step_runs,
+                                                      const LoopEnd& end) noexcept;
 
     } // namespace Apps
 } // namespace SushiAI

@@ -1,6 +1,6 @@
 # Eager front end
 
-**Status:** Open — no phase planned yet
+**Status:** Open — phases 1, 2 to be verified
 **About:** How a SushiAI program traces its model again on every step and compiles and records again only the regions whose structure changed.
 **Modules:** modules/core/eager
 
@@ -12,8 +12,13 @@ the trace, and compiles and records again only the regions whose signature chang
 
 ## Solution
 
-None ruled in this topic yet. The specification the module was built from is
+The specification the module was built from is
 `docs/agent/2026_10_07_EAGER_FRONT_END/SPEC.md`.
+
+Ruled on 2026-12-20 by the engineer, when the owner asked for each topic to own the modules its
+subject lives in: this topic owns `modules/core/eager`. [PROFILING](../PROFILING/README.md) owns
+the profile modules alone, and the zones of an eager session keep its rule that
+`<SushiAI/profile/profile.hpp>` enters no public header.
 
 ## Literature review
 
@@ -29,10 +34,12 @@ Their plan is `docs/agent/2026_11_24_EAGER_PHASES/PLAN.md`; the open work on the
 
 ## Phases
 
-None.
+| Id | Phase | State |
+| --- | --- | --- |
+| 1 | The eager front end: a model traced on every step, each region signed, and only a region whose signature changed compiled and recorded again (PROGRAMME stage 5, docs/agent/2026_10_07_EAGER_FRONT_END). Done when: a model traced under scopes trains to the loss of the compiled path and a changed scope rebuilds its own regions alone | building |
+| 2 | The phases of an eager session: one dynamic graph per stretch between two reads, so a step can be read in the middle (docs/agent/2026_11_24_EAGER_PHASES). Done when: a value read between two stretches equals the compiled path's and the stretch after it is traced once | planned |
 
 ## Open questions
 
-- **The owner of `modules/core/eager`.** `sa design owner modules/core/eager` returns PROFILING,
-  whose text covers the eager session's stage times and their zones (PROFILING phase 2). This topic lists
-  no module until the owner rules which of the two owns it.
+- **The phases of an eager session.** The decisions `docs/agent/2026_11_24_EAGER_PHASES/PLAN.md`
+  puts to the owner are not ruled, so phase 2 has no interface yet.

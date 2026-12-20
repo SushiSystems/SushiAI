@@ -1,8 +1,8 @@
 # Graph capabilities
 
-**Status:** Open — phases 1 to 4 planned; plan written and its decisions ruled, nothing implemented
+**Status:** Open — phases 1-3, 5-16 to be verified
 **About:** The changes below SushiAI's layers tier that lift the limits found while the language, dataset, model-import and Darknet work was written in October 2026.
-**Modules:** modules/core/autograd, modules/core/graph
+**Modules:** modules/core/autograd, modules/core/graph, modules/core/ops, modules/core/device_kernels
 
 ## Problem
 
@@ -39,6 +39,9 @@ the engineer of the SushiAI session, who took the recommendation in each case:
 | 7 | B6, the error-function GELU | Not now. It waits for a model trained with that form to be imported | Engineer |
 | 8 | Releases | SushiBLAS tags a MINOR release at the end of phase 2 and of phase 3; SushiAI moves its pin in one `build(deps)` commit each time | Engineer |
 | 9 | B7 and B8 | Inside the last build of the v0.4.0 migration: two test files and two paragraphs | Engineer |
+| 10 | Phases 5 to 7 (2026-12-19) | Inline execution for activation checkpointing, `K_SDPA`, `K_FAKE_QUANTIZE`, expanded fusion, mixed-precision gradcheck, and sibling-gated SushiBLAS precision/kernels ([TRAINING_GRAPH_SCALING.md](TRAINING_GRAPH_SCALING.md)). Phases 5 and 6 target the current SushiBLAS tag; phase 7 advances only on tagged SushiBLAS MINOR releases | Owner / Engineer |
+| 11 | Phases 4 and 6 to 16 (2026-12-20) | Phase 4 only pointed at another topic's table and is withdrawn; a run over several machines is [`LAYERED_EXECUTION.md`](../LAYERED_EXECUTION/README.md). Phases 6 and 7 each named more than five units under one criterion and are split into phases 6 to 16, one unit of work each. This topic now owns `modules/core/ops` and `modules/core/device_kernels` as well: the operation identities and the fused kernels are below the layers tier | Engineer |
+| 12 | FP8, MXFP8, MXFP4 and NVFP4 (2026-12-20) | Withdrawn. The RTX 3080 Ti the stack is calibrated on multiplies none of them natively, so each GEMM would pay a dequantisation and return memory alone, which BF16 and the packed integer GEMM of phase 15 already return | Engineer |
 
 ## Literature review
 
@@ -125,6 +128,7 @@ a top-k, a sort and a compaction do not.
 | [BLAS_RANDOM_AND_INDEX.md](BLAS_RANDOM_AND_INDEX.md) | The rules common to every B item, B1 and B2 |
 | [BLAS_BROADCAST_AND_OPERATIONS.md](BLAS_BROADCAST_AND_OPERATIONS.md) | B3 to B8 |
 | [GRAPH.md](GRAPH.md) | G1 to G10, SushiAI's graph |
+| [TRAINING_GRAPH_SCALING.md](TRAINING_GRAPH_SCALING.md) | Phases 5 to 16: segment activation checkpointing, `K_SDPA`, `K_FAKE_QUANTIZE`, the fused kernels, the mixed-precision gradient check, and the additions that wait on a SushiBLAS release |
 
 ### What the plan leaves out
 
@@ -141,16 +145,17 @@ a top-k, a sort and a compaction do not.
 - **A row write for the key and value cache.** B2 in [BLAS_RANDOM_AND_INDEX.md](BLAS_RANDOM_AND_INDEX.md): the copy it would save is 98 304
   elements per buffer per token.
 - **A parallel `add_rows`.** B2 in [BLAS_RANDOM_AND_INDEX.md](BLAS_RANDOM_AND_INDEX.md): gated on a profile.
-- **Sine and cosine in the IR.** They serve rotary positions, which the owner has not chosen
-  over the learned table (`docs/design/LANGUAGE/README.md:161-162`). SushiBLAS has both kernels; the
-  work would be the shape of G2.
+- **Sine and cosine in the IR.** Nothing needs them: rotary positions compute their angles on
+  the host (`modules/language/blocks/include/SushiAI/language/blocks/rotary_positions.hpp`).
+  SushiBLAS has both kernels; the work would be the shape of G2.
 - **Restoring the random stream on resume.** After G1 a resumed run draws its masks from
   offset 0, because `RNGStream::reseed` rewinds the offset and nothing sets it
   (`sushiblas/modules/engine/engine/include/SushiBLAS/engine/rng_stream.hpp:57-62`).
   `sushiblas/modules/README.md`, under `RNGStream::reseed`, already names the shape such a
   method would take. It belongs with A3 and is raised when A3 is designed.
-- **Top-k for the mixture of experts.** Phase 7 of `docs/design/LANGUAGE/README.md` is not started
-  and no document states what it lacks.
+- **A top-k node for the mixture of experts.** The router keeps the largest scores of a row with
+  nodes that exist (`modules/language/blocks/source/top_scores.hpp`), and every expert runs on
+  every token. Running an expert on its own rows alone is phase 16.
 - **Everything in the A rows** beyond the items table above. They are SushiAI's own and are
   planned in `docs/design/LANGUAGE/README.md`, `docs/design/DATASETS/README.md` and
   `docs/design/MODEL_IMPORT/README.md`.
@@ -165,10 +170,22 @@ build before its tests can run.
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | Items: R1 (free); B7, B8 (after); G2, G6, G8, G9 (written now). Closes with: `sr build` and `sr test` with the R1 test; `sb build` and `sb test --suite unit` with the B7 and B8 tests. SushiAI then checks: `sa build`, `sa test --suite unit`: the gradient checks of G2 and G6, the half-precision mask test of G8, the recorder-only step of G9 | planned |
-| 2 | Items: B1, B4, B5, B6 (after); then G1, G7, G10, A11. Closes with: `sb build`, `sb test`, and a tagged SushiBLAS release. SushiAI then checks: The pin in `cli/sushistack.deps.toml` moves to that tag; a dropout step draws two different masks from one compile; a bilinear head passes the one-batch overfit test of segmentation; `measure_segmentation` equals its host form | planned |
-| 3 | Items: B2, B3 (after); then G5, G3, G4, A12. Closes with: `sb build`, `sb test`, the two benchmarks of B2 and B3 run on the RTX 3080 Ti, and a tagged release. SushiAI then checks: The next-token and per-pixel losses and gradients equal their current values within the tolerances of their tests, with the int32 refusals removed; each re-lowering of G4 lands only with its before and after timing | planned |
-| 4 | Items: R2. Closes with: Phases of [`LAYERED_EXECUTION.md`](../LAYERED_EXECUTION/README.md). SushiAI then checks: That design's Phases table | planned |
+| 1 | Items: R1 (free); B7, B8 (after); G2, G6, G8, G9 (written now). Closes with: `sr build` and `sr test` with the R1 test; `sb build` and `sb test --suite unit` with the B7 and B8 tests. SushiAI then checks: `sa build`, `sa test --suite unit`: the gradient checks of G2 and G6, the half-precision mask test of G8, the recorder-only step of G9 | building |
+| 2 | Items: B1, B4, B5, B6 (after); then G1, G7, G10, A11. Closes with: `sb build`, `sb test`, and a tagged SushiBLAS release. SushiAI then checks: The pin in `cli/sushistack.deps.toml` moves to that tag; a dropout step draws two different masks from one compile; a bilinear head passes the one-batch overfit test of segmentation; `measure_segmentation` equals its host form | building |
+| 3 | Items: B2, B3 (after); then G5, G3, G4, A12. Closes with: `sb build`, `sb test`, the two benchmarks of B2 and B3 run on the RTX 3080 Ti, and a tagged release. SushiAI then checks: The next-token and per-pixel losses and gradients equal their current values within the tolerances of their tests, with the int32 refusals removed; each re-lowering of G4 lands only with its before and after timing | building |
+| 4 | Items: R2. Closes with: Phases of [`LAYERED_EXECUTION.md`](../LAYERED_EXECUTION/README.md). SushiAI then checks: That design's Phases table | withdrawn |
+| 5 | General Segment Activation Checkpointing (Graph::checkpoint_segments) with deterministic site_seed RNG replay. Done when: a 12-block checkpointed transformer matches uncheckpointed gradients and cuts MemoryPlan::arena_bytes() by at least 50% | planned |
+| 6 | K_SDPA and K_SDPA_BACKWARD with the composed reference lowering and the seam a tiled kernel replaces. Done when: the node's output and gradient equal the composition of the nodes attention lowers to today | planned |
+| 7 | BFloat16 from a tagged SushiBLAS release (B-109): DType::BFloat16, the bfloat16 preset of MixedPrecisionPolicy, and stochastic weight rounding for an update without a float32 master. Done when: the pinned tag builds and a bf16 step trains with the loss scale fixed at 1 | planned |
+| 8 | K_FAKE_QUANTIZE with a straight-through gradient. Done when: its forward equals a host rounding reference and its gradient check passes inside and outside the clamp range | planned |
+| 9 | K_RANDOM_UNIFORM, keyed by site seed and run count, and K_HADAMARD. Done when: two replays of one compile draw different uniform fills, and the Hadamard node equals a host transform and is its own inverse up to scale | planned |
+| 10 | Fused loss kernels: K_FUSED_LOG_SOFTMAX_NLL (B-106, B-107) and the chunked cross entropy over row chunks. Done when: each equals the unfused loss and gradient within tolerance and the chunked form's peak arena is measured | planned |
+| 11 | Fused batch normalisation (B-218): one forward and one backward task for K_BATCHNORM2D. Done when: the fused step equals the three-task form within tolerance and its YOLOv4 step time is measured | building |
+| 12 | Fused layer kernels behind FusionSelector: K_GEMM_BIAS_SILU, K_FUSED_SWIGLU, K_FUSED_RMS_NORM and K_FUSED_ROPE. Done when: each equals its unfused form and lands with its before and after timing | planned |
+| 13 | Mixed-precision gradcheck (B-205). Done when: gradcheck_mixed_precision compares the half-precision backward of a graph with float64 differences within a derived tolerance | planned |
+| 14 | A tiled attention kernel from a tagged SushiBLAS release behind K_SDPA. Done when: the pinned tag builds and the tiled lane equals the composed lane on a sequence longer than one tile | planned |
+| 15 | Packed INT8, INT4 and ternary dequant-GEMM from a tagged SushiBLAS release. Done when: the pinned tag builds and a packed linear layer equals its float form within the quantisation step | planned |
+| 16 | Sparse grouped GEMM with row compaction (B10) from a tagged SushiBLAS release. Done when: the pinned tag builds and a routed expert equals the dense stacked dispatch on its own rows | planned |
 
 Phases 2 and 3 do not depend on each other and may swap. Inside a phase the B items are
 independent of one another. Rule 4 of the `api-stability` skill holds: SushiAI consumes a phase

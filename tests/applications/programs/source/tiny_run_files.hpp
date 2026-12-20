@@ -52,14 +52,18 @@ namespace SushiAI::Apps::TinyRunTest
 #endif
     }
 
+    /** @brief The version of the training file the split-step tests read. */
+    inline constexpr int K_SPLIT_STEP_VERSION = 5;
+
     /**
-     * @brief Returns the tiny run's training file at version 5: `rings` in two batches of
+     * @brief Returns the tiny run's training file at @p version: `rings` in two batches of
      *        K_BATCH_ROWS, `adamw`, two epochs, no checkpoint, and @p members after the epochs.
      */
-    inline Config::TrainSpec tiny_spec(const std::string& members)
+    inline Config::TrainSpec tiny_spec(const std::string& members,
+                                       int version = K_SPLIT_STEP_VERSION)
     {
         const std::string text = R"({
-            "sushiai_train": 5,
+            "sushiai_train": )" + std::to_string(version) + R"(,
             "model": "tiny_model.json",
             "objective": {"type": "cross_entropy"},
             "data": {"type": "rings", "batch_size": 8, "batches": 2, "classes": 4,

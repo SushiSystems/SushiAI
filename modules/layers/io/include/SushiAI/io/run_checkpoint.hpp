@@ -30,40 +30,48 @@
 #pragma once
 
 #include <filesystem>
+
+#include <SushiRuntime/core/span.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/io/run_progress.hpp>
 #include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/optim/optimizer.hpp>
+#include <SushiAI/optim/run_state_keeper.hpp>
 
 namespace SushiAI
 {
     namespace IO
     {
+        /** @brief Lists the objects whose state a run checkpoint holds beside the optimizer's. */
+        using RunStateKeepers = SushiRuntime::span<Optim::RunStateKeeper* const>;
+
         /**
          * @brief Writes a model state and, in the run-state section, what @p optimizer keeps.
          * @param optimizer Its type names the section; its scalars and tensors fill it.
-         * @param progress Fills the four records that close the section; the default is a
-         *                 run at its start under the seed 0.
-         * @pre The tasks that wrote @p state and @p optimizer have run.
+         * @param progress Fills the four closing records; the default is a run at its start.
+         * @param keepers Each appends its scalars and tensors behind the optimizer's.
+         * @pre The tasks that wrote @p state, @p optimizer and @p keepers have run.
          * @return Success, or InvalidFile when the file cannot be written.
          */
         [[nodiscard]] Status save_run_checkpoint(const std::filesystem::path& path,
                                                  NN::ModelState& state,
                                                  Optim::Optimizer& optimizer,
-                                                 const RunProgress& progress = RunProgress()) noexcept;
+                                                 const RunProgress& progress = RunProgress(),
+                                                 RunStateKeepers keepers = {}) noexcept;
 
         /**
          * @brief Loads a model state and an optimizer's run state, both strictly both ways.
          * @param optimizer Every scalar and tensor of its run_state() must be supplied once.
-         * @param progress Takes the four progress records, which the file must supply
-         *                 whether or not this is null; a failed load leaves it as it was.
+         * @param progress Takes the four progress records; a failed load leaves it as it was.
+         * @param keepers Every scalar and tensor each appends must be supplied once as well.
          * @return Incompatible for no run state, another optimizer type, or a record that is
          *         missing, surplus, repeated or of another type or shape; see README.md.
          */
         [[nodiscard]] Status load_run_checkpoint(const std::filesystem::path& path,
                                                  NN::ModelState& state,
                                                  Optim::Optimizer& optimizer,
-                                                 RunProgress* progress = nullptr) noexcept;
+                                                 RunProgress* progress = nullptr,
+                                                 RunStateKeepers keepers = {}) noexcept;
 
     } // namespace IO
 } // namespace SushiAI

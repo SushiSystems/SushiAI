@@ -1,9 +1,11 @@
 # tests/core/optim/test_adamw.cpp
 
 
-Suites: `Small_AdamW`, `Small_AdamWKernel`, `Small_AdamWOptions`, `Small_AdamWMomentIndex`.
+Suites: `Small_AdamW`, `Small_AdamWKernel`, `Small_AdamWOptions`, `Small_AdamWMomentIndex`,
+`Small_AdamWCaution`.
 
-Tests what `check_adamw_options()` refuses, the state an `AdamW` starts from and its first update.
+Tests what `check_adamw_options()` refuses, the state an `AdamW` starts from, its first update
+and its two cautious options.
 
 The optimizer is built on a `HostExecutionBackend`, which allocates the moments and replays the
 update on the host, so the file is small. `test_optimizer.cpp` covers weight decay per slot,
@@ -25,7 +27,8 @@ with `UpdateKernel::Separate`.
 
 Rows over the options: a `beta1` of 1.0 and a `beta2` of -0.1 each fail with
 `InvalidDescription` naming the option and "[0, 1)". An `eps` of 0 fails with "eps must be
-positive".
+positive". The separate kernel with `cautious`, and with `cautious_weight_decay`, fails naming
+the option and "fused kernel".
 
 ## MakeRunsTheOptionsCheck
 
@@ -54,3 +57,35 @@ check is tested on values, so no child process runs.
 ## TheIndexOfTheLastParameterIsAccepted
 
 `check_moment_index(0, 1)` succeeds.
+
+## ACautiousDecaySparesAnElementTheStepMovesAwayFromZero
+
+Rate 0.1, weight decay 0.5, `cautious_weight_decay`. The first direction of each element is the
+sign of its gradient. Elements 0 and 2 step towards zero and decay: 1 * 0.95 - 0.1 = 0.85.
+Element 1 steps away from zero and keeps its scale: 1 + 0.1 = 1.1, where the plain update gives
+1.05.
+
+## ACautiousStepSkipsAnElementWhoseMomentOpposesItsGradient
+
+Rate 0.1, no decay, `cautious`. After the gradients 2, -3, 0.5 and then -0.5, -3, 0.5 the first
+moments are 0.13, -0.57 and 0.095. Element 0's moment opposes its gradient, so it stays at 0.9.
+The two others agree, a share of two thirds, and step by 1.5 times the plain 0.1: 1.25 and 0.75.
+The second moments were chosen so that their corrected roots are 3 and 0.5.
+
+## ACautiousUpdateReplays
+
+An AdamW with `cautious` reports itself replay invariant.
+
+## Small_AdamWCaution, FiveStepsEqualTheReferenceSpelling
+
+Three rows: `cautious`, `cautious_weight_decay`, and both. Five steps from the parameters 1, -1,
+0.5 and -2 at a rate of 0.1 and a decay of 0.5, over gradients in which every element changes
+sign. The parameters equal those of `reference_run`, which applies the update in double precision
+as the papers spell it and shares no code with the kernel, within five times the bound of one
+update. No product the two masks test is nearer to zero than 0.018, so float32 and double take
+the same branch.
+
+## Small_AdamWCaution, FiveStepsDifferFromThePlainUpdate
+
+The same five steps without either option end at other parameters, so a row whose option was
+ignored fails.

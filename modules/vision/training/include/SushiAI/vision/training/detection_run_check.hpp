@@ -19,6 +19,7 @@
 /* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or        */
 /* implied. See the License for the specific language governing           */
 /* permissions and limitations under the License.                         */
+/**************************************************************************/
 
 /**
  * @file detection_run_check.hpp
@@ -78,7 +79,7 @@ namespace SushiAI::Vision::Training
      * @param subject The batch and the classes the model fixes.
      * @param plan The epochs, the start and the schedule of the run.
      * @return Success; InvalidDescription or Incompatible for a plan or a dataset no run can
-     *         use; or the failure of the schedule check or of the role match.
+     *         use; or the failure of the role match.
      */
     [[nodiscard]] Status check_detection_run(const Data::Dataset& dataset,
                                              const DetectionRunSubject& subject,

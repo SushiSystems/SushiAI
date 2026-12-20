@@ -37,6 +37,11 @@
 #include <SushiAI/config/value.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/optim/adamw.hpp>
+#include <SushiAI/optim/adopt.hpp>
+#include <SushiAI/optim/composite_optimizer.hpp>
+#include <SushiAI/optim/lion.hpp>
+#include <SushiAI/optim/muon.hpp>
+#include <SushiAI/optim/musgd.hpp>
 #include <SushiAI/optim/optimizer.hpp>
 #include <SushiAI/optim/sgd.hpp>
 
@@ -47,16 +52,17 @@ namespace SushiAI
         /**
          * @brief Builds one optimizer over @p parameters from its configuration.
          * @param backend Allocates its state buffers and runs its update; must outlive it.
-         * @param parameters The parameter/gradient pairs to update; moved in.
          * @param attributes The optimizer's own keys; the factory rejects any it does not know.
          * @param context What to call this optimizer in a diagnostic.
+         * @param groups The groups the slots name by group_id; empty is one that changes nothing.
          * @return The optimizer, or the failure that refused its configuration.
          */
         using OptimizerFactory = Result<std::unique_ptr<Optimizer>> (*)(
             ExecutionBackend& backend,
             std::vector<ParameterSlot> parameters,
             const Config::Value& attributes,
-            std::string_view context);
+            std::string_view context,
+            std::vector<ParameterGroup> groups);
 
         /**
          * @struct OptimizerEntry
@@ -72,45 +78,34 @@ namespace SushiAI
         };
 
         /**
-         * @brief Builds an AdamW optimizer from configuration attributes.
-         * @param backend Backend that allocates and runs the optimizer.
-         * @param parameters Parameter and gradient slots moved into optimizer.
-         * @param attributes Optional hyperparameters (learning_rate, beta1, beta2, etc.).
-         * @param context Descriptive string for diagnostic error messages.
-         * @return Constructed AdamW optimizer instance, or a failure when an option is refused.
+         * @brief Builds a composite optimizer whose parts are rows of K_OPTIMIZER_REGISTRY.
+         * @param attributes The keys make_composite() reads.
+         * @param context What to call this optimizer in a diagnostic.
+         * @param groups The groups the slots name by group_id; empty is one that changes nothing.
+         * @return The optimizer, or the failure that refused its configuration.
          */
-        [[nodiscard]] Result<std::unique_ptr<Optimizer>> make_adamw(
+        [[nodiscard]] Result<std::unique_ptr<Optimizer>> make_composite_of_rows(
             ExecutionBackend& backend,
             std::vector<ParameterSlot> parameters,
             const Config::Value& attributes,
-            std::string_view context) noexcept;
-
-        /**
-         * @brief Builds an SGD optimizer from configuration attributes.
-         * @param backend Backend that allocates and runs the optimizer.
-         * @param parameters Parameter and gradient slots moved into optimizer.
-         * @param attributes Optional hyperparameters (learning_rate, momentum, etc.).
-         * @param context Descriptive string for diagnostic error messages.
-         * @return Constructed SGD optimizer instance, or a failure when an option is refused.
-         */
-        [[nodiscard]] Result<std::unique_ptr<Optimizer>> make_sgd(
-            ExecutionBackend& backend,
-            std::vector<ParameterSlot> parameters,
-            const Config::Value& attributes,
-            std::string_view context) noexcept;
+            std::string_view context,
+            std::vector<ParameterGroup> groups = {}) noexcept;
 
         /** @brief Every optimizer a configuration file may name. */
-        inline constexpr std::array<OptimizerEntry, 2> K_OPTIMIZER_REGISTRY = {
-            OptimizerEntry{"adamw", &make_adamw},
-            OptimizerEntry{"sgd",   &make_sgd},
+        inline constexpr std::array<OptimizerEntry, 7> K_OPTIMIZER_REGISTRY = {
+            OptimizerEntry{K_ADAMW_TYPE,     &make_adamw},
+            OptimizerEntry{K_ADOPT_TYPE,     &make_adopt},
+            OptimizerEntry{K_COMPOSITE_TYPE, &make_composite_of_rows},
+            OptimizerEntry{K_LION_TYPE,      &make_lion},
+            OptimizerEntry{K_MUON_TYPE,      &make_muon},
+            OptimizerEntry{K_MUSGD_TYPE,     &make_musgd},
+            OptimizerEntry{K_SGD_TYPE,       &make_sgd},
         };
 
         /**
          * @brief Builds the optimizer corresponding to the specified type key.
-         * @param backend Backend that allocates and runs the optimizer.
          * @param type Registry key identifying optimizer type.
-         * @param parameters Parameter and gradient slots moved into optimizer.
-         * @param attributes Optimizer configuration attributes.
+         * @param groups The groups the slots name by group_id; empty is one that changes nothing.
          * @return Constructed optimizer instance, or a failure when its configuration is refused.
          */
         [[nodiscard]] Result<std::unique_ptr<Optimizer>> make_optimizer(
@@ -118,7 +113,8 @@ namespace SushiAI
             std::string_view type,
             std::vector<ParameterSlot> parameters,
             const Config::Value& attributes,
-            std::string_view context) noexcept;
+            std::string_view context,
+            std::vector<ParameterGroup> groups = {}) noexcept;
 
     } // namespace Optim
 } // namespace SushiAI

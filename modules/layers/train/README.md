@@ -28,6 +28,14 @@ and returns a `RunReport`. `fit` reads every batch into one `Data::Batch` throug
 `Data::Dataset::read` and returns the failure of a read as its own. `fit` begins at epoch
 index 0 and batch 0 on every call; a caller that resumes a run drives `run_step` itself.
 
+`MicroBatchStep` compiles the same graph without an update and the update as a plan of its
+own, so one update reads the mean gradient of several batches; `TrainerOptions::accumulation_steps`
+above 1 makes a `Trainer` run on it.
+
+A `ParameterGroupAssigner` sorts the parameters of a model into the groups an optimizer steps
+them by. This tier implements it four times, by role, by name pattern, by block depth and by
+width, and `read_parameter_groups` builds the one a training file states.
+
 `Trainer::restore_run_count(count)` and `EvaluationStep::restore_run_count(count)` forward to
 `Graph::CompiledStep::restore_run_count`, which a resumed run calls once before its first step
 with the count the saved run reached. `Trainer::step().run_count()` returns that count plus
@@ -51,18 +59,149 @@ and `step()` the part that holds the trailing work. A step with no host stage re
 plan, as the outputs of a training graph are, or a later node of the first part may reuse
 their bytes.
 
+## A weight average behind the update
+
+`bind_ema_slots(state)` lists every float32 and float64 parameter and buffer of a model state as
+an `Optim::EMASlot`, in entry order, so an `Optim::WeightEMA` made from the list averages the
+running statistics of a normalisation with the weights. `TrainerOptions::after_update` and
+`TrainingStepOptions::after_update` take the average as the recorder behind the update. In a
+`MicroBatchStep` it is recorded into the plan of the update, so it follows updates and not batches.
+`tests/layers/train/test_trainer/test_after_update.cpp` compares the shadow of a weight with the
+recurrence over the weight's value after each step.
+
+## One update over several batches
+
+A model whose batch does not fit in memory trains on smaller batches whose gradients are summed.
+`MicroBatchStep::make` takes what `TrainingStep::make` takes, with `MicroBatchStepOptions` in
+place of `TrainingStepOptions`, and compiles two plans over the one graph and the one pool.
+
+| Plan | Holds | Runs |
+| --- | --- | --- |
+| `step()`, the plan of a `TrainingStep` made with `OptimizerPlacement::Deferred` | every node of the graph, the write of the loss scale, the sums of `Optim::GradientAccumulator`, the buffer updates | `run()`, once per batch |
+| `update_step()`, a `Graph::CompiledStep` over no node | the release of the mean, `before_update`, the optimizer with its screens and its clip, `after_update` | `update()`, once per update |
+
+`update()` divides by the batches run since the last update, `pending()`, so an update over the
+two batches an epoch leaves over is their mean and no partial sum is carried into the next
+epoch. It returns `InvalidDescription` when no batch has run. The optimizer reads the gradient
+tensors of its slots in the update plan as it does in a `TrainingStep`: a parameter group, a
+clip norm and a loss scaler behave the same in both. The loss scale of the optimizer's scaler is
+written before every batch, so a scale that changed at an update scales the batches after it.
+Running statistics blend once per batch, as they do in a step that updates in every run. `make`
+refuses an optimizer whose update is not replay invariant. `MicroBatchStepOptions` holds no
+placement: the update is always a plan of its own.
+A host stage in the options splits the plan of a batch as it splits a `TrainingStep`, and
+`run(host_work)` runs the work between the two parts.
+
+`OptimizerPlacement::Deferred` is the placement behind the plan of a batch: a `TrainingStep`
+made with it records no update and steps no optimizer, and refuses `after_update`.
+
+`BatchStep` is the interface both steps implement: `run()` replays one batch, `update()` applies
+the update of the batches that wait, `pending()` counts them, `step()` returns the plan that
+holds the graph, `restore_run_count` sets its run count and `optimizer_is_in_plan()` says whether
+that plan holds the update. A `TrainingStep` applies its update in `run()`, so its `pending()` is
+0 and its `update()` returns `InvalidDescription`.
+
+A `Trainer` owns one `BatchStep`: a `TrainingStep` for `TrainerOptions::accumulation_steps` of 1
+and a `MicroBatchStep` above it, which `Trainer::make` refuses beside a placement other than
+`InPlan`. With several batches per update, `run_step` runs one batch and applies no update,
+`apply_update()` applies the update of the batches run since the last one, and
+`pending_batches()` counts them. `step()` and `restore_run_count` refer to the plan of a batch,
+whose replays draw the random numbers of the graph; the plan of the update draws none, and its
+run count starts at 0 in a resumed run.
+
+`UpdateCycle` counts the batches of an update. `opens_update()` is true before the first batch
+of one, where a loop sets the rate, and `closes_update(ends_epoch)` is true behind the batch that
+fills the count and behind the last batch of an epoch, where a loop applies the update.
+`Trainer::fit` and the epoch loop of the programs both count with it, and
+`check_batches_per_update` refuses a count of 0 for both.
+`tests/layers/train/test_micro_batch_step.cpp` compares four batches of 8 rows with one batch of
+32 under two parameter groups.
+
+## What a run does at the end of an epoch
+
+Five keys of a training file act between the steps of a run and behind its epochs:
+`validation`, `early_stopping`, `checkpoint_policy`, `spike_guard` and `metric_sinks`. The config
+module reads `validation` and hands the other four on as unread values; `lifecycle_sections.hpp`
+reads those four into options. Each unit below does one thing and none of them touches a file or
+an engine by itself, so `applications/programs` supplies the streams, the checkpoint writer and
+the epoch loop.
+
+| Unit | What it does |
+| --- | --- |
+| `MetricMean` | Averages the loss and each metric over the steps of an epoch. A metric is divided by the steps that measured it. |
+| `ValidationRunner` | Runs every batch of a dataset through one `EvaluationStep`, asks the objective to `measure` each, and returns the mean of each metric. It computes no loss: an evaluation graph has none. |
+| `EarlyStopping` | Counts the observations since the best value. `observe` returns whether the value was a new best; `should_stop` is true once `patience` observations passed without one. |
+| `CheckpointPolicy` | Decides which files an epoch writes: `last.sushi` every epoch, `best.sushi` at a best value, and `epoch_<n>.sushi` for the best `keep_top_k` epochs, removing the file a better epoch displaces. It writes through a `CheckpointStore`. |
+| `SpikeGuard` | Keeps an exponentially weighted mean and variance of the healthy losses and calls a loss a spike when it is not finite or lies more than `sigma_threshold` deviations above the mean. A spike does not enter the moments. `should_stop` is true after `max_consecutive` spikes in a row. |
+| `MetricSink` | The interface of one place the records of an epoch go. `JSONLMetricSink` writes one JSON object a line, `CSVMetricSink` one row under a heading. Both write to a stream they are given. |
+| `RunMonitor` | Takes the `EpochMetrics` of an epoch, writes the train record and the validation record to every sink, then gives the watched value to the early stopping and to the checkpoint policy, in that order. |
+
+`EarlyStopping` and `CheckpointPolicy` are `Optim::RunStateKeeper`s. Their scalars
+(`early_stopping.best`, `.stale`, `.seen`; `checkpoint_policy.best`, `.kept` and one epoch and
+value per kept file) go into every run checkpoint, so a resumed run counts on from where the saved
+one stood. The monitor feeds the counter before the policy for that reason: the file an epoch
+writes holds the counter's state after that epoch. `SpikeGuard` keeps nothing; a resumed run warms
+it up again.
+
+A `WatchedMetric` names the value a watcher reads: `loss` or a metric of the objective, in the
+`train` or the `validation` split. `check_watched_metric` refuses, before the run starts, the
+validation split of a file with no `validation`, the loss of the validation split, and a name the
+objective does not measure. An epoch that ran no validation gives a watcher of the validation
+split no observation: the early stopping does not count it, and the checkpoint policy writes
+`last.sushi` and nothing else. `patience` therefore counts validations, not epochs.
+
+The guard has no action to choose. A step-wise optimizer has already applied the update when the
+host reads the loss, so a spike cannot be skipped or rolled back at that point; the guard reports
+it and ends a run that keeps diverging.
+
+`K_METRIC_SINK_REGISTRY` holds the sink types, `jsonl` and `csv`. A new sink is a class behind
+`MetricSink` and one row. A `SinkStart` tells a sink whether it starts a file or goes on behind
+the records an earlier run left, which decides whether the CSV sink writes its heading row.
+
+A record carries the split, the epoch counted over the whole training, the updates the optimizer
+has taken, the loss when the split has one, and the mean of each metric. A value that is not
+finite is `null` in JSONL and an empty cell in CSV.
+
+## The range test of a learning rate
+
+A range test trains for a few updates while the learning rate climbs from one too small to learn
+to one large enough to diverge, and reads a rate for the run off the losses. `LRFinder` runs it
+over any `SweepStep` and puts back what the sweep changed.
+
+| Unit | What it does |
+| --- | --- |
+| `RateSweepOptions`, `check_rate_sweep`, `sweep_rate_at` | State the rates. Step `i` of `n` runs at `min_rate * (max_rate / min_rate)^(i / (n - 1))`, and the two ends are returned exactly. The defaults sweep from `1e-7` to 10 in 100 steps. |
+| `LossSmoother` | Keeps `a = d * a + (1 - d) * loss` and returns `a / (1 - d^n)` after `n` losses, so the first loss is its own average. |
+| `SweepStep` | The interface of one update at a given rate that returns its loss. |
+| `TrainerSweepStep` | Runs a `SweepStep` through a `Trainer`. It sets the rate on the optimizer, reads the next batch, or the `accumulation_steps` batches of an accumulating trainer followed by `apply_update()`, and returns the mean loss. Batches are read in order; behind the last one the next epoch begins at the first. |
+| `sweep_rates` | Runs the step at each rate and records a `SweepPoint` of rate, loss and smoothed loss. A loss that is not finite ends the sweep and is no point. A smoothed loss above `stop_factor` times the lowest one so far ends it behind that point, when the lowest is positive. |
+| `lowest_point`, `steepest_point`, `suggest_rate` | Read the curve. The steepest point starts the largest fall of the smoothed loss per unit of `ln rate` among the steps up to the lowest point. `base_rate` is the smaller of the steepest rate and a tenth of the lowest rate. Fewer than three points, or a loss that never falls, suggest nothing. |
+| `TensorSnapshot`, `RunStateSnapshot` | Copy tensors, and what an `Optim::RunStateKeeper` keeps, to host memory and write them back with `restore()`. |
+| `LRFinder` | Takes a snapshot of the state tensors it is given, of the optimizer's run state and of every other keeper, runs `sweep_rates`, and restores all of them and the optimizer's rate, also when a step failed. |
+
+The state a finder is given is every tensor a step writes beside the run state: the parameters
+and the buffers of the model. The run count of a trainer's compiled step is not put back, since
+`Graph::CompiledStep` restores a count only before its first run. Whatever a step derives from
+that count, such as the draws of a dropout layer, differs behind a sweep from a run that was
+never swept.
+
+For a composite optimizer the rate swept is its common factor, as `set_learning_rate` defines it
+there, and each part keeps its own rate times that factor.
+
 ## Depends on
 
-From `CMakeLists.txt`: `PUBLIC_DEPENDS config core data graph nn optim` and
-`PRIVATE_DEPENDS autograd`. The module's headers use these:
+From `CMakeLists.txt`: `PUBLIC_DEPENDS config data dtype failure graph nn optim seam shape` and
+`PRIVATE_DEPENDS allocation autograd execution profile`. The module's headers use these:
 
 - `failure`, `dtype`, `shape`, `seam`, `execution`: `Status`, `Result`, `Shape` and `DType`.
 - `graph`: the IR, the builder, `TensorPool`, `CompiledStep`, `StepRecorder` and the cast and
   fusion reports.
 - `nn`: `NN::Trace`, `NN::ModelState`, `NN::ModelOutputs` and `trace_layer`.
-- `optim`: `Optim::Optimizer` and `Optim::ParameterSlot`.
+- `optim`: `Optim::Optimizer`, `Optim::ParameterSlot` and `Optim::RunStateKeeper`, which the
+  early stopping and the checkpoint policy implement.
 - `data`: `Data::Dataset`, `Data::Batch`, `Data::TargetDescription` and the role names.
-- `config`: `Config::Value`, the attributes an objective factory receives.
+- `config`: `Config::Value`, the attributes an objective factory receives and the sections the
+  lifecycle readers read; `source/jsonl_metric_sink.cpp` writes its lines with `write_json`.
 - `allocation` (private): the host copies of `host_copy.hpp`, through which the sources read and
   write device tensors.
 
@@ -86,7 +225,8 @@ no step. A run that resumes inside an epoch drives `run_step` itself, as the epo
 batch, and times `data.read`. `run_step` times `host.feed`, `copy.input`, `device.run`, `host.loss`
 and `host.measure`; `EvaluationStep::run` times its copy and its replay as `copy.input` and
 `device.run`. `TrainingStep` and `EvaluationStep` name their graphs `train.lead`, `train.step` and
-`eval.step`. `RunReport` and `TrainerOptions` hold no timing: a run's time is read from a
+`eval.step`. `ValidationRunner::run` opens the zone `train.validation` around its batches.
+`RunReport` and `TrainerOptions` hold no timing: a run's time is read from a
 profiling record, as `docs/guides/PROFILING.md` says. `fit` marks no end of the last step; a
 caller that wants the last period in a record marks once more.
 
@@ -121,14 +261,44 @@ The headers sit in `modules/layers/train/include/SushiAI/train/`.
 | `steps.hpp` | `K_MODEL_INPUT_NAME`, `GraphOptions`, `TracedStep`, `batch_shape`, `retain`, `fill_host_tables`, `build_training_graph`, `build_probe_graph`, `build_evaluation_graph`, `build_carrying_graph`, `build_incremental_graph`, `build_classifier` |
 | `buffer_update_recorder.hpp` | `bind_buffer_updates`, and `BufferUpdateSlot` and `BufferUpdateRecorder` as names for the `Graph` types of `SushiAI/graph/buffer_update_recorder.hpp` |
 | `training_step.hpp` | `OptimizerPlacement`, `HostStage`, `TrainingStepOptions`, `TrainingStep` |
+| `batch_step.hpp` | `BatchStep` |
+| `micro_batch_step.hpp` | `MicroBatchStepOptions`, `MicroBatchStep` |
+| `update_cycle.hpp` | `check_batches_per_update`, `UpdateCycle` |
+| `ema_slots.hpp` | `bind_ema_slots` |
 | `evaluation_step.hpp` | `FeedSpan`, `EvaluationStep` |
 | `extra_inputs.hpp` | `NamedFeed`, `extra_feeds` |
 | `extra_input_copy.hpp` | `copy_extra_inputs` |
 | `feed.hpp` | `check_feed` |
 | `input_match.hpp` | `describe_input_leaf`, `match_input` |
 | `one_hot.hpp` | `fill_one_hot` |
-| `parameter_groups.hpp` | `takes_weight_decay` |
+| `parameter_groups.hpp` | `takes_weight_decay`, `unit_axis_of` |
+| `parameter_group_assigner.hpp` | `GroupAssignment`, `check_group_assignment`, `ParameterGroupAssigner`, `assign_slot_groups` |
+| `role_group_assigner.hpp` | `K_ROLE_GROUPS_TYPE`, `K_DECAYED_ROLE_GROUP`, `K_UNDECAYED_ROLE_GROUP`, `RoleGroupAssigner`, `make_role_assigner` |
+| `pattern_group_assigner.hpp` | `K_UNMATCHED_GROUP`, `GroupRule`, `check_group_rules`, `PatternGroupAssigner`, `make_pattern_assigner` |
+| `layer_decay_assigner.hpp` | `K_LAYER_DECAY_GROUPS_TYPE`, `LayerDecayOptions`, `check_layer_decay_options`, `block_index_of`, `LayerDecayAssigner`, `make_layer_decay_assigner` |
+| `mup_assigner.hpp` | `K_MUP_GROUPS_TYPE`, `K_MUP_BASE_GROUP`, `K_MUP_HIDDEN_GROUP`, `MuPOptions`, `check_mup_options`, `MuPAssigner`, `make_mup_assigner` |
+| `parameter_group_registry.hpp` | `K_PARAMETER_GROUPS_SECTION`, `GroupAssignerFactory`, `GroupAssignerEntry`, `K_GROUP_ASSIGNER_REGISTRY`, `read_parameter_groups` |
 | `role_match.hpp` | `match_roles` |
+| `metric_goal.hpp` | `MetricGoal`, `parse_metric_goal`, `improves` |
+| `metric_mean.hpp` | `MetricMean` |
+| `validation_runner.hpp` | `ValidationRunner` |
+| `early_stopping.hpp` | `K_EARLY_STOPPING_KEY`, `EarlyStoppingOptions`, `EarlyStopping` |
+| `checkpoint_policy.hpp` | `K_CHECKPOINT_POLICY_KEY`, `K_LAST_CHECKPOINT_FILE`, `K_BEST_CHECKPOINT_FILE`, `CheckpointStore`, `CheckpointPolicyOptions`, `KeptCheckpoint`, `CheckpointPolicy` |
+| `spike_guard.hpp` | `SpikeGuardOptions`, `LossVerdict`, `SpikeGuard` |
+| `metric_sink.hpp` | `K_TRAIN_SPLIT`, `K_VALIDATION_SPLIT`, `K_LOSS_COLUMN`, `SinkStart`, `MetricRecord`, `MetricSink` |
+| `jsonl_metric_sink.hpp` | `K_JSONL_SINK_TYPE`, `JSONLMetricSink`, `make_jsonl_metric_sink` |
+| `csv_metric_sink.hpp` | `K_CSV_SINK_TYPE`, `CSVMetricSink`, `make_csv_metric_sink` |
+| `metric_sink_registry.hpp` | `MetricSinkFactory`, `MetricSinkEntry`, `K_METRIC_SINK_REGISTRY`, `find_metric_sink` |
+| `watched_metric.hpp` | `MetricSplit`, `split_name`, `WatchedMetric`, `EpochMetrics`, `check_watched_metric`, `watched_value` |
+| `run_monitor.hpp` | `RunMonitor` |
+| `rate_sweep.hpp` | `RateSweepOptions`, `check_rate_sweep`, `sweep_rate_at` |
+| `loss_curve.hpp` | `SweepPoint`, `LossSmoother`, `RateSuggestion`, `lowest_point`, `steepest_point`, `suggest_rate` |
+| `tensor_snapshot.hpp` | `TensorSnapshot` |
+| `run_state_snapshot.hpp` | `RunStateSnapshot` |
+| `sweep_step.hpp` | `SweepStep` |
+| `trainer_sweep_step.hpp` | `TrainerSweepStep` |
+| `lr_finder.hpp` | `SweepCurve`, `sweep_rates`, `LRFinder` |
+| `lifecycle_sections.hpp` | `K_SPIKE_GUARD_KEY`, `K_METRIC_SINKS_KEY`, `EarlyStoppingSection`, `CheckpointPolicySection`, `MetricSinkSection`, `read_early_stopping_section`, `read_checkpoint_policy_section`, `read_spike_guard_section`, `read_metric_sinks_section` |
 | `trainer.hpp` | `bind_parameters`, `bind_step_results`, `TrainerOptions`, `StepMetrics`, `RunReport`, `Trainer` |
 
 ## Where a dataset meets a step
@@ -195,7 +365,51 @@ float32 or float64 or that holds another count of elements.
 `Weight` does; a `Bias`, a `Scale` and an `Embedding` do not. `build_training_graph` copies
 each parameter's role into its `ParameterBinding`, and `bind_parameters` sets
 `Optim::ParameterSlot::decays` from it. A binding built by hand has the role `Weight`. The
-optimizer option `decay_all` decays every slot whatever the flag says.
+optimizer option `decay_all` decays every slot whatever the flag says. `bind_parameters` also
+writes the shape of each parameter's value into `Optim::ParameterSlot::original_shape`.
+
+`build_training_graph` copies each parameter's `NN::StateLayout` into
+`ParameterBinding::layout` as well, and `unit_axis_of(layout, rank)` turns it into
+`Optim::ParameterSlot::unit_axis`: the last axis for a depthwise kernel `[kh, kw, C]`, whose
+units are its channels, and axis 0 for every other layout. A binding built by hand has the
+layout `Plain`. The gradient transforms of `core/optim` that work by unit read the axis.
+
+A `ParameterGroupAssigner` returns a `GroupAssignment` for the bindings of a model: the
+`Optim::ParameterGroup`s and, per binding, the index of its group. `assign_slot_groups` runs an
+assigner, checks the assignment, writes each index into the `group_id` of the slot bound from
+that binding and returns the groups, which the caller passes to `Optim::make_optimizer` with the
+slots. `core/optim` describes what a group does to an update.
+
+| Assigner | Groups | A parameter goes to |
+| --- | --- | --- |
+| `RoleGroupAssigner` | 0 decays, 1 does not | 0 for a `Weight`, 1 for every other role |
+| `PatternGroupAssigner` | 0 changes nothing, then one per rule | The group of the first rule whose pattern its name matches, or 0 |
+| `LayerDecayAssigner` | 0 the stem, 1 to L the blocks, L + 1 the rest | The block its name states after the prefix; the stem for a stem pattern |
+| `MuPAssigner` | 0 the base rate, 1 the hidden weights | 1 for a `Weight` no `read_in` pattern matches, 0 otherwise |
+
+A pattern is a parameter name in which each `*` stands for any run of characters, dots
+included; it matches a whole name, as `Optim::matches_name_pattern` reads it.
+`PatternGroupAssigner` refuses a rule that takes no parameter, and the two other assigners
+refuse a stem or `read_in` pattern that matches no name, so a misspelt pattern stops the run.
+
+`LayerDecayAssigner` reads the block index `l` from a name such as `layers.3.weight` and, for L
+blocks, gives block `l` the scale `decay^(L - l)`, the stem `decay^(L + 1)` and every other
+parameter the scale 1. L is the stated `layers`, or the largest index a name states plus one.
+`MuPAssigner` gives the hidden weights the scale `1 / width_mult`. The slot of a parameter keeps
+the `decays` its role gives it under every assigner, so a bias in a decaying group still takes
+no decay.
+
+`read_parameter_groups` reads the `parameter_groups` value of a training file:
+
+| Value | Assigner |
+| --- | --- |
+| absent | `RoleGroupAssigner` |
+| an array of `{"match", "lr_scale", "weight_decay", "decays"}` | `PatternGroupAssigner`; `match` is required and a stated `weight_decay` overrides the optimizer's |
+| `{"type": "role"}` | `RoleGroupAssigner` |
+| `{"type": "llrd", "decay", "prefix", "layers", "stem"}` | `LayerDecayAssigner`; `decay` is required and `prefix` defaults to `layers.` |
+| `{"type": "mup", "width_mult", "read_in"}` | `MuPAssigner`; `width_mult` is required |
+
+`K_GROUP_ASSIGNER_REGISTRY` holds the object types, one row each.
 
 `bind_parameters` gives the loss and the sources of the buffer updates their tensors before the
 step is compiled. Both are pinned, so the plan leaves them unpacked and a caller may hand them

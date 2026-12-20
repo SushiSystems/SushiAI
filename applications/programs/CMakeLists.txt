@@ -45,11 +45,18 @@ endif()
 set(SUSHIAI_PROGRAM_SHARED
     source/registries.cpp source/epoch_loop.cpp source/trainer_run.cpp source/training_run.cpp
     source/inference_run.cpp source/run_start.cpp source/training_setup.cpp
+    source/graph_controls.cpp
     source/training_program.cpp source/inference_program.cpp
     source/run_preparation.cpp source/inference_preparation.cpp
     source/profile_arguments.cpp source/model_state_entries.cpp source/weights_import.cpp
-    source/model_export.cpp source/weights_export.cpp
+    source/model_export.cpp source/weights_export.cpp source/checkpoint_mean.cpp
     source/row_feed.cpp source/work_sharing_setting.cpp
+    source/run_checkpoint_store.cpp source/run_lifecycle.cpp source/validation_pass.cpp
+    source/signal_stop_request.cpp
+    source/rate_find_program.cpp source/rate_find_request.cpp
+    source/byte_text.cpp source/model_inspection.cpp source/fusion_summary.cpp
+    source/run_footprint.cpp source/footprint_remedies.cpp source/inspect_request.cpp
+    source/training_inspection.cpp source/run_header_text.cpp
     ${SUSHIAI_PROGRAM_PROFILE}
     ${SUSHIAI_PROGRAM_CLUSTER} ${SUSHIAI_PROGRAM_DOMAINS})
 
@@ -73,7 +80,7 @@ sushiai_apply_build_policy(sushiai_program_shared)
 # A consumer package builds the importer alone; the other programs come with the applications.
 set(SUSHIAI_PROGRAMS import)
 if(SA_BUILD_APPLICATIONS)
-    list(APPEND SUSHIAI_PROGRAMS train inference export)
+    list(APPEND SUSHIAI_PROGRAMS train inference export average lr_find inspect)
 endif()
 set(SUSHIAI_PROGRAM_TARGETS "")
 foreach(program IN LISTS SUSHIAI_PROGRAMS)

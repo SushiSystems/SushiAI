@@ -45,6 +45,7 @@
 #include <SushiAI/train/trainer.hpp>
 
 #include "epoch_loop.hpp"
+#include "run_lifecycle.hpp"
 
 namespace SushiAI
 {
@@ -73,16 +74,12 @@ namespace SushiAI
              *         for a start the data lacks; or the first failure of the trainer, of a
              *         read or of a step.
              */
-            [[nodiscard]] Result<RunSummary> run_with_trainer(ExecutionBackend& backend, PreparedRun& run)
+            [[nodiscard]] Result<RunSummary> run_with_trainer(ExecutionBackend& backend,
+                                                              PreparedRun& run)
             {
-                Train::TrainerOptions options;
-                options.epochs = 1;
-
                 SA_TRY_ASSIGN(const std::unique_ptr<Train::Trainer> trainer,
-                              Train::Trainer::make(backend, run.built, run.pool,
-                                                   run.objective, run.optimizer, options,
-                                                   std::move(run.updates)));
-
+                              make_run_trainer(backend, run));
+                const std::size_t per_update = trainer->options().accumulation_steps;
                 SA_TRY(check_start_batch(run));
                 SA_TRY(trainer->restore_run_count(
                     static_cast<std::size_t>(run.start.step_runs)));
@@ -101,8 +98,19 @@ namespace SushiAI
                         SA_TRY(run.dataset.read(index, batch));
                     }
                     SA_TRY_ASSIGN(last, trainer->run_step(batch));
-                    return Status();
+
+                    if (run.lifecycle == nullptr)
+                        return Status();
+
+                    return run.lifecycle->after_step(last, index);
                 };
+                if (per_update > 1)
+                {
+                    steps.apply_update = [&trainer]() -> Status
+                    {
+                        return trainer->apply_update();
+                    };
+                }
                 steps.report = [&last](std::int64_t epoch, std::int64_t epochs)
                 {
                     print_epoch(epoch, epochs, last);
@@ -111,15 +119,37 @@ namespace SushiAI
                 {
                     return checkpoint_after_update(run, at, trainer->step().run_count());
                 };
-                SA_TRY(run_epochs(run, steps));
+                if (run.lifecycle != nullptr)
+                {
+                    steps.after_epoch = [&run, &trainer](const UpdateAt& at)
+                    {
+                        return run.lifecycle->after_epoch(at, trainer->step().run_count());
+                    };
+                }
+
+                SA_TRY_ASSIGN(const LoopEnd end, run_epochs(run, steps));
 
                 RunSummary summary;
                 summary.compile_count = trainer->compile_count();
-                summary.progress = finished_progress(run, trainer->step().run_count());
+                summary.progress = progress_behind(run, trainer->step().run_count(), end);
+                summary.interrupted = end.interrupted;
                 return summary;
             }
 
         } // namespace
+
+        Result<std::unique_ptr<Train::Trainer>> make_run_trainer(ExecutionBackend& backend,
+                                                                 PreparedRun& run)
+        {
+            Train::TrainerOptions options;
+            options.epochs = 1;
+            options.precision = run.precision;
+            options.accumulation_steps = static_cast<std::size_t>(run.spec.grad_accum_steps);
+            options.after_update = run.after_update;
+
+            return Train::Trainer::make(backend, run.built, run.pool, run.objective,
+                                        run.optimizer, options, std::move(run.updates));
+        }
 
         Status register_runs(RunRegistry& registry)
         {

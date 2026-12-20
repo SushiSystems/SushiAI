@@ -50,6 +50,7 @@
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/graph/state_id.hpp>
 #include <SushiAI/nn/batch_norm2d.hpp>
+#include <SushiAI/nn/depthwise_conv2d.hpp>
 #include <SushiAI/nn/flatten.hpp>
 #include <SushiAI/nn/layers.hpp>
 #include <SushiAI/nn/loss.hpp>
@@ -122,6 +123,18 @@ namespace
     MLP make_mlp()
     {
         return MLP(NN::Linear{K_FEATURES, K_HIDDEN}, NN::GELU{}, NN::Linear{K_HIDDEN, K_CLASSES});
+    }
+
+    /** @brief Names a depthwise window of one tap in front of a classifier. */
+    using DepthwiseClassifier = NN::Sequential<NN::DepthwiseConv2d, NN::Flatten, NN::Linear>;
+
+    /** @brief Builds the depthwise classifier over a K_SIDE by K_SIDE image. */
+    DepthwiseClassifier make_depthwise_classifier()
+    {
+        NN::DepthwiseConv2d depthwise;
+        depthwise.channels = K_CHANNELS;
+        return DepthwiseClassifier(depthwise, NN::Flatten{},
+                                   NN::Linear{K_SIDE * K_SIDE * K_CHANNELS, K_CLASSES});
     }
 
     /** @brief Builds the batch-norm classifier over a K_SIDE by K_SIDE image. */
@@ -412,6 +425,21 @@ TEST(Small_Steps, ATrainingGraphListsEveryParameterWithItsRole)
     EXPECT_EQ(built.parameters[1].role, NN::ParameterRole::Bias);
     EXPECT_EQ(built.parameters[2].role, NN::ParameterRole::Weight);
     EXPECT_EQ(built.parameters[3].role, NN::ParameterRole::Bias);
+}
+
+/** @brief Tests that every binding carries the layout its parameter declared. */
+TEST(Small_Steps, ATrainingGraphListsEveryParameterWithItsLayout)
+{
+    DepthwiseClassifier model = make_depthwise_classifier();
+    const CrossEntropyObjective objective(K_BATCH, K_CLASSES);
+    SA_ASSERT_OK_AND_ASSIGN(const Train::TrainingGraph built,
+                            Train::build_training_graph(model, objective, image_batch()));
+
+    // The walk yields the depthwise kernel, then the classifier's weight and bias.
+    ASSERT_EQ(built.parameters.size(), 3u);
+    EXPECT_EQ(built.parameters[0].layout, NN::StateLayout::DepthwiseKernelLast);
+    EXPECT_EQ(built.parameters[1].layout, NN::StateLayout::Plain);
+    EXPECT_EQ(built.parameters[2].layout, NN::StateLayout::Plain);
 }
 
 /** @brief Tests that a batch-norm model requests two buffer updates. */

@@ -29,7 +29,7 @@
 
 #pragma once
 
-#include <optional>
+#include <memory>
 #include <string_view>
 #include <SushiAI/config/value.hpp>
 #include <SushiAI/failure/result.hpp>
@@ -46,11 +46,11 @@ namespace SushiAI
          * @brief Reads the schedule of a run, of any type; the rate is stated by one section.
          * @param schedule The "schedule" value of a training file; null when it has none.
          * @param optimizer_attributes The optimizer's keys, as Config::TrainSpec holds them.
-         * @return No schedule for a null @p schedule; the schedule; or InvalidDescription when
-         *         the optimizer states "learning_rate" beside a schedule, when "base_rate" is
-         *         left out or not above zero, or for what read_rate_schedule_section refuses.
+         * @return Null for a null @p schedule; the schedule; or InvalidDescription when
+         *         the optimizer states "learning_rate" beside a schedule, when "base_rate"
+         *         is left out or not above zero, or for what the section reader refuses.
          */
-        [[nodiscard]] Result<std::optional<RateSchedule>> read_rate_schedule(
+        [[nodiscard]] Result<std::unique_ptr<RateSchedule>> read_rate_schedule(
             const Config::Value& schedule, const Config::Value& optimizer_attributes) noexcept;
 
     } // namespace Optim

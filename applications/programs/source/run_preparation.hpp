@@ -30,23 +30,37 @@
 
 #pragma once
 
+#include <filesystem>
 #include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 #include <SushiAI/config/model_config.hpp>
 #include <SushiAI/config/train_config.hpp>
 #include <SushiAI/execution/execution_backend.hpp>
 #include <SushiAI/failure/result.hpp>
+#include <SushiAI/optim/loss_scaler.hpp>
 #include <SushiAI/optim/optimizer.hpp>
 #include <SushiAI/optim/rate_schedule.hpp>
+#include <SushiAI/optim/evaluation_weights.hpp>
+#include <SushiAI/optim/run_state_keeper.hpp>
 #include "registries.hpp"
 #include "training_run.hpp"
 #include "training_setup.hpp"
 
 namespace SushiAI
 {
+    namespace Optim
+    {
+        class WeightEMA;
+    } // namespace Optim
+
     namespace Apps
     {
+        class RunLifecycle;
+        class ValidationPass;
+
         /**
          * @class RunBuild
          * @brief Owns everything `sushiai train` builds before a run starts and the PreparedRun
@@ -59,7 +73,7 @@ namespace SushiAI
                 RunBuild& operator=(const RunBuild&) = delete;
                 RunBuild(RunBuild&&) = delete;
                 RunBuild& operator=(RunBuild&&) = delete;
-                ~RunBuild() = default;
+                ~RunBuild();
 
                 /** @brief Returns the run input over the members of this build. */
                 [[nodiscard]] PreparedRun& prepared() noexcept;
@@ -73,30 +87,54 @@ namespace SushiAI
                 /** @brief Returns the rate schedule of the file; null when it states none. */
                 [[nodiscard]] const Optim::RateSchedule* schedule() const noexcept;
 
+                /**
+                 * @brief Returns what puts the averaged weights of the file's "ema" into the
+                 *        state of the setup; null when the file states none.
+                 */
+                [[nodiscard]] Optim::EvaluationWeights* averaged_weights() noexcept;
+
+                /** @brief Returns the header's text for the weight average; "none" without one. */
+                [[nodiscard]] const std::string& average_description() const noexcept;
+
             private:
                 friend Result<std::unique_ptr<RunBuild>> prepare_run(
                     const Registries& registries, std::string_view origin,
                     const Config::TrainSpec& spec, const Config::ModelSpec& model_spec,
                     ExecutionBackend& backend, SetupScope scope);
 
-                RunBuild() = default;
+                RunBuild();
 
                 /// @brief The data, the model, the objective, the graph, the state and the pool.
                 std::unique_ptr<TrainingSetup> setup_;
 
-                /// @brief The rate schedule of the file; empty when it states none.
-                std::optional<Optim::RateSchedule> schedule_;
+                /// @brief The rate schedule of the file; null when it states none.
+                std::unique_ptr<Optim::RateSchedule> schedule_;
+
+                /// @brief The loss scaler the optimizer screens with; null scales no loss.
+                std::unique_ptr<Optim::LossScaler> scaler_;
 
                 /// @brief The optimizer over the parameters of the setup.
                 std::unique_ptr<Optim::Optimizer> optimizer_;
+                /// @brief The weight average of the file; null when it states none.
+                std::unique_ptr<Optim::WeightEMA> average_;
+
+                /// @brief What the run does behind a step and an epoch; null for a file with none.
+                std::unique_ptr<RunLifecycle> lifecycle_;
+
+                /// @brief The evaluation of the file's "validation"; null when it states none.
+                std::unique_ptr<ValidationPass> validation_;
+                /// @brief What a checkpoint of the run holds beside the optimizer's state.
+                std::vector<Optim::RunStateKeeper*> keepers_;
+                /// @brief The header's text for the weight average.
+                std::string average_description_ = "none";
 
                 /// @brief The run input over the members above.
                 std::optional<PreparedRun> prepared_;
         };
 
         /**
-         * @brief Builds the setup, the schedule and the optimizer of a training file, puts the
-         *        state where the file starts the run, and builds the PreparedRun over them.
+         * @brief Builds what a training file describes, from the setup to the lifecycle,
+         *        starts the state as the file says, and builds the PreparedRun.
          * @param spec Outlives the build.
          * @param backend Outlives the build; its engine allocates the tensors.
          * @param scope What the pool of the setup holds memory for.

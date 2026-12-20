@@ -30,6 +30,7 @@
 #include <SushiAI/optim/optimizer.hpp>
 #include <cmath>
 #include <cstddef>
+#include <memory>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -37,6 +38,8 @@
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/execution/execution.hpp>
 #include <SushiAI/execution/execution_backend.hpp>
+#include <SushiAI/optim/clip_by_global_norm.hpp>
+#include <SushiRuntime/core/span.hpp>
 
 namespace SushiAI
 {
@@ -62,37 +65,39 @@ namespace SushiAI
             }
         }
 
-        Status validate_slots(SushiRuntime::span<const ParameterSlot> slots) noexcept
+        Status check_slot_groups(SushiRuntime::span<const ParameterSlot> slots,
+                                 std::size_t group_count) noexcept
         {
             for (const ParameterSlot& slot : slots)
             {
-                SA_FAIL_IF(slot.parameter.num_elements != slot.gradient.num_elements,
-                           StatusCode::InvalidDescription,
-                           "Parameter '{}' has {} elements but its gradient has {}",
-                           slot.name, slot.parameter.num_elements, slot.gradient.num_elements);
-                SA_FAIL_IF(slot.parameter.dtype != slot.gradient.dtype,
-                           StatusCode::InvalidDescription,
-                           "Parameter '{}' is {} but its gradient is {}",
-                           slot.name, dtype_name(slot.parameter.dtype),
-                           dtype_name(slot.gradient.dtype));
-                SA_FAIL_IF(!is_real_float(slot.parameter.dtype), StatusCode::InvalidDescription,
-                           "Parameter '{}' is {}; optimizers update real floating tensors only",
-                           slot.name, dtype_name(slot.parameter.dtype));
-                SA_FAIL_IF(slot.parameter.dtype == DType::Half, StatusCode::InvalidDescription,
-                           "Parameter '{}' is half precision; SushiBLAS's RNG cannot initialise "
-                           "half state and a half accumulator loses the small updates that make "
-                           "momentum work. Keep parameters in float32.",
-                           slot.name);
+                SA_FAIL_IF(slot.group_id >= group_count, StatusCode::InvalidDescription,
+                           "Parameter '{}' names group {}, but the optimizer has {} group(s)",
+                           slot.name, slot.group_id, group_count);
             }
 
             return Status();
         }
 
-        Optimizer::Optimizer(ExecutionBackend& backend,
-                             std::vector<ParameterSlot> parameters) noexcept
-            : backend_(&backend), parameters_(std::move(parameters))
+        Optimizer::Optimizer(ExecutionBackend& backend, std::vector<ParameterSlot> parameters,
+                             std::vector<ParameterGroup> groups) noexcept
+            : backend_(&backend), parameters_(std::move(parameters)), groups_(std::move(groups))
         {
 
+        }
+
+        double Optimizer::group_learning_rate(std::size_t group) const noexcept
+        {
+            return learning_rate() * groups_[group].lr_scale;
+        }
+
+        double Optimizer::group_weight_decay(std::size_t group, double fallback) const noexcept
+        {
+            return groups_[group].override_decay ? groups_[group].weight_decay : fallback;
+        }
+
+        bool Optimizer::slot_decays(const ParameterSlot& slot, bool decay_all) const noexcept
+        {
+            return decay_all || (slot.decays && groups_[slot.group_id].decays);
         }
 
         SushiBLAS::Engine& Optimizer::engine() const noexcept
@@ -113,8 +118,8 @@ namespace SushiAI
             SA_FAIL_IF(scaler != nullptr && scaler->parameter_count() != parameters_.size(),
                        StatusCode::InvalidDescription,
                        "This loss scaler screens {} gradients but the optimizer updates {} "
-                       "parameters; the gate's slot index is a position in the optimizer's "
-                       "own slot list, so the two must be the same length",
+                       "parameters; it screens the gradient of every slot of the optimizer, "
+                       "so the two must be the same length",
                        scaler->parameter_count(), parameters_.size());
 
             scaler_ = scaler;
@@ -184,27 +189,85 @@ namespace SushiAI
             return Status();
         }
 
+        Status Optimizer::append_run_state(RunState& state) noexcept
+        {
+            SA_TRY_ASSIGN(RunState own, run_state());
+            return Detail::guard(Detail::SeamPhase::Allocate, [&]()
+            {
+                for (StateTensor& tensor : own.tensors)
+                    state.tensors.push_back(std::move(tensor));
+
+                for (StateScalar& scalar : own.scalars)
+                    state.scalars.push_back(std::move(scalar));
+
+                return Status();
+            });
+        }
+
+        Status Optimizer::restore_run_scalars(
+            SushiRuntime::span<const StateScalar> scalars) noexcept
+        {
+            SA_TRY_ASSIGN(const RunState own, run_state());
+            std::vector<StateScalar> kept;
+            SA_TRY(Detail::guard(Detail::SeamPhase::Allocate, [&]() -> Status
+            {
+                for (const StateScalar& scalar : own.scalars)
+                {
+                    const StateScalar* const held = find_scalar(scalars, scalar.name);
+                    SA_FAIL_IF(held == nullptr, StatusCode::Incompatible,
+                               "The run state does not hold '{}', which this '{}' optimizer "
+                               "keeps",
+                               scalar.name, type_name());
+                    kept.push_back(*held);
+                }
+
+                return Status();
+            }));
+            return restore_scalars(
+                SushiRuntime::span<const StateScalar>(kept.data(), kept.size()));
+        }
+
         Status Optimizer::enable_gradient_clip(double max_norm) noexcept
         {
             SA_FATAL_IF(in_compiled_step_,
                         "This optimizer's update is already recorded into a compiled step; a "
                         "gradient clip adds tasks to that recording, so it is enabled first");
             SA_TRY(check_clip_kernel(is_replay_invariant()));
-            SA_FAIL_IF(parameters_.empty(), StatusCode::InvalidDescription,
-                       "A clip norm needs at least one parameter to take a gradient norm over");
+            SA_TRY_ASSIGN(std::unique_ptr<ClipByGlobalNorm> made,
+                          ClipByGlobalNorm::make(
+                              engine(),
+                              SushiRuntime::span<const ParameterSlot>(parameters_.data(),
+                                                                      parameters_.size()),
+                              max_norm));
 
-            const DType dtype = parameters_.front().gradient.dtype;
-            for (const ParameterSlot& slot : parameters_)
+            GradientClip* const clip = &made->clip();
+            SA_TRY(add_gradient_transform(std::move(made)));
+            clip_ = clip;
+            return Status();
+        }
+
+        Status Optimizer::add_gradient_transform(
+            std::unique_ptr<GradientTransform> transform) noexcept
+        {
+            SA_FATAL_IF(in_compiled_step_,
+                        "This optimizer's update is already recorded into a compiled step; a "
+                        "gradient transform adds tasks to that recording, so it is added first");
+            SA_FAIL_IF(transform == nullptr, StatusCode::InvalidDescription,
+                       "An optimizer takes no null gradient transform");
+            SA_FAIL_IF(update_scale_ != nullptr, StatusCode::InvalidDescription,
+                       "'{}' scales the update inside its kernel, so it is the last gradient "
+                       "transform; '{}' cannot follow it",
+                       transforms_.at(transforms_.size() - 1).type_name(),
+                       transform->type_name());
+
+            const SushiBLAS::Tensor* const scale = transform->update_scale();
+            if (scale != nullptr)
             {
-                SA_FAIL_IF(slot.gradient.dtype != dtype, StatusCode::InvalidDescription,
-                           "A clip norm folds the gradients' norms in one element type; "
-                           "'{}' is {} and '{}' is {}",
-                           parameters_.front().name, dtype_name(dtype), slot.name,
-                           dtype_name(slot.gradient.dtype));
+                SA_TRY(check_clip_kernel(is_replay_invariant()));
             }
 
-            SA_TRY_ASSIGN(clip_, GradientClip::make(engine(), dtype, parameters_.size(),
-                                                    max_norm));
+            SA_TRY(transforms_.add(std::move(transform)));
+            update_scale_ = scale;
             return Status();
         }
 
@@ -219,23 +282,68 @@ namespace SushiAI
 
         const SushiBLAS::Tensor* Optimizer::clip_scale() const noexcept
         {
-            return clip_ == nullptr ? nullptr : &clip_->scale();
+            return whole_ == nullptr ? update_scale_ : whole_->clip_scale();
         }
 
         float Optimizer::inverse_loss_scale() const noexcept
         {
+            if (whole_ != nullptr)
+                return whole_->inverse_loss_scale();
+
             return scaler_ == nullptr ? 1.0f : static_cast<float>(scaler_->inverse_scale());
         }
 
-        const std::int64_t* Optimizer::gradient_gate() const noexcept
+        const SushiBLAS::Tensor* Optimizer::step_overflow() const noexcept
         {
-            return scaler_ == nullptr ? nullptr : scaler_->gate();
+            if (whole_ != nullptr)
+                return whole_->step_overflow();
+
+            return scaler_ == nullptr ? nullptr : &scaler_->overflow();
+        }
+
+        Status Optimizer::attach_part(Optimizer& part) noexcept
+        {
+            SA_FAIL_IF(&part == this, StatusCode::InvalidDescription,
+                       "A '{}' optimizer is no part of itself", type_name());
+            SA_FAIL_IF(part.whole_ != nullptr || part.in_compiled_step_,
+                       StatusCode::InvalidDescription,
+                       "The '{}' optimizer is already a part of another optimizer or of a "
+                       "compiled step",
+                       part.type_name());
+            SA_FAIL_IF(part.scaler_ != nullptr || part.transforms_.size() != 0,
+                       StatusCode::InvalidDescription,
+                       "The '{}' part has a loss scaler, a gradient transform or a clip of "
+                       "its own; the optimizer it is a part of states them for every part",
+                       part.type_name());
+            SA_FAIL_IF(part.step_ != 0, StatusCode::InvalidDescription,
+                       "The '{}' part has applied {} update(s) of its own; a part counts the "
+                       "steps of the whole from the first one",
+                       part.type_name(), part.step_);
+
+            part.whole_ = this;
+
+            return Status();
+        }
+
+        std::size_t Optimizer::record_part(Optimizer& part, SushiBLAS::TaskRecorder& recorder)
+        {
+            return part.record_update(recorder);
+        }
+
+        void Optimizer::write_part_scalars(Optimizer& part)
+        {
+            part.write_step_scalars();
+        }
+
+        void Optimizer::append_part_state(Optimizer& part, std::vector<StateTensor>& tensors)
+        {
+            part.append_state_tensors(tensors);
         }
 
         void Optimizer::before_replay()
         {
             if (scaler_ != nullptr) scaler_->before_replay();
-            if (clip_ != nullptr) clip_->before_replay(inverse_loss_scale());
+            transforms_.before_replay(inverse_loss_scale());
             write_step_scalars();
         }
 
@@ -254,7 +362,7 @@ namespace SushiAI
 
         Result<std::size_t> Optimizer::record_all(SushiBLAS::TaskRecorder& recorder)
         {
-            // The screens and the clip read the gradients, so both precede the updates.
+            // The screens read the gradients as the step wrote them, ahead of the transforms.
             std::size_t recorded = 0;
 
             if (scaler_ != nullptr)
@@ -266,13 +374,8 @@ namespace SushiAI
                 recorded += screens;
             }
 
-            if (clip_ != nullptr)
-            {
-                SA_TRY_ASSIGN(const std::vector<SushiBLAS::Tensor*> gradients,
-                              list_gradients(parameters_));
-                SA_TRY_ASSIGN(const std::size_t clips, clip_->record(recorder, gradients));
-                recorded += clips;
-            }
+            SA_TRY_ASSIGN(const std::size_t transformed, transforms_.record(recorder));
+            recorded += transformed;
 
             // record_update() may throw; this guard is the only place its exception is caught.
             SA_TRY_ASSIGN(const std::size_t updates,

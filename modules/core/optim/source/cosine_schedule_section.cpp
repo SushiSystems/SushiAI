@@ -30,8 +30,11 @@
 #include <SushiAI/optim/cosine_schedule_section.hpp>
 
 #include <cmath>
+#include <memory>
 #include <string_view>
+#include <utility>
 #include <SushiAI/failure/status.hpp>
+#include "held_schedule.hpp"
 #include "schedule_section.hpp"
 
 namespace SushiAI
@@ -117,6 +120,21 @@ namespace SushiAI
         {
             SA_TRY(validate_section(schedule));
             return Detail::write_fields(K_COSINE_SCHEDULE_TYPE, K_FIELDS, schedule);
+        }
+
+        Result<std::unique_ptr<RateSchedule>> make_rate_schedule(CosineSchedule schedule) noexcept
+        {
+            SA_TRY(validate_section(schedule));
+            return Detail::hold_schedule(std::move(schedule), K_COSINE_SCHEDULE_TYPE,
+                                         &write_cosine_schedule_section);
+        }
+
+        Result<std::unique_ptr<RateSchedule>> make_cosine_schedule(
+            const Config::Value& section) noexcept
+        {
+            SA_TRY_ASSIGN(CosineSchedule read, read_cosine_schedule_section(section));
+            return Detail::hold_schedule(std::move(read), K_COSINE_SCHEDULE_TYPE,
+                                         &write_cosine_schedule_section);
         }
 
     } // namespace Optim

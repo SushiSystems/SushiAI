@@ -36,6 +36,7 @@
 #include <vector>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiAI/config/value.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/optim/optimizer.hpp>
 #include <SushiAI/optim/step_scalars.hpp>
@@ -97,12 +98,14 @@ namespace SushiAI
         {
             public:
                 /**
-                 * @brief Validates the slots and options and allocates the state.
+                 * @brief Validates the slots, the options and the groups and allocates the state.
+                 * @param groups The groups the slots name by group_id; empty is one group that
+                 *               changes nothing.
                  * @return The optimizer, or the first failure of validation or allocation.
                  */
                 [[nodiscard]] static Result<std::unique_ptr<SGD>> make(
                     ExecutionBackend& backend, std::vector<ParameterSlot> parameters,
-                    SGDOptions options = {}) noexcept;
+                    SGDOptions options = {}, std::vector<ParameterGroup> groups = {}) noexcept;
 
                 /** @brief True when the update is fused, and therefore replayable. */
                 bool is_replay_invariant() const noexcept override
@@ -167,8 +170,8 @@ namespace SushiAI
                  * @pre validate_slots(parameters) has returned success.
                  */
                 SGD(ExecutionBackend& backend, std::vector<ParameterSlot> parameters,
-                    SGDOptions options, std::vector<State> state, StepScalars scalars,
-                    bool has_momentum) noexcept;
+                    std::vector<ParameterGroup> groups, SGDOptions options,
+                    std::vector<State> state, StepScalars scalars, bool has_momentum) noexcept;
 
                 /** @brief Records one fused kernel per parameter; returns the task count. */
                 std::size_t record_fused(SushiBLAS::TaskRecorder& recorder);
@@ -184,5 +187,19 @@ namespace SushiAI
                 bool has_momentum_ = false;
         };
 
+        /**
+         * @brief Builds an SGD optimizer from the keys of a configuration object.
+         * @param backend Allocates its state buffers and runs its update; must outlive it.
+         * @param attributes The optimizer's own keys; a key it does not know is refused.
+         * @param context What to call this optimizer in a diagnostic.
+         * @param groups The groups the slots name by group_id; empty is one that changes nothing.
+         * @return The optimizer, or the failure that refused its configuration.
+         */
+        [[nodiscard]] Result<std::unique_ptr<Optimizer>> make_sgd(
+            ExecutionBackend& backend,
+            std::vector<ParameterSlot> parameters,
+            const Config::Value& attributes,
+            std::string_view context,
+            std::vector<ParameterGroup> groups = {}) noexcept;
     } // namespace Optim
 } // namespace SushiAI

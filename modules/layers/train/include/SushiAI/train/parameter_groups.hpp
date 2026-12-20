@@ -29,6 +29,8 @@
 
 #pragma once
 
+#include <cstdint>
+
 #include <SushiAI/nn/module.hpp>
 
 namespace SushiAI
@@ -43,6 +45,18 @@ namespace SushiAI
         [[nodiscard]] constexpr bool takes_weight_decay(NN::ParameterRole role) noexcept
         {
             return role == NN::ParameterRole::Weight;
+        }
+
+        /**
+         * @brief Returns the axis of a parameter's layer shape that counts its output units.
+         * @param rank The rank of the layer shape.
+         * @return The last axis for a depthwise kernel, whose shape is [kh, kw, C], and the
+         *         first axis for every other layout.
+         */
+        [[nodiscard]] constexpr std::int32_t unit_axis_of(NN::StateLayout layout,
+                                                          std::int32_t rank) noexcept
+        {
+            return layout == NN::StateLayout::DepthwiseKernelLast && rank > 0 ? rank - 1 : 0;
         }
 
     } // namespace Train

@@ -28,6 +28,9 @@
  */
 
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
 #include <utility>
 #include <vector>
 #include <SushiRuntime/core/span.hpp>
@@ -37,6 +40,8 @@
 #include <SushiBLAS/reductions/reductions.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/allocation/host_copy.hpp>
+#include <SushiAI/device_kernels/optim_kernels.hpp>
+#include <SushiAI/ops/ops.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/optim/loss_scaler.hpp>
 
@@ -59,13 +64,12 @@ namespace SushiAI
                 return std::frexp(value, &exponent) == 0.5;
             }
 
-            /**
-             * @brief Carves one int64 view per parameter out of @p arena, in slot order.
-             * @param engine The engine whose default layout the views take.
-             * @param arena Storage the views carve from; must outlive the views.
-             * @param parameter_count Number of views to carve.
-             * @return The views, or the failure of the allocation seam.
-             */
+            /** @brief Names the task that totals the non-finite counts of a step. */
+            constexpr const char* K_TASK_NAME = "sushiai.optim.overflow_total";
+
+            static_assert(Ops::K_OVERFLOW_TOTAL.name == std::string_view(K_TASK_NAME),
+                          "the totalling task's name must be the string its OpID hashes");
+
             /** @brief Writes @p scale into the one float32 element of @p factor. */
             [[nodiscard]] Status write_factor(const SushiBLAS::Tensor& factor,
                                               double scale) noexcept
@@ -74,6 +78,13 @@ namespace SushiAI
                 return write_elements(factor, 0, SushiRuntime::span<const float>(&value, 1));
             }
 
+            /**
+             * @brief Carves one int64 view per parameter out of @p arena, in slot order.
+             * @param engine The engine whose default layout the views take.
+             * @param arena Storage the views carve from; must outlive the views.
+             * @param parameter_count Number of views to carve.
+             * @return The views, or the failure of the allocation seam.
+             */
             Result<std::vector<SushiBLAS::Tensor>> carve_count_views(
                 SushiBLAS::Engine& engine,
                 const SushiRuntime::sushi_ptr<SushiBLAS::Storage>& arena,
@@ -202,9 +213,9 @@ namespace SushiAI
 
             SA_TRY_ASSIGN(auto state, LossScaleState::make(options));
 
-            // Allocate contiguous int64 arena partitioned into 1-element parameter views.
-            SA_TRY_ASSIGN(auto arena,
-                          allocate_arena(engine, parameter_count * dtype_size(DType::Int64)));
+            // One int64 arena: a count per parameter, then the total of the step.
+            const std::size_t width = dtype_size(DType::Int64);
+            SA_TRY_ASSIGN(auto arena, allocate_arena(engine, (parameter_count + 1) * width));
             SA_TRY_ASSIGN(auto count_views, carve_count_views(engine, arena, parameter_count));
             SA_TRY_ASSIGN(SushiBLAS::Tensor all_counts,
                           Detail::guard_value(Detail::SeamPhase::Allocate, [&]()
@@ -212,19 +223,27 @@ namespace SushiAI
                 return view_tensor(engine, arena, 0,
                                    Shape{static_cast<int64_t>(parameter_count)}, DType::Int64);
             }));
-            SA_TRY_ASSIGN(std::vector<std::int64_t> zeros,
+            SA_TRY_ASSIGN(SushiBLAS::Tensor overflow,
+                          Detail::guard_value(Detail::SeamPhase::Allocate, [&]()
+            {
+                return view_tensor(engine, arena, parameter_count * width, Shape{1},
+                                   DType::Int64);
+            }));
+            SA_TRY_ASSIGN(const std::vector<std::int64_t> zeros,
                           Detail::guard_value(Detail::SeamPhase::Allocate, [parameter_count]()
             {
                 return std::vector<std::int64_t>(parameter_count, 0);
             }));
             SA_TRY(write_elements(all_counts, zeros));
+            SA_TRY(write_elements(overflow, 0,
+                                  SushiRuntime::span<const std::int64_t>(zeros.data(), 1)));
             SA_TRY(write_factor(factor, state.scale()));
 
             return Detail::guard_value(Detail::SeamPhase::Allocate, [&]()
             {
                 return std::unique_ptr<LossScaler>(new LossScaler(
                     std::move(factor), std::move(arena), std::move(count_views),
-                    std::move(all_counts), std::move(zeros), std::move(state)));
+                    std::move(all_counts), std::move(overflow), std::move(state)));
             });
         }
 
@@ -232,14 +251,14 @@ namespace SushiAI
                                SushiRuntime::sushi_ptr<SushiBLAS::Storage> arena,
                                std::vector<SushiBLAS::Tensor> count_views,
                                SushiBLAS::Tensor all_counts,
-                               std::vector<std::int64_t> host_counts,
+                               SushiBLAS::Tensor overflow,
                                LossScaleState state) noexcept
             : factor_(std::move(factor)), arena_(std::move(arena)),
               count_views_(std::move(count_views)), all_counts_(std::move(all_counts)),
-              host_counts_(std::move(host_counts)), count_(count_views_.size()),
+              overflow_(std::move(overflow)), count_(count_views_.size()),
               state_(std::move(state))
         {
-            counts_ = count_views_.front().data_as<std::int64_t>();
+
         }
 
         Result<std::size_t> LossScaler::record_screens(
@@ -247,8 +266,8 @@ namespace SushiAI
             const std::vector<SushiBLAS::Tensor*>& gradients) noexcept
         {
             SA_FATAL_IF(gradients.size() != count_,
-                        "This loss scaler screens {} gradients but was handed {}; the gate's "
-                        "slot index is a position in this list, so the two must agree",
+                        "This loss scaler screens {} gradients but was handed {}; each screen "
+                        "writes the count at its gradient's position, so the two must agree",
                         count_, gradients.size());
 
             return Detail::guard_value(Detail::SeamPhase::Record, [&]()
@@ -263,7 +282,11 @@ namespace SushiAI
                     reductions.count_nonfinite(*gradients[i], count_views_[i]);
                 }
 
-                return count_;
+                // The total reads every count, so it runs after every screen of the step.
+                DeviceKernels::record_global_overflow_reduce(
+                    recorder, overflow_, all_counts_, K_TASK_NAME, Ops::K_OVERFLOW_TOTAL.id);
+
+                return count_ + 1;
             });
         }
 
@@ -281,17 +304,13 @@ namespace SushiAI
 
         void LossScaler::after_replay() noexcept
         {
-            const Status read = read_elements(
-                all_counts_, 0,
-                SushiRuntime::span<std::int64_t>(host_counts_.data(), host_counts_.size()));
-            SA_FATAL_IF(!read.is_ok(), "The non-finite counts could not be read back: {}",
+            std::int64_t total = 0;
+            const Status read =
+                read_elements(overflow_, 0, SushiRuntime::span<std::int64_t>(&total, 1));
+            SA_FATAL_IF(!read.is_ok(), "The step's overflow count could not be read back: {}",
                         read.message());
 
-            bool overflow = false;
-            for (const std::int64_t count : host_counts_)
-                if (count != 0) { overflow = true; break; }
-
-            state_.observe(overflow);
+            state_.observe(total != 0);
         }
 
         std::string LossScaler::to_string() const noexcept

@@ -45,8 +45,10 @@
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/graph/memory_plan.hpp>
 #include <SushiAI/graph/precision.hpp>
+#include <SushiAI/graph/step_recorder.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/optim/optimizer.hpp>
+#include <SushiAI/train/batch_step.hpp>
 #include <SushiAI/train/buffer_update_recorder.hpp>
 #include <SushiAI/train/extra_inputs.hpp>
 #include <SushiAI/train/feed.hpp>
@@ -105,6 +107,17 @@ namespace SushiAI
 
             /** @brief Whether to fold the optimizer's update into the compiled step. */
             OptimizerPlacement optimizer_placement = OptimizerPlacement::InPlan;
+            /**
+             * @brief How many batches one update reads; above 1 a step sums its gradients and
+             *        apply_update() applies their mean.
+             */
+            std::size_t accumulation_steps = 1;
+
+            /**
+             * @brief Records its work behind every update, a weight average for one; outlives
+             *        the trainer. Null records nothing.
+             */
+            Graph::StepRecorder* after_update = nullptr;
 
             /**
              * @brief Specifies the fusion selector for device-specific kernel variants.
@@ -172,8 +185,8 @@ namespace SushiAI
                  * @param backend Must outlive the trainer, as must @p pool and @p optimizer.
                  * @param built Its loss holds one float32 or float64 element.
                  * @param objective What @p built was built with; outlives the trainer.
-                 * @param updates The running-statistic updates every step applies.
-                 * @return The trainer, or InvalidDescription, or the failure of the compilation.
+                 * @return The trainer; InvalidDescription, also for accumulation_steps of 0 or
+                 *         what MicroBatchStep::make() refuses; or the compilation's failure.
                  */
                 [[nodiscard]] static Result<std::unique_ptr<Trainer>> make(
                     ExecutionBackend& backend, const TrainingGraph& built,
@@ -188,17 +201,35 @@ namespace SushiAI
                 ~Trainer() = default;
 
                 /**
-                 * @brief Runs one step: feed, replay, read metrics, update.
+                 * @brief Applies the update of the batches run since the last one.
+                 * @return Success; InvalidDescription for a trainer whose every step updates,
+                 *         or when no batch has run since the last update; or the failure of
+                 *         the replay.
+                 */
+                [[nodiscard]] Status apply_update() noexcept;
+
+                /**
+                 * @brief Returns how many batches have run since the last update.
+                 * @return Zero for a trainer whose every step updates.
+                 */
+                [[nodiscard]] std::size_t pending_batches() const noexcept
+                {
+                    return step_->pending();
+                }
+
+                /**
+                 * @brief Runs one step: feed, replay, metrics, and the update of a trainer that
+                 *        does not accumulate.
                  * @return The loss and the metrics of the step, the refusal of the feed() or
                  *         the measure() of the objective, InvalidDescription naming a leaf its
                  *         feed() left unwritten or an extra input the batch has no role for,
-                 *         Incompatible when @p batch does not match the compiled shapes, or
-                 *         the failure of the run.
+                 *         Incompatible for a @p batch of other shapes, or the run's failure.
                  */
                 [[nodiscard]] Result<StepMetrics> run_step(const Data::Batch& batch) noexcept;
 
                 /**
-                 * @brief Runs the epochs over @p dataset, from @p first_epoch to options.epochs.
+                 * @brief Runs the epochs over @p dataset, from @p first_epoch to options.epochs,
+                 *        with an update every accumulation_steps batches and at an epoch's end.
                  * @param first_epoch In [0, options.epochs]; the dataset begins that epoch.
                  * @return The run's summary, InvalidDescription for an empty dataset or a first
                  *         epoch outside the run, Incompatible for another batch size, or the
@@ -239,7 +270,7 @@ namespace SushiAI
                  */
                 [[nodiscard]] Status restore_run_count(std::size_t count) noexcept
                 {
-                    return step_->step().restore_run_count(count);
+                    return step_->restore_run_count(count);
                 }
 
                 /** @brief Copies the loss to the host; a failed copy stops the process. */
@@ -275,15 +306,15 @@ namespace SushiAI
 
                 /**
                  * @brief Stores the parts assemble() checked and compiled.
-                 * @param step The training step; never null.
+                 * @param step The step whose every run updates, or null.
+                 * @param accumulating The step that sums batches, set when @p step is null.
                  * @param rows The first extent of the inputs.
-                 * @param input What the input leaf reads from a batch.
                  * @param outputs The tensor of every output the model published.
                  * @param values The tensor of every value the objective declared.
                  */
                 Trainer(ExecutionBackend& backend, Graph::TensorPool& pool, Binding binding,
                         const Objective& objective, TrainerOptions options,
-                        std::unique_ptr<TrainingStep> step, int64_t rows,
+                        std::unique_ptr<BatchStep> step, int64_t rows,
                         const Data::InputDescription& input,
                         std::vector<StepOutput> outputs,
                         std::vector<StepOutput> values) noexcept;
@@ -303,8 +334,8 @@ namespace SushiAI
                 /// @brief The options in force.
                 TrainerOptions options_;
 
-                /// @brief The training step, which owns the compiled replay; never null.
-                std::unique_ptr<TrainingStep> step_;
+                /// @brief The step that replays a batch and applies the update; never null.
+                std::unique_ptr<BatchStep> step_;
 
                 /// @brief The number of samples per batch.
                 int64_t rows_ = 0;

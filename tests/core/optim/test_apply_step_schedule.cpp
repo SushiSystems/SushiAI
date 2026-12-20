@@ -46,10 +46,12 @@
 #include <SushiAI/optim/adamw.hpp>
 #include <SushiAI/optim/apply_step_schedule.hpp>
 #include <SushiAI/optim/cosine_schedule.hpp>
+#include <SushiAI/optim/cosine_schedule_section.hpp>
 #include <SushiAI/optim/optimizer.hpp>
 #include <SushiAI/optim/rate_schedule.hpp>
 #include <SushiAI/optim/sgd.hpp>
 #include <SushiAI/optim/step_schedule.hpp>
+#include <SushiAI/optim/step_schedule_section.hpp>
 #include <SushiAI/tensor_values/tensor_values.hpp>
 #include <tolerance.hpp>
 
@@ -256,27 +258,29 @@ TEST_F(Small_ApplyStepSchedule, ACosineScheduleSetsTheWarmupRate)
     EXPECT_EQ(apply_step_schedule(make_cosine_schedule(), *optimizer), 0.25);
 }
 
-/** @brief Tests that a cosine schedule held in a variant sets the base rate once warmed up. */
+/** @brief Tests that a cosine schedule held for a run sets the base rate once warmed up. */
 TEST_F(Small_ApplyStepSchedule, AHeldCosineScheduleSetsTheBaseRateAfterTheWarmup)
 {
     SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::SGD> optimizer,
                             Optim::SGD::make(backend, make_slots(), Optim::SGDOptions{}));
     step_times(*optimizer, 1);
-    const Optim::RateSchedule held = make_cosine_schedule();
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::RateSchedule> held,
+                            Optim::make_rate_schedule(make_cosine_schedule()));
 
-    EXPECT_EQ(apply_step_schedule(held, *optimizer), 0.5);
+    EXPECT_EQ(apply_step_schedule(*held, *optimizer), 0.5);
     EXPECT_EQ(optimizer->learning_rate(), 0.5);
 }
 
-/** @brief Tests that a step schedule held in a variant sets the rate of its third update. */
+/** @brief Tests that a step schedule held for a run sets the rate of its third update. */
 TEST_F(Small_ApplyStepSchedule, AHeldStepScheduleSetsTheRateOfTheThirdUpdate)
 {
     SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::SGD> optimizer,
                             Optim::SGD::make(backend, make_slots(), Optim::SGDOptions{}));
     step_times(*optimizer, 2);
-    const Optim::RateSchedule stepped = make_halving_schedule();
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::RateSchedule> stepped,
+                            Optim::make_rate_schedule(make_halving_schedule()));
 
-    EXPECT_EQ(apply_step_schedule(stepped, *optimizer), 0.125);
+    EXPECT_EQ(apply_step_schedule(*stepped, *optimizer), 0.125);
 }
 
 /** @brief Tests that a cosine schedule sets half its decay at the midpoint of the decay. */

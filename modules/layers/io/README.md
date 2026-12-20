@@ -17,8 +17,12 @@ differs in dtype or shape, and on an entry that no record supplies.
 of its training step, and the epoch index and the batch its next update reads.
 `load_run_checkpoint` reads the model state and the optimizer's records back into a model
 state and an optimizer of the same type, strictly both ways, and returns the `RunProgress`
-through a pointer. `check_run_seed` refuses a progress whose seed is not the seed of the run
-that resumes. The private header
+through a pointer. Both take a list of `Optim::RunStateKeeper`s, `RunStateKeepers`. The optimizer
+is a keeper itself, so both functions walk one list, the optimizer first: a save writes the
+scalars and the tensors each keeper appends, and a load reads them back, as strictly, and hands
+every keeper the scalars of the whole run to pick its own from. An `Optim::WeightEMA` is such a
+keeper. `check_run_seed` refuses a progress whose seed is not the
+seed of the run that resumes. The private header
 `source/model_records.hpp` holds the writer and the strict reader of the model-state records,
 which the two writers and the three loaders share. The private header `source/committed_file.hpp`
 holds the write every file of the module goes through: the bytes go to `<name>.partial` and the
@@ -64,7 +68,7 @@ as it is, so both return `Unsupported` on a host that is not little-endian.
 | 12 | 4 | R, the count of run-state records, uint32, at most 16384; 0 for a file with no run state |
 | 16 | | M records, in the order `NN::ModelState::entries` lists them |
 | After them | 4 | Only when R is above 0: L, the length of the owner name, uint32, 1 to 256 |
-| | L | The owner name, with no terminator: the optimizer type, `sgd` or `adamw` |
+| | L | The owner name, with no terminator: the optimizer type, such as `sgd` |
 | | | R records: the optimizer's, then the four of the run's progress |
 
 A record has one layout in both sections and in both versions:
@@ -114,9 +118,11 @@ A progress record is 28 bytes and its name: 36 for `run.seed`, 41 for `run.step_
 | `load_run_checkpoint` | `Incompatible`: no run state | `Incompatible`: no run state | Model state and run state | `InvalidFile`, "reads versions 1 to 2" |
 
 `load_run_checkpoint` refuses, with `Incompatible` and the name at fault, a section another
-optimizer type wrote, a record neither the optimizer nor the progress keeps, a record stated
-twice, a record of another element type or shape, and a tensor, a scalar or a progress record
-that the section does not supply. A `run.epoch` above 2^63 - 1 is `InvalidFile`. A failed load
+optimizer type wrote, a record that neither the optimizer, a keeper nor the progress keeps, a
+record stated twice, a record of another element type or shape, and a tensor, a scalar or a
+progress record that the section does not supply. A refusal names the record and "this run":
+the function does not know which keeper a record belongs to. A `run.epoch` above 2^63 - 1 is
+`InvalidFile`. A failed load
 leaves the state and the optimizer partly loaded and the caller's `RunProgress` as it was. The
 counters a loss scaler keeps for its report, skipped steps, backoffs and growths, are not
 written.
@@ -132,6 +138,28 @@ writes a run at its start under the seed 0. The loader requires the four records
 the caller passes a pointer for them. The module compares no seed during a load:
 `check_run_seed(saved, seed, file)` returns `Incompatible` with the file and both seeds, and the
 program that resumes calls it.
+
+## The mean of several checkpoints
+
+`average_checkpoints(inputs, output)` writes the uniform mean of the model states of several
+`.sushi` files, the averaging of a model soup or of the checkpoints of one run. It needs no model
+and no engine: it reads the records with `CheckpointReader`, sums on the host and writes with
+`CheckpointWriter` through the committed write, so a failure leaves no output and an output that
+existed stays as it was.
+
+| Record of the inputs | In the output |
+| --- | --- |
+| float32, float64 | The mean of each element over the files, summed in float64 |
+| int32, int64, uint32 | The record of the first file |
+| half, complex32, complex64 | None: the call returns `Unsupported` naming the record |
+| A run-state record | None: the output holds model state only |
+
+The first file fixes the records and their order. Every other file must hold the same count of
+model-state records, and each of its records must match one of the first file in name, element
+type and extents; the position does not matter. A file that differs is `Incompatible`, and the
+message names both files and the record. `AverageReport` counts the files, the averaged records
+and the copied ones. `tests/layers/io/test_checkpoint_average.cpp` covers the mean and each
+refusal.
 
 ## Depends on
 
@@ -287,8 +315,9 @@ The headers sit in `modules/layers/io/include/SushiAI/io/`.
 | Header | Declares |
 | --- | --- |
 | `checkpoint.hpp` | `save_checkpoint`, `load_checkpoint` (a path, or bytes in memory) |
+| `checkpoint_average.hpp` | `AverageReport`, `average_checkpoints` |
 | `checkpoint_format.hpp` | `K_CHECKPOINT_MAGIC`, `K_CHECKPOINT_FIRST_VERSION`, `K_CHECKPOINT_VERSION`, `K_MAX_TENSOR_COUNT`, `K_MAX_RUN_STATE_COUNT`, `K_MAX_NAME_LENGTH`, `TensorRecord`, `CheckpointWriter`, `CheckpointReader` |
-| `run_checkpoint.hpp` | `save_run_checkpoint`, `load_run_checkpoint` |
+| `run_checkpoint.hpp` | `RunStateKeepers`, `save_run_checkpoint`, `load_run_checkpoint` |
 | `run_progress.hpp` | `K_RUN_SEED_STATE`, `K_RUN_STEP_RUNS_STATE`, `K_RUN_EPOCH_STATE`, `K_RUN_BATCH_STATE`, `RunProgress`, `check_run_seed` |
 | `import_weights.hpp` | `RenameRule`, `renamed`, `import_weights` (a path, or bytes in memory) |
 | `memory_input.hpp` | `MemoryInput` |

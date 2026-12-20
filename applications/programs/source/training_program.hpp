@@ -59,23 +59,24 @@ namespace SushiAI
          * @brief Trains a parsed training file and saves its checkpoint, on a host backend.
          * @param origin What to call the file in a diagnostic and in the header.
          * @param spec The parsed file, its paths already resolved.
-         * @param backend The backend of the run.
+         * @param stop Asked behind each update whether the run ends; null never ends it.
          * @return The outcome, or the first failure; Unsupported for a file with a cluster
          *         section, which needs a runtime.
          */
-        [[nodiscard]] Result<TrainingOutcome> run_training_file(std::string_view origin,
-                                                                const Config::TrainSpec& spec,
-                                                                ExecutionBackend& backend);
+        [[nodiscard]] Result<TrainingOutcome> run_training_file(
+            std::string_view origin, const Config::TrainSpec& spec, ExecutionBackend& backend,
+            const StopRequest* stop = nullptr);
 
         /**
          * @brief Trains a parsed training file and saves its checkpoint, on a runtime backend.
          * @param origin What to call the file in a diagnostic and in the header.
          * @param spec The parsed file, its paths already resolved.
          * @param backend The backend of the run, and the runtime a cluster attaches to.
+         * @param stop Asked behind each update whether the run ends; null never ends it.
          * @return The outcome, or the first failure.
          */
-        [[nodiscard]] Result<TrainingOutcome> run_training_file(std::string_view origin,
-                                                                const Config::TrainSpec& spec,
-                                                                RuntimeBackend& backend);
+        [[nodiscard]] Result<TrainingOutcome> run_training_file(
+            std::string_view origin, const Config::TrainSpec& spec, RuntimeBackend& backend,
+            const StopRequest* stop = nullptr);
     } // namespace Apps
 } // namespace SushiAI

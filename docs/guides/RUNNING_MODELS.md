@@ -65,10 +65,13 @@ Four things about the schema are worth knowing before you write one, and each
 closes a way of being silently wrong:
 
 - **Each document leads with a version key.** A format change is then an error
-  rather than a misread. The training file states version 6, which may carry a
-  `cluster` section, the `deterministic` key, the `checkpoint_every` key and the
-  `work_sharing` key (`"off"`, the default, `"time"` or `"energy"`); a file that
-  states version 5 to 1 still reads, a `work_sharing` key in version 5 or older
+  rather than a misread. The training file states version 7, which may carry a
+  `cluster` section, the `deterministic` key, the `checkpoint_every` key, the
+  `work_sharing` key (`"off"`, the default, `"time"` or `"energy"`) and the
+  three graph keys, `precision`, `fusion` and `rematerialise`,
+  `parameter_groups`, `grad_accum_steps`, `ema` and `averaged_weights`; a file that
+  states version 6 to 1 still reads, one of those seven keys in version 6 or older is an
+  error, a `work_sharing` key in version 5 or older
   is an error, a `checkpoint_every` key in version 3 or older is an error, a
   `deterministic` key in version 2 or older is an error, and a `cluster` section
   in a version 1 file is an error. A `device_split` list is refused in every
@@ -95,11 +98,37 @@ Optional parts of `train.json`:
 | `weights` | A `.sushi` file loaded by name before training, in place of the initialiser. A name, shape or element type that differs is an error |
 | `resume` | A `.sushi` checkpoint a run of the same model, optimizer and `seed` wrote. It loads the model state as `weights` does and the run state with it: the optimizer's step count and its momentum buffers or moments, and where the run stood. A file states `weights` or `resume`; both is an error |
 | `seed` | An integer of 0 or above, 0 when absent. It seeds the random sites of the training graph, which today are the dropout layers. The `seed` of a `data` block is a different key: it seeds the data |
-| `schedule` | `{ "type": "step", "base_rate": ..., "warmup_iterations": ..., "warmup_power": ..., "steps": [...], "scales": [...] }`. A file with a schedule states its rate there: `learning_rate` in `optimizer` is then an error |
+| `schedule` | `{ "type": "step", "base_rate": ..., "warmup_iterations": ..., "warmup_power": ..., "steps": [...], "scales": [...] }`. `type` is `step` when absent, or one of `cosine`, `wsd`, `one_cycle`, `cosine_restarts`, `linear` and `inverse_sqrt`; the keys of each type are in `modules/core/optim/README.md`. A file with a schedule states its rate there: `learning_rate` in `optimizer` is then an error |
 | `data` with `reader` | A dataset read from files, in place of `type` |
 | `deterministic` | Version 3 and later. A boolean, `true` when absent. While it is `true`, the same files, seed and device give the same weights after every step, bit for bit, and a key that asks for an unordered path is refused when the file is read, naming the key. `false` opens such paths. One key asks for one: a `cluster` replica with `"if_absent": "local"` runs a lost worker's replica on the master's device, so a file that states it also states `"deterministic": false`. The data loader hands batches over in index order whatever `workers` and `prefetch` say |
 | `cluster` | Version 2 and later. The replicas that train the model on several machines. Its fields are in `modules/core/distribution/README.md` |
+| `precision` | Version 7 and later. `"fp32"`, the default, or `"fp16"`, which trains in mixed precision: the compute-bound operations run in half and the rest stay in the type of the model. An fp16 run scales its loss, and a step whose gradients overflow changes no parameter and halves the scale. The object form `{ "type": "fp16", "loss_scaling": ... }` turns the scaling off with `false` or states its options; a file with a `cluster` section states `false` |
+| `fusion` | Version 7 and later. `false` turns the fusion pass off, and `{ "disabled": ["gemm+bias+relu"] }` leaves the fused forms it names unmatched. Every form is on when the key is absent |
+| `rematerialise` | Version 7 and later. `"im2col"`, the default, recomputes a stored im2col result at its later readers, which shortens the span of a step that holds each column matrix; `"off"` keeps the stored result |
+| `parameter_groups` | Version 7 and later. The rule that gives parts of the model their own learning rate and weight decay. An array of `{ "match": "backbone.*", "lr_scale": 0.1 }` rules is tried in order, each `*` standing for any run of characters in a parameter name; a rule may also state `weight_decay` and `decays`. `{ "type": "llrd", "decay": 0.75 }` lowers the rate of each block by its depth, and `{ "type": "mup", "width_mult": 4 }` divides the rate of the hidden weights by the width. A rule that takes no parameter is an error |
+| `grad_accum_steps` | Version 7 and later. A positive whole number, 1 when absent: the batches one update reads. Above 1 the run sums the gradients of that many batches, and of the batches an epoch leaves over, and applies their mean in one update, so a batch that does not fit in memory is trained as several smaller ones. A schedule and `checkpoint_every` count updates. The detection runs and a cluster run refuse a value above 1 |
+| `ema` | Version 7 and later. An object that makes the run keep a running average of its weights and of the running statistics of its normalisations, updated after every optimizer update. `decay` (0.9999) is the decay the average rises to over `warmup_tau` (2000) updates, `update_every` (1) averages every n-th update, and `"swa_mode": true` keeps the uniform mean of the updates after `swa_start_step` instead. The run checkpoint holds the average, so a resumed run goes on with it; a cluster run refuses the key |
+| `averaged_weights` | Version 7 and later, and only with `ema`. The file the averaged weights are written to when the run ends, resolved like `checkpoint`; `sushiai inference` reads it like any weights |
 | `checkpoint_every` | Version 4 and later, and only with a `checkpoint` path. `{ "batches": N }` or `{ "epochs": N }`, a positive integer: the run writes `checkpoint` after every N-th update, or after the last batch of every N-th epoch, and not after the last update, where it writes the final checkpoint anyway. Each write replaces the file whole, and a run that stops can go on from it through `resume`. A write stalls the run for the time of the write, 70 MB for YOLOv3-tiny. A file with a `cluster` section refuses the key |
+
+The `optimizer` block names one of seven types. Each takes `learning_rate`, `clip_norm` and
+`gradient_transforms`, each but `composite` `weight_decay` and `decay_all`, and no unknown key:
+
+| `type` | Its other keys | Update |
+| --- | --- | --- |
+| `sgd` | `momentum`, `dampening`, `nesterov` | SGD with momentum and a coupled weight decay |
+| `adamw` | `beta1`, `beta2`, `eps`, `cautious`, `cautious_weight_decay` | AdamW, with a decoupled weight decay. `cautious` steps only the elements whose momentum agrees with the gradient; `cautious_weight_decay` decays only the elements the step moves towards zero |
+| `adopt` | `beta1`, `beta2`, `eps` | ADOPT: Adam with each gradient divided by the second moment of the steps before it. The first step moves nothing |
+| `lion` | `beta1`, `beta2` | A step of the rate against the sign of an interpolated momentum |
+| `musgd` | `momentum`, `nesterov`, `muon`, `sgd` | SGD with momentum, plus an orthogonalised direction on every weight of rank 2 or more; `muon` and `sgd` weigh the two on such a weight |
+| `muon` | `momentum`, `nesterov`, `orthogonalizer`, `ns_steps`, `scale` | A step along the orthogonalised momentum of each weight, every one of which must be a matrix: `ns_steps` (5) rounds of `polar_express` or `newton_schulz`, scaled by `aspect` or `rms`, with a decoupled weight decay |
+| `composite` | `parts` | One optimizer per part of the model. Each entry of `parts` holds an `optimizer` block and the weights it takes: `match`, a name pattern, `exclude`, a list of patterns, and `min_rank`. The first entry that takes a weight updates it. `learning_rate` is here a factor on the rate each part states, and only the composite states `clip_norm` and `gradient_transforms` |
+
+`gradient_transforms` is an array of `{ "type": ... }` objects that rewrite the gradients before
+each update, in the order written: `zero_nans`, `clip_by_value` (`limit`), `clip_by_block_rms`
+(`threshold`), `adaptive_grad_clip` (`clipping`, `eps`), `centralize`, and `clip_by_global_norm`
+(`max_norm`), which goes last and is what `clip_norm` spells. `modules/core/optim/README.md`,
+section "Gradient transforms", says what each one does.
 
 A `data` block with `reader`:
 
@@ -123,6 +152,10 @@ A `data` block with `reader`:
 | `workers`, `prefetch` | 0, the worker count | Threads that read batches ahead, and how many batches they hold |
 
 `applications/examples/yolov7_tiny/` holds a training file that uses all three.
+`applications/programs/README.md`, section "Precision, fusion and rematerialisation", says what
+`precision`, `fusion` and `rematerialise` accept and what a run does with each; its sections
+"Parameter groups", "One update over several batches" and "A running average of the weights" do
+the same for `parameter_groups`, `grad_accum_steps` and `ema`.
 
 ### One objective over several outputs
 
@@ -227,6 +260,85 @@ format, is refused as `resume` and says to state it as `weights`. So is a checkp
 run state holds no `run.seed` record, which a build from before the seed existed wrote.
 
 `sushiai inference` and `weights` read the same file and leave the run state unread.
+
+### Validation, early stopping, checkpoints and metric files
+
+A training file of version 7 can evaluate held-out data behind an epoch, stop when a value
+stops improving, keep the best checkpoints and write what each epoch measured to a file:
+
+```json
+"validation": {
+    "data": {"type": "rings", "batch_size": 8, "batches": 4, "classes": 4, "seed": 11},
+    "every_epochs": 1
+},
+"early_stopping": {"metric": "accuracy", "mode": "max", "patience": 5},
+"checkpoint_policy": {"directory": "checkpoints", "metric": "accuracy", "mode": "max",
+                      "keep_top_k": 3},
+"spike_guard": {"sigma_threshold": 8, "max_consecutive": 5},
+"metric_sinks": [{"type": "jsonl", "path": "metrics.jsonl"},
+                 {"type": "csv", "path": "metrics.csv"}]
+```
+
+| Key | Members | Default |
+| --- | --- | --- |
+| `validation` | `data`, a data block like the file's own; `every_epochs`; `use_ema` | every epoch; the trained weights |
+| `early_stopping` | `metric`, `split`, `mode`, `patience`, `min_delta` | `loss`; 10 observations; a margin of 0 |
+| `checkpoint_policy` | `directory`, `metric`, `split`, `mode`, `save_last`, `save_best`, `keep_top_k` | `loss`; `last.sushi` and `best.sushi`; no epoch file |
+| `spike_guard` | `sigma_threshold`, `decay`, `warmup_steps`, `max_consecutive` | 8 deviations; 0.99; 100 steps; 5 in a row |
+| `metric_sinks` | an array of `{"type", "path"}`; the types are `jsonl` and `csv` | none |
+
+`metric` is `loss` or a metric the objective measures, and `split` is `train` or `validation`.
+`split` defaults to `validation` in a file that has one. `mode` is `min` or `max`; it may be
+left out for `loss` alone. The validation data reads the batch size of the training data and
+measures the objective's metrics, not a loss, so a file with `validation` names a metric in
+`early_stopping` and `checkpoint_policy` or sets their `split` to `train`. `use_ema` evaluates
+the averaged weights of a file that states `ema`.
+
+`patience` counts observations of the watched value. With `every_epochs` of 2 and a watched
+validation metric, a patience of 5 waits ten epochs. A run that stops early prints the epoch
+it stopped behind and saves its `checkpoint` as a finished run does.
+
+`checkpoint_policy` writes run checkpoints, each a file `resume` accepts. `last.sushi` follows
+every epoch. `best.sushi` follows each new best value. `keep_top_k` above 0 also keeps
+`epoch_<n>.sushi` for the best epochs and deletes the file a better epoch displaces. A
+relative `directory` and a relative sink `path` resolve against the training file.
+
+The guard watches the loss of every step. A loss that is not a number, or one more than
+`sigma_threshold` deviations above the running mean of the losses, is a spike: the run logs a
+warning and goes on. `max_consecutive` spikes in a row end the run with an error that says to
+lower the learning rate or state `clip_norm`. The first `warmup_steps` losses are not judged.
+
+Each sink receives one record per epoch for the training batches and one for each validation.
+A JSONL file holds one object a line:
+
+```json
+{ "split": "train", "epoch": 3, "updates": 24, "loss": 0.41, "accuracy": 0.87 }
+{ "split": "validation", "epoch": 3, "updates": 24, "accuracy": 0.84 }
+```
+
+A CSV file has the columns `split`, `epoch`, `updates`, `loss` and one per metric, with an
+empty cell where a record has no value. `epoch` and `updates` count over the whole training,
+so a resumed run appends to the files of the run it resumes and goes on numbering.
+
+A resumed run needs the same `early_stopping` and `checkpoint_policy` keys as the run that
+wrote the checkpoint, because the checkpoint holds their counts. A detection objective and a
+`cluster` run read none of the five keys and refuse a file that states one.
+
+### Stopping a run with Ctrl+C
+
+`"save_on_signal": true`, beside a `checkpoint`, lets you stop a long run without losing it.
+The first Ctrl+C, or a SIGTERM, lets the update in progress finish, writes `checkpoint` and
+exits with code 130. The run prints where it stood:
+
+```
+interrupted: a resumed run goes on at batch 12 of epoch 3
+```
+
+Name that file as `resume` to go on from the same batch. `epochs` counts the epochs of the
+resumed run, and the rest of the interrupted epoch is the first of them; its train record
+averages the batches read after the resume. A second Ctrl+C ends
+the process at once and writes nothing. Without the key a signal ends the process as it always
+did. A detection objective and a `cluster` run refuse the key.
 
 ### Layer types
 

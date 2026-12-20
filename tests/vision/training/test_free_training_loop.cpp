@@ -30,6 +30,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -43,8 +44,10 @@
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/optim/cosine_schedule.hpp>
+#include <SushiAI/optim/cosine_schedule_section.hpp>
 #include <SushiAI/optim/rate_schedule.hpp>
 #include <SushiAI/optim/step_schedule.hpp>
+#include <SushiAI/optim/step_schedule_section.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/vision/training/free_branch_weights.hpp>
 #include <SushiAI/vision/training/free_training_loop.hpp>
@@ -197,12 +200,13 @@ TEST_F(Medium_FreeTrainingLoop, EachUpdateTakesTheRateOfItsIteration)
 {
     ASSERT_TRUE(model_.ready);
     const Data::MaterialisedDataset dataset = make_dataset(K_BATCHES, K_BATCH, truth_roles());
-    const Optim::RateSchedule schedule = make_halving_schedule();
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::RateSchedule> schedule,
+                            Optim::make_rate_schedule(make_halving_schedule()));
 
     std::vector<FreeProgress> seen;
     FreeLoopOptions options;
     options.epochs = 2;
-    options.schedule = &schedule;
+    options.schedule = schedule.get();
     options.on_update = [&seen](const FreeProgress& progress) { seen.push_back(progress); };
 
     SA_ASSERT_OK_AND_ASSIGN(const FreeRunReport report,
@@ -252,12 +256,13 @@ TEST_F(Medium_FreeTrainingLoop, ACosineScheduleSetsTheRateOfEachUpdate)
     cosine.base_rate = 0.1;
     cosine.total_iterations = 6;
     cosine.final_rate = 0.01;
-    const Optim::RateSchedule schedule = cosine;
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::RateSchedule> schedule,
+                            Optim::make_rate_schedule(cosine));
 
     std::vector<FreeProgress> seen;
     FreeLoopOptions options;
     options.epochs = 2;
-    options.schedule = &schedule;
+    options.schedule = schedule.get();
     options.on_update = [&seen](const FreeProgress& progress) { seen.push_back(progress); };
 
     SA_ASSERT_OK_AND_ASSIGN(const FreeRunReport report,

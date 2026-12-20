@@ -108,21 +108,24 @@ unity gains are counted. Exact before/after numbers will be recorded with `sa bu
   device units; one shared device library (or one shared `sushiai` core library) gives the full
   device-link savings with minimal Windows `dllexport` surface.
 
+### The shared boundary
+
+`cmake/SushiAIModule.cmake` builds `sushiai_device`, a shared library of the device units of
+`modules/core/device_kernels` alone, and the `sushiai` core library stays static. The device
+library exports its launch functions through `SA_DEVICE_API`, which keeps the export surface to
+the launchers and leaves every host type out of it.
+
 ## Phases
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | Adopt include(SushiBuild) on CMake 3.29, unify the workspace sushicore launcher and consume private-link SushiBLAS | building |
-| 2 | Move the eight library SYCL device units into a shared library so device linking runs once instead of per executable | building |
-| 3 | Replace per-executable vcpkg z-applocal post-build hooks with single-pass SushiVcpkgRuntime staging | building |
+| 1 | Adopt include(SushiBuild) on CMake 3.29, unify the workspace sushicore launcher and consume private-link SushiBLAS | built |
+| 2 | Move the eight library SYCL device units into a shared library so device linking runs once instead of per executable | built |
+| 3 | Replace per-executable vcpkg z-applocal post-build hooks with single-pass SushiVcpkgRuntime staging | built |
 | 4 | Enable reused precompiled headers and unity batching across host library and test targets | building |
 
 ## Open questions
 
-- **Granularity of the shared boundary.** Decide whether to promote the whole `sushiai` core library
-  to `SHARED` (matching `sushilog`, `sushiprofiler`, `sushiruntime` and `sushiblas`) or extract a
-  dedicated internal `sushiai_device` shared library holding only the 8 device units and export
-  only their launch functions (much smaller `SA_API` export diff).
 - **The two device test sources.** Decide whether `test_region_executor.cpp` and
   `test_engine_smoke.cpp` keep a narrow test device link or invoke a compiled smoke kernel exported
   by the shared device library so zero test executables device-link.

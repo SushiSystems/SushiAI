@@ -19,6 +19,7 @@
 /* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or        */
 /* implied. See the License for the specific language governing           */
 /* permissions and limitations under the License.                         */
+/**************************************************************************/
 
 /**
  * @file test_detection_run_check.cpp
@@ -28,6 +29,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -43,6 +45,7 @@
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/optim/rate_schedule.hpp>
 #include <SushiAI/optim/step_schedule.hpp>
+#include <SushiAI/optim/step_schedule_section.hpp>
 #include <SushiAI/vision/training/detection_run_check.hpp>
 #include <SushiAI/vision/training/truth_from_roles.hpp>
 
@@ -181,15 +184,16 @@ TEST(Small_DetectionRunCheck, ThePlanCopiesTheFieldsOfTheOptions)
         std::size_t first_batch = 1;
     };
 
-    const Optim::RateSchedule schedule = Optim::StepSchedule{};
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::RateSchedule> schedule,
+                            Optim::make_rate_schedule(Optim::StepSchedule{}));
     Options options;
-    options.schedule = &schedule;
+    options.schedule = schedule.get();
 
     const DetectionRunPlan plan = make_detection_run_plan(options);
     EXPECT_EQ(plan.epochs, 4);
     EXPECT_EQ(plan.first_epoch, 2);
     EXPECT_EQ(plan.first_batch, 1u);
-    EXPECT_EQ(plan.schedule, &schedule);
+    EXPECT_EQ(plan.schedule, schedule.get());
 }
 
 /** @brief Tests that no epoch and a negative first epoch are refused, naming the run. */
@@ -236,23 +240,6 @@ TEST(Small_DetectionRunCheck, ABatchOfAnotherSizeNamesBothSizesAndTheOrigin)
     SA_EXPECT_FAILURE(check_detection_run(dataset, make_subject(), DetectionRunPlan{}),
                       StatusCode::Incompatible, "'stub'", "batch of 3",
                       "heads were declared for 2");
-}
-
-/** @brief Tests that a schedule the optimizer cannot follow is refused with its own reason. */
-TEST(Small_DetectionRunCheck, AnInvalidScheduleIsRefused)
-{
-    const DescribedDataset dataset(K_BATCHES, K_BATCH, truth_roles());
-
-    Optim::StepSchedule steps;
-    steps.base_rate = 0.1;
-    steps.steps = {2, 5};
-    steps.scales = {0.5};
-    const Optim::RateSchedule schedule = steps;
-
-    DetectionRunPlan plan;
-    plan.schedule = &schedule;
-    SA_EXPECT_FAILURE(check_detection_run(dataset, make_subject(), plan),
-                      StatusCode::InvalidDescription, "2 steps", "1 scales");
 }
 
 /** @brief Tests that a dataset without a boxes role of [M, 4] is refused. */

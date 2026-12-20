@@ -8,6 +8,7 @@
 sushiai_add_module(NAME io TIER layers
     SOURCES
         source/checkpoint.cpp
+        source/checkpoint_average.cpp
         source/checkpoint_format.cpp
         source/committed_file.cpp
         source/exported_model_writer.cpp

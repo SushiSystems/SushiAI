@@ -66,6 +66,8 @@ several checkouts at once. Run `sa config` to see what the CLI resolved.
 | `sa docs bundle` | Pack the published manual pages and the API reference into one archive |
 | `sa demo mlp` | Train an MLP end to end and report the compile count |
 | `sushiai train` | Train a model described by a JSON configuration |
+| `sushiai lr-find` | Sweep the learning rate of a training file and suggest one |
+| `sushiai inspect` | List a model's state, or dry-run a training file on the host |
 | `sushiai inference` | Evaluate a trained checkpoint over a dataset |
 | `sushiai import` | Write a model of another framework as a model, a weight and a training file; `import weights` writes the `.sushi` file of a model file from a PyTorch or safetensors weight file |
 | `sushiai export` | Write a model file, its weights and its training file as the files of ONNX, Caffe or Darknet; `export weights` writes a `.sushi` file as a safetensors or PyTorch weight file |
@@ -106,7 +108,7 @@ of its own, `build/<name>-<type>`, where `<name>` is `default`, `asan` or `tsan`
 never gives an existing tree another type, so switching types never recompiles a tree; a tree
 configured as another type, or a `-D CMAKE_BUILD_TYPE=...`, stops the build with a message.
 `sa test` and `sa run` take `--type` and `--sanitize` too and read the tree they name; `sa
-train`, `sa inference`, `sa import`, `sa export`, `sa tokenize` and `sa demo` read the default Debug tree.
+train`, `sa lr-find`, `sa inspect`, `sa inference`, `sa import`, `sa export`, `sa tokenize` and `sa demo` read the default Debug tree.
 
 Every configure runs the compiles and links through the memory gate of sushicore, which admits
 an edge only when its measured peak fits in the free memory. The gate keeps its state in
@@ -385,6 +387,8 @@ Two deliberate choices:
 ## `sushiai train`, `inference`, `import`, `export` and `tokenize`
 
 [`RUNNING_MODELS.md`](RUNNING_MODELS.md) describes the commands that train, run, import, export and tokenize from files.
+[`FINDING_A_LEARNING_RATE.md`](FINDING_A_LEARNING_RATE.md) describes `sushiai lr-find`, and
+[`INSPECTING_A_RUN.md`](INSPECTING_A_RUN.md) describes `sushiai inspect`.
 
 ## `sa clean` and `sa docs`
 

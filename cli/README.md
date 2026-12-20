@@ -170,9 +170,10 @@ runs `hardware_threads()` jobs unless `--jobs` says otherwise. `--report` reads 
 from the offset taken before the compile and prints and writes the report.
 
 `test` and `run` take the tree from `--type` and `--sanitize`. The commands that forward their
-arguments to a program, `train`, `inference`, `import`, `tokenize` and `demo`, would take any
-option of their own as the program's, so they read the default tree. `clean` removes the build
-trees its filters select, and only with `--yes`; the rest of `build/` stays.
+arguments to a program, `train`, `lr-find`, `inspect`, `inference`, `import`, `tokenize` and
+`demo`, would take any option of their own as the program's, so they read the default tree.
+`clean` removes the build trees its filters select, and only with `--yes`; the rest of `build/`
+stays.
 
 ### Sizes and CTest labels
 

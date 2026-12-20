@@ -250,18 +250,17 @@ for the measured loss curves both ways.
 seed is multiplied by a device-resident power of two (`Ops::K_DYNAMIC_SCALE`,
 emitted by `differentiate()`'s seed rule so it lands in topological position
 and before anything narrows); SushiBLAS's `count_nonfinite` reduction screens every
-gradient inside the same compiled plan; the fused update divides the scale back
+gradient inside the same compiled plan, and one task (`Ops::K_OVERFLOW_TOTAL`)
+sums the counts into a single element; the fused update divides the scale back
 out before the decay and the moments, and returns without touching anything
-when its parameter's screen came back non-zero. The scale halves on overflow
-and doubles after N clean steps, and it is device-resident so that neither
-move recompiles the step.
+when that total is non-zero. The scale halves on overflow and doubles after N
+clean steps, and it is device-resident so that neither move recompiles the
+step.
 
 Two things about it are worth knowing before relying on it. **On this workload
 it buys nothing**: fp16 without it neither stalls nor diverges here, so it is
-justified by theory and by larger models. And **the skip is per parameter**:
-the ordering that makes an update wait for its own screen is the
-write-after-read hazard on that gradient, and there is no such hazard between
-parameter A's update and parameter B's screen, so a step where only some
-gradients overflowed is a partial update rather than an empty one. Nothing
-unsafe results (no non-finite value reaches a parameter or a moment) and the
-header states what a whole-step skip would cost.
+justified by theory and by larger models. And **the skip covers the whole
+step**: every update declares a read of the total, the total reads every count,
+so each update is ordered after every screen of the step, and one overflowed
+gradient leaves every parameter and every moment as it was. The cost is one
+task per step and one dependency edge per update.

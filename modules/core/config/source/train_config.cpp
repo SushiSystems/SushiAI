@@ -48,6 +48,20 @@ namespace SushiAI
                 "sushiai_train", "model", "objective", "data", "optimizer",
                 "schedule", "epochs", "seed", "weights", "resume", "checkpoint", "cluster",
                 "deterministic", "checkpoint_every", "work_sharing",
+                "precision", "fusion", "rematerialise", "parameter_groups",
+                "grad_accum_steps", "ema", "averaged_weights",
+                "validation", "early_stopping", "checkpoint_policy", "spike_guard",
+                "metric_sinks", "save_on_signal",
+            };
+
+            /** @brief Every key the "validation" object may carry. */
+            constexpr std::string_view K_VALIDATION_KEYS[] = {"data", "every_epochs", "use_ema"};
+
+            /** @brief Every key a train document before K_TRAIN_GRAPH_KEYS_VERSION may carry. */
+            constexpr std::string_view K_TRAIN_KEYS_BEFORE_GRAPH_KEYS[] = {
+                "sushiai_train", "model", "objective", "data", "optimizer",
+                "schedule", "epochs", "seed", "weights", "resume", "checkpoint", "cluster",
+                "deterministic", "checkpoint_every", "work_sharing",
             };
 
             /** @brief Every key a train document before K_TRAIN_WORK_SHARING_VERSION may carry. */
@@ -226,6 +240,46 @@ namespace SushiAI
             }
 
             /**
+             * @brief Reads the "validation" object of @p root, when it has one.
+             * @param base The document's directory, which a relative data folder resolves against.
+             * @return Nothing for an absent key; InvalidDescription for a value that is no
+             *         object, an unknown key, an interval below 1, or "use_ema" without "ema".
+             */
+            Result<std::optional<ValidationSpec>> read_validation(
+                const Value& root, std::string_view origin, const std::filesystem::path& base)
+            {
+                if (!root.has("validation"))
+                    return std::optional<ValidationSpec>();
+
+                const std::string where = "'" + std::string(origin) + "'s 'validation'";
+                const Value absent;
+                const Value& block = root.at_or("validation", absent);
+                SA_FAIL_IF(block.kind() != Kind::Object, StatusCode::InvalidDescription,
+                           "{} must be an object, but it is {}", where, kind_name(block.kind()));
+                SA_TRY(block.reject_unknown_keys(where, as_span(K_VALIDATION_KEYS)));
+
+                ValidationSpec validation;
+                SA_TRY(read_data_block(block, where, base, validation.data));
+
+                const Value one = Value::integer(1);
+                SA_TRY_ASSIGN(validation.every_epochs,
+                              block.at_or("every_epochs", one).as_int(where + " 'every_epochs'"));
+                SA_FAIL_IF(validation.every_epochs <= 0, StatusCode::InvalidDescription,
+                           "{} 'every_epochs' must be positive, but it is {}", where,
+                           validation.every_epochs);
+
+                const Value trained = Value::boolean(false);
+                SA_TRY_ASSIGN(validation.use_ema,
+                              block.at_or("use_ema", trained).as_bool(where + " 'use_ema'"));
+                SA_FAIL_IF(validation.use_ema && !root.has("ema"), StatusCode::InvalidDescription,
+                           "{} states 'use_ema' but the file has no 'ema' to average the "
+                           "weights with",
+                           where);
+
+                return std::optional<ValidationSpec>(std::move(validation));
+            }
+
+            /**
              * @brief Reads the string under @p key of @p root as a path resolved against @p base.
              * @return The path, or InvalidDescription when the key is absent or no string.
              */
@@ -348,6 +402,11 @@ namespace SushiAI
                 SA_TRY(root.reject_unknown_keys(origin,
                                                 as_span(K_TRAIN_KEYS_BEFORE_WORK_SHARING)));
             }
+            else if (version < K_TRAIN_GRAPH_KEYS_VERSION)
+            {
+                SA_TRY(root.reject_unknown_keys(origin,
+                                                as_span(K_TRAIN_KEYS_BEFORE_GRAPH_KEYS)));
+            }
             else
             {
                 SA_TRY(root.reject_unknown_keys(origin, as_span(K_TRAIN_KEYS)));
@@ -403,6 +462,52 @@ namespace SushiAI
             spec.cluster = root.at_or("cluster", Value());
 
             SA_TRY_ASSIGN(spec.work_sharing, read_work_sharing(root, origin));
+
+            // The three stay opaque here, as "schedule" does; core/graph reads each of them.
+            spec.precision = root.at_or("precision", Value());
+            spec.fusion = root.at_or("fusion", Value());
+            spec.rematerialise = root.at_or("rematerialise", Value());
+
+            // The rules stay opaque here as well; layers/train reads them.
+            spec.parameter_groups = root.at_or("parameter_groups", Value());
+            spec.ema = root.at_or("ema", Value());
+
+            // The file of the averaged weights needs the average that fills it.
+            if (root.has("averaged_weights"))
+            {
+                SA_FAIL_IF(!root.has("ema"), StatusCode::InvalidDescription,
+                           "'{}' states 'averaged_weights' but no 'ema' to average the weights "
+                           "with",
+                           origin);
+                SA_TRY_ASSIGN(spec.averaged_weights,
+                              read_path(root, "averaged_weights", origin, base));
+            }
+
+            SA_TRY_ASSIGN(spec.grad_accum_steps,
+                          root.at_or("grad_accum_steps", one)
+                              .as_int("'" + origin_text + "'s 'grad_accum_steps'"));
+            SA_FAIL_IF(spec.grad_accum_steps <= 0, StatusCode::InvalidDescription,
+                       "'{}'s 'grad_accum_steps' must be positive, but it is {}", origin,
+                       spec.grad_accum_steps);
+
+            SA_TRY_ASSIGN(spec.validation, read_validation(root, origin, base));
+
+            // The four stay opaque here as well; layers/train reads each of them.
+            spec.early_stopping = root.at_or("early_stopping", Value());
+            spec.checkpoint_policy = root.at_or("checkpoint_policy", Value());
+            spec.spike_guard = root.at_or("spike_guard", Value());
+            spec.metric_sinks = root.at_or("metric_sinks", Value());
+
+            // An interrupted run is written to the checkpoint, so the key needs the file.
+            const Value unsaved = Value::boolean(false);
+            SA_TRY_ASSIGN(spec.save_on_signal,
+                          root.at_or("save_on_signal", unsaved)
+                              .as_bool("'" + origin_text + "'s 'save_on_signal'"));
+            SA_FAIL_IF(spec.save_on_signal && spec.checkpoint.empty(),
+                       StatusCode::InvalidDescription,
+                       "'{}' states 'save_on_signal' but no 'checkpoint' to write an "
+                       "interrupted run to",
+                       origin);
 
             // No key asks for an unordered path yet, so a true value refuses none.
             const Value ordered = Value::boolean(true);

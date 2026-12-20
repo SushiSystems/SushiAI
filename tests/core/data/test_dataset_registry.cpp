@@ -384,9 +384,10 @@ TEST(Small_OptimizerRegistry, AnUnknownOptimizerTypeListsEveryTypeThisBuildHas)
 {
     HostExecutionBackend backend;
 
-    SA_EXPECT_FAILURE(Optim::make_optimizer(backend, "lion", {}, attributes_from("{}"),
-                                            "optimizer"),
-                      StatusCode::InvalidDescription, "lion", "optimizer type", "'adamw'", "'sgd'");
+    SA_EXPECT_FAILURE(Optim::make_optimizer(backend, "no_such_optimizer", {},
+                                            attributes_from("{}"), "optimizer"),
+                      StatusCode::InvalidDescription, "no_such_optimizer", "optimizer type",
+                      "'adamw'", "'sgd'");
 }
 
 /**

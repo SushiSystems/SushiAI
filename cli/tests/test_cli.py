@@ -30,8 +30,8 @@ from sushiai.services.project import K_DEFAULT_TYPE
 K_SUSHICORE_GROUPS = ("backlog", "design", "map")
 K_VISIBLE_COMMANDS = [
     "build", "clean", "config", "demo mlp", "docs", "docs bundle", "doctor", "env", "export",
-    "import", "inference", "link", "package", "profile", "run", "setup", "test", "tokenize",
-    "train", "unlink",
+    "import", "inference", "inspect", "link", "lr-find", "package", "profile", "run", "setup",
+    "test", "tokenize", "train", "unlink",
 ]
 K_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 K_BROKEN_TOML = "tool = [\n"

@@ -1,8 +1,8 @@
 # Datasets
 
-**Status:** Open — phases 1 to 8 written, not yet built
+**Status:** Open — phases 1-17 to be verified
 **About:** How SushiAI reads training data for more than one kind of task, from the layouts data is commonly kept in, without a class per named dataset.
-**Modules:** none
+**Modules:** modules/core/data, modules/vision/datasets, modules/vision/codecs, modules/vision/imaging
 
 ## Problem
 
@@ -28,6 +28,19 @@ Decided by the engineer, open to the owner's objection:
 | Downloading | The library reads what is on disk. It holds no network code and ships no dataset |
 | Instance segmentation | Outside 0.1.0. The polygon labels are already read and kept, so it adds a task and a head later, not a reader |
 | Where decoding runs | Once, into the raw cache of `vision/imaging`, as ruled for YOLO26. A training epoch reads raw pixels, never a JPEG |
+
+Added on 2026-12-19: the owner selected inline execution for phases 9 to 13 and delegated the
+composable augmentation interfaces, registry schema, sampling policies, and dataset audit design to
+the engineer. See [AUGMENTATION.md](AUGMENTATION.md).
+
+Added on 2026-12-20 by the engineer, on the owner's instruction that each topic own the modules its
+subject lives in and that obsolete phases be revised. This topic owns `modules/core/data`,
+`modules/vision/datasets`, `modules/vision/codecs` and `modules/vision/imaging`. Phases 12 and 13
+each named several unrelated units under one criterion: the policies of phase 12 are phase 14, and
+of phase 13 the samplers stay, the `sample_weight` role with the online batch selector is phase 15,
+tabular augmentation is phase 16 and the dataset audit is phase 17. `Data::LoaderCursor` is
+withdrawn: a run checkpoint already records the epoch and the batch, and an epoch's order is a
+function of the seed and the epoch, so a resumed run restarts at that batch without a cursor.
 
 ## Literature review
 
@@ -210,9 +223,19 @@ recall beside it.
 | 6 | `coco_json`, `voc_xml`, `mask_png` | building |
 | 7 | `vision/segment`, its objectives, its head, and a model that overfits one batch | building |
 | 8 | Training transforms at any height and width: fit_within, a mosaic canvas of twice each side, ImageSize through the training, mask and validation pipelines and the default row | building |
+| 9 | ISP transform interfaces (PixelTransform, SpatialTransform, PartnerTransform, TransformChain), TransformRegistry, and tunable default pipeline keys (B-80). Done when: mosaic -> affine -> hsv -> flip reproduces TrainingPipeline bit-for-bit on images, boxes, polygons, and masks | planned |
+| 10 | Geometric and occlusion transforms (Full Affine + Perspective homography, RandomResizedCrop, MinIoURandomCrop, ObjectCentricCrop, VFlip, Rot90, Elastic, AspectPad, RandomErasing, CoarseDropout, GridMask). Done when: all preserve image/box/polygon/mask pixel alignment and thread-independent determinism | planned |
+| 11 | Photometric and sensor transforms (ColorJitter, Gaussian/Motion Blur, Gaussian/Shot/Impulse Noise, CLAHE/Gamma, AutoContrast/Equalize/Posterize/Solarize/Sharpness/Grayscale, in-memory JPEG via vision/codecs). Done when: all pass bounds, determinism, and zero steady-state allocation tests | planned |
+| 12 | Partner and batch transforms: Copy-Paste through the mask painter of vision/datasets, Mosaic-9, MixUp, CutMix, MixUpCutMixSwitch, the host BatchTransform seam, multi-scale batches and repeated augmentation. Done when: a pipeline composed of them gives the same batches under 1 and 4 workers | planned |
+| 13 | Sampling: MixtureDataset, WeightedSampler, RepeatFactorSampler and CurriculumSampler. Done when: a long-tail class is drawn at its stated factor and a curriculum orders an epoch by difficulty, the same under 1 and 4 workers | planned |
+| 14 | Augmentation policies over the transforms of phases 10 to 12: 3-Augment, TrivialAugmentWide, RandAugment, AugMix with its JSD objective, and multi-crop. Done when: each policy draws the same operations for one seed under 1 and 4 workers | planned |
+| 15 | The sample_weight role on every dataset kind and the RHO-Loss OnlineBatchSelector. Done when: a weighted batch scales each row's loss by its weight and the selector keeps the stated rows of a scored batch | planned |
+| 16 | Tabular augmentation: FeatureNoise, FeatureDropout and MixUp-1D on a table's feature columns. Done when: each leaves the label columns unchanged and draws the same values for one seed | planned |
+| 17 | DatasetAudit over a training file's splits: corrupt files, degenerate boxes, class skew, channel statistics and path overlap between splits. Done when: an audit of a fixture holding one of each fault names each | planned |
 
 Each phase's code can be written before SushiBLAS follows SushiRuntime v0.4.0; none can be
-verified before it. Phase 8 is [NON_SQUARE_INPUTS.md](NON_SQUARE_INPUTS.md).
+verified before it. Phase 8 is [NON_SQUARE_INPUTS.md](NON_SQUARE_INPUTS.md). Phases 9 to 13 are
+specified in [AUGMENTATION.md](AUGMENTATION.md) (inline execution).
 
 ### Work
 

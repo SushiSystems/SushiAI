@@ -21,15 +21,14 @@
 /* permissions and limitations under the License.                         */
 /**************************************************************************/
 
-
 /**
  * @file test_rate_schedule_section.cpp
- * @brief Tests that a schedule section of either type is written under its own type.
+ * @brief Tests that the schedule of a run is written as the section of its own type.
  * @author Mustafa Garip
  */
 
 #include <limits>
-#include <variant>
+#include <memory>
 #include <gtest/gtest.h>
 #include <SushiAI/config/value.hpp>
 #include <SushiAI/failure/result.hpp>
@@ -40,6 +39,7 @@
 #include <SushiAI/optim/rate_schedule.hpp>
 #include <SushiAI/optim/rate_schedule_section.hpp>
 #include <SushiAI/optim/step_schedule.hpp>
+#include <SushiAI/optim/step_schedule_section.hpp>
 
 namespace
 {
@@ -47,11 +47,14 @@ namespace
     using SushiAI::StatusCode;
     using SushiAI::Config::Value;
     using SushiAI::Optim::CosineSchedule;
+    using SushiAI::Optim::make_rate_schedule;
     using SushiAI::Optim::RateSchedule;
     using SushiAI::Optim::read_rate_schedule_section;
     using SushiAI::Optim::StepSchedule;
     using SushiAI::Optim::write_rate_schedule_section;
 
+    /** @brief Names the schedule a reader returns. */
+    using Held = std::unique_ptr<RateSchedule>;
 } // namespace
 
 /** @brief Tests that a step schedule is written as "step" and reads back as a step schedule. */
@@ -62,14 +65,16 @@ TEST(Small_RateScheduleSection, AStepScheduleIsWrittenAsStep)
     schedule.steps = {3};
     schedule.scales = {0.5};
 
-    SA_ASSERT_OK_AND_ASSIGN(const Value written, write_rate_schedule_section(schedule));
-    SA_ASSERT_OK_AND_ASSIGN(const RateSchedule read, read_rate_schedule_section(written));
+    SA_ASSERT_OK_AND_ASSIGN(const Held held, make_rate_schedule(schedule));
+    SA_ASSERT_OK_AND_ASSIGN(const Value written, write_rate_schedule_section(*held));
+    SA_ASSERT_OK_AND_ASSIGN(const Held read, read_rate_schedule_section(written));
 
     EXPECT_EQ(require_value(require_value(written.at("type", "section")).as_string("type")),
               "step");
-    ASSERT_TRUE(std::holds_alternative<StepSchedule>(read));
-    EXPECT_EQ(std::get<StepSchedule>(read).base_rate, 0.5);
-    EXPECT_EQ(std::get<StepSchedule>(read).steps.size(), 1u);
+    EXPECT_EQ(read->type_name(), "step");
+    EXPECT_EQ(read->base_rate(), 0.5);
+    EXPECT_EQ(read->rate_at(2), 0.5);
+    EXPECT_EQ(read->rate_at(3), 0.25);
 }
 
 /** @brief Tests that a cosine schedule is written under the cosine type. */
@@ -80,18 +85,19 @@ TEST(Small_RateScheduleSection, ACosineScheduleIsWrittenAsCosine)
     schedule.total_iterations = 10;
     schedule.final_rate = 0.125;
 
-    SA_ASSERT_OK_AND_ASSIGN(const Value written, write_rate_schedule_section(schedule));
+    SA_ASSERT_OK_AND_ASSIGN(const Held held, make_rate_schedule(schedule));
+    SA_ASSERT_OK_AND_ASSIGN(const Value written, write_rate_schedule_section(*held));
 
     EXPECT_EQ(require_value(require_value(written.at("type", "section")).as_string("type")),
               SushiAI::Optim::K_COSINE_SCHEDULE_TYPE);
 }
 
-/** @brief Tests that the writer passes on the refusal of the type's own writer. */
-TEST(Small_RateScheduleSection, TheWriterPassesOnTheTypesRefusal)
+/** @brief Tests that a curve its section cannot hold is refused before it is held. */
+TEST(Small_RateScheduleSection, ACurveItsSectionCannotHoldIsNotHeld)
 {
     StepSchedule schedule;
     schedule.base_rate = std::numeric_limits<double>::infinity();
 
-    SA_EXPECT_FAILURE(write_rate_schedule_section(schedule), StatusCode::InvalidDescription,
+    SA_EXPECT_FAILURE(make_rate_schedule(schedule), StatusCode::InvalidDescription,
                       "'base_rate'", "finite");
 }

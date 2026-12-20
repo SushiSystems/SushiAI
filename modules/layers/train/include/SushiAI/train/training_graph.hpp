@@ -81,6 +81,9 @@ namespace SushiAI
 
             /** @brief What the parameter is for, which decides whether weight decay applies. */
             NN::ParameterRole role = NN::ParameterRole::Weight;
+
+            /** @brief How the layer lays the parameter's elements out. */
+            NN::StateLayout layout = NN::StateLayout::Plain;
         };
 
         /**

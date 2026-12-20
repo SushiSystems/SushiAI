@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <SushiAI/failure/status.hpp>
 
 namespace SushiAI
@@ -64,6 +65,9 @@ namespace SushiAI
              * @pre validate_cosine_schedule succeeds; a negative iteration is fatal.
              */
             [[nodiscard]] double rate_at(std::int64_t iteration) const noexcept;
+
+            /** @brief Returns the line a run prints for this schedule. */
+            [[nodiscard]] std::string describe() const noexcept;
         };
 
         /**

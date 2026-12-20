@@ -21,19 +21,23 @@ pytestmark = pytest.mark.medium
 
 K_GROUPS = {
     "Project": ["build", "test", "run", "clean", "package", "docs", "backlog", "design", "map"],
-    "Models": ["train", "inference", "import", "export", "tokenize", "profile", "demo"],
+    "Models": ["train", "lr-find", "inspect", "inference", "import", "export", "tokenize",
+               "profile", "demo"],
     "Diagnostics": ["config", "env", "setup", "doctor", "link", "unlink"],
 }
 
 # Commands whose --help is forwarded to the program they run once that program is built.
 K_FORWARDED_PROGRAMS = {
     "train": "sushiai_train",
+    "lr-find": "sushiai_lr_find",
+    "inspect": "sushiai_inspect",
     "inference": "sushiai_inference",
     "import": "sushiai_import",
     "export": "sushiai_export",
     "tokenize": "sushiai_tokenize",
 }
-K_FORWARDING_LINES = [("train",), ("inference",), ("import",), ("export",), ("tokenize",), ("demo", "mlp")]
+K_FORWARDING_LINES = [("train",), ("lr-find",), ("inspect",), ("inference",), ("import",),
+                      ("export",), ("tokenize",), ("demo", "mlp")]
 
 K_EXAMPLES = {
     "build": "sa build --type release",

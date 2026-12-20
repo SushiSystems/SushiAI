@@ -40,12 +40,14 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include "inference_run.hpp"
+#include "run_lifecycle.hpp"
 #include "run_start.hpp"
 #include "trainer_run.hpp"
 #include "training_run.hpp"
 #include <SushiAI/classifier_objective/classifier_objective.hpp>
 #include <SushiAI/config/model_config.hpp>
 #include <SushiAI/config/train_config.hpp>
+#include <SushiAI/config/value.hpp>
 #include <SushiAI/engine_fixture/engine_test.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
@@ -247,10 +249,15 @@ namespace
         std::string printed;
     };
 
-    /** @brief Trains a classification run through the fallback of the run table on @p engine. */
-    ClassificationRun run_classification(SushiAI::ExecutionBackend& backend)
+    /**
+     * @brief Trains a classification run through the fallback of the run table on @p engine.
+     * @param accumulation The batches the file asks one update to read.
+     */
+    ClassificationRun run_classification(SushiAI::ExecutionBackend& backend,
+                                         std::int64_t accumulation = 1)
     {
         std::unique_ptr<Pieces> pieces = make_pieces(backend).value();
+        pieces->spec.grad_accum_steps = accumulation;
         Apps::PreparedRun prepared = prepare(*pieces);
         Apps::RunRegistry registry;
         SA_EXPECT_OK(Apps::register_runs(registry));
@@ -323,6 +330,72 @@ TEST_F(Medium_TrainingRun, AClassificationRunCompilesOnceAndTakesEveryStep)
     EXPECT_EQ(run.summary.value().compile_count, 1u);
     EXPECT_EQ(run.pieces->optimizer->step_count(),
               static_cast<std::uint64_t>(K_EPOCHS * K_BATCHES));
+}
+
+/** @brief Tests that a run of three batches per update takes three updates in an epoch of eight. */
+TEST_F(Medium_TrainingRun, AnAccumulatingRunUpdatesOncePerRunOfBatchesAndAtTheEndOfAnEpoch)
+{
+    const ClassificationRun run = run_classification(backend(), 3);
+
+    SA_EXPECT_OK(run.summary);
+    ASSERT_TRUE(run.summary.has_value());
+    EXPECT_EQ(run.summary.value().compile_count, 1u);
+    EXPECT_EQ(run.pieces->optimizer->step_count(), static_cast<std::uint64_t>(K_EPOCHS * 3));
+}
+
+/** @brief Tests that a run that updates in every batch refuses several batches per update. */
+TEST_F(Medium_TrainingRun, ARunThatUpdatesInEveryBatchRefusesAnAccumulation)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<RunCase> made, make_case(backend()));
+    made->pieces->spec.grad_accum_steps = 4;
+
+    SA_EXPECT_FAILURE(Apps::check_update_per_batch(*made->prepared),
+                      StatusCode::InvalidDescription, "'grad_accum_steps'", "4 batches");
+}
+
+/** @brief Tests that a run that asks for one batch per update passes the same check. */
+TEST_F(Medium_TrainingRun, ARunOfOneBatchPerUpdatePassesTheCheck)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<RunCase> made, make_case(backend()));
+
+    SA_EXPECT_OK(Apps::check_update_per_batch(*made->prepared));
+}
+
+/** @brief Tests that a run without a lifecycle passes the check of a run that serves none. */
+TEST_F(Medium_TrainingRun, ARunWithoutALifecyclePassesTheCheck)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<RunCase> made, make_case(backend()));
+
+    SA_EXPECT_OK(Apps::check_no_lifecycle(*made->prepared, "a run on a cluster"));
+}
+
+/** @brief Tests that a run that serves no lifecycle refuses one, naming itself and the keys. */
+TEST_F(Medium_TrainingRun, ARunThatServesNoLifecycleRefusesOne)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<RunCase> made, make_case(backend()));
+    Config::TrainSpec guarded;
+    guarded.spike_guard = SaTest::require_value(Config::parse_json("{}", "<test>"));
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Apps::RunLifecycle> lifecycle,
+                            Apps::RunLifecycle::make(guarded, {}));
+    made->prepared->lifecycle = lifecycle.get();
+
+    SA_EXPECT_FAILURE(Apps::check_no_lifecycle(*made->prepared, "a run on a cluster"),
+                      StatusCode::Unsupported, "a run on a cluster", "'validation'",
+                      "'early_stopping'", "'checkpoint_policy'", "'spike_guard'",
+                      "'metric_sinks'");
+}
+
+/** @brief Tests that a run its lifecycle ended early stands behind the epochs it ran. */
+TEST_F(Medium_TrainingRun, ARunEndedEarlyStandsBehindTheEpochsItRan)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<RunCase> made, make_case(backend()));
+    made->prepared->start.epoch = 3;
+
+    const IO::RunProgress progress = Apps::finished_progress(*made->prepared, 17, 1);
+
+    EXPECT_EQ(progress.epoch, 4u);
+    EXPECT_EQ(progress.batch, 0u);
+    EXPECT_EQ(progress.step_runs, 17u);
 }
 
 /** @brief Tests that the fallback run prints a loss that falls from its first epoch to its last. */

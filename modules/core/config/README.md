@@ -71,15 +71,15 @@ Each header is named by its include path under `include/`.
 | `SushiAI/config/input_normalise.hpp` | `K_CHANNELS_RGB`, `K_CHANNELS_BGR`, `K_NORMALISE_CHANNELS`, `K_DEFAULT_NORMALISE_SCALE`, `ChannelOrder`, `InputNormalise`, `parse_input_normalise`, `input_normalise_value` |
 | `SushiAI/config/model_config.hpp` | `K_MODEL_VERSION`, `K_FIT_RESIZE`, `K_FIT_LETTERBOX`, `K_FIT_DARKNET_LETTERBOX`, `K_MODEL_INPUT`, `SourceSpec`, `OutputSpec`, `LayerSpec`, `ModelSpec`, `parse_model`, `load_model` |
 | `SushiAI/config/model_writer.hpp` | `write_model` |
-| `SushiAI/config/train_config.hpp` | `K_TRAIN_VERSION`, `K_TRAIN_CLUSTER_VERSION`, `K_TRAIN_DETERMINISTIC_VERSION`, `K_TRAIN_CHECKPOINT_EVERY_VERSION`, `K_TRAIN_WORK_SHARING_VERSION`, `WorkSharing`, `work_sharing_name`, `K_DATA_VERSION`, `K_READER_DATA_TYPE`, `TrainSpec`, `CheckpointUnit`, `CheckpointEvery`, `DataSpec`, `DetectionSettings`, `DataDocument`, `parse_train`, `load_train`, `check_start`, `parse_data`, `load_data`, `parse_data_document`, `load_data_document` |
+| `SushiAI/config/train_config.hpp` | `K_TRAIN_VERSION`, `K_TRAIN_CLUSTER_VERSION`, `K_TRAIN_DETERMINISTIC_VERSION`, `K_TRAIN_CHECKPOINT_EVERY_VERSION`, `K_TRAIN_WORK_SHARING_VERSION`, `WorkSharing`, `work_sharing_name`, `K_DATA_VERSION`, `K_READER_DATA_TYPE`, `TrainSpec`, `ValidationSpec`, `CheckpointUnit`, `CheckpointEvery`, `DataSpec`, `DetectionSettings`, `DataDocument`, `parse_train`, `load_train`, `check_start`, `parse_data`, `load_data`, `parse_data_document`, `load_data_document` |
 | `SushiAI/config/json_events.hpp` | `K_JSON_EVENT_BUFFER_BYTES`, `JSONEvents`, `read_json_events`, `read_json_stream_events`, `ChunkedTextBuffer`, `read_json_text_events` |
 | `SushiAI/config/registry.hpp` | `find_entry` |
 | `SushiAI/config/section_reader.hpp` | `KeySpan`, `member_of`, `entry_of`, `list_quoted`, `read_real`, `read_whole`, `read_float32`, `float32_value`, `read_string`, `read_array`, `SectionReader` |
 
 ## Training file versions
 
-`parse_train` reads versions 1 to 6 (`K_TRAIN_VERSION`) and writes none itself; the
-importer writes `K_TRAIN_VERSION`, which is 6. The `cluster` key is allowed from
+`parse_train` reads versions 1 to 7 (`K_TRAIN_VERSION`) and writes none itself; the
+importer writes `K_TRAIN_VERSION`, which is 7. The `cluster` key is allowed from
 `K_TRAIN_CLUSTER_VERSION`, 2, and is an error in a version 1 file. The `deterministic` key is
 allowed from `K_TRAIN_DETERMINISTIC_VERSION`, 3, and is an error in an older file. The
 `checkpoint_every` key is allowed from `K_TRAIN_CHECKPOINT_EVERY_VERSION`, 4. It is an object with
@@ -92,6 +92,46 @@ The `work_sharing` key is allowed from `K_TRAIN_WORK_SHARING_VERSION`, 6. It is 
 the file has no key; `work_sharing_name` spells a `WorkSharing` as the file does. The programs
 hand it to the engine; see `applications/programs/README.md`, section "Work sharing". A file of
 any version that states `device_split` is `Unsupported`, and the message names `work_sharing`.
+The `precision`, `fusion` and `rematerialise` keys are allowed from
+`K_TRAIN_GRAPH_KEYS_VERSION`, 7, and each is an unknown key in an older file.
+`TrainSpec::precision`, `fusion` and `rematerialise` hold them as the file states them, null
+when the file has none. This module reads none of the three: `Graph::read_precision_section`,
+`Graph::read_fusion_section` and `Graph::read_rematerialise_section` do, and
+`applications/programs/README.md`, section "Precision, fusion and rematerialisation", says what
+a run does with them. The `parameter_groups` key is allowed from the same version and is held
+the same way, in `TrainSpec::parameter_groups`; `Train::read_parameter_groups` reads it.
+`grad_accum_steps`, of the same version, is a positive whole number this module reads into
+`TrainSpec::grad_accum_steps`: the batches one update reads, 1 when the file has no key. The
+`ema` key of the same version is held unread in `TrainSpec::ema`; `Optim::read_ema_section` reads
+it. `averaged_weights`, of the same version, is the file the averaged weights of the run are
+written to: `TrainSpec::averaged_weights` holds it resolved like `checkpoint`, empty when the file
+has no key, and a file that states it without `ema` is refused.
+
+Five more keys of version 7 describe what a run does behind an epoch. `validation` is an object
+this module reads into `TrainSpec::validation`, a `ValidationSpec`, empty when the file has no
+key. Its `data` member is a data block read exactly as the file's own `data` is, relative folders
+resolved against the file. `every_epochs` is a positive whole number, 1 when unstated: the epochs
+between two evaluations. `use_ema`, false when unstated, evaluates the averaged weights and is
+refused in a file with no `ema`. Any other member is an unknown key. `early_stopping`,
+`checkpoint_policy`, `spike_guard` and `metric_sinks` are held unread in the `TrainSpec` fields
+of the same names, null when the file has none; the readers of
+`SushiAI/train/lifecycle_sections.hpp` read them, and `modules/layers/train/README.md`, section
+"What a run does at the end of an epoch", says what each does.
+
+`save_on_signal` is a boolean read into `TrainSpec::save_on_signal`, false when unstated. True
+asks the program to end the run behind the update it is in when the process is interrupted, and
+to write `checkpoint` where the run stood, so a file that states it true without `checkpoint`
+is refused.
+
+| Version | The reader | Differs from version 7 |
+| --- | --- | --- |
+| 7 | reads | The current one |
+| 6 | reads | `precision`, `fusion`, `rematerialise`, `parameter_groups`, `grad_accum_steps`, `ema`, `averaged_weights`, `validation`, `early_stopping`, `checkpoint_policy`, `spike_guard`, `metric_sinks` and `save_on_signal` are unknown keys |
+| 5 and 4 | reads | `work_sharing` is an unknown key as well |
+| 3 | reads | `checkpoint_every` is an unknown key as well |
+| 2 | reads | `deterministic` is an unknown key as well |
+| 1 | reads | `cluster` is an unknown key as well |
+| 8 and above | rejects with `InvalidFile`, naming both versions | |
 `TrainSpec::deterministic` is `true` when the file does not state the key, and the importer
 writes none. A key that asks for an unordered path is refused while it is `true`, naming the
 key; no such key exists today, so nothing is refused yet. `TrainSpec::base` is the directory relative

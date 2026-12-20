@@ -36,6 +36,7 @@
 #include <vector>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiAI/config/model_config.hpp>
+#include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/config/train_config.hpp>
 #include <SushiAI/data/dataset.hpp>
 #include <SushiAI/failure/result.hpp>
@@ -48,8 +49,10 @@
 #include <SushiAI/train/buffer_update_recorder.hpp>
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/objective_context.hpp>
+#include <SushiAI/train/steps.hpp>
 #include <SushiAI/train/training_graph.hpp>
 
+#include "graph_controls.hpp"
 #include "registries.hpp"
 
 namespace SushiAI
@@ -87,7 +90,7 @@ namespace SushiAI
         /**
          * @class TrainingSetup
          * @brief Holds what a training file builds on one engine before a run: the data, the
-         *        model, the objective, the training graph, the state and the bound pool.
+         *        model, the objective, the graph controls, the graph, the state and the pool.
          *
          * `sushiai train` builds one over the data's batch, a replica over its micro-batch,
          * the master of a cluster run one of SetupScope::Results. It holds no optimizer.
@@ -130,6 +133,9 @@ namespace SushiAI
                 /** @brief Returns the training graph over the traced batch. */
                 [[nodiscard]] const Train::TrainingGraph& built() const noexcept;
 
+                /** @brief Returns what the file asks of the graph: precision, fusion, scaling. */
+                [[nodiscard]] const GraphControls& controls() const noexcept;
+
                 /** @brief Returns the parameters and buffers of the model. */
                 [[nodiscard]] NN::ModelState& state() noexcept;
 
@@ -143,6 +149,16 @@ namespace SushiAI
                 /** @brief Returns the running-statistic updates of the training trace. */
                 [[nodiscard]] const std::vector<Train::BufferUpdateSlot>& updates()
                     const noexcept;
+
+                /**
+                 * @brief Traces the model in Evaluation mode over @p batch_shape, with the
+                 *        values the objective declares for its metrics.
+                 * @param batch_shape The extents of the input leaf, batch first.
+                 * @return A forward graph whose state leaves are those of state(), or the
+                 *         failure of the model, the objective or a pass.
+                 */
+                [[nodiscard]] Result<Train::TracedStep> trace_evaluation(
+                    const Shape& batch_shape);
 
                 /**
                  * @brief Moves the running-statistic updates out, for a step to own.
@@ -162,11 +178,17 @@ namespace SushiAI
                 /// @brief The model the architecture file describes.
                 NN::ModelGraph model_;
 
+                /// @brief The element type of the input leaf, as the architecture file states it.
+                DType input_dtype_ = DType::Float32;
+
                 /// @brief What the objective was built from.
                 Train::ObjectiveContext given_;
 
                 /// @brief The objective the training graph was built with.
                 std::unique_ptr<Train::Objective> objective_;
+
+                /// @brief What the file asks of the graph; the trace reads its policy and lists.
+                std::unique_ptr<GraphControls> controls_;
 
                 /// @brief The training graph over the traced batch.
                 Train::TrainingGraph built_;

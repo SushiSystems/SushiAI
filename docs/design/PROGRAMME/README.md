@@ -1,6 +1,6 @@
 # SushiAI programme
 
-**Status:** Open — phase 2 built; the naming half of phase 3 is done; phase 1, the owner's build, is planned
+**Status:** Open — phases 1-11 to be verified
 **About:** What SushiAI is being built towards, in what order, and the owner's rulings that fix the shape of the work.
 **Modules:** none
 
@@ -42,6 +42,7 @@ Each was made by the owner on 2026-10-07.
 | Model import | Ruled on 2026-10-11: every foreign format (Darknet, later ONNX, Caffe, Ultralytics) enters through one import step that writes a model file in JSON and a `.sushi` weight file; training and inference read those alone. `.sushi` is the official weight extension. The design is [`MODEL_IMPORT.md`](../MODEL_IMPORT/README.md) |
 | Datasets | Ruled on 2026-10-11: a dataset is a task and a format reader; `Data::Batch` breaks to carry roles; classification, binary, multi-label, detection, semantic segmentation and regression are inside the feature freeze of 0.1.0; libjpeg-turbo and libpng are dependencies. The design is [`DATASETS.md`](../DATASETS/README.md) |
 | Language | Ruled on 2026-10-11: a language domain is inside the feature freeze of 0.1.0. A decoder-only transformer trains on the library; the reference for parity is a nanoGPT-scale PyTorch model run outside the repository. Training across several machines through SushiRuntime's distributed layer is wanted; ruled on 2026-10-19 to go through SushiBLAS, designed in [`LAYERED_EXECUTION.md`](../LAYERED_EXECUTION/README.md) |
+| Design topics | Ruled on 2026-12-20 by the engineer, at the owner's instruction: each topic owns the modules its subject lives in. Vision has a topic of its own, [`VISION`](../VISION/README.md), whose phases 1, 3 and 2 carry stages 4, 6 and 7 below; training is [`TRAINING_ENGINE`](../TRAINING_ENGINE/README.md), which owns `core/optim`, `layers/train` and the programs; what a model of any domain is adapted with is [`ADAPTATION`](../ADAPTATION/README.md) |
 | Batch normalisation | The batch variance is an output of `K_BATCHNORM2D`; the running statistics are updated beside the graph |
 
 ## Literature review
@@ -77,8 +78,8 @@ phase 7 and on 2026-10-11 for phases 8 to 10.
 | 6 | YOLO26. Ends when: Stages a to e of its map: body forward, imported-weight parity, loss parity, overfit, full run. Design: `docs/agent/2026_10_07_YOLO26/SPEC.md` | building |
 | 7 | Darknet-era YOLO. Ends when: YOLOv3-tiny runs its forward pass on imported Darknet weights and equals a reference, then trains; v3, v4-tiny, v4, v7-tiny and v7 follow through the same anchor unit. Design: `docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md` and `PLAN.md` | building |
 | 8 | Model import. Ends when: A Darknet model is imported once and its six parity suites pass from the imported files. Design: [`MODEL_IMPORT.md`](../MODEL_IMPORT/README.md) | building |
-| 9 | Datasets and tasks. Ends when: A YOLOv7-tiny trains from a model file, a `.sushi` file and a folder of images; a binary and a segmentation model each overfit one batch. Design: [`DATASETS.md`](../DATASETS/README.md) | planned |
-| 10 | Language. Ends when: A small decoder-only transformer equals its reference on one forward pass and one step, then trains on one machine; the multi-machine run follows [`LAYERED_EXECUTION.md`](../LAYERED_EXECUTION/README.md). Design: [`LANGUAGE.md`](../LANGUAGE/README.md) | planned |
+| 9 | Datasets and tasks. Ends when: A YOLOv7-tiny trains from a model file, a `.sushi` file and a folder of images; a binary and a segmentation model each overfit one batch. Design: [`DATASETS.md`](../DATASETS/README.md) | building |
+| 10 | Language. Ends when: A small decoder-only transformer equals its reference on one forward pass and one step, then trains on one machine; the multi-machine run follows [`LAYERED_EXECUTION.md`](../LAYERED_EXECUTION/README.md). Design: [`LANGUAGE.md`](../LANGUAGE/README.md) | building |
 | 11 | Release 0.1.0. Ends when: The readiness list is closed. Design: the release readiness report in the version history | planned |
 
 ### Work

@@ -32,10 +32,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 #include <SushiAI/failure/status.hpp>
+#include "held_schedule.hpp"
 #include "schedule_section.hpp"
 
 namespace SushiAI
@@ -181,6 +183,21 @@ namespace SushiAI
         {
             SA_TRY(validate_section(schedule));
             return Detail::write_fields(K_STEP_SCHEDULE_TYPE, K_FIELDS, schedule);
+        }
+
+        Result<std::unique_ptr<RateSchedule>> make_rate_schedule(StepSchedule schedule) noexcept
+        {
+            SA_TRY(validate_section(schedule));
+            return Detail::hold_schedule(std::move(schedule), K_STEP_SCHEDULE_TYPE,
+                                         &write_step_schedule_section);
+        }
+
+        Result<std::unique_ptr<RateSchedule>> make_step_schedule(
+            const Config::Value& section) noexcept
+        {
+            SA_TRY_ASSIGN(StepSchedule read, read_step_schedule_section(section));
+            return Detail::hold_schedule(std::move(read), K_STEP_SCHEDULE_TYPE,
+                                         &write_step_schedule_section);
         }
 
     } // namespace Optim

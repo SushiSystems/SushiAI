@@ -31,6 +31,7 @@
 
 #include <cstdint>
 #include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/broadcast/broadcast.hpp>
 #include <SushiBLAS/elementwise/elementwise.hpp>
 #include <SushiBLAS/reductions/reductions.hpp>
 #include <SushiAI/device_kernels/graph_kernels.hpp>

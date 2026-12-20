@@ -27,6 +27,7 @@
  * @author Mustafa Garip
  */
 
+#include <cstdint>
 #include <string>
 #include <gtest/gtest.h>
 #include <SushiAI/nn/module.hpp>
@@ -37,6 +38,8 @@ using NN::ParameterRole;
 
 static_assert(Train::takes_weight_decay(ParameterRole::Weight),
               "the decision is a constant expression an optimizer may rely on");
+static_assert(Train::unit_axis_of(NN::StateLayout::DepthwiseKernelLast, 3) == 2,
+              "the unit axis is a constant expression a trainer may rely on");
 
 namespace
 {
@@ -50,6 +53,21 @@ namespace
 
     /** @brief Asks the decision for the role of each row. */
     class Small_ParameterGroups : public ::testing::TestWithParam<RoleRow>
+    {
+
+    };
+
+    /** @brief Holds a parameter layout, its rank and the axis its units lie along. */
+    struct UnitAxisRow
+    {
+        std::string name;        /**< The row's name. */
+        NN::StateLayout layout;  /**< The layout asked. */
+        std::int32_t rank;       /**< The rank of the layer shape. */
+        std::int32_t unit_axis;  /**< The axis of the units. */
+    };
+
+    /** @brief Asks the unit axis for the layout of each row. */
+    class Small_ParameterUnitAxis : public ::testing::TestWithParam<UnitAxisRow>
     {
 
     };
@@ -68,3 +86,19 @@ INSTANTIATE_TEST_SUITE_P(
                       RoleRow{"Scale", ParameterRole::Scale, false},
                       RoleRow{"Embedding", ParameterRole::Embedding, false}),
     [](const ::testing::TestParamInfo<RoleRow>& info) { return info.param.name; });
+
+/** @brief Tests that only a depthwise kernel has its units along its last axis. */
+TEST_P(Small_ParameterUnitAxis, OnlyADepthwiseKernelHasItsUnitsAlongItsLastAxis)
+{
+    EXPECT_EQ(Train::unit_axis_of(GetParam().layout, GetParam().rank), GetParam().unit_axis);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Rows, Small_ParameterUnitAxis,
+    ::testing::Values(UnitAxisRow{"PlainMatrix", NN::StateLayout::Plain, 2, 0},
+                      UnitAxisRow{"PlainVector", NN::StateLayout::Plain, 1, 0},
+                      UnitAxisRow{"Kernel", NN::StateLayout::KernelLast, 4, 0},
+                      UnitAxisRow{"DepthwiseKernel", NN::StateLayout::DepthwiseKernelLast, 3, 2},
+                      UnitAxisRow{"DepthwiseWithoutAShape",
+                                  NN::StateLayout::DepthwiseKernelLast, 0, 0}),
+    [](const ::testing::TestParamInfo<UnitAxisRow>& info) { return info.param.name; });

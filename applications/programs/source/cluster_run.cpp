@@ -134,6 +134,7 @@ namespace SushiAI
                        "batches of {}; the rows of 'replicas' sum to the data's batch size",
                        run.section.plan().batch_rows(), dataset.name(), dataset.batch_size());
 
+            SA_TRY(check_no_lifecycle(prepared, "a run on a cluster"));
             SA_TRY(check_start_batch(prepared));
             const std::size_t batches = dataset.batch_count();
 
@@ -165,11 +166,13 @@ namespace SushiAI
                                                    SushiLog::left(epochs, 3),
                                                    SushiLog::fixed(read_loss(loss), 6));
             };
-            SA_TRY(run_epochs(prepared, steps));
+            SA_TRY_ASSIGN(const LoopEnd end, run_epochs(prepared, steps));
 
             RunSummary summary;
             summary.compile_count = built.step->step().compile_count();
-            summary.progress = finished_progress(prepared, built.step->step().run_count());
+            summary.progress =
+                progress_behind(prepared, built.step->step().run_count(), end);
+            summary.interrupted = end.interrupted;
             return summary;
         }
 

@@ -32,6 +32,18 @@ Without a fallback, the type 'cross_entropy' is refused with a message that name
 `register_runs` sets a fallback. A 'cross_entropy' run through it reports one compile, and the
 optimizer has taken 16 steps. The run prints two losses, and the last is below the first.
 
+### AnAccumulatingRunUpdatesOncePerRunOfBatchesAndAtTheEndOfAnEpoch
+
+The same run with `grad_accum_steps` 3 over epochs of eight batches reports one compile, and the
+optimizer has taken 6 steps: two updates of three batches and one of the two left over, in each
+of the two epochs.
+
+### ARunThatUpdatesInEveryBatchRefusesAnAccumulation, ARunOfOneBatchPerUpdatePassesTheCheck
+
+`check_update_per_batch` over a run whose file states `grad_accum_steps` 4 returns
+`InvalidDescription` with "'grad_accum_steps'" and "4 batches", and success over a run that states
+none. The detection runs and the cluster run call it before they train.
+
 ### TheReportRunsTheRowOfItsType, AnUnknownTaskTypeIsRefusedNamingTheKnownOne
 
 A report for 'classification' runs its row. A report for 'pose' is refused as `InvalidDescription`,
@@ -243,3 +255,19 @@ over 2 rows and enters epoch 0 of its `rings` data.
   `InvalidDescription`.
 
 The tiny run's training file `test_row_feed.cpp` builds is in `source/tiny_run_files.hpp`.
+
+## source/test_rate_find_request.cpp, source/test_rate_find_program.cpp
+
+Test the pieces of `sushiai lr-find`: the reader of its command line, and the range test of the
+tiny run's training file, which `find_rate_of_file` builds, sweeps and leaves without a file.
+[`source/test_rate_find_request.md`](source/test_rate_find_request.md) and
+[`source/test_rate_find_program.md`](source/test_rate_find_program.md) describe each case.
+
+## The tests of `sushiai inspect`
+
+`source/test_inspect_request.cpp`, `source/test_model_inspection.cpp` and
+`source/test_training_inspection.cpp` test the reader of the command line, the listing of a
+model's state, and the dry run of the tiny run's training file on a `HostExecutionBackend`.
+`source/test_run_footprint.cpp`, `source/test_footprint_remedies.cpp`,
+`source/test_fusion_summary.cpp` and `source/test_byte_text.cpp` test the units the report is
+built from. Each file has a page of its name beside it that describes its cases.

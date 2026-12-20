@@ -29,10 +29,12 @@
 
 #pragma once
 
+#include <memory>
 #include <string_view>
 #include <SushiAI/config/value.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/optim/step_schedule.hpp>
+#include <SushiAI/optim/rate_schedule.hpp>
 
 namespace SushiAI
 {
@@ -60,6 +62,21 @@ namespace SushiAI
          */
         [[nodiscard]] Result<Config::Value> write_step_schedule_section(
             const StepSchedule& schedule) noexcept;
+
+        /**
+         * @brief Returns @p schedule as the schedule of a run.
+         * @return The schedule, or InvalidDescription for what
+         *         write_step_schedule_section refuses.
+         */
+        [[nodiscard]] Result<std::unique_ptr<RateSchedule>> make_rate_schedule(
+            StepSchedule schedule) noexcept;
+
+        /**
+         * @brief Reads a step schedule section as the schedule of a run.
+         * @return The schedule, or what read_step_schedule_section refuses.
+         */
+        [[nodiscard]] Result<std::unique_ptr<RateSchedule>> make_step_schedule(
+            const Config::Value& section) noexcept;
 
     } // namespace Optim
 } // namespace SushiAI

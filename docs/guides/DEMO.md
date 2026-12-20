@@ -192,12 +192,10 @@ fp16 backward pass, and the backoff finds that out in one step. Pushing it to
 `--loss-scale 16777216` overflows on all 8 steps and walks the scale from
 2^24 down to 2^16 without recompiling: `compiles: 1` throughout.
 
-One honest caveat: the skip is **per parameter**, not per step. A parameter
-whose own gradient stayed finite still updates on an overflowed step, so the
-report says "overflowed steps" rather than "skipped". No infinity or NaN
-reaches a parameter or a moment either way: that is asserted bit for bit in
-`Medium_LossScaling`, but it is a partial step where PyTorch would take
-none. `optim/loss_scaler.hpp` explains what a whole-step skip would cost.
+The skip covers the **whole step**: one overflowed gradient leaves every
+parameter and every moment as it was, the way PyTorch takes no step at all.
+`Medium_LossScalingWholeStep` asserts that bit for bit for AdamW and both SGD
+kernels, with and without a clip norm.
 
 `gradcheck` and mixed precision are incompatible, and deliberately so:
 `autograd/gradcheck.hpp` requires FLOAT64 because a central difference in

@@ -23,20 +23,38 @@
 
 /**
  * @file trainer_run.hpp
- * @brief Declares the function that adds the run of the layers tier to a run registry.
+ * @brief Declares the run of the layers tier: the trainer it builds and its registry row.
  * @author Mustafa Garip
  */
 
 #pragma once
 
+#include <memory>
+
+#include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 
 #include "training_run.hpp"
 
 namespace SushiAI
 {
+    namespace Train
+    {
+        class Trainer;
+    } // namespace Train
+
     namespace Apps
     {
+        /**
+         * @brief Builds the trainer of @p run: its graph, objective and optimizer, the
+         *        batches per update and the precision of its file.
+         * @param run Outlives the trainer; its running-statistic updates are moved out.
+         * @return The trainer with its epochs left to the caller, or what Trainer::make()
+         *         refuses.
+         */
+        [[nodiscard]] Result<std::unique_ptr<Train::Trainer>> make_run_trainer(
+            ExecutionBackend& backend, PreparedRun& run);
+
         /**
          * @brief Sets the fallback run, which trains through Train::Trainer every
          *        objective that fills its own leaves from a batch.

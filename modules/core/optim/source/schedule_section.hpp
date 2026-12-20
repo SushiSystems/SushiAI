@@ -30,6 +30,7 @@
 #pragma once
 
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -91,6 +92,69 @@ namespace SushiAI
                 Config::Value (*write)(const Schedule&);
             };
 
+            /** @brief Names the schedule that holds the field a member pointer points at. */
+            template<typename Pointer>
+            struct FieldOwner;
+
+            /** @brief Names Owner for a pointer to one of its fields. */
+            template<typename Owner, typename Field>
+            struct FieldOwner<Field Owner::*>
+            {
+                using Type = Owner; /**< The schedule the field belongs to. */
+            };
+
+            /** @brief Names the schedule of the field @p Member points at. */
+            template<auto Member>
+            using OwnerOf = typename FieldOwner<decltype(Member)>::Type;
+
+            /**
+             * @brief Returns the field of @p key that reads and writes the real @p Member.
+             * @tparam Member A pointer to a double field of a schedule.
+             */
+            template<auto Member>
+            [[nodiscard]] constexpr SectionField<OwnerOf<Member>> real_field(
+                std::string_view key) noexcept
+            {
+                return {key,
+                        [](const Config::Value& member, std::string_view where,
+                           OwnerOf<Member>& schedule)
+                        {
+                            return read_real(member, where, schedule.*Member);
+                        },
+                        [](const OwnerOf<Member>& schedule)
+                        {
+                            return Config::Value::real(schedule.*Member);
+                        }};
+            }
+
+            /**
+             * @brief Returns the field of @p key that reads and writes the whole @p Member.
+             * @tparam Member A pointer to a std::int64_t field of a schedule.
+             */
+            template<auto Member>
+            [[nodiscard]] constexpr SectionField<OwnerOf<Member>> whole_field(
+                std::string_view key) noexcept
+            {
+                return {key,
+                        [](const Config::Value& member, std::string_view where,
+                           OwnerOf<Member>& schedule)
+                        {
+                            return read_whole(member, where, schedule.*Member);
+                        },
+                        [](const OwnerOf<Member>& schedule)
+                        {
+                            return Config::Value::integer(schedule.*Member);
+                        }};
+            }
+
+            /** @brief Returns InvalidDescription unless the number under @p key is finite. */
+            [[nodiscard]] inline Status check_finite(std::string_view key, double value)
+            {
+                SA_FAIL_IF(!std::isfinite(value), StatusCode::InvalidDescription,
+                           "{} must be finite; got {}", member_of(key), value);
+                return Status();
+            }
+
             /** @brief Returns "type" and the key of every field, in the order a section lists. */
             template<typename Schedule, std::size_t N>
             [[nodiscard]] std::array<std::string_view, N + 1> keys_of(
@@ -115,7 +179,7 @@ namespace SushiAI
             {
                 const Config::SectionReader reader(section, K_SCHEDULE_SECTION);
                 const std::array<std::string_view, N + 1> keys = keys_of(fields);
-                const std::string what = "a " + std::string(type) + " schedule";
+                const std::string what = "the " + std::string(type) + " schedule";
                 SA_TRY(reader.check_object());
                 SA_TRY(reader.check_keys(Config::KeySpan(keys.data(), keys.size())));
                 SA_TRY(reader.check_type(K_SCHEDULE_TYPE_KEY, type, what));

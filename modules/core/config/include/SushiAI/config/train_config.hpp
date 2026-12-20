@@ -44,7 +44,7 @@ namespace SushiAI
     namespace Config
     {
         /** @brief The train-file version this build writes; it reads this one and every older. */
-        inline constexpr std::int64_t K_TRAIN_VERSION = 6;
+        inline constexpr std::int64_t K_TRAIN_VERSION = 7;
 
         /** @brief The first train-file version that may carry the "cluster" key. */
         inline constexpr std::int64_t K_TRAIN_CLUSTER_VERSION = 2;
@@ -57,6 +57,13 @@ namespace SushiAI
 
         /** @brief The first train-file version that may carry the "work_sharing" key. */
         inline constexpr std::int64_t K_TRAIN_WORK_SHARING_VERSION = 6;
+
+        /**
+         * @brief The first train-file version that may carry "precision", "fusion",
+         *        "rematerialise", "parameter_groups", "grad_accum_steps", "ema" and
+         *        "averaged_weights".
+         */
+        inline constexpr std::int64_t K_TRAIN_GRAPH_KEYS_VERSION = 7;
 
         /** @brief The standalone data-file version this build reads. */
         inline constexpr std::int64_t K_DATA_VERSION = 1;
@@ -129,6 +136,23 @@ namespace SushiAI
 
             /** @brief Holds the number of epochs or updates between two writes; 0 with None. */
             std::int64_t count = 0;
+        };
+
+        /**
+         * @struct ValidationSpec
+         * @brief Holds the "validation" object of a training file: the batches a run only
+         *        evaluates, and how often.
+         */
+        struct ValidationSpec
+        {
+            /** @brief Where the batches come from; read as the "data" of the file is. */
+            DataSpec data;
+
+            /** @brief Holds how many epochs pass between two evaluations; 1 when unstated. */
+            std::int64_t every_epochs = 1;
+
+            /** @brief Whether the averaged weights of "ema" are evaluated, not the trained. */
+            bool use_ema = false;
         };
 
         /** @brief Names whether the run's engine shares an operation among devices, and for what. */
@@ -212,6 +236,84 @@ namespace SushiAI
 
             /** @brief The "work_sharing" key; Off when the file has none. */
             WorkSharing work_sharing = WorkSharing::Off;
+
+            /**
+             * @brief Holds the "precision" value of the file, null when the file has none.
+             *
+             * This module reads none of it; @c Graph::read_precision_section does.
+             */
+            Value precision;
+
+            /**
+             * @brief Holds the "fusion" value of the file, null when the file has none.
+             *
+             * This module reads none of it; @c Graph::read_fusion_section does.
+             */
+            Value fusion;
+
+            /**
+             * @brief Holds the "rematerialise" value of the file, null when the file has none.
+             *
+             * This module reads none of it; @c Graph::read_rematerialise_section does.
+             */
+            Value rematerialise;
+
+            /**
+             * @brief Holds the "parameter_groups" value of the file, null when the file has none.
+             *
+             * This module reads none of it; @c Train::read_parameter_groups does.
+             */
+            Value parameter_groups;
+
+            /** @brief Holds how many batches one update reads; 1 when the file has no key. */
+            std::int64_t grad_accum_steps = 1;
+
+            /**
+             * @brief Holds the "ema" value of the file, null when the file has none.
+             *
+             * This module reads none of it; @c Optim::read_ema_section does.
+             */
+            Value ema;
+
+            /** @brief Where to write the weights "ema" averages; empty means write none. */
+            std::filesystem::path averaged_weights;
+
+            /** @brief Holds the "validation" object of the file; nothing when it has none. */
+            std::optional<ValidationSpec> validation;
+
+            /**
+             * @brief Holds the "early_stopping" value of the file, null when it has none.
+             *
+             * This module reads none of it; @c Train::read_early_stopping_section does.
+             */
+            Value early_stopping;
+
+            /**
+             * @brief Holds the "checkpoint_policy" value of the file, null when it has none.
+             *
+             * This module reads none of it; @c Train::read_checkpoint_policy_section does.
+             */
+            Value checkpoint_policy;
+
+            /**
+             * @brief Holds the "spike_guard" value of the file, null when it has none.
+             *
+             * This module reads none of it; @c Train::read_spike_guard_section does.
+             */
+            Value spike_guard;
+
+            /**
+             * @brief Holds the "metric_sinks" value of the file, null when it has none.
+             *
+             * This module reads none of it; @c Train::read_metric_sinks_section does.
+             */
+            Value metric_sinks;
+
+            /**
+             * @brief The "save_on_signal" key; true ends a run behind the update it is in
+             *        when the process is interrupted, and writes "checkpoint" where it stood.
+             */
+            bool save_on_signal = false;
 
             /** @brief The directory the file's relative paths resolve against. */
             std::filesystem::path base;

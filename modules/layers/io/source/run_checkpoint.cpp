@@ -39,7 +39,9 @@
 #include <string>
 #include <string_view>
 #include <unordered_set>
+#include <utility>
 #include <variant>
+#include <vector>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/dtype/dtype.hpp>
@@ -187,7 +189,7 @@ namespace SushiAI
                 return Status();
             }
 
-            /** @brief Names a file and the optimizer whose run state it is read into. */
+            /** @brief Names a file and the type of the optimizer that owns its run state. */
             struct Subject
             {
                 const std::string& file;    /**< Names the file. */
@@ -199,20 +201,18 @@ namespace SushiAI
              * @return Incompatible for a record of another type or shape than the tensor.
              */
             [[nodiscard]] Status read_tensor(CheckpointReader& reader, const TensorRecord& record,
-                                             SushiBLAS::Tensor& tensor, const Subject& subject)
+                                             SushiBLAS::Tensor& tensor, const std::string& file)
             {
                 SA_FAIL_IF(record.dtype != tensor.dtype, StatusCode::Incompatible,
-                           "'{}' holds the run-state record '{}' as {}, but this '{}' "
-                           "optimizer's is {}",
-                           subject.file, record.name, dtype_name(record.dtype),
-                           subject.optimizer, dtype_name(tensor.dtype));
+                           "'{}' holds the run-state record '{}' as {}, but this run's is {}",
+                           file, record.name, dtype_name(record.dtype),
+                           dtype_name(tensor.dtype));
 
                 const Shape expected = shape_of(tensor);
                 SA_FAIL_IF(record.shape != expected, StatusCode::Incompatible,
-                           "'{}' holds the run-state record '{}' with shape {}, but this '{}' "
-                           "optimizer's is {}",
-                           subject.file, record.name, record.shape.to_string(),
-                           subject.optimizer, expected.to_string());
+                           "'{}' holds the run-state record '{}' with shape {}, but this run's "
+                           "is {}",
+                           file, record.name, record.shape.to_string(), expected.to_string());
 
                 return Detail::read_tensor_payload(reader, record, tensor);
             }
@@ -222,15 +222,14 @@ namespace SushiAI
              * @return Incompatible for a record that is not one element of the scalar's type.
              */
             [[nodiscard]] Status read_scalar(CheckpointReader& reader, const TensorRecord& record,
-                                             Optim::StateScalar& scalar, const Subject& subject)
+                                             Optim::StateScalar& scalar, const std::string& file)
             {
                 SA_FAIL_IF(record.dtype != dtype_of(scalar) || record.shape != Shape{1},
                            StatusCode::Incompatible,
                            "'{}' holds the run-state record '{}' as {} of shape {}, but this "
-                           "'{}' optimizer's is {} of shape [1]",
-                           subject.file, record.name, dtype_name(record.dtype),
-                           record.shape.to_string(), subject.optimizer,
-                           dtype_name(dtype_of(scalar)));
+                           "run's is {} of shape [1]",
+                           file, record.name, dtype_name(record.dtype),
+                           record.shape.to_string(), dtype_name(dtype_of(scalar)));
 
                 ScalarBytes bytes{};
                 SA_TRY(reader.read_payload(record, bytes.data()));
@@ -260,71 +259,66 @@ namespace SushiAI
             }
 
             /**
-             * @brief Reads every run-state record into the tensor, scalar or field it names.
-             * @param run The optimizer's own listing; its scalars take the values read.
-             * @param progress Takes the four progress records.
-             * @return Incompatible for a record nothing keeps or the file repeats, and for a
-             *         tensor, a scalar or a progress record the file does not supply.
+             * @brief Reads @p record into the tensor, the scalar or the field of its name.
+             * @return Whether an entry took it, or the refusal of the read.
              */
-            [[nodiscard]] Status read_run_records(CheckpointReader& reader, Optim::RunState& run,
+            [[nodiscard]] Result<bool> read_named(CheckpointReader& reader,
+                                                  const TensorRecord& record, Optim::RunState& run,
                                                   RunProgress& progress, const Subject& subject)
             {
-                std::unordered_set<std::string> supplied;
-                while (reader.run_state_read_count() < reader.run_state_count())
+                bool is_read = false;
+
+                for (Optim::StateTensor& held : run.tensors)
                 {
-                    SA_TRY_ASSIGN(const TensorRecord record, reader.next());
-                    SA_FAIL_IF(!supplied.insert(record.name).second, StatusCode::Incompatible,
-                               "'{}' supplies the run-state record '{}' twice", subject.file,
-                               record.name);
+                    if (held.name != record.name)
+                        continue;
 
-                    bool is_read = false;
-                    for (Optim::StateTensor& held : run.tensors)
-                    {
-                        if (held.name != record.name)
-                            continue;
-
-                        SA_TRY(read_tensor(reader, record, held.tensor, subject));
-                        is_read = true;
-                    }
-
-                    for (Optim::StateScalar& scalar : run.scalars)
-                    {
-                        if (scalar.name != record.name)
-                            continue;
-
-                        SA_TRY(read_scalar(reader, record, scalar, subject));
-                        is_read = true;
-                    }
-
-                    for (const ProgressField& field : K_PROGRESS_FIELDS)
-                    {
-                        if (field.name != record.name)
-                            continue;
-
-                        SA_TRY(read_progress(reader, record, progress.*field.member, subject));
-                        is_read = true;
-                    }
-
-                    SA_FAIL_IF(!is_read, StatusCode::Incompatible,
-                               "'{}' holds the run-state record '{}', which this '{}' "
-                               "optimizer does not keep",
-                               subject.file, record.name, subject.optimizer);
+                    SA_TRY(read_tensor(reader, record, held.tensor, subject.file));
+                    is_read = true;
                 }
 
+                for (Optim::StateScalar& scalar : run.scalars)
+                {
+                    if (scalar.name != record.name)
+                        continue;
+
+                    SA_TRY(read_scalar(reader, record, scalar, subject.file));
+                    is_read = true;
+                }
+
+                for (const ProgressField& field : K_PROGRESS_FIELDS)
+                {
+                    if (field.name != record.name)
+                        continue;
+
+                    SA_TRY(read_progress(reader, record, progress.*field.member, subject));
+                    is_read = true;
+                }
+
+                return is_read;
+            }
+
+            /**
+             * @brief Checks that the file supplied every entry of @p run and every progress
+             *        record.
+             * @return Incompatible, naming the first record that @p supplied lacks.
+             */
+            [[nodiscard]] Status check_supplied(const std::unordered_set<std::string>& supplied,
+                                                const Optim::RunState& run,
+                                                const Subject& subject)
+            {
                 for (const Optim::StateTensor& held : run.tensors)
                 {
                     SA_FAIL_IF(supplied.count(held.name) == 0, StatusCode::Incompatible,
-                               "'{}' does not supply the run-state record '{}' of this '{}' "
-                               "optimizer",
-                               subject.file, held.name, subject.optimizer);
+                               "'{}' does not supply the run-state record '{}' of this run",
+                               subject.file, held.name);
                 }
 
                 for (const Optim::StateScalar& scalar : run.scalars)
                 {
                     SA_FAIL_IF(supplied.count(scalar.name) == 0, StatusCode::Incompatible,
-                               "'{}' does not supply the run-state record '{}' of this '{}' "
-                               "optimizer",
-                               subject.file, scalar.name, subject.optimizer);
+                               "'{}' does not supply the run-state record '{}' of this run",
+                               subject.file, scalar.name);
                 }
 
                 for (const ProgressField& field : K_PROGRESS_FIELDS)
@@ -337,23 +331,78 @@ namespace SushiAI
                                subject.file, field.name);
                 }
 
+                return Status();
+            }
+
+            /**
+             * @brief Reads every run-state record into the tensor, scalar or field it names.
+             * @param run The listing of every keeper of the run; its scalars take the values
+             *            read.
+             * @param progress Takes the four progress records.
+             * @return Incompatible for a record nothing keeps or the file repeats, and for a
+             *         tensor, a scalar or a progress record the file does not supply.
+             */
+            [[nodiscard]] Status read_run_records(CheckpointReader& reader, Optim::RunState& run,
+                                                  RunProgress& progress, const Subject& subject)
+            {
+                std::unordered_set<std::string> supplied;
+
+                while (reader.run_state_read_count() < reader.run_state_count())
+                {
+                    SA_TRY_ASSIGN(const TensorRecord record, reader.next());
+                    SA_FAIL_IF(!supplied.insert(record.name).second, StatusCode::Incompatible,
+                               "'{}' supplies the run-state record '{}' twice", subject.file,
+                               record.name);
+
+                    SA_TRY_ASSIGN(const bool is_read,
+                                  read_named(reader, record, run, progress, subject));
+                    SA_FAIL_IF(!is_read, StatusCode::Incompatible,
+                               "'{}' holds the run-state record '{}', which neither this '{}' "
+                               "optimizer nor anything else of this run keeps",
+                               subject.file, record.name, subject.optimizer);
+                }
+
+                SA_TRY(check_supplied(supplied, run, subject));
                 SA_FAIL_IF(progress.epoch > K_MAX_EPOCH, StatusCode::InvalidFile,
                            "'{}' holds the run-state record '{}' of {}, above the largest "
                            "epoch index {}",
                            subject.file, K_RUN_EPOCH_STATE, progress.epoch, K_MAX_EPOCH);
-
                 return Status();
             }
 
+            /** @brief Lists the keepers of a run: its optimizer, then @p keepers in order. */
+            [[nodiscard]] std::vector<Optim::RunStateKeeper*> keepers_of(
+                Optim::Optimizer& optimizer, RunStateKeepers keepers)
+            {
+                std::vector<Optim::RunStateKeeper*> all;
+                all.reserve(keepers.size() + 1);
+                all.push_back(&optimizer);
+                all.insert(all.end(), keepers.begin(), keepers.end());
+                return all;
+            }
+
+            /** @brief Returns what every keeper of @p keepers lists, in their order. */
+            [[nodiscard]] Result<Optim::RunState> list_run_state(
+                const std::vector<Optim::RunStateKeeper*>& keepers)
+            {
+                Optim::RunState run;
+                for (Optim::RunStateKeeper* const keeper : keepers)
+                {
+                    SA_TRY(keeper->append_run_state(run));
+                }
+
+                return std::move(run);
+            }
         } // namespace
 
         Status save_run_checkpoint(const std::filesystem::path& path, NN::ModelState& state,
-                                   Optim::Optimizer& optimizer,
-                                   const RunProgress& progress) noexcept
+                                   Optim::Optimizer& optimizer, const RunProgress& progress,
+                                   RunStateKeepers keepers) noexcept
         {
             return SushiAI::Detail::guard(SushiAI::Detail::SeamPhase::Allocate, [&]() -> Status
             {
-                SA_TRY_ASSIGN(Optim::RunState run, optimizer.run_state());
+                SA_TRY_ASSIGN(Optim::RunState run,
+                              list_run_state(keepers_of(optimizer, keepers)));
 
                 return Detail::write_committed(path, [&](std::ofstream& out) -> Status
                 {
@@ -374,7 +423,8 @@ namespace SushiAI
         }
 
         Status load_run_checkpoint(const std::filesystem::path& path, NN::ModelState& state,
-                                   Optim::Optimizer& optimizer, RunProgress* progress) noexcept
+                                   Optim::Optimizer& optimizer, RunProgress* progress,
+                                   RunStateKeepers keepers) noexcept
         {
             return SushiAI::Detail::guard(SushiAI::Detail::SeamPhase::Allocate, [&]() -> Status
             {
@@ -394,15 +444,19 @@ namespace SushiAI
                 SA_TRY_ASSIGN(const std::string owner, reader.begin_run_state());
                 SA_TRY(SA_ANNOTATE(optimizer.check_state_owner(owner), "'{}'", file));
 
-                SA_TRY_ASSIGN(Optim::RunState run, optimizer.run_state());
-                RunProgress read;
-                SA_TRY(read_run_records(reader, run, read,
-                                        Subject{file, optimizer.type_name()}));
+                const std::vector<Optim::RunStateKeeper*> all = keepers_of(optimizer, keepers);
+                SA_TRY_ASSIGN(Optim::RunState run, list_run_state(all));
+                const Subject subject{file, optimizer.type_name()};
 
-                SA_TRY(SA_ANNOTATE(
-                    optimizer.restore_scalars(SushiRuntime::span<const Optim::StateScalar>(
-                        run.scalars.data(), run.scalars.size())),
-                    "'{}'", file));
+                RunProgress read;
+                SA_TRY(read_run_records(reader, run, read, subject));
+                for (Optim::RunStateKeeper* const keeper : all)
+                {
+                    SA_TRY(SA_ANNOTATE(
+                        keeper->restore_run_scalars(SushiRuntime::span<const Optim::StateScalar>(
+                            run.scalars.data(), run.scalars.size())),
+                        "'{}'", file));
+                }
 
                 if (progress != nullptr)
                     *progress = read;
@@ -410,6 +464,5 @@ namespace SushiAI
                 return Status();
             });
         }
-
     } // namespace IO
 } // namespace SushiAI

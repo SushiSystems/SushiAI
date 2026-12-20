@@ -50,6 +50,11 @@ The same step has no host stage and no lead part.
 
 One run of the same step leaves a run count of 1.
 
+## AnUpdateApartFromTheRunIsRefused
+
+After one run of the default step, `update()` returns `InvalidDescription` with "No batch of this
+training step waits for an update", `pending()` is 0 and the optimizer's step count stays at 1.
+
 ## AHostStageRunsTheHostWorkBetweenTheTwoParts
 
 With a host stage that reads the logits the step has a lead part. `run` with host work calls the
@@ -74,3 +79,14 @@ Two runs call each probe's two replay hooks twice.
 
 `after_update` beside `PerStep` would run before the optimizer, so `make` returns
 InvalidDescription naming `after_update` and `InPlan`, and the probe never records.
+
+## DeferredLeavesTheUpdateToTheOwnerOfTheStep
+
+A step made with `OptimizerPlacement::Deferred` runs once. `optimizer_is_in_plan()` is false,
+the optimizer is in no compiled step, and its `step_count()` is 0: the step neither records nor
+steps the update.
+
+## AfterUpdateIsRefusedBesideADeferredOptimizer
+
+`after_update` beside `OptimizerPlacement::Deferred` returns `InvalidDescription` with
+"after_update" and "Deferred", and the probe records nothing.

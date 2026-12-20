@@ -31,6 +31,7 @@ sushiai_add_test_program(OWNER graph
         test_compiled_step.cpp
         test_dropout_mask.cpp
         test_fusion.cpp
+        test_fusion_section.cpp
         test_fusion_selector.cpp
         test_host_evaluator.cpp
         test_in_memory_descent_recorder.cpp
@@ -45,7 +46,9 @@ sushiai_add_test_program(OWNER graph
         test_node_range.cpp
         test_permuted_copy.cpp
         test_precision.cpp
+        test_precision_section.cpp
         test_rematerialise.cpp
+        test_rematerialise_section.cpp
         test_replay_prelude.cpp
         test_run_counter.cpp
         test_state_id.cpp

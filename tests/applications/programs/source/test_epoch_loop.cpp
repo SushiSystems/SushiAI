@@ -30,13 +30,18 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <string>
 #include <vector>
 #include <gtest/gtest.h>
+#include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include "epoch_loop.hpp"
+#include "stop_from_ask.hpp"
+#include "training_run.hpp"
 
 using namespace SushiAI;
+using SushiAI::Apps::StopTest::StopFromAsk;
 
 namespace
 {
@@ -52,6 +57,62 @@ namespace
         plan.first_batch = batch;
         plan.batches = K_BATCHES;
         return plan;
+    }
+
+    /** @brief Returns the plan of one epoch of five batches that reads two for an update. */
+    Apps::EpochPlan accumulating_plan(std::size_t first_batch = 0)
+    {
+        Apps::EpochPlan plan;
+        plan.epochs = 1;
+        plan.first_batch = first_batch;
+        plan.batches = 5;
+        plan.accumulation = 2;
+        return plan;
+    }
+
+    /** @brief Returns steps that note a rate, a batch and an update in @p calls as r, b and U. */
+    Apps::EpochSteps recording_steps(std::vector<char>& calls)
+    {
+        Apps::EpochSteps steps;
+        steps.set_rate = [&calls]()
+        {
+            calls.push_back('r');
+        };
+        steps.run_step = [&calls](std::size_t)
+        {
+            calls.push_back('b');
+            return Status();
+        };
+        steps.apply_update = [&calls]()
+        {
+            calls.push_back('U');
+            return Status();
+        };
+        steps.report = [](std::int64_t, std::int64_t)
+        {
+        };
+        return steps;
+    }
+
+    /** @brief Returns steps that note a batch, a progress line and an epoch end as b, p and e. */
+    Apps::EpochSteps ending_steps(std::vector<char>& calls)
+    {
+        Apps::EpochSteps steps;
+        steps.run_step = [&calls](std::size_t)
+        {
+            calls.push_back('b');
+            return Status();
+        };
+        steps.report = [&calls](std::int64_t, std::int64_t)
+        {
+            calls.push_back('p');
+        };
+        steps.after_epoch = [&calls](const Apps::UpdateAt&) -> Result<bool>
+        {
+            calls.push_back('e');
+            return true;
+        };
+        return steps;
     }
 } // namespace
 
@@ -192,4 +253,235 @@ TEST(Small_EpochLoop, StopsAtTheFirstFailedUpdate)
     SA_EXPECT_FAILURE(Apps::run_epoch_loop(plan_of(2), steps), StatusCode::DeviceFailed,
                       "update 1");
     EXPECT_EQ(updates, 2u);
+}
+
+/** @brief Tests that an update closes two batches, and the one batch an epoch leaves over. */
+TEST(Small_EpochLoop, AnAccumulationUpdatesAfterItsBatchesAndAtTheEndOfAnEpoch)
+{
+    std::vector<char> calls;
+    const Apps::EpochSteps steps = recording_steps(calls);
+
+    SA_EXPECT_OK(Apps::run_epoch_loop(accumulating_plan(), steps));
+
+    EXPECT_EQ(calls, (std::vector<char>{'r', 'b', 'b', 'U', 'r', 'b', 'b', 'U', 'r', 'b', 'U'}));
+}
+
+/** @brief Tests that a resumed epoch counts the batches of an update from its first batch. */
+TEST(Small_EpochLoop, AResumedEpochCountsAnUpdateFromItsFirstBatch)
+{
+    std::vector<char> calls;
+    const Apps::EpochSteps steps = recording_steps(calls);
+
+    SA_EXPECT_OK(Apps::run_epoch_loop(accumulating_plan(2), steps));
+
+    EXPECT_EQ(calls, (std::vector<char>{'r', 'b', 'b', 'U', 'r', 'b', 'U'}));
+}
+
+/** @brief Tests that the hook after an accumulated update names the last batch it read. */
+TEST(Small_EpochLoop, AnAccumulatedUpdateIsNamedByItsLastBatch)
+{
+    std::vector<char> calls;
+    std::vector<std::size_t> batches;
+    Apps::EpochSteps steps = recording_steps(calls);
+    steps.after_update = [&batches](const Apps::UpdateAt& at)
+    {
+        batches.push_back(at.batch);
+        return Status();
+    };
+
+    SA_EXPECT_OK(Apps::run_epoch_loop(accumulating_plan(), steps));
+
+    EXPECT_EQ(batches, (std::vector<std::size_t>{1, 3, 4}));
+}
+
+/** @brief Tests that an accumulation is refused by steps that cannot apply an update apart. */
+TEST(Small_EpochLoop, AnAccumulationWithoutAnUpdateOfItsOwnIsRefused)
+{
+    std::vector<char> calls;
+    Apps::EpochSteps steps = recording_steps(calls);
+    steps.apply_update = nullptr;
+
+    SA_EXPECT_FAILURE(Apps::run_epoch_loop(accumulating_plan(), steps),
+                      StatusCode::InvalidDescription, "'grad_accum_steps'", "2 batches");
+    EXPECT_TRUE(calls.empty());
+}
+
+/** @brief Tests that a loop nothing ends early returns the epochs of its plan. */
+TEST(Small_EpochLoop, ALoopThatRunsOutReturnsTheEpochsOfItsPlan)
+{
+    std::vector<char> calls;
+
+    SA_ASSERT_OK_AND_ASSIGN(const Apps::LoopEnd end,
+                            Apps::run_epoch_loop(plan_of(3), recording_steps(calls)));
+
+    EXPECT_EQ(end.epochs, 3);
+    EXPECT_EQ(end.next_batch, 0u);
+    EXPECT_FALSE(end.interrupted);
+}
+
+/** @brief Tests that the end of an epoch is given the last update of that epoch. */
+TEST(Small_EpochLoop, TheEndOfAnEpochIsGivenItsLastUpdate)
+{
+    std::vector<char> calls;
+    std::vector<Apps::UpdateAt> ended;
+    Apps::EpochSteps steps = recording_steps(calls);
+    steps.after_epoch = [&ended](const Apps::UpdateAt& at) -> Result<bool>
+    {
+        ended.push_back(at);
+        return true;
+    };
+
+    SA_EXPECT_OK(Apps::run_epoch_loop(plan_of(2), steps));
+
+    ASSERT_EQ(ended.size(), 2u);
+    EXPECT_EQ(ended[0].epoch, 1);
+    EXPECT_EQ(ended[0].batch, K_BATCHES - 1);
+    EXPECT_EQ(ended[0].updates, 3);
+    EXPECT_EQ(ended[1].epoch, 2);
+    EXPECT_EQ(ended[1].updates, 6);
+}
+
+/** @brief Tests that the end of an epoch follows its progress line. */
+TEST(Small_EpochLoop, TheEndOfAnEpochFollowsItsProgressLine)
+{
+    std::vector<char> calls;
+    Apps::EpochSteps steps;
+    steps.run_step = [](std::size_t)
+    {
+        return Status();
+    };
+    steps.report = [&calls](std::int64_t, std::int64_t)
+    {
+        calls.push_back('p');
+    };
+    steps.after_epoch = [&calls](const Apps::UpdateAt&) -> Result<bool>
+    {
+        calls.push_back('e');
+        return true;
+    };
+
+    SA_EXPECT_OK(Apps::run_epoch_loop(plan_of(1), steps));
+
+    EXPECT_EQ(calls, (std::vector<char>{'p', 'e'}));
+}
+
+/** @brief Tests that an epoch end that says stop ends the loop, which returns the epochs run. */
+TEST(Small_EpochLoop, AnEpochEndThatSaysStopEndsTheLoop)
+{
+    std::vector<char> calls;
+    Apps::EpochSteps steps = recording_steps(calls);
+    steps.set_rate = nullptr;
+    steps.apply_update = nullptr;
+    steps.after_epoch = [](const Apps::UpdateAt& at) -> Result<bool>
+    {
+        return at.epoch < 2;
+    };
+
+    SA_ASSERT_OK_AND_ASSIGN(const Apps::LoopEnd end, Apps::run_epoch_loop(plan_of(5), steps));
+
+    EXPECT_EQ(end.epochs, 2);
+    EXPECT_FALSE(end.interrupted);
+    EXPECT_EQ(calls.size(), 2 * K_BATCHES);
+}
+
+/** @brief Tests that the failure of an epoch end ends the loop with its status. */
+TEST(Small_EpochLoop, AFailedEpochEndEndsTheLoopWithItsStatus)
+{
+    std::vector<char> calls;
+    Apps::EpochSteps steps = recording_steps(calls);
+    steps.after_epoch = [](const Apps::UpdateAt&) -> Result<bool>
+    {
+        return Status::from_message(StatusCode::InvalidFile, []()
+        {
+            return std::string("the epoch end was told to fail");
+        });
+    };
+
+    SA_EXPECT_FAILURE(Apps::run_epoch_loop(plan_of(3), steps), StatusCode::InvalidFile,
+                      "the epoch end was told to fail");
+}
+
+/** @brief Tests that a stop request inside an epoch ends the loop behind that update. */
+TEST(Small_EpochLoop, AStopRequestInsideAnEpochEndsTheLoopBehindThatUpdate)
+{
+    std::vector<char> calls;
+    const StopFromAsk stop(5);
+
+    SA_ASSERT_OK_AND_ASSIGN(const Apps::LoopEnd end,
+                            Apps::run_epoch_loop(plan_of(4), ending_steps(calls), &stop));
+
+    EXPECT_EQ(end.epochs, 1);
+    EXPECT_EQ(end.next_batch, 2u);
+    EXPECT_TRUE(end.interrupted);
+    EXPECT_EQ(calls, (std::vector<char>{'b', 'b', 'b', 'p', 'e', 'b', 'b'}));
+}
+
+/** @brief Tests that a stop request at the last batch of an epoch waits for the epoch's end. */
+TEST(Small_EpochLoop, AStopRequestAtTheLastBatchEndsTheLoopBehindTheEpochEnd)
+{
+    std::vector<char> calls;
+    const StopFromAsk stop(3);
+
+    SA_ASSERT_OK_AND_ASSIGN(const Apps::LoopEnd end,
+                            Apps::run_epoch_loop(plan_of(4), ending_steps(calls), &stop));
+
+    EXPECT_EQ(end.epochs, 1);
+    EXPECT_EQ(end.next_batch, 0u);
+    EXPECT_TRUE(end.interrupted);
+    EXPECT_EQ(calls, (std::vector<char>{'b', 'b', 'b', 'p', 'e'}));
+}
+
+/** @brief Tests that a stop request in the last update of the plan interrupts nothing. */
+TEST(Small_EpochLoop, AStopRequestInTheLastUpdateOfThePlanInterruptsNothing)
+{
+    std::vector<char> calls;
+    const StopFromAsk stop(3);
+
+    SA_ASSERT_OK_AND_ASSIGN(const Apps::LoopEnd end,
+                            Apps::run_epoch_loop(plan_of(1), ending_steps(calls), &stop));
+
+    EXPECT_EQ(end.epochs, 1);
+    EXPECT_EQ(end.next_batch, 0u);
+    EXPECT_FALSE(end.interrupted);
+}
+
+/** @brief Tests that a stop request is asked once behind each update. */
+TEST(Small_EpochLoop, AStopRequestIsAskedOnceBehindEachUpdate)
+{
+    std::vector<char> calls;
+    const StopFromAsk never(1000);
+
+    SA_EXPECT_OK(Apps::run_epoch_loop(plan_of(2), ending_steps(calls), &never));
+
+    EXPECT_EQ(never.asked(), static_cast<int>(2 * K_BATCHES));
+}
+
+/** @brief Tests that a stop request waits for the update of the batches it arrived in. */
+TEST(Small_EpochLoop, AStopRequestWaitsForTheUpdateOfItsBatches)
+{
+    std::vector<char> calls;
+    const StopFromAsk stop(1);
+
+    SA_ASSERT_OK_AND_ASSIGN(
+        const Apps::LoopEnd end,
+        Apps::run_epoch_loop(accumulating_plan(), recording_steps(calls), &stop));
+
+    EXPECT_EQ(end.epochs, 0);
+    EXPECT_EQ(end.next_batch, 2u);
+    EXPECT_TRUE(end.interrupted);
+    EXPECT_EQ(calls, (std::vector<char>{'r', 'b', 'b', 'U'}));
+}
+
+/** @brief Tests that a stop request in an epoch a loop resumed inside counts no epoch. */
+TEST(Small_EpochLoop, AStopRequestInAResumedEpochNamesTheBatchOfThatEpoch)
+{
+    std::vector<char> calls;
+    const StopFromAsk stop(1);
+
+    SA_ASSERT_OK_AND_ASSIGN(const Apps::LoopEnd end,
+                            Apps::run_epoch_loop(plan_of(3, 7, 1), ending_steps(calls), &stop));
+
+    EXPECT_EQ(end.epochs, 0);
+    EXPECT_EQ(end.next_batch, 2u);
+    EXPECT_TRUE(end.interrupted);
 }

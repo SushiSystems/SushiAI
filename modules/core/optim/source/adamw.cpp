@@ -47,6 +47,9 @@
 #include <SushiAI/execution/execution.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/optim/adamw.hpp>
+#include <SushiAI/optim/gradient_transform_registry.hpp>
+
+#include "attribute_reader.hpp"
 
 namespace SushiAI
 {
@@ -54,35 +57,8 @@ namespace SushiAI
     {
         namespace
         {
-            /** @brief 1 - lr * weight_decay. */
-            constexpr std::size_t K_DECAY_FACTOR = 0;
-
-            /** @brief beta1. */
-            constexpr std::size_t K_BETA1 = 1;
-
-            /** @brief 1 - beta1. */
-            constexpr std::size_t K_ONE_MINUS_BETA1 = 2;
-
-            /** @brief beta2. */
-            constexpr std::size_t K_BETA2 = 3;
-
-            /** @brief 1 - beta2. */
-            constexpr std::size_t K_ONE_MINUS_BETA2 = 4;
-
-            /** @brief 1 / (1 - beta2^t). */
-            constexpr std::size_t K_INVERSE_BC2 = 5;
-
-            /** @brief eps, added after the correction. */
-            constexpr std::size_t K_EPSILON = 6;
-
-            /** @brief -lr / (1 - beta1^t). */
-            constexpr std::size_t K_STEP_SIZE = 7;
-
-            /** @brief 1 / the gradient loss scale; exactly 1 when unscaled. */
-            constexpr std::size_t K_INVERSE_LOSS_SCALE = 8;
-
-            /** @brief Holds the number of per-step scalars in the device buffer. */
-            constexpr std::size_t K_SCALAR_COUNT = 9;
+            /** @brief Names the layout of the tuple the update reads. */
+            namespace Scalar = DeviceKernels::AdamWScalar;
 
             /**
              * @brief The task's human-readable name, in the form the seam wants.
@@ -96,6 +72,8 @@ namespace SushiAI
 
             static_assert(Ops::K_ADAMW_UPDATE.name == std::string_view(K_TASK_NAME),
                           "the fused update's task name must be the string its OpID hashes");
+            static_assert(Scalar::K_ONE_MINUS_BETA1 == Scalar::K_BETA1 + 1,
+                          "the agreement mask reads 1 - beta1 behind beta1");
         }
 
         Status check_adamw_options(const AdamWOptions& options) noexcept
@@ -108,12 +86,18 @@ namespace SushiAI
                        "AdamW beta2 must lie in [0, 1); got {}", options.beta2);
             SA_FAIL_IF(options.eps <= 0.0, StatusCode::InvalidDescription,
                        "AdamW eps must be positive; got {}", options.eps);
+            SA_FAIL_IF(options.kernel == UpdateKernel::Separate
+                           && (options.cautious || options.cautious_weight_decay),
+                       StatusCode::InvalidDescription,
+                       "The separate AdamW kernel spells the plain update; 'cautious' and "
+                       "'cautious_weight_decay' need the fused kernel");
             return Status();
         }
 
         Result<std::unique_ptr<AdamW>> AdamW::make(ExecutionBackend& backend,
                                                    std::vector<ParameterSlot> parameters,
-                                                   AdamWOptions options) noexcept
+                                                   AdamWOptions options,
+                                                   std::vector<ParameterGroup> groups) noexcept
         {
             SushiBLAS::Engine& engine = backend.engine();
 
@@ -121,7 +105,13 @@ namespace SushiAI
 
             SA_TRY(check_adamw_options(options));
 
-            SA_TRY_ASSIGN(StepScalars scalars, StepScalars::make(engine, K_SCALAR_COUNT));
+            SA_TRY_ASSIGN(std::vector<ParameterGroup> resolved,
+                          resolve_parameter_groups(std::move(groups)));
+            SA_TRY(check_slot_groups(parameters, resolved.size()));
+
+            // One tuple of scalars per group, in group order.
+            SA_TRY_ASSIGN(StepScalars scalars,
+                          StepScalars::make(engine, Scalar::K_COUNT * resolved.size()));
 
             const bool separate = options.kernel == UpdateKernel::Separate;
 
@@ -164,17 +154,29 @@ namespace SushiAI
                 return Status();
             }));
 
+            // The masks exist only for an update that reads them.
+            std::unique_ptr<AgreementMask> agreement;
+            if (options.cautious)
+            {
+                SA_TRY_ASSIGN(agreement, AgreementMask::make(engine, parameters));
+            }
+
             return Detail::guard_value(Detail::SeamPhase::Allocate, [&]()
             {
-                return std::unique_ptr<AdamW>(new AdamW(backend, std::move(parameters), options,
-                                                        std::move(state), std::move(scalars)));
+                return std::unique_ptr<AdamW>(new AdamW(backend, std::move(parameters),
+                                                        std::move(resolved), options,
+                                                        std::move(state), std::move(scalars),
+                                                        std::move(agreement)));
             });
         }
 
         AdamW::AdamW(ExecutionBackend& backend, std::vector<ParameterSlot> parameters,
-                     AdamWOptions options, std::vector<State> state, StepScalars scalars) noexcept
-            : Optimizer(backend, std::move(parameters)), options_(options),
-              state_(std::move(state)), scalars_(std::move(scalars))
+                     std::vector<ParameterGroup> groups, AdamWOptions options,
+                     std::vector<State> state, StepScalars scalars,
+                     std::unique_ptr<AgreementMask> agreement) noexcept
+            : Optimizer(backend, std::move(parameters), std::move(groups)), options_(options),
+              state_(std::move(state)), scalars_(std::move(scalars)),
+              agreement_(std::move(agreement))
         {
         }
 
@@ -200,22 +202,28 @@ namespace SushiAI
             const double bias_correction2 = 1.0 - std::pow(options_.beta2, t);
 
             // Invariant: Floats match separate path precision for bit-identical comparison.
-            std::array<float, K_SCALAR_COUNT> values{};
-            values[K_DECAY_FACTOR] =
-                static_cast<float>(1.0 - options_.learning_rate * options_.weight_decay);
-            values[K_BETA1] = static_cast<float>(options_.beta1);
-            values[K_ONE_MINUS_BETA1] = static_cast<float>(1.0 - options_.beta1);
-            values[K_BETA2] = static_cast<float>(options_.beta2);
-            values[K_ONE_MINUS_BETA2] = static_cast<float>(1.0 - options_.beta2);
-            values[K_INVERSE_BC2] = static_cast<float>(1.0 / bias_correction2);
-            values[K_EPSILON] = static_cast<float>(options_.eps);
-            values[K_STEP_SIZE] =
-                static_cast<float>(-options_.learning_rate / bias_correction1);
+            std::array<float, Scalar::K_COUNT> values{};
+            values[Scalar::K_BETA1] = static_cast<float>(options_.beta1);
+            values[Scalar::K_ONE_MINUS_BETA1] = static_cast<float>(1.0 - options_.beta1);
+            values[Scalar::K_BETA2] = static_cast<float>(options_.beta2);
+            values[Scalar::K_ONE_MINUS_BETA2] = static_cast<float>(1.0 - options_.beta2);
+            values[Scalar::K_INVERSE_BC2] = static_cast<float>(1.0 / bias_correction2);
+            values[Scalar::K_EPSILON] = static_cast<float>(options_.eps);
 
             // Invariant: Inverse loss scale is an exact power of two or unit identity.
-            values[K_INVERSE_LOSS_SCALE] = inverse_loss_scale();
+            values[Scalar::K_INVERSE_LOSS_SCALE] = inverse_loss_scale();
 
-            scalars_.write(SushiRuntime::span<const float>(values.data(), values.size()));
+            // A group changes the step size and the decay of its tuple and nothing else.
+            for (std::size_t group = 0; group < groups().size(); ++group)
+            {
+                const double rate = group_learning_rate(group);
+                const double decay = group_weight_decay(group, options_.weight_decay);
+                values[Scalar::K_DECAY_FACTOR] = static_cast<float>(1.0 - rate * decay);
+                values[Scalar::K_STEP_SIZE] = static_cast<float>(-rate / bias_correction1);
+
+                scalars_.write_at(group * Scalar::K_COUNT,
+                                  SushiRuntime::span<const float>(values.data(), values.size()));
+            }
         }
 
         Status check_moment_index(std::size_t index, std::size_t parameters) noexcept
@@ -242,8 +250,47 @@ namespace SushiAI
 
         std::size_t AdamW::record_update(SushiBLAS::TaskRecorder& recorder)
         {
-            return options_.kernel == UpdateKernel::Fused ? record_fused(recorder)
-                                                          : record_separate(recorder);
+            if (options_.kernel == UpdateKernel::Separate)
+                return record_separate(recorder);
+            if (options_.cautious || options_.cautious_weight_decay)
+                return record_cautious(recorder);
+            return record_fused(recorder);
+        }
+
+        std::size_t AdamW::record_cautious(SushiBLAS::TaskRecorder& recorder)
+        {
+            const float* const scalars = scalars_.device_pointer();
+            const SushiBLAS::Tensor* const overflow = step_overflow();
+            const SushiBLAS::Tensor* const clip = clip_scale();
+
+            std::size_t recorded = 0;
+            for (std::size_t i = 0; i < slots().size(); ++i)
+            {
+                ParameterSlot& slot = slots()[i];
+                State& state = state_[i];
+                const float* const s = scalars + slot.group_id * Scalar::K_COUNT;
+
+                DeviceKernels::AdamWCaution caution;
+                caution.decay = options_.cautious_weight_decay;
+                if (agreement_ != nullptr)
+                {
+                    AgreementOperands operands;
+                    operands.gradient = &slot.gradient;
+                    operands.momentum = &state.first;
+                    operands.beta = s + Scalar::K_BETA1;
+                    operands.inverse_loss_scale = s + Scalar::K_INVERSE_LOSS_SCALE;
+                    operands.clip = clip;
+                    caution.agreement = &agreement_->record(recorder, i, operands);
+                    recorded += K_AGREEMENT_TASKS;
+                }
+
+                DeviceKernels::record_adamw_cautious_slot(
+                    recorder, slot.parameter, slot.gradient, state.first, state.second, caution,
+                    s, overflow, clip, slot_decays(slot, options_.decay_all), K_TASK_NAME,
+                    Ops::K_ADAMW_UPDATE.id);
+                ++recorded;
+            }
+            return recorded;
         }
 
         std::size_t AdamW::record_fused(SushiBLAS::TaskRecorder& recorder)
@@ -251,8 +298,8 @@ namespace SushiAI
             // Device pointer captures step scalars by reference across replays.
             const float* const s = scalars_.device_pointer();
 
-            // Gate pointer evaluates gradient overflow flags uniformly for step skip.
-            const std::int64_t* const gate = gradient_gate();
+            // Null without a loss scaler, and then no update declares a read of the count.
+            const SushiBLAS::Tensor* const overflow = step_overflow();
 
             // Null without a clip, and then no update declares a read of the factor.
             const SushiBLAS::Tensor* const clip = clip_scale();
@@ -261,11 +308,13 @@ namespace SushiAI
             {
                 ParameterSlot& slot = slots()[i];
                 State& state = state_[i];
-                const bool decays = options_.decay_all || slot.decays;
+                const bool decays = slot_decays(slot, options_.decay_all);
 
+                // The kernel reads the tuple of the slot's group.
                 DeviceKernels::record_adamw_fused_slot(
                     recorder, slot.parameter, slot.gradient, state.first, state.second,
-                    s, gate, i, clip, decays, K_TASK_NAME, Ops::K_ADAMW_UPDATE.id);
+                    s + slot.group_id * Scalar::K_COUNT, overflow, clip, decays, K_TASK_NAME,
+                    Ops::K_ADAMW_UPDATE.id);
             }
 
             return slots().size();
@@ -277,16 +326,7 @@ namespace SushiAI
             SushiBLAS::ElementwiseOps elementwise(recorder);
 
             // Invariant: Separate reference path reads identical device scalar constants.
-            const float* const s = scalars_.device_pointer();
-
-            const float decay_factor = s[K_DECAY_FACTOR];
-            const float beta1 = s[K_BETA1];
-            const float one_minus_beta1 = s[K_ONE_MINUS_BETA1];
-            const float beta2 = s[K_BETA2];
-            const float one_minus_beta2 = s[K_ONE_MINUS_BETA2];
-            const float inverse_correction2 = s[K_INVERSE_BC2];
-            const float eps = s[K_EPSILON];
-            const float step_size = s[K_STEP_SIZE];
+            const float* const scalars = scalars_.device_pointer();
 
             std::size_t recorded = 0;
 
@@ -295,8 +335,19 @@ namespace SushiAI
                 ParameterSlot& slot = slots()[i];
                 State& state = state_[i];
 
+                // The tuple of the slot's group, as the fused kernel reads it.
+                const float* const s = scalars + slot.group_id * Scalar::K_COUNT;
+                const float decay_factor = s[Scalar::K_DECAY_FACTOR];
+                const float beta1 = s[Scalar::K_BETA1];
+                const float one_minus_beta1 = s[Scalar::K_ONE_MINUS_BETA1];
+                const float beta2 = s[Scalar::K_BETA2];
+                const float one_minus_beta2 = s[Scalar::K_ONE_MINUS_BETA2];
+                const float inverse_correction2 = s[Scalar::K_INVERSE_BC2];
+                const float eps = s[Scalar::K_EPSILON];
+                const float step_size = s[Scalar::K_STEP_SIZE];
+
                 // 1. Decoupled decay, on theta_{t-1}, before anything else.
-                if (decay_factor != 1.0f && (options_.decay_all || slot.decays))
+                if (decay_factor != 1.0f && slot_decays(slot, options_.decay_all))
                 {
                     blas.scal(decay_factor, slot.parameter);
                     ++recorded;
@@ -327,5 +378,48 @@ namespace SushiAI
             return recorded;
         }
 
+        Result<std::unique_ptr<Optimizer>> make_adamw(ExecutionBackend& backend,
+                                                      std::vector<ParameterSlot> parameters,
+                                                      const Config::Value& attributes,
+                                                      std::string_view context,
+                                                      std::vector<ParameterGroup> groups) noexcept
+        {
+            static constexpr std::string_view keys[] = {
+                "learning_rate", "beta1", "beta2", "eps", "weight_decay",
+                "cautious", "cautious_weight_decay",
+                K_DECAY_ALL_KEY, K_GRADIENT_TRANSFORMS_KEY, K_CLIP_NORM_KEY,
+            };
+
+            SA_TRY(attributes.reject_unknown_keys(context, as_span(keys)));
+
+            const std::string prefix(context);
+            AdamWOptions options;
+            SA_TRY_ASSIGN(options.learning_rate,
+                          read_real_or(attributes, "learning_rate", prefix, options.learning_rate));
+            SA_TRY_ASSIGN(options.beta1,
+                          read_real_or(attributes, "beta1", prefix, options.beta1));
+            SA_TRY_ASSIGN(options.beta2,
+                          read_real_or(attributes, "beta2", prefix, options.beta2));
+            SA_TRY_ASSIGN(options.eps,
+                          read_real_or(attributes, "eps", prefix, options.eps));
+            SA_TRY_ASSIGN(options.weight_decay,
+                          read_real_or(attributes, "weight_decay", prefix, options.weight_decay));
+            SA_TRY_ASSIGN(options.decay_all,
+                          read_bool_or(attributes, K_DECAY_ALL_KEY, prefix, options.decay_all));
+            SA_TRY_ASSIGN(options.cautious,
+                          read_bool_or(attributes, "cautious", prefix, options.cautious));
+            SA_TRY_ASSIGN(options.cautious_weight_decay,
+                          read_bool_or(attributes, "cautious_weight_decay", prefix,
+                                       options.cautious_weight_decay));
+            SA_TRY(check_learning_rate(prefix, options.learning_rate));
+
+            SA_TRY_ASSIGN(std::unique_ptr<AdamW> made,
+                          AdamW::make(backend, std::move(parameters), options,
+                                      std::move(groups)));
+            SA_TRY(apply_gradient_keys(backend, *made, attributes, prefix));
+
+            std::unique_ptr<Optimizer> base = std::move(made);
+            return std::move(base);
+        }
     } // namespace Optim
 } // namespace SushiAI

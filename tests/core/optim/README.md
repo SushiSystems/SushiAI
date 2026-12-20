@@ -1,6 +1,6 @@
 # tests/core/optim
 
-The tests of the module `core/optim`, one file per header of `modules/core/optim/include/`. The suite prefix of a case gives its ctest label.
+The tests of the module `core/optim`, one file per header of `modules/core/optim/include/`. The suite prefix of a case gives its ctest label. A test file with no section below has a page of its own beside it, `<file>.md`.
 
 ## test_apply_step_schedule.cpp
 
@@ -43,12 +43,12 @@ A `CosineSchedule` with the base rate 0.5, two warm-up updates and four updates 
 
 ### AHeldCosineScheduleSetsTheBaseRateAfterTheWarmup
 
-Held in a `RateSchedule`, the same schedule gives 0.5 before the second update, and
-`learning_rate()` is 0.5.
+Held behind `RateSchedule` by `make_rate_schedule`, the same schedule gives 0.5 before the
+second update, and `learning_rate()` is 0.5.
 
 ### AHeldStepScheduleSetsTheRateOfTheThirdUpdate
 
-A `RateSchedule` holding the halving schedule gives 0.125 before the third update.
+The halving schedule held behind `RateSchedule` gives 0.125 before the third update.
 
 ### ACosineScheduleSetsHalfTheBaseRateAtTheMidpointOfTheDecay
 
@@ -114,7 +114,7 @@ and a final rate of 0.
 ### TheReaderRefusesAndNamesTheKey
 
 The reader fails with `InvalidDescription` for the type `step` ("schedule 'type'", "'step'",
-"a cosine schedule states 'cosine'"), the key `steps` ("schedule states the key 'steps'",
+"the cosine schedule states 'cosine'"), the key `steps` ("schedule states the key 'steps'",
 "'total_iterations'"), a `total_iterations` of 1.5 ("schedule 'total_iterations'", "whole
 number"), a final rate above the base rate ("schedule: ", "above the base rate") and an array
 in place of the section ("schedule must be an object").
@@ -124,125 +124,64 @@ in place of the section ("schedule must be an object").
 `write_cosine_schedule_section` over a base rate of infinity fails with `InvalidDescription`
 and a message containing "schedule 'base_rate'" and "finite".
 
-## test_gradient_clip.cpp
-
-Suites: `Medium_GradientClip`, `Medium_GradientClipRow`, `Medium_GradientClipFatal`,
-`Small_GradientClip`, `Small_GradientClipType`, `Small_GradientClipNorm`.
-
-Tests the gradient clip of `Optim::Optimizer`: `enable_gradient_clip`, `set_clip_norm`, the
-`clip_norm` key of `Optim::make_optimizer` and the update a clipped step applies. The fixture
-needs an engine. Each slot has a float32 parameter of zeros and a stated gradient, and
-`make_sgd` returns an SGD of rate 1 with no momentum and no decay. A parameter is compared
-within 1e-6.
-
-### ANormAboveTheThresholdScalesTheUpdate
-
-With the gradient 3, 4, 0, 0 and a clip norm of 1, one step leaves the parameter at -0.6, -0.8,
-0, 0. `gradient_clip()` is not null and its `applied_scale()` is 0.2.
-
-### ANormBelowTheThresholdLeavesTheUpdate
-
-With the same gradient and a clip norm of 10, one step leaves the parameter at -3, -4, 0, 0 and
-`applied_scale()` is exactly 1.
-
-### TheNormIsTakenOverEverySlot
-
-With the gradients 3, 0 and 0, 4, 0 in two slots and a clip norm of 2.5, one step leaves the
-parameters at -1.5, 0 and 0, -2, 0. `gradient_count()` is 2.
-
-### AThresholdSetAtRunTimeIsTheNextUpdates
-
-With the gradient 3, 4 and a clip norm of 5, the first step leaves -3, -4. After
-`set_clip_norm(2.5)`, `max_norm()` is 2.5 and the second step leaves -4.5, -6.
-
-### TheMomentumKernelReadsTheFactor
-
-An SGD of rate 1 and momentum 0.5 with a clip norm of 1 leaves the parameter at -0.6, -0.8
-after its first step.
-
-### AdamWReadsTheSameFactor
-
-An AdamW of default options over the gradient 3, 4 with a clip norm of 1 reports an
-`applied_scale()` of 0.2 after one step.
-
-### AClipAddsItsTasksAndItsAbsenceAddsNone
-
-Over two slots, `record_into_step` returns 2 for an SGD without a clip, whose
-`gradient_clip()` is null, and 5 for one with a clip.
-
-### AClipRefusesWhatItCannotCompute
-
-`enable_gradient_clip` fails with `InvalidDescription` and "positive and finite" for the norms
-0 and -1, and `gradient_clip()` stays null. On an SGD made with `UpdateKernel::Separate` it
-fails with a message containing "UpdateKernel::Fused".
-
-### ANormSetWithoutAClipIsFatal
-
-Size (RW-166): the death check runs in a child process and took more than the 0.1 s of a
-`small` test on the debug build, so both checks of this section are in `Medium_GradientClipFatal`;
-a death test is `medium` by its size rule.
-
-`set_clip_norm(1.0)` on an optimizer without a clip stops the process with a report containing
-"no gradient clip". After a clip is enabled, `set_clip_norm(0.0)` stops it with "clip norm" and
-"positive and finite".
-
-### TheKeyClipNormEnablesTheClip
-
-For the types `sgd` and `adamw`, `make_optimizer` with `{"clip_norm": 0.5}` returns an
-optimizer whose clip has the `max_norm()` 0.5, and with `{}` one whose `gradient_clip()` is
-null. `{"clip_norm": 0}` fails with `InvalidDescription`, "optimizer 'clip_norm'" and "positive
-and finite".
-
 ## test_rate_schedule.cpp
 
 Suites: `Small_RateSchedule`.
 
-Tests `Optim::RateSchedule`, the variant of `StepSchedule` and `CosineSchedule`: its section
-reader and writer, `rate_at`, `base_rate_of`, `validate_rate_schedule` and
-`Optim::read_rate_schedule`. The step section has the base rate 0.5 and one step at 3 of scale
-0.5. The cosine section has the base rate 0.25, a warm-up of 2, a total of 10 and the final
-rate 0.125. A rate is compared with a tolerance of 0.
+Tests `Optim::RateSchedule`, the interface a run holds its schedule through: the section reader
+and writer of `rate_schedule_section.hpp`, `rate_at`, `base_rate`, `type_name`, `describe`,
+`make_rate_schedule` and `Optim::read_rate_schedule`. The step section has the base rate 0.5 and
+one step at 3 of scale 0.5. The cosine section has the base rate 0.25, a warm-up of 2, a total
+of 10 and the final rate 0.125. A rate is compared with a tolerance of 0.
 
 ### ASectionIsReadByTheTypeItStates
 
-The step section reads as a `StepSchedule` with the base rate 0.5. The cosine section reads as
-a `CosineSchedule` with `total_iterations` 10 and the final rate 0.125.
+The step section reads as a schedule whose `type_name()` is "step", and the cosine section as
+one whose `type_name()` is "cosine".
 
 ### ASectionWithoutATypeIsAStepSchedule
 
-`{"base_rate": 0.5}` reads as a `StepSchedule`.
+`{"base_rate": 0.5}` reads as a schedule whose `type_name()` is "step".
 
 ### AnUnknownTypeIsRefusedWithTheTypesThereAre
 
-The type `linear` fails with `InvalidDescription`, "schedule 'type' is 'linear'", `'step'` and
-`'cosine'`. A `type` of 3 fails with "schedule 'type' must be a string", and the number 7 in
-place of the section with "schedule must be an object".
+The type `staircase` fails with `InvalidDescription`, "schedule 'type' is 'staircase'" and each
+of the seven types in quotes. A `type` of 3 fails with "schedule 'type' must be a string", and
+the number 7 in place of the section with "schedule must be an object".
 
 ### AKeyOfAnotherTypeIsRefused
 
 `steps` in a cosine section fails with "states the key 'steps'", and `final_rate` in a step
 section with "states the key 'final_rate'".
 
-### TheRateIsThatOfTheScheduleHeld
+### TheRateIsThatOfTheCurveRead
 
 `rate_at` of the step schedule is 0.5 at iteration 2 and 0.25 at iteration 3. `rate_at` of the
-cosine schedule is 0.125 at iterations 1 and 10. `base_rate_of` is 0.5 and 0.25.
+cosine schedule is 0.125 at iterations 1 and 10. `base_rate()` is 0.5 and 0.25.
 
 ### AWrittenSectionStatesItsTypeAndReadsBack
 
 `write_rate_schedule_section` of the cosine schedule gives a section whose `type` is "cosine".
-It reads back as a `CosineSchedule` with `warmup_iterations` 2.
+It reads back as a schedule of the type "cosine" with the base rate 0.25 and the rate 0.125 at
+iteration 1.
 
 ### ARunReadsACosineSection
 
-`read_rate_schedule` returns a `CosineSchedule` for the cosine section beside `{}`. The null
-section, the rate stated twice and the missing base rate are the cases of `test_run_schedule.cpp`.
+`read_rate_schedule` returns a schedule of the type "cosine" for the cosine section beside
+`{}`. The null section, the rate stated twice and the missing base rate are the cases of
+`test_run_schedule.cpp`.
 
-### AHeldScheduleIsCheckedByItsOwnValidation
+### ACurveIsCheckedByItsOwnValidationBeforeItIsHeld
 
-`validate_rate_schedule` fails with `InvalidDescription`, "2 steps" and "1 scales" for a held
-`StepSchedule` of two steps and one scale. It is ok for a held `CosineSchedule` with the base
-rate 0.5 and a total of 10.
+`make_rate_schedule` fails with `InvalidDescription`, "2 steps" and "1 scales" for a
+`StepSchedule` of two steps and one scale. It returns a schedule of the type "cosine" for a
+`CosineSchedule` with the base rate 0.5 and a total of 10.
+
+### AScheduleDescribesItselfAsItsCurveDoes
+
+A `StepSchedule` with the base rate 0.5, a warm-up of 3 and one step, held by
+`make_rate_schedule`, describes itself as "scheduled from 0.5, 3 warm-up iterations, 1 steps",
+the text `StepSchedule::describe` returns.
 
 ## test_run_schedule.cpp
 
@@ -254,12 +193,13 @@ of a training file. The schedule section of the cases is a step schedule with th
 
 ### ANullSectionYieldsNoSchedule
 
-A null schedule section beside an optimizer that states `learning_rate` returns no schedule.
+A null schedule section beside an optimizer that states `learning_rate` returns a null pointer.
 
 ### AScheduleIsReadWhenTheOptimizerStatesNoRate
 
-The schedule section beside `{"momentum": 0.9}` returns a `StepSchedule` with the base rate
-0.00261, a warm-up of 1000 and one step at 400000.
+The schedule section beside `{"momentum": 0.9}` returns a schedule of the type "step" with the
+base rate 0.00261. Its rate is 0.00261 / 16 at iteration 500, half the warm-up at the default
+power of 4, then 0.00261 at iteration 399999 and 0.000261 at iteration 400000.
 
 ### ARateStatedTwiceIsRefused
 
@@ -284,7 +224,8 @@ string in place of the section fails with "schedule" and "object".
 Suites: `Small_OptimizerRunState`, `Small_SGDStateNames`, `Small_StateOwner`, `Small_ScalarList`,
 `Small_ScalarListFit`, `Small_LossScaleStateRestore`, `Small_LossScaleStateRefusal`.
 
-Tests `Optimizer::run_state`, `restore_scalars`, `Optim::check_state_owner`,
+Tests `Optimizer::run_state`, `restore_scalars`, `append_run_state`, `restore_run_scalars`,
+`Optim::check_state_owner`,
 `Optim::check_scalar_list`, `Optim::sgd_state_names` and `Optim::LossScaleState::restore`. The
 `Small_OptimizerRunState` fixture runs on a `HostExecutionBackend` and makes the slots `weight`
 and `bias`, each three float32 zeros with a gradient of ones.
@@ -344,6 +285,22 @@ One `observe(false)` then gives the scale 8192 and the count 0.
 `restore` fails with `Incompatible` for the scale 3000 ("power of two"), the scale 0.5
 ("bounds") and a count of 2000 ("growth interval"), and a refused restore leaves the scale where
 it was.
+
+### AnOptimizerAppendsItsListingBehindWhatIsHeld
+
+A run state that already holds the scalar `other.count` takes the listing of an SGD with momentum
+through `append_run_state`: `other.count` stays first, `step_count` follows it, and the two
+momentum buffers are listed.
+
+### AnOptimizerRestoresFromAListingOfAWholeRun
+
+`restore_run_scalars` over `step_count` of 41 and a scalar `other.count` succeeds, and the step
+count is 41: a scalar of another keeper is left alone.
+
+### AListingWithoutTheStepCountIsRefused
+
+`restore_run_scalars` over `other.count` alone returns `Incompatible` naming `'step_count'` and
+the type `'sgd'`.
 
 ## test_step_schedule.cpp
 
@@ -480,45 +437,6 @@ The writer fails with `InvalidDescription` and "finite" for an infinite base rat
 
 The writer fails with `InvalidDescription` and "schedule" for two steps with one scale ("2
 steps", "1 scales") and for steps 450000 then 400000 ("strictly ascend").
-
-## test_optimizer.cpp
-
-Suites: `Small_ParameterDecay`, `Small_ParameterDecayKernel`, `Small_ParameterDecayType`,
-`Medium_SetLearningRate`.
-
-Tests `ParameterSlot::decays` and the `decay_all` option of SGD and AdamW. The fixture runs on a
-`HostExecutionBackend` and makes two slots of three float32 elements, each starting at 2 with a
-zero gradient: `weight`, which decays, and `bias`, which does not. Both optimizers use the rate
-0.5 and the weight decay 0.5, so a decayed parameter is 1.5 after one step. Every factor is a
-power of two, so the values are compared exactly.
-
-### ANegativeRateIsFatal
-
-`Medium_SetLearningRate`, a death test: `set_learning_rate(-0.5)` on an SGD stops the process, and
-the report names the rate and says it is negative or not finite. The refusal itself is tested
-small on `check_learning_rate`; this case checks only that `set_learning_rate` stops on it.
-The suite has its own fixture, which holds a host backend and one slot, so a child of the death run
-builds nothing it does not use.
-
-### SGDDecaysOnlyTheSlotsThatTakeIt
-
-For the kernels `Fused` and `Separate`, one SGD step leaves the weight at 1.5 and the bias
-at 2.
-
-### AdamWDecaysOnlyTheSlotsThatTakeIt
-
-For the kernels `Fused` and `Separate`, one AdamW step leaves the weight at 1.5 and the bias
-at 2.
-
-### SGDDecayAllDecaysEverySlot, AdamWDecayAllDecaysEverySlot
-
-With `decay_all` true, one step of the optimizer leaves both parameters at 1.5.
-
-### WithoutTheKeyDecayAllTheBiasIsLeftAlone, TheKeyDecayAllReachesTheOptimizer
-
-For the types `sgd` and `adamw`, an optimizer from `make_optimizer` without the key `decay_all`
-leaves the weight at 1.5 and the bias at 2 after one step. With `"decay_all": true` it leaves
-both at 1.5.
 
 ## test_loss_scaler.cpp
 

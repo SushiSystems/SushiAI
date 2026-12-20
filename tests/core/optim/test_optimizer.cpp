@@ -30,25 +30,34 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 #include <gtest/gtest.h>
+#include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiRuntime/core/span.hpp>
 #include <SushiAI/config/value.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/dtype/dtype.hpp>
+#include <SushiAI/execution/execution.hpp>
 #include <SushiAI/execution/host_execution_backend.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
+#include <SushiAI/graph/step_recording.hpp>
 #include <SushiAI/optim/adamw.hpp>
+#include <SushiAI/optim/clip_by_global_norm.hpp>
+#include <SushiAI/optim/clip_by_value.hpp>
+#include <SushiAI/optim/gradient_transform_chain.hpp>
 #include <SushiAI/optim/optimizer.hpp>
 #include <SushiAI/optim/optimizer_registry.hpp>
 #include <SushiAI/optim/sgd.hpp>
+#include <SushiAI/optim/zero_non_finite.hpp>
 #include <SushiAI/tensor_values/tensor_values.hpp>
 
 using namespace SushiAI;
@@ -208,6 +217,112 @@ namespace
             }
     };
 
+    /** @brief Names an optimizer type and the kernel its update is spelled with. */
+    struct GroupRow
+    {
+        std::string name;           /**< Names the row in the test's name. */
+        bool adamw;                 /**< Whether the row builds an AdamW; SGD otherwise. */
+        Optim::UpdateKernel kernel; /**< The kernel of the update. */
+    };
+
+    /** @brief Runs a case once per optimizer type and update kernel, over two groups. */
+    class Small_OptimizerGroups : public Small_ParameterDecay,
+                                  public ::testing::WithParamInterface<GroupRow>
+    {
+        protected:
+            /** @brief Returns "weight" in group 0 and "bias" in group 1, both decaying. */
+            std::vector<Optim::ParameterSlot> make_grouped_slots()
+            {
+                std::vector<Optim::ParameterSlot> slots = make_slots();
+                slots[1].decays = true;
+                slots[1].group_id = 1;
+                return slots;
+            }
+
+            /**
+             * @brief Builds the optimizer of the row over the two slots.
+             * @param second The group of "bias"; "weight" is in a group that changes nothing.
+             */
+            Result<std::unique_ptr<Optim::Optimizer>> make_grouped(
+                const Optim::ParameterGroup& second, bool decay_all = false)
+            {
+                std::vector<Optim::ParameterGroup> groups{Optim::ParameterGroup{}, second};
+                std::unique_ptr<Optim::Optimizer> base;
+                if (GetParam().adamw)
+                {
+                    Optim::AdamWOptions options = adamw_options(GetParam().kernel);
+                    options.decay_all = decay_all;
+                    SA_TRY_ASSIGN(base, Optim::AdamW::make(backend, make_grouped_slots(), options,
+                                                           std::move(groups)));
+                }
+                else
+                {
+                    Optim::SGDOptions options = sgd_options(GetParam().kernel);
+                    options.decay_all = decay_all;
+                    SA_TRY_ASSIGN(base, Optim::SGD::make(backend, make_grouped_slots(), options,
+                                                         std::move(groups)));
+                }
+                return Result<std::unique_ptr<Optim::Optimizer>>(std::move(base));
+            }
+    };
+
+    /** @brief Provides an SGD of K_RATE with no decay, whose weight gradient a case writes. */
+    class Small_OptimizerTransforms : public Small_ParameterDecay
+    {
+        protected:
+            /** @brief Returns an SGD of K_RATE and no decay over the two slots. */
+            std::unique_ptr<Optim::SGD> plain_sgd(
+                Optim::UpdateKernel kernel = Optim::UpdateKernel::Fused)
+            {
+                Optim::SGDOptions options;
+                options.learning_rate = K_RATE;
+                options.kernel = kernel;
+                return SaTest::require_value(Optim::SGD::make(backend, make_slots(), options));
+            }
+
+            /** @brief Returns the slots of @p optimizer as the span a transform is made over. */
+            static SushiRuntime::span<const Optim::ParameterSlot> slots_of(
+                const Optim::Optimizer& optimizer)
+            {
+                return SushiRuntime::span<const Optim::ParameterSlot>(
+                    optimizer.parameters().data(), optimizer.parameters().size());
+            }
+
+            /** @brief Returns a ZeroNonFinite over the slots of @p optimizer. */
+            static std::unique_ptr<Optim::ZeroNonFinite> zero_over(
+                const Optim::Optimizer& optimizer)
+            {
+                return SaTest::require_value(Optim::ZeroNonFinite::make(slots_of(optimizer)));
+            }
+
+            /** @brief Writes @p gradient over the gradient of "weight". */
+            static void write_weight_gradient(const Optim::Optimizer& optimizer,
+                                              const std::vector<double>& gradient)
+            {
+                SaTest::write_tensor(optimizer.parameters()[0].gradient, gradient);
+            }
+
+            /** @brief Records the update of @p optimizer as a compiled step does. */
+            void record_into_a_step(Optim::Optimizer& optimizer)
+            {
+                SA_EXPECT_OK(SushiAI::Detail::record_and_run(
+                    backend, [&](SushiBLAS::TaskRecorder& recorder) -> Status
+                {
+                    return optimizer.record_into_step(Graph::StepRecording(recorder, nullptr))
+                        .status();
+                }));
+            }
+    };
+
+    /** @brief Provides the same SGD to the cases that stop the process. */
+    class Medium_OptimizerTransformsFatal : public Small_OptimizerTransforms
+    {
+
+    };
+
+    /** @brief Holds a quiet NaN. */
+    constexpr double K_NAN = std::numeric_limits<double>::quiet_NaN();
+
     /** @brief Holds the attributes that state a decay and no decay_all. */
     constexpr std::string_view K_GROUPED = R"({"learning_rate": 0.5, "weight_decay": 0.5})";
 
@@ -305,4 +420,255 @@ TEST_F(Medium_SetLearningRate, ANegativeRateIsFatal)
 
     EXPECT_DEATH(optimizer->set_learning_rate(-0.5),
                  SaTest::death_pattern({"-0.5", "negative or not finite"}));
+}
+
+/** @brief Tests that an optimizer built without groups holds one group that changes nothing. */
+TEST_P(Small_ParameterDecayType, WithoutGroupsTheOptimizerHoldsOneThatChangesNothing)
+{
+    const std::unique_ptr<Optim::Optimizer> optimizer = make_from(K_GROUPED);
+
+    ASSERT_EQ(optimizer->groups().size(), 1u);
+    EXPECT_EQ(optimizer->groups()[0].lr_scale, 1.0);
+    EXPECT_FALSE(optimizer->groups()[0].override_decay);
+    EXPECT_TRUE(optimizer->groups()[0].decays);
+}
+
+/** @brief Tests that the lr_scale of a group scales the step of its slots and of no other. */
+TEST_P(Small_OptimizerGroups, AGroupScalesTheRateOfItsSlots)
+{
+    Optim::ParameterGroup half;
+    half.lr_scale = 0.5;
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::Optimizer> optimizer,
+                            make_grouped(half));
+
+    const Updated after = updated_by_one_step(*optimizer);
+
+    EXPECT_EQ(after.weight, each(K_DECAYED));
+    EXPECT_EQ(after.bias, each(K_START * (1.0 - (K_RATE * 0.5) * K_DECAY)));
+}
+
+/** @brief Tests that a group that overrides the decay applies its own to its slots. */
+TEST_P(Small_OptimizerGroups, AGroupOverridesTheDecayOfItsSlots)
+{
+    Optim::ParameterGroup light;
+    light.override_decay = true;
+    light.weight_decay = 0.125;
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::Optimizer> optimizer,
+                            make_grouped(light));
+
+    const Updated after = updated_by_one_step(*optimizer);
+
+    EXPECT_EQ(after.weight, each(K_DECAYED));
+    EXPECT_EQ(after.bias, each(K_START * (1.0 - K_RATE * 0.125)));
+}
+
+/** @brief Tests that a weight_decay without override_decay leaves the optimizer's decay. */
+TEST_P(Small_OptimizerGroups, ADecayThatDoesNotOverrideIsNotRead)
+{
+    Optim::ParameterGroup unread;
+    unread.weight_decay = 0.125;
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::Optimizer> optimizer,
+                            make_grouped(unread));
+
+    const Updated after = updated_by_one_step(*optimizer);
+
+    EXPECT_EQ(after.bias, each(K_DECAYED));
+}
+
+/** @brief Tests that a group that does not decay leaves a slot that would. */
+TEST_P(Small_OptimizerGroups, AGroupThatDoesNotDecayLeavesItsSlots)
+{
+    Optim::ParameterGroup still;
+    still.decays = false;
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::Optimizer> optimizer,
+                            make_grouped(still));
+
+    const Updated after = updated_by_one_step(*optimizer);
+
+    EXPECT_EQ(after.weight, each(K_DECAYED));
+    EXPECT_EQ(after.bias, each(K_START));
+}
+
+/** @brief Tests that decay_all decays a slot of a group that does not decay. */
+TEST_P(Small_OptimizerGroups, DecayAllDecaysASlotOfAGroupThatDoesNot)
+{
+    Optim::ParameterGroup still;
+    still.decays = false;
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::Optimizer> optimizer,
+                            make_grouped(still, true));
+
+    const Updated after = updated_by_one_step(*optimizer);
+
+    EXPECT_EQ(after.bias, each(K_DECAYED));
+}
+
+/** @brief Tests that a rate set on the optimizer reaches a group through its lr_scale. */
+TEST_P(Small_OptimizerGroups, ARateSetLaterIsScaledByTheGroup)
+{
+    Optim::ParameterGroup half;
+    half.lr_scale = 0.5;
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::Optimizer> optimizer,
+                            make_grouped(half));
+    optimizer->set_learning_rate(0.25);
+
+    const Updated after = updated_by_one_step(*optimizer);
+
+    EXPECT_EQ(after.weight, each(K_START * (1.0 - 0.25 * K_DECAY)));
+    EXPECT_EQ(after.bias, each(K_START * (1.0 - (0.25 * 0.5) * K_DECAY)));
+}
+
+/** @brief Tests that a group the check refuses refuses the optimizer. */
+TEST_P(Small_OptimizerGroups, ARefusedGroupRefusesTheOptimizer)
+{
+    Optim::ParameterGroup negative;
+    negative.lr_scale = -1.0;
+
+    SA_EXPECT_FAILURE(make_grouped(negative), StatusCode::InvalidDescription,
+                      "Parameter group 1", "lr_scale");
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Rows, Small_OptimizerGroups,
+    ::testing::Values(GroupRow{"FusedSGD", false, Optim::UpdateKernel::Fused},
+                      GroupRow{"SeparateSGD", false, Optim::UpdateKernel::Separate},
+                      GroupRow{"FusedAdamW", true, Optim::UpdateKernel::Fused},
+                      GroupRow{"SeparateAdamW", true, Optim::UpdateKernel::Separate}),
+    [](const ::testing::TestParamInfo<GroupRow>& info) { return info.param.name; });
+
+/** @brief Tests that a slot that names a group the optimizer does not have is refused. */
+TEST_P(Small_ParameterDecayType, ASlotOfAGroupThatDoesNotExistIsRefused)
+{
+    std::vector<Optim::ParameterSlot> slots = make_slots();
+    slots[1].group_id = 2;
+
+    SA_EXPECT_FAILURE(
+        Optim::make_optimizer(backend, GetParam(), std::move(slots),
+                              SushiAI::Test::require_value(Config::parse_json("{}", "<test>")),
+                              "optimizer", std::vector<Optim::ParameterGroup>(2)),
+        StatusCode::InvalidDescription, "'bias'", "group 2", "2 group(s)");
+}
+
+/** @brief Tests that the groups given to the registry reach the optimizer it builds. */
+TEST_P(Small_ParameterDecayType, TheGroupsGivenToTheRegistryReachTheOptimizer)
+{
+    std::vector<Optim::ParameterGroup> groups(2);
+    groups[1].lr_scale = 0.25;
+
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<Optim::Optimizer> optimizer,
+        Optim::make_optimizer(backend, GetParam(), make_slots(),
+                              SushiAI::Test::require_value(Config::parse_json("{}", "<test>")),
+                              "optimizer", std::move(groups)));
+
+    ASSERT_EQ(optimizer->groups().size(), 2u);
+    EXPECT_EQ(optimizer->groups()[1].lr_scale, 0.25);
+}
+
+/** @brief Tests that an optimizer starts with an empty chain. */
+TEST_F(Small_OptimizerTransforms, AnOptimizerStartsWithAnEmptyChain)
+{
+    const std::unique_ptr<Optim::SGD> optimizer = plain_sgd();
+
+    EXPECT_EQ(optimizer->gradient_transforms().size(), 0u);
+}
+
+/** @brief Tests that the transforms rewrite the gradient before the update reads it. */
+TEST_F(Small_OptimizerTransforms, TheTransformsRewriteTheGradientBeforeTheUpdate)
+{
+    const std::unique_ptr<Optim::SGD> optimizer = plain_sgd();
+    write_weight_gradient(*optimizer, {4.0, K_NAN, -4.0});
+    SA_ASSERT_OK_AND_ASSIGN(
+        std::unique_ptr<Optim::ClipByValue> clip,
+        Optim::ClipByValue::make(backend.engine(), slots_of(*optimizer), 2.0));
+
+    SA_EXPECT_OK(optimizer->add_gradient_transform(zero_over(*optimizer)));
+    SA_EXPECT_OK(optimizer->add_gradient_transform(std::move(clip)));
+    const Updated updated = updated_by_one_step(*optimizer);
+
+    EXPECT_EQ(updated.weight, (std::vector<double>{1.0, 2.0, 3.0}));
+    EXPECT_EQ(updated.bias, each(K_START));
+    EXPECT_EQ(optimizer->gradient_transforms().size(), 2u);
+}
+
+/** @brief Tests that a separate kernel takes a transform that rewrites the gradient. */
+TEST_F(Small_OptimizerTransforms, ASeparateKernelTakesATransformThatRewritesTheGradient)
+{
+    const std::unique_ptr<Optim::SGD> optimizer = plain_sgd(Optim::UpdateKernel::Separate);
+    write_weight_gradient(*optimizer, {4.0, K_NAN, -4.0});
+
+    SA_EXPECT_OK(optimizer->add_gradient_transform(zero_over(*optimizer)));
+
+    EXPECT_EQ(updated_by_one_step(*optimizer).weight, (std::vector<double>{0.0, 2.0, 4.0}));
+}
+
+/** @brief Tests that a global-norm clip added as a transform scales the update. */
+TEST_F(Small_OptimizerTransforms, AGlobalNormClipAddedAsATransformScalesTheUpdate)
+{
+    const std::unique_ptr<Optim::SGD> optimizer = plain_sgd();
+    write_weight_gradient(*optimizer, {3.0, 4.0, 0.0});
+    SA_ASSERT_OK_AND_ASSIGN(
+        std::unique_ptr<Optim::ClipByGlobalNorm> clip,
+        Optim::ClipByGlobalNorm::make(backend.engine(), slots_of(*optimizer), 2.5));
+
+    SA_EXPECT_OK(optimizer->add_gradient_transform(std::move(clip)));
+
+    EXPECT_EQ(updated_by_one_step(*optimizer).weight, (std::vector<double>{1.25, 1.0, 2.0}));
+    EXPECT_EQ(optimizer->gradient_clip(), nullptr);
+}
+
+/** @brief Tests that a separate kernel refuses a transform that scales the update. */
+TEST_F(Small_OptimizerTransforms, ASeparateKernelRefusesATransformThatScalesTheUpdate)
+{
+    const std::unique_ptr<Optim::SGD> optimizer = plain_sgd(Optim::UpdateKernel::Separate);
+    SA_ASSERT_OK_AND_ASSIGN(
+        std::unique_ptr<Optim::ClipByGlobalNorm> clip,
+        Optim::ClipByGlobalNorm::make(backend.engine(), slots_of(*optimizer), 2.5));
+
+    SA_EXPECT_FAILURE(optimizer->add_gradient_transform(std::move(clip)),
+                      StatusCode::InvalidDescription, "UpdateKernel::Fused");
+
+    EXPECT_EQ(optimizer->gradient_transforms().size(), 0u);
+}
+
+/** @brief Tests that a transform behind one that scales the update is refused. */
+TEST_F(Small_OptimizerTransforms, ATransformBehindOneThatScalesTheUpdateIsRefused)
+{
+    const std::unique_ptr<Optim::SGD> optimizer = plain_sgd();
+    SA_EXPECT_OK(optimizer->enable_gradient_clip(1.0));
+
+    SA_EXPECT_FAILURE(optimizer->add_gradient_transform(zero_over(*optimizer)),
+                      StatusCode::InvalidDescription,
+                      "'clip_by_global_norm' scales the update", "'zero_nans' cannot follow it");
+
+    EXPECT_EQ(optimizer->gradient_transforms().size(), 1u);
+}
+
+/** @brief Tests that a null transform is refused. */
+TEST_F(Small_OptimizerTransforms, ANullTransformIsRefused)
+{
+    const std::unique_ptr<Optim::SGD> optimizer = plain_sgd();
+
+    SA_EXPECT_FAILURE(optimizer->add_gradient_transform(nullptr),
+                      StatusCode::InvalidDescription, "no null gradient transform");
+}
+
+/** @brief Tests that a transform added to an update a compiled step recorded stops the process. */
+TEST_F(Medium_OptimizerTransformsFatal, ATransformAddedToACompiledStepIsFatal)
+{
+    const std::unique_ptr<Optim::SGD> optimizer = plain_sgd();
+    record_into_a_step(*optimizer);
+
+    SA_EXPECT_FATAL(
+        static_cast<void>(optimizer->add_gradient_transform(zero_over(*optimizer))),
+        "compiled step", "it is added first");
+}
+
+/** @brief Tests that a clip enabled on an update a compiled step recorded stops the process. */
+TEST_F(Medium_OptimizerTransformsFatal, AClipEnabledOnACompiledStepIsFatal)
+{
+    const std::unique_ptr<Optim::SGD> optimizer = plain_sgd();
+    record_into_a_step(*optimizer);
+
+    SA_EXPECT_FATAL(static_cast<void>(optimizer->enable_gradient_clip(1.0)), "compiled step",
+                    "it is enabled first");
 }

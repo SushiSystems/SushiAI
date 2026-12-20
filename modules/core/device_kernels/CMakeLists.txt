@@ -10,22 +10,38 @@ sushiai_add_module(
     TIER core
     STANDALONE
     SOURCES
+        source/accumulation_kernels.cpp
         source/adamw_kernels.cpp
+        source/adopt_kernels.cpp
+        source/agreement_mask_kernels.cpp
         source/elementwise_kernels.cpp
+        source/ema_kernels.cpp
         source/fused_kernels.cpp
         source/gradient_clip_kernels.cpp
+        source/gradient_transform_kernels.cpp
+        source/lion_kernels.cpp
         source/loss_kernels.cpp
         source/mask_kernels.cpp
+        source/muon_kernels.cpp
         source/norm_kernels.cpp
+        source/overflow_kernels.cpp
         source/sgd_kernels.cpp
     DEVICE_SOURCES
+        source/accumulation_kernels.cpp
         source/adamw_kernels.cpp
+        source/adopt_kernels.cpp
+        source/agreement_mask_kernels.cpp
         source/elementwise_kernels.cpp
+        source/ema_kernels.cpp
         source/fused_kernels.cpp
         source/gradient_clip_kernels.cpp
+        source/gradient_transform_kernels.cpp
+        source/lion_kernels.cpp
         source/loss_kernels.cpp
         source/mask_kernels.cpp
+        source/muon_kernels.cpp
         source/norm_kernels.cpp
+        source/overflow_kernels.cpp
         source/sgd_kernels.cpp
     EXTERNAL_PUBLIC
         SushiBLAS::sushiblas

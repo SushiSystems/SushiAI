@@ -54,8 +54,11 @@
 #include <SushiAI/train/extra_input_copy.hpp>
 #include <SushiAI/train/input_match.hpp>
 #include <SushiAI/train/leaf_writes.hpp>
+#include <SushiAI/train/micro_batch_step.hpp>
 #include <SushiAI/train/parameter_groups.hpp>
 #include <SushiAI/train/role_match.hpp>
+#include <SushiAI/train/training_step.hpp>
+#include <SushiAI/train/update_cycle.hpp>
 
 namespace SushiAI
 {
@@ -98,9 +101,9 @@ namespace SushiAI
              * @brief Materialises a zeroed gradient per parameter and pairs the two tensors.
              * @param backend Runs the fill of the zeroed gradients.
              * @pre @p pool holds the tensor of every parameter leaf of @p built.
-             * @return One slot per parameter, decaying by takes_weight_decay() of its role,
-             *         or InvalidDescription for a parameter no gradient reaches, or the
-             *         pool's failure.
+             * @return One slot per parameter, with the shape of its value and decaying by
+             *         takes_weight_decay() of its role, or InvalidDescription for a parameter
+             *         no gradient reaches, or the pool's failure.
              */
             [[nodiscard]] Result<std::vector<Optim::ParameterSlot>> pair_with_gradients(
                 ExecutionBackend& backend, const TrainingGraph& built, Graph::TensorPool& pool)
@@ -134,6 +137,9 @@ namespace SushiAI
                             binding.name, pool.tensor(binding.value), gradient,
                             takes_weight_decay(binding.role),
                         });
+                        slots.back().original_shape = built.graph.value(binding.value).shape;
+                        slots.back().unit_axis =
+                            unit_axis_of(binding.layout, slots.back().original_shape.rank());
                         return Status();
                     }));
                 }
@@ -239,6 +245,47 @@ namespace SushiAI
             }
         } // namespace
 
+        namespace
+        {
+            /**
+             * @brief Builds the step of a trainer: one update per batch, or one over several.
+             * @return The step; InvalidDescription for several batches per update beside a
+             *         placement other than InPlan; or what the step's make() refuses.
+             */
+            [[nodiscard]] Result<std::unique_ptr<BatchStep>> make_batch_step(
+                ExecutionBackend& backend, const Graph::Graph& graph, Graph::TensorPool& pool,
+                Optim::Optimizer& optimizer, std::vector<BufferUpdateSlot> updates,
+                const TrainerOptions& options)
+            {
+                if (options.accumulation_steps == 1)
+                {
+                    TrainingStepOptions step_options;
+                    step_options.optimizer_placement = options.optimizer_placement;
+                    step_options.fusion_selector = options.fusion_selector;
+                    step_options.after_update = options.after_update;
+                    SA_TRY_ASSIGN(std::unique_ptr<TrainingStep> step,
+                                  TrainingStep::make(backend, graph, pool, optimizer,
+                                                     std::move(updates), step_options));
+                    return std::unique_ptr<BatchStep>(std::move(step));
+                }
+
+                SA_FAIL_IF(options.optimizer_placement != OptimizerPlacement::InPlan,
+                           StatusCode::InvalidDescription,
+                           "TrainerOptions::accumulation_steps of {} compiles the update as a "
+                           "plan of its own, so the options must ask for "
+                           "OptimizerPlacement::InPlan",
+                           options.accumulation_steps);
+
+                MicroBatchStepOptions step_options;
+                step_options.fusion_selector = options.fusion_selector;
+                step_options.after_update = options.after_update;
+                SA_TRY_ASSIGN(std::unique_ptr<MicroBatchStep> step,
+                              MicroBatchStep::make(backend, graph, pool, optimizer,
+                                                   std::move(updates), step_options));
+                return std::unique_ptr<BatchStep>(std::move(step));
+            }
+        } // namespace
+
         Result<std::unique_ptr<Trainer>> Trainer::make(ExecutionBackend& backend,
                                                        const TrainingGraph& built,
                                                        Graph::TensorPool& pool,
@@ -284,14 +331,12 @@ namespace SushiAI
                           describe_input_leaf(graph.value(binding.inputs)));
 
             SA_TRY(verify_precision(graph, options));
+            SA_TRY(SA_ANNOTATE(check_batches_per_update(options.accumulation_steps),
+                               "TrainerOptions::accumulation_steps"));
 
-            TrainingStepOptions step_options;
-            step_options.optimizer_placement = options.optimizer_placement;
-            step_options.fusion_selector = options.fusion_selector;
-
-            SA_TRY_ASSIGN(std::unique_ptr<TrainingStep> step,
-                          TrainingStep::make(backend, graph, pool, optimizer, std::move(updates),
-                                             step_options));
+            SA_TRY_ASSIGN(std::unique_ptr<BatchStep> step,
+                          make_batch_step(backend, graph, pool, optimizer, std::move(updates),
+                                          options));
 
             // The compilation above materialised every value the step writes.
             for (const NN::ModelOutputs::Entry& entry : binding.outputs.all())
@@ -329,7 +374,7 @@ namespace SushiAI
 
         Trainer::Trainer(ExecutionBackend& backend, Graph::TensorPool& pool, Binding binding,
                          const Objective& objective, TrainerOptions options,
-                         std::unique_ptr<TrainingStep> step, int64_t rows,
+                         std::unique_ptr<BatchStep> step, int64_t rows,
                          const Data::InputDescription& input,
                          std::vector<StepOutput> outputs,
                          std::vector<StepOutput> values) noexcept
@@ -355,6 +400,14 @@ namespace SushiAI
                         value.status().message());
 
             return value.value().front();
+        }
+
+        Status Trainer::apply_update() noexcept
+        {
+            SA_ZONE("device", "update");
+            return SA_ANNOTATE(step_->update(),
+                               "a trainer made with TrainerOptions::accumulation_steps of {}",
+                               options_.accumulation_steps);
         }
 
         Result<StepMetrics> Trainer::run_step(const Data::Batch& batch) noexcept
@@ -386,7 +439,7 @@ namespace SushiAI
                 }));
             }
 
-            // The step replays the plan and steps a per-step optimizer itself.
+            // The step replays the plan, and steps a per-step optimizer or sums the gradients.
             {
                 SA_ZONE("device", "run");
                 SA_TRY(step_->run());
@@ -434,6 +487,7 @@ namespace SushiAI
 
             // One Batch for the run, so a dataset that builds its batches reuses the tensors.
             Data::Batch batch;
+            UpdateCycle cycle(options_.accumulation_steps);
             bool first = true;
             for (int64_t epoch = first_epoch; epoch < options_.epochs; ++epoch)
             {
@@ -446,6 +500,11 @@ namespace SushiAI
                         SA_TRY(dataset.read(index, batch));
                     }
                     SA_TRY_ASSIGN(const StepMetrics metrics, run_step(batch));
+
+                    // A step of one batch per update applies it in the replay above.
+                    const bool closes = cycle.closes_update(index + 1 == dataset.batch_count());
+                    if (closes && step_->pending() != 0)
+                        SA_TRY(apply_update());
 
                     if (first)
                     {

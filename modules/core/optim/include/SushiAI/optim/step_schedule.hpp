@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 #include <SushiAI/failure/status.hpp>
 
@@ -68,6 +69,9 @@ namespace SushiAI
              *      or lists of different lengths are fatal.
              */
             [[nodiscard]] double rate_at(std::int64_t iteration) const noexcept;
+
+            /** @brief Returns the line a run prints for this schedule. */
+            [[nodiscard]] std::string describe() const noexcept;
         };
 
         /**

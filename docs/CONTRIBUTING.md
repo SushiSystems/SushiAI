@@ -319,9 +319,10 @@ doubled, so the compiler lists what is left.
    Source: not compiled
 
    `graph/lowering/all.hpp` fails the build when an identity has no row, two rows, or a row
-   and a place in `K_UNLOWERED`. `K_UNLOWERED` lists the six operations no node carries (the two optimizer updates, the
-   clip scale, the batch-statistics update and the two layer-norm sub-task ids), so a graph
-   operation takes a row there, never a place.
+   and a place in `K_UNLOWERED`. `K_UNLOWERED` lists the three sub-tasks of a node's row that no
+   node carries (the batch-statistics update and the two layer-norm sub-task ids), and an
+   identity declared with `Ops::step_op` is a task a training step records beside the graph. A
+   graph operation is neither, so it takes a row.
 
 5. **Test.** Add a unit test of the shape rule to the test file of the header the rule lives
    in, and one `Integration_` case per row that runs the operation through a compiled step.

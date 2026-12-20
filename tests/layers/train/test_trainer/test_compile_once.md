@@ -33,6 +33,15 @@ see a recompile hidden inside fit(). Six explicit calls of `fit_once` each expec
 of one in the report and in the trainer, and the steps they ran add up to 6 times the batches. This
 file is the one home of the promise; the copy in `test_convergence.cpp` is deleted.
 
+## ACompositeOfMuonAndAdamWUpdatesBothPartsInOneCompiledStep
+
+`make_optimizer` builds the composite a file states: a `muon` part for the slots of rank 2, the two
+weights of the classifier, and an `adamw` part for the two biases. Two calls of `fit_once` run
+eight steps with a compile count of one, the optimizer counts eight steps, and the first weight and
+the first bias both differ from their values before the fit. `first_of_rank` reads the first
+parameter of a rank. That the composite equals its parts run apart is
+`tests/core/optim/test_composite_optimizer.cpp`'s.
+
 ## EveryReplayDispatchesRatherThanReportingCompleteImmediately
 
 This test looks at a replay that dispatches nothing from the outside. Such a run() returns

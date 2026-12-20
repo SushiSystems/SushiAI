@@ -33,9 +33,11 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <vector>
 #include <gtest/gtest.h>
 #include <SushiAI/classifier_objective/classifier_objective.hpp>
+#include <SushiAI/config/value.hpp>
 #include <SushiAI/data/dataset.hpp>
 #include <SushiAI/engine_fixture/engine_test.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
@@ -48,7 +50,9 @@
 #include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/optim/adamw.hpp>
 #include <SushiAI/optim/optimizer.hpp>
+#include <SushiAI/optim/optimizer_registry.hpp>
 #include <SushiAI/optim/sgd.hpp>
+#include <SushiAI/optim/slot_router.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/tensor_values/tensor_values.hpp>
 #include <SushiAI/train/trainer.hpp>
@@ -157,6 +161,27 @@ namespace
             std::vector<Optim::ParameterSlot> slots;   /**< @brief Pairs parameters and gradients. */
             bool ready = false;                        /**< @brief Holds whether prepare() ended. */
     };
+
+    /** @brief Holds a composite of Muon on the weights and AdamW on the biases, as a file. */
+    constexpr std::string_view K_MUON_AND_ADAMW = R"({
+        "parts": [
+            {"min_rank": 2, "optimizer": {"type": "muon", "learning_rate": 0.02}},
+            {"optimizer": {"type": "adamw", "learning_rate": 0.001}}
+        ]
+    })";
+
+    /** @brief Returns the values of the first parameter of @p slots whose rank is @p rank. */
+    std::vector<double> first_of_rank(const std::vector<Optim::ParameterSlot>& slots,
+                                      std::int32_t rank)
+    {
+        for (const Optim::ParameterSlot& slot : slots)
+        {
+            if (Optim::slot_layer_rank(slot) == rank)
+                return SaTest::read_tensor(slot.parameter);
+        }
+
+        return {};
+    }
 
     Data::SyntheticOptions make_data_options()
     {
@@ -267,6 +292,43 @@ TEST_F(Medium_CompileOnce, ManyFitCallsCompileTheStepExactlyOnce)
 
     EXPECT_EQ(steps, static_cast<std::size_t>(6 * K_BATCHES));
     EXPECT_EQ(trainer->step_count(), steps);
+}
+
+/**
+ * @brief Tests that a composite of Muon and AdamW updates both of its parts inside the one
+ *        compiled step.
+ * @see tests/layers/train/README.md
+ */
+TEST_F(Medium_CompileOnce, ACompositeOfMuonAndAdamWUpdatesBothPartsInOneCompiledStep)
+{
+    prepare();
+    ASSERT_TRUE(ready);
+    SA_ASSERT_OK_AND_ASSIGN(const Config::Value attributes,
+                            Config::parse_json(K_MUON_AND_ADAMW, "<test>"));
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<Optim::Optimizer> optimizer,
+        Optim::make_optimizer(backend(), "composite", slots, attributes, "optimizer"));
+    Train::TrainerOptions options;
+    options.epochs = 1;
+    const auto objective = SaTest::classifier_objective(built);
+    SA_ASSERT_OK_AND_ASSIGN(auto trainer,
+                            Train::Trainer::make(backend(), built, *pool, objective,
+                                                 *optimizer, options));
+    SA_ASSERT_OK_AND_ASSIGN(auto dataset,
+                            Data::SyntheticClassification::make(backend(), make_data_options()));
+    const std::vector<double> weight = first_of_rank(slots, 2);
+    const std::vector<double> bias = first_of_rank(slots, 1);
+    ASSERT_FALSE(weight.empty());
+    ASSERT_FALSE(bias.empty());
+
+    std::size_t steps = 0;
+    fit_once(*trainer, *dataset, steps);
+    fit_once(*trainer, *dataset, steps);
+
+    EXPECT_EQ(steps, static_cast<std::size_t>(2 * K_BATCHES));
+    EXPECT_EQ(optimizer->step_count(), steps);
+    EXPECT_NE(first_of_rank(slots, 2), weight);
+    EXPECT_NE(first_of_rank(slots, 1), bias);
 }
 
 /**

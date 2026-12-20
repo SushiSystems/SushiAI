@@ -210,7 +210,7 @@ inside the runtime is tolerated; a per-round leak is not.
 
 CV-7 keeps a BatchNorm's running statistics out of the IR. They are recorded into the training step
 beside the graph, the same way `modules/core/optim/source/` emits K_SGD_UPDATE and K_ADAMW_UPDATE
-directly. K_BATCHNORM_UPDATE_STATS is therefore one of the three identities listed in `K_UNLOWERED`
+directly. K_BATCHNORM_UPDATE_STATS is therefore one of the ten identities listed in `K_UNLOWERED`
 (`modules/core/graph/include/SushiAI/graph/lowering/unlowered.hpp`), and it has no row in
 `K_LOWERINGS`. That is deliberate.
 

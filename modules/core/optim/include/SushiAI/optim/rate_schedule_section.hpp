@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <memory>
 #include <SushiAI/config/value.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/optim/rate_schedule.hpp>
@@ -39,18 +40,18 @@ namespace SushiAI
     {
         /**
          * @brief Reads the schedule section of a training file by the "type" it states.
-         * @param section The "schedule" object; one that states no "type" is read as "step".
-         * @return The schedule; InvalidDescription for a section that is no object, a "type"
-         *         that is no string or that no schedule has, naming every type there is; or
-         *         what the reader of that type refuses.
+         * @param section The "schedule" object; one that states no "type" is read as
+         *        K_DEFAULT_SCHEDULE_TYPE.
+         * @return The schedule, never null; InvalidDescription for a section that is no
+         *         object, a "type" that is no string or that K_SCHEDULE_REGISTRY has no row
+         *         for, naming every type there is; or what the reader of that type refuses.
          */
-        [[nodiscard]] Result<RateSchedule> read_rate_schedule_section(
+        [[nodiscard]] Result<std::unique_ptr<RateSchedule>> read_rate_schedule_section(
             const Config::Value& section) noexcept;
 
         /**
          * @brief Writes @p schedule as the schedule section of a training file.
-         * @return The "schedule" object with the "type" of the schedule held and every key,
-         *         or what the writer of that type refuses.
+         * @return What RateSchedule::to_config returns.
          */
         [[nodiscard]] Result<Config::Value> write_rate_schedule_section(
             const RateSchedule& schedule) noexcept;

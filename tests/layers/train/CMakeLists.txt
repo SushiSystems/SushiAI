@@ -15,14 +15,20 @@ endif()
 
 sushiai_add_test_program(OWNER train
     SOURCES
+        compile_sweep_step.cpp
         compile_training_graph.cpp
         test_batch_role.cpp
+        test_batch_step.cpp
         test_binary_confusion.cpp
         test_binary_cross_entropy_objective.cpp
         test_buffer_update_recorder.cpp
+        test_checkpoint_policy.cpp
+        test_csv_metric_sink.cpp
         test_decision_threshold.cpp
         test_dense_losses.cpp
         test_dense_targets.cpp
+        test_early_stopping.cpp
+        test_ema_slots.cpp
         test_evaluation_step.cpp
         test_extra_input_copy.cpp
         test_extra_inputs.cpp
@@ -30,23 +36,45 @@ sushiai_add_test_program(OWNER train
         test_host_values.cpp
         test_in_memory_objective.cpp
         test_input_match.cpp
+        test_jsonl_metric_sink.cpp
         test_kept_rows.cpp
+        test_layer_decay_assigner.cpp
         test_leaf_writes.cpp
+        test_lifecycle_sections.cpp
+        test_loss_curve.cpp
         test_loss_trace.cpp
+        test_lr_finder.cpp
         test_mean_squared_error_objective.cpp
+        test_metric_goal.cpp
+        test_metric_mean.cpp
+        test_metric_sink.cpp
+        test_metric_sink_registry.cpp
         test_metrics.cpp
+        test_micro_batch_step.cpp
         test_multi_label_objective.cpp
+        test_mup_assigner.cpp
         test_objective.cpp
         test_objective_context.cpp
         test_objective_output.cpp
         test_objective_registry.cpp
         test_one_hot.cpp
+        test_parameter_group_assigner.cpp
+        test_parameter_group_registry.cpp
         test_parameter_groups.cpp
+        test_pattern_group_assigner.cpp
+        test_rate_sweep.cpp
+        test_role_group_assigner.cpp
         test_role_match.cpp
         test_row_mask.cpp
+        test_run_monitor.cpp
+        test_run_state_snapshot.cpp
+        test_spike_guard.cpp
         test_step_view.cpp
         test_steps.cpp
         test_sum_objective.cpp
+        test_tensor_snapshot.cpp
+        test_trainer/test_accumulation.cpp
+        test_trainer/test_after_update.cpp
         test_trainer/test_compile_once.cpp
         test_trainer/test_convergence.cpp
         test_trainer/test_dense_objectives.cpp
@@ -61,7 +89,11 @@ sushiai_add_test_program(OWNER train
         test_trainer/test_resilience.cpp
         test_trainer/test_static_memory.cpp
         test_trainer/test_unwritten_leaf.cpp
+        test_trainer_sweep_step.cpp
         test_training_step.cpp
+        test_update_cycle.cpp
+        test_validation_runner.cpp
+        test_watched_metric.cpp
         ${SUSHIAI_TRAIN_TEST_PROFILED}
     DEPENDS
         classifier_objective

@@ -168,9 +168,7 @@ optimizer's step count stays 0.
 
 ### OptionsARunCannotUseAreRefused
 
-The run fails with `InvalidDescription` for 0 epochs ("at least one epoch", "0") and for a
-schedule of two steps and one scale ("2 steps", "1 scales"). The optimizer's step count stays
-0.
+The run fails for 0 epochs. The optimizer's step count and the step's run count stay 0.
 
 ### ARunStartsAtTheEpochAndTheBatchItsOptionsState
 
@@ -650,9 +648,6 @@ A first batch of 3 over 3 batches is `Incompatible` naming "batch 3" and "3 batc
 A stub of 3 images per batch is `Incompatible`; the message contains "batch of 3" and
 "heads were declared for 2".
 
-### AnInvalidScheduleIsRefused
-
-A step schedule of 2 steps and 1 scale is `InvalidDescription` naming "2 steps" and "1 scales".
 
 ### ADatasetWithoutTheBoxesRoleIsRefused
 

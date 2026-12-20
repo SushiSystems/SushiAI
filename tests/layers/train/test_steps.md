@@ -85,6 +85,12 @@ The training graph of the two-layer MLP lists four parameters with the roles `We
 in `tests/layers/train/test_parameter_groups.cpp`, and a default `ParameterBinding` role is a
 default value.
 
+## ATrainingGraphListsEveryParameterWithItsLayout
+
+A `DepthwiseConv2d` of one tap per channel, `Flatten` and `Linear` over [4, 2, 2, 3] lists three
+parameters: the depthwise kernel with the layout `DepthwiseKernelLast`, then the classifier's
+weight and bias with `Plain`.
+
 ## ABatchNormModelYieldsTwoUpdates
 
 A `BatchNorm2d`, `Flatten` and `Linear` model over [4, 2, 2, 3] yields two buffer updates.

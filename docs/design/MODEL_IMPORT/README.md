@@ -1,8 +1,8 @@
 # Model import
 
-**Status:** Open — phases 1 to 3 and 5 to 9 built, phases 4 and 10 building, phases 11 to 13 planned
+**Status:** Open — phases 1-13 to be verified
 **About:** How a model of another framework enters SushiAI once, through one door, and is trained and run afterwards from SushiAI's own files; and how a SushiAI model leaves as another framework's files.
-**Modules:** modules/layers/io, modules/layers/interchange, modules/vision/importers
+**Modules:** modules/layers/io, modules/layers/interchange, modules/core/config, modules/vision/importers, modules/vision/exporters
 
 ## Problem
 
@@ -258,9 +258,9 @@ a parity suite compares them, as the Darknet suites do. No YOLOX source enters t
 | 8 | `ProtobufText`, the Caffe importer. Proven by: A Caffe model's outputs against a dump of a Caffe run | built |
 | 9 | `NpyReader` and `.npz`; Ultralytics `.pt`, which pickles module objects and widens the accepted names. Proven by: The YOLO26 fixture read from its `.pt` | built |
 | 10 | The export door and the weight writers: sushiai export weights to safetensors and PyTorch | building |
-| 11 | The ONNX exporter | planned |
-| 12 | The Caffe exporter | planned |
-| 13 | The Darknet exporter | planned |
+| 11 | The ONNX exporter | building |
+| 12 | The Caffe exporter | building |
+| 13 | The Darknet exporter | building |
 
 [ULTRALYTICS.md](ULTRALYTICS.md) holds the design of the `.pt` part of phase 9 and the readers of
 phase 5 it pulled forward. [EXPORT.md](EXPORT.md) holds the export design of phases 10 to 13.

@@ -200,7 +200,7 @@ or a box against the image; `AnchorTrainingStep::run` and `validate_head_truth` 
 | `tests/vision/training/test_anchor_training_loop.cpp` | The rate of each update over two epochs, a run without a schedule, a run that starts at a later epoch and batch, the run count of both passes restored once, the refusals, a callback that throws |
 | `tests/vision/training/test_truth_from_roles.cpp` | The three descriptions, the copy with a tolerance of zero, the storage kept between batches, the refusals |
 | `tests/vision/training/test_detection_truth_check.cpp` | The batch, row count and array sizes of a truth, a label outside the classes by row and holder, a padding row left unchecked |
-| `tests/vision/training/test_detection_run_check.cpp` | The epochs, the first batch, the batch size, the schedule and the roles of a run, and the plan copied from loop options. Reads no batch |
+| `tests/vision/training/test_detection_run_check.cpp` | The epochs, the first batch, the batch size and the roles of a run, and the plan copied from loop options. Reads no batch |
 | `tests/vision/training/test_run_progress.cpp` | An empty callback, one call with the progress, a throw returned as a failure |
 | `tests/vision/training/test_pixel_targets.cpp` | The label check, the indices and weights of the cross entropy, the five Dice leaves, a mask with no kept pixel, the refusals and that a refused fill writes nothing. Needs an engine |
 | `tests/vision/training/test_pixel_cross_entropy_objective.cpp`, `test_dice_objective.cpp`, `test_pixel_extents.cpp` | What `make` keeps and refuses, that 54 and 55 images of 512 by 512 over 150 classes are both accepted, the leaves, the nodes of both losses, both factories and what they refuse |
@@ -245,8 +245,8 @@ every objective that a batch alone can feed: `Trainer::run_step` asks the object
 leaves and reads a loss tensor, while an anchor update runs two passes and takes a
 `GroundTruthBatch`.
 
-Before the first update it checks the epochs, the batch count, the batch size against the
-heads, and the schedule, then matches the roles of `describe_truth_roles` once, with the slot
+Before the first update it checks the epochs, the batch count and the batch size against the
+heads, then matches the roles of `describe_truth_roles` once, with the slot
 count the dataset's `boxes` role states. For each batch it calls `Dataset::read`,
 `truth_from_roles`, `Optim::apply_step_schedule` when `options.schedule` is set, and
 `AnchorTrainingStep::run`, then hands an `AnchorProgress` to `options.on_update` and then to

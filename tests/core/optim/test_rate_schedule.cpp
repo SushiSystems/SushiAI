@@ -21,26 +21,27 @@
 /* permissions and limitations under the License.                         */
 /**************************************************************************/
 
-
 /**
  * @file test_rate_schedule.cpp
- * @brief Tests that a schedule section is read by the type it states, and written back.
+ * @brief Tests the schedule of a run: read by its type, asked for a rate and written back.
  * @author Mustafa Garip
  */
 
-#include <optional>
+#include <memory>
+#include <string>
 #include <string_view>
-#include <variant>
 #include <gtest/gtest.h>
 #include <SushiAI/config/value.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/optim/cosine_schedule.hpp>
+#include <SushiAI/optim/cosine_schedule_section.hpp>
 #include <SushiAI/optim/rate_schedule.hpp>
 #include <SushiAI/optim/rate_schedule_section.hpp>
 #include <SushiAI/optim/run_schedule.hpp>
 #include <SushiAI/optim/step_schedule.hpp>
+#include <SushiAI/optim/step_schedule_section.hpp>
 
 namespace
 {
@@ -48,11 +49,15 @@ namespace
     using SushiAI::StatusCode;
     using SushiAI::Config::Value;
     using SushiAI::Optim::CosineSchedule;
+    using SushiAI::Optim::make_rate_schedule;
     using SushiAI::Optim::RateSchedule;
     using SushiAI::Optim::read_rate_schedule;
     using SushiAI::Optim::read_rate_schedule_section;
     using SushiAI::Optim::StepSchedule;
     using SushiAI::Optim::write_rate_schedule_section;
+
+    /** @brief Names the schedule a reader returns. */
+    using Held = std::unique_ptr<RateSchedule>;
 
     /** @brief Holds a step section with a rate and one step. */
     constexpr std::string_view K_STEP_SECTION = R"({
@@ -81,34 +86,34 @@ namespace
 /** @brief Tests that "step" and "cosine" each read as the schedule of that type. */
 TEST(Small_RateSchedule, ASectionIsReadByTheTypeItStates)
 {
-    SA_ASSERT_OK_AND_ASSIGN(const RateSchedule step,
+    SA_ASSERT_OK_AND_ASSIGN(const Held step,
                             read_rate_schedule_section(section_from(K_STEP_SECTION)));
-    SA_ASSERT_OK_AND_ASSIGN(const RateSchedule cosine,
+    SA_ASSERT_OK_AND_ASSIGN(const Held cosine,
                             read_rate_schedule_section(section_from(K_COSINE_SECTION)));
 
-    ASSERT_TRUE(std::holds_alternative<StepSchedule>(step));
-    ASSERT_TRUE(std::holds_alternative<CosineSchedule>(cosine));
-    EXPECT_EQ(std::get<StepSchedule>(step).base_rate, 0.5);
-    EXPECT_EQ(std::get<CosineSchedule>(cosine).total_iterations, 10);
-    EXPECT_EQ(std::get<CosineSchedule>(cosine).final_rate, 0.125);
+    ASSERT_NE(step, nullptr);
+    ASSERT_NE(cosine, nullptr);
+    EXPECT_EQ(step->type_name(), "step");
+    EXPECT_EQ(cosine->type_name(), "cosine");
 }
 
 /** @brief Tests that a section that states no type is read as a step schedule. */
 TEST(Small_RateSchedule, ASectionWithoutATypeIsAStepSchedule)
 {
     SA_ASSERT_OK_AND_ASSIGN(
-        const RateSchedule read,
-        read_rate_schedule_section(section_from(R"({"base_rate": 0.5})")));
+        const Held read, read_rate_schedule_section(section_from(R"({"base_rate": 0.5})")));
 
-    EXPECT_TRUE(std::holds_alternative<StepSchedule>(read));
+    ASSERT_NE(read, nullptr);
+    EXPECT_EQ(read->type_name(), "step");
 }
 
 /** @brief Tests that a type no schedule has is refused with every type there is. */
 TEST(Small_RateSchedule, AnUnknownTypeIsRefusedWithTheTypesThereAre)
 {
     SA_EXPECT_FAILURE(
-        read_rate_schedule_section(section_from(R"({"type": "linear", "base_rate": 0.5})")),
-        StatusCode::InvalidDescription, "schedule 'type' is 'linear'", "'step'", "'cosine'");
+        read_rate_schedule_section(section_from(R"({"type": "staircase", "base_rate": 0.5})")),
+        StatusCode::InvalidDescription, "schedule 'type' is 'staircase'", "'step'", "'cosine'",
+        "'wsd'", "'one_cycle'", "'cosine_restarts'", "'linear'", "'inverse_sqrt'");
     SA_EXPECT_FAILURE(read_rate_schedule_section(section_from(R"({"type": 3})")),
                       StatusCode::InvalidDescription, "schedule 'type' must be a string");
     SA_EXPECT_FAILURE(read_rate_schedule_section(section_from("7")),
@@ -126,49 +131,49 @@ TEST(Small_RateSchedule, AKeyOfAnotherTypeIsRefused)
         StatusCode::InvalidDescription, "states the key 'final_rate'");
 }
 
-/** @brief Tests that the rate and the base rate of a held schedule are that schedule's. */
-TEST(Small_RateSchedule, TheRateIsThatOfTheScheduleHeld)
+/** @brief Tests that the rate and the base rate of a schedule are those of its curve. */
+TEST(Small_RateSchedule, TheRateIsThatOfTheCurveRead)
 {
-    SA_ASSERT_OK_AND_ASSIGN(const RateSchedule step,
+    SA_ASSERT_OK_AND_ASSIGN(const Held step,
                             read_rate_schedule_section(section_from(K_STEP_SECTION)));
-    SA_ASSERT_OK_AND_ASSIGN(const RateSchedule cosine,
+    SA_ASSERT_OK_AND_ASSIGN(const Held cosine,
                             read_rate_schedule_section(section_from(K_COSINE_SECTION)));
 
-    EXPECT_EQ(SushiAI::Optim::rate_at(step, 2), 0.5);
-    EXPECT_EQ(SushiAI::Optim::rate_at(step, 3), 0.25);
-    EXPECT_EQ(SushiAI::Optim::rate_at(cosine, 1), 0.125);
-    EXPECT_EQ(SushiAI::Optim::rate_at(cosine, 10), 0.125);
-    EXPECT_EQ(SushiAI::Optim::base_rate_of(step), 0.5);
-    EXPECT_EQ(SushiAI::Optim::base_rate_of(cosine), 0.25);
+    EXPECT_EQ(step->rate_at(2), 0.5);
+    EXPECT_EQ(step->rate_at(3), 0.25);
+    EXPECT_EQ(cosine->rate_at(1), 0.125);
+    EXPECT_EQ(cosine->rate_at(10), 0.125);
+    EXPECT_EQ(step->base_rate(), 0.5);
+    EXPECT_EQ(cosine->base_rate(), 0.25);
 }
 
-/** @brief Tests that a written section states the type of the schedule held and reads back. */
+/** @brief Tests that a written section states the type of the schedule and reads back. */
 TEST(Small_RateSchedule, AWrittenSectionStatesItsTypeAndReadsBack)
 {
-    SA_ASSERT_OK_AND_ASSIGN(const RateSchedule cosine,
+    SA_ASSERT_OK_AND_ASSIGN(const Held cosine,
                             read_rate_schedule_section(section_from(K_COSINE_SECTION)));
-    SA_ASSERT_OK_AND_ASSIGN(const Value written, write_rate_schedule_section(cosine));
-    SA_ASSERT_OK_AND_ASSIGN(const RateSchedule read, read_rate_schedule_section(written));
+    SA_ASSERT_OK_AND_ASSIGN(const Value written, write_rate_schedule_section(*cosine));
+    SA_ASSERT_OK_AND_ASSIGN(const Held read, read_rate_schedule_section(written));
 
     EXPECT_EQ(require_value(require_value(written.at("type", "section")).as_string("type")),
               "cosine");
-    ASSERT_TRUE(std::holds_alternative<CosineSchedule>(read));
-    EXPECT_EQ(std::get<CosineSchedule>(read).warmup_iterations, 2);
+    EXPECT_EQ(read->type_name(), "cosine");
+    EXPECT_EQ(read->base_rate(), 0.25);
+    EXPECT_EQ(read->rate_at(1), 0.125);
 }
 
 /** @brief Tests that a run reads a cosine section as a cosine schedule. */
 TEST(Small_RateSchedule, ARunReadsACosineSection)
 {
     SA_ASSERT_OK_AND_ASSIGN(
-        const std::optional<RateSchedule> read,
-        read_rate_schedule(section_from(K_COSINE_SECTION), section_from("{}")));
+        const Held read, read_rate_schedule(section_from(K_COSINE_SECTION), section_from("{}")));
 
-    ASSERT_TRUE(read.has_value());
-    EXPECT_TRUE(std::holds_alternative<CosineSchedule>(*read));
+    ASSERT_NE(read, nullptr);
+    EXPECT_EQ(read->type_name(), "cosine");
 }
 
-/** @brief Tests that a held schedule is checked by the validation of its own type. */
-TEST(Small_RateSchedule, AHeldScheduleIsCheckedByItsOwnValidation)
+/** @brief Tests that a curve is checked by the validation of its own type before it is held. */
+TEST(Small_RateSchedule, ACurveIsCheckedByItsOwnValidationBeforeItIsHeld)
 {
     StepSchedule uneven;
     uneven.base_rate = 0.5;
@@ -178,7 +183,23 @@ TEST(Small_RateSchedule, AHeldScheduleIsCheckedByItsOwnValidation)
     cosine.base_rate = 0.5;
     cosine.total_iterations = 10;
 
-    SA_EXPECT_FAILURE(SushiAI::Optim::validate_rate_schedule(RateSchedule(uneven)),
-                      StatusCode::InvalidDescription, "2 steps", "1 scales");
-    SA_EXPECT_OK(SushiAI::Optim::validate_rate_schedule(RateSchedule(cosine)));
+    SA_EXPECT_FAILURE(make_rate_schedule(uneven), StatusCode::InvalidDescription, "2 steps",
+                      "1 scales");
+    SA_ASSERT_OK_AND_ASSIGN(const Held held, make_rate_schedule(cosine));
+    EXPECT_EQ(held->type_name(), "cosine");
+}
+
+/** @brief Tests that a schedule prints the line of its curve. */
+TEST(Small_RateSchedule, AScheduleDescribesItselfAsItsCurveDoes)
+{
+    StepSchedule step;
+    step.base_rate = 0.5;
+    step.warmup_iterations = 3;
+    step.steps = {7};
+    step.scales = {0.5};
+
+    SA_ASSERT_OK_AND_ASSIGN(const Held held, make_rate_schedule(step));
+
+    EXPECT_EQ(held->describe(), "scheduled from 0.5, 3 warm-up iterations, 1 steps");
+    EXPECT_EQ(held->describe(), step.describe());
 }

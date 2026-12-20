@@ -534,6 +534,111 @@ A version 5 file that states `work_sharing` returns `InvalidDescription` naming 
 A file that states `device_split` returns `Unsupported` naming `'device_split'` and
 `work_sharing`.
 
+### AFileWithoutTheGraphKeysHoldsNullValues
+
+A version 7 file without `precision`, `fusion` and `rematerialise` parses, and the three members
+of the spec are null.
+
+### AVersionSevenFileCarriesTheGraphKeysUnread
+
+A version 7 file states `precision` as an object, `fusion` as `false` and `rematerialise` as
+`"off"`. The spec holds an object with both of its keys, a boolean and a string: the parser
+checks none of them.
+
+### AVersionSevenFileCarriesTheParameterGroupsUnread
+
+A version 7 file states `parameter_groups` as an object of the type `llrd`. The spec holds that
+object with its `decay` key: the parser checks none of it.
+
+### AFileWithoutParameterGroupsHoldsANullValue
+
+A version 7 file without `parameter_groups` parses, and the member of the spec is null.
+
+### AVersionSevenFileStatesItsAccumulationSteps
+
+A version 7 file states `grad_accum_steps` as 4, and the spec holds 4.
+
+### AFileWithoutAccumulationStepsReadsOneBatchPerUpdate
+
+A version 7 file without `grad_accum_steps` parses, and the spec holds 1.
+
+### ZeroAccumulationStepsAreRefused
+
+`"grad_accum_steps": 0` returns `InvalidDescription` with "'grad_accum_steps' must be positive"
+and "it is 0".
+
+### AccumulationStepsThatAreNoWholeNumberAreRefused
+
+`"grad_accum_steps": 2.5` returns `InvalidDescription` naming the key.
+
+### AVersionSevenFileHoldsItsAverageUnread, AFileWithoutAnAverageHoldsANullValue
+
+A version 7 file that states `ema` as an object with a key no reader knows parses, and the spec
+holds the object with that key: this module reads none of it. A file without the key holds null.
+
+### TheFileOfTheAveragedWeightsIsResolvedLikeTheCheckpoint
+
+A file that states `checkpoint` as `out/model.sushi` and `averaged_weights` as
+`out/averaged.sushi` reads an `averaged_weights` named `averaged.sushi` in the folder of the
+checkpoint: both are resolved against the same folder.
+
+### AFileWithoutAveragedWeightsNamesNoFileForThem, AveragedWeightsWithoutAnAverageAreRefused
+
+A file with `ema` and no `averaged_weights` holds an empty path. `averaged_weights` without `ema`
+returns `InvalidDescription` naming `'averaged_weights'` and "no 'ema'".
+
+### AFileWithoutValidationHoldsNone, AValidationObjectReadsItsDataBlockAndItsDefaults
+
+A file without `validation` holds an empty optional. `{"data": {"type": "synthetic"}}` gives a data
+block of that type, an interval of 1 epoch and the trained weights.
+
+### AValidationObjectReadsItsIntervalAndItsWeights
+
+`"every_epochs": 3` and `"use_ema": true`, in a file with `ema`, read back as stated.
+
+### AValidationThatIsNoObjectIsRefused, AValidationWithoutADataBlockIsRefused
+
+A string in place of the object, and an object with no `data`, are `InvalidDescription` naming
+`'validation'`.
+
+### AValidationRefusesAKeyItDoesNotKnow, AValidationEveryZeroEpochsIsRefused
+
+The key `every` and an `every_epochs` of 0 are `InvalidDescription`; the second names the key and
+says it must be positive.
+
+### AValidationOfAveragedWeightsWithoutAnAverageIsRefused
+
+`"use_ema": true` in a file with no `ema` is `InvalidDescription` naming `'use_ema'` and
+"no 'ema'".
+
+### AVersionSevenFileHoldsTheLifecycleKeysUnread, AFileWithoutTheLifecycleKeysHoldsNullValues
+
+`early_stopping`, `checkpoint_policy`, `spike_guard` and `metric_sinks` each keep a member the
+parser does not know, which shows it does not read them; `layers/train` does. A file without the
+four holds a null value for each.
+
+### AFileWithoutSaveOnSignalDoesNotAskForIt, SaveOnSignalBesideACheckpointIsReadAsStated
+
+`TrainSpec::save_on_signal` is false in a file without the key and true in one that states
+`"save_on_signal": true` beside a `checkpoint`.
+
+### SaveOnSignalWithoutACheckpointIsRefused, AFalseSaveOnSignalNeedsNoCheckpoint
+
+`"save_on_signal": true` in a file with no `checkpoint` is `InvalidDescription` naming
+`'save_on_signal'` and "no 'checkpoint'": an interrupted run has no file to be written to. A
+false value asks for nothing and is read without a checkpoint.
+
+### ASaveOnSignalThatIsNoBooleanIsRefused
+
+`"save_on_signal": "yes"` is `InvalidDescription` naming the key.
+
+### Small_TrainConfigGraphKeys, AVersionSixFileRefusesTheKey
+
+One row per key of version 7: `precision`, `fusion`, `rematerialise`, `parameter_groups`,
+`grad_accum_steps`, `ema`, `averaged_weights`, `validation`, `early_stopping`,
+`checkpoint_policy`, `spike_guard`, `metric_sinks`, `save_on_signal`. A version 6 file that
+states it returns `InvalidDescription` naming the key.
+
 ## test_input_normalise.cpp and test_data_normalise.cpp
 
 The `normalise` object of a model's input and its hand-over to a data block, in

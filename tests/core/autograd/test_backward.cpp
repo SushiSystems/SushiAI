@@ -504,7 +504,6 @@ TEST(Small_Precision, OnlyTheProductAndWhatAGEMMFoldsIntoItNarrow)
         // GELU's x*x*x overflows fp16 at |x| ~ 40.3; see tests/core/autograd/README.md.
         Ops::K_GELU.id, Ops::K_GELU_BACKWARD.id, Ops::K_GEMM_BIAS_GELU.id,
         Ops::K_LEAF.id, Ops::K_CAST.id,
-        Ops::K_ADAMW_UPDATE.id, Ops::K_SGD_UPDATE.id, Ops::K_CLIP_SCALE.id,
         // The twenty-three spatial identities keep the default; see tests/core/autograd/README.md.
         Ops::K_RESHAPE.id, Ops::K_LAYOUT_CONVERT.id,
         // A permuting copy moves elements and keeps the operand's type.
@@ -551,8 +550,10 @@ TEST(Small_Precision, OnlyTheProductAndWhatAGEMMFoldsIntoItNarrow)
         EXPECT_FALSE(Graph::narrows_under_mixed_precision(op))
             << Ops::name_of(op) << " should stay in the graph's own precision";
 
-    // The two lists account for every identity; see tests/core/autograd/README.md.
-    EXPECT_EQ(sizeof(narrows) / sizeof(narrows[0]) + sizeof(stays) / sizeof(stays[0]),
+    // The two lists and the step operations account for every identity of K_ALL.
+    const SushiRuntime::span<const Ops::OpName> table(Ops::K_ALL.data(), Ops::K_ALL.size());
+    EXPECT_EQ(sizeof(narrows) / sizeof(narrows[0]) + sizeof(stays) / sizeof(stays[0])
+                  + Ops::count_beside_graph(table),
               Ops::K_ALL.size());
 }
 

@@ -433,11 +433,9 @@ Two honest notes:
   justified by theory and by deeper models, not by anything measurable in this
   repo. The honest way to *see* it work is `--loss-scale 16777216`, which
   overflows fp16 on purpose.
-- **The skip is currently per parameter, not per step.** A parameter whose own
-  gradient stayed finite still updates on an overflowed step, where PyTorch
-  would take no step at all. Nothing unsafe happens: no infinity or NaN reaches
-  a parameter or a moment, and that is asserted bit-for-bit, but it differs,
-  which is why the report says "overflowed" rather than "skipped".
+- **The skip covers the whole step.** One overflowed gradient leaves every
+  parameter and every moment as it was, as PyTorch takes no step at all, and
+  that is asserted bit-for-bit. The report counts those steps as "overflowed".
 
 ### Why the scale lives in device memory
 

@@ -51,6 +51,8 @@ K_INFERENCE_TARGET = "sushiai_inference"
 K_IMPORT_TARGET = "sushiai_import"
 K_EXPORT_TARGET = "sushiai_export"
 K_TOKENIZE_TARGET = "sushiai_tokenize"
+K_LR_FIND_TARGET = "sushiai_lr_find"
+K_INSPECT_TARGET = "sushiai_inspect"
 K_API_XML = "build/docs/api-site/xml"
 K_FORWARDING = {
     "allow_extra_args": True,
@@ -359,6 +361,52 @@ def train(
     raise typer.Exit(
         project_svc.run_app(_toolbox(), K_TRAIN_TARGET, "SushiAI Train", list(ctx.args),
                             distributed))
+
+
+@app.command(
+    "lr-find",
+    rich_help_panel=K_MODELS,
+    epilog="sa lr-find applications/examples/heavy_mlp/train.json\n"
+           "sa lr-find train.json --min-rate 1e-6 --max-rate 1 --steps 200",
+    context_settings=K_FORWARDING,
+)
+def lr_find(ctx: typer.Context) -> None:
+    """Sweep the learning rate of a training file and suggest one.
+
+    Usage: sa lr-find <train.json> [--min-rate <rate>] [--max-rate <rate>]
+    [--steps <count>] [--smoothing <weight>] [--stop-factor <factor>]. The
+    program builds the model, the data, the objective and the optimizer the
+    file describes, trains while the rate climbs from the first to the last,
+    prints the loss at each rate and the rate it suggests, and writes no file.
+    Arguments are forwarded verbatim to the program, --help included once it
+    is built.
+    """
+    _show_page_while_unbuilt(ctx, K_LR_FIND_TARGET)
+    raise typer.Exit(
+        project_svc.run_app(_toolbox(), K_LR_FIND_TARGET, "SushiAI LR Find", list(ctx.args)))
+
+
+@app.command(
+    "inspect",
+    rich_help_panel=K_MODELS,
+    epilog="sa inspect model applications/examples/heavy_mlp/model.json\n"
+           "sa inspect training train.json --budget-mib 8192",
+    context_settings=K_FORWARDING,
+)
+def inspect(ctx: typer.Context) -> None:
+    """List a model's state, or dry-run a training file on the host.
+
+    Usage: sa inspect model <model.json>, or sa inspect training <train.json>
+    [--budget-mib <count>]. The first lists every parameter and buffer of the
+    model and allocates no tensor. The second builds the run the file
+    describes on the host, with no device and without running a step, and
+    prints the model's state, what the fusion pass did and refused, and the
+    bytes the run holds. Arguments are forwarded verbatim to the program,
+    --help included once it is built.
+    """
+    _show_page_while_unbuilt(ctx, K_INSPECT_TARGET)
+    raise typer.Exit(
+        project_svc.run_app(_toolbox(), K_INSPECT_TARGET, "SushiAI Inspect", list(ctx.args)))
 
 
 @app.command(

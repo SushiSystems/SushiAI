@@ -31,9 +31,9 @@
 
 #include <array>
 #include <cstddef>
-#include <cstdint>
 #include <type_traits>
 #include <SushiBLAS/elementwise/dispatch.hpp>
+#include "update_reads.hpp"
 
 namespace SushiAI
 {
@@ -41,44 +41,39 @@ namespace SushiAI
     {
         namespace
         {
-            constexpr std::size_t K_NEG_LEARNING_RATE = 0;
-            constexpr std::size_t K_MOMENTUM = 1;
-            constexpr std::size_t K_WEIGHT_DECAY = 2;
-            constexpr std::size_t K_RETAINED = 3;
-            constexpr std::size_t K_FIRST_STEP = 4;
-            constexpr std::size_t K_NESTEROV = 5;
-            constexpr std::size_t K_INVERSE_LOSS_SCALE = 6;
+            /** @brief Names the layout of the tuple the update reads. */
+            namespace Scalar = SGDScalar;
 
             /** @brief Applies one element's SGD update without momentum. */
             template<typename T>
             void apply_plain(T& theta, T staged, const float* s, bool decays)
             {
-                const T decay = static_cast<T>(s[K_WEIGHT_DECAY]);
+                const T decay = static_cast<T>(s[Scalar::K_WEIGHT_DECAY]);
                 if (decays && decay != static_cast<T>(0)) staged = staged + decay * theta;
 
-                theta = theta + static_cast<T>(s[K_NEG_LEARNING_RATE]) * staged;
+                theta = theta + static_cast<T>(s[Scalar::K_NEG_LEARNING_RATE]) * staged;
             }
 
             /** @brief Applies one element's SGD update through its momentum buffer @p b. */
             template<typename T>
             void apply_momentum(T& theta, T staged, T& b, const float* s, bool decays)
             {
-                const T decay = static_cast<T>(s[K_WEIGHT_DECAY]);
+                const T decay = static_cast<T>(s[Scalar::K_WEIGHT_DECAY]);
                 if (decays && decay != static_cast<T>(0)) staged = staged + decay * theta;
 
-                const T momentum = static_cast<T>(s[K_MOMENTUM]);
+                const T momentum = static_cast<T>(s[Scalar::K_MOMENTUM]);
 
-                if (static_cast<T>(s[K_FIRST_STEP]) != static_cast<T>(0))
+                if (static_cast<T>(s[Scalar::K_FIRST_STEP]) != static_cast<T>(0))
                     b = staged;
                 else
-                    b = b * momentum + static_cast<T>(s[K_RETAINED]) * staged;
+                    b = b * momentum + static_cast<T>(s[Scalar::K_RETAINED]) * staged;
 
-                if (static_cast<T>(s[K_NESTEROV]) != static_cast<T>(0))
+                if (static_cast<T>(s[Scalar::K_NESTEROV]) != static_cast<T>(0))
                     staged = staged + momentum * b;
                 else
                     staged = b;
 
-                theta = theta + static_cast<T>(s[K_NEG_LEARNING_RATE]) * staged;
+                theta = theta + static_cast<T>(s[Scalar::K_NEG_LEARNING_RATE]) * staged;
             }
         } // namespace
 
@@ -86,45 +81,26 @@ namespace SushiAI
                                     SushiBLAS::Tensor& parameter,
                                     SushiBLAS::Tensor& gradient,
                                     const float* scalars,
-                                    const std::int64_t* gate,
-                                    std::size_t slot_index,
+                                    const SushiBLAS::Tensor* overflow,
                                     const SushiBLAS::Tensor* clip,
                                     bool decays,
                                     const char* task_name,
                                     SushiRuntime::OperationID op_id)
         {
-            std::array<SushiBLAS::Tensor*, 2> operands{&parameter, &gradient};
+            const std::array<SushiBLAS::Tensor*, 2> operands{&parameter, &gradient};
 
-            if (clip == nullptr)
-            {
-                SushiBLAS::Dispatch::execute_zip_inplace(
-                    recorder, operands, task_name, op_id,
-                    [scalars, gate, slot_index, decays](auto& theta, auto& g)
-                    {
-                        using T = std::decay_t<decltype(theta)>;
+            Detail::record_update(
+                recorder, operands, clip, overflow, task_name, op_id,
+                [scalars, decays](auto& theta, auto& g, auto... reads)
+                {
+                    using T = std::decay_t<decltype(theta)>;
 
-                        if (gate != nullptr && gate[slot_index] != 0) return;
+                    if (Detail::step_overflowed<T>(reads...)) return;
 
-                        const T staged = g * static_cast<T>(scalars[K_INVERSE_LOSS_SCALE]);
-                        apply_plain<T>(theta, staged, scalars, decays);
-                    });
-                return;
-            }
-
-            SushiBLAS::Dispatch::execute_zip_inplace(
-                recorder, operands, task_name, op_id,
-                SushiBLAS::Dispatch::bind_reads(
-                    [scalars, gate, slot_index, decays](auto& theta, auto& g, auto clip_factor)
-                    {
-                        using T = std::decay_t<decltype(theta)>;
-
-                        if (gate != nullptr && gate[slot_index] != 0) return;
-
-                        const T staged = g * static_cast<T>(scalars[K_INVERSE_LOSS_SCALE])
-                                       * clip_factor[0];
-                        apply_plain<T>(theta, staged, scalars, decays);
-                    },
-                    SushiBLAS::Dispatch::read_as_element(*clip)));
+                    const T staged = g * static_cast<T>(scalars[Scalar::K_INVERSE_LOSS_SCALE])
+                                   * Detail::clip_factor<T>(reads...);
+                    apply_plain<T>(theta, staged, scalars, decays);
+                });
         }
 
         void record_sgd_fused_momentum(SushiBLAS::TaskRecorder& recorder,
@@ -132,46 +108,26 @@ namespace SushiAI
                                        SushiBLAS::Tensor& gradient,
                                        SushiBLAS::Tensor& buffer,
                                        const float* scalars,
-                                       const std::int64_t* gate,
-                                       std::size_t slot_index,
+                                       const SushiBLAS::Tensor* overflow,
                                        const SushiBLAS::Tensor* clip,
                                        bool decays,
                                        const char* task_name,
                                        SushiRuntime::OperationID op_id)
         {
-            std::array<SushiBLAS::Tensor*, 3> operands{&parameter, &gradient, &buffer};
+            const std::array<SushiBLAS::Tensor*, 3> operands{&parameter, &gradient, &buffer};
 
-            if (clip == nullptr)
-            {
-                SushiBLAS::Dispatch::execute_zip_inplace(
-                    recorder, operands, task_name, op_id,
-                    [scalars, gate, slot_index, decays](auto& theta, auto& g, auto& b)
-                    {
-                        using T = std::decay_t<decltype(theta)>;
+            Detail::record_update(
+                recorder, operands, clip, overflow, task_name, op_id,
+                [scalars, decays](auto& theta, auto& g, auto& b, auto... reads)
+                {
+                    using T = std::decay_t<decltype(theta)>;
 
-                        if (gate != nullptr && gate[slot_index] != 0) return;
+                    if (Detail::step_overflowed<T>(reads...)) return;
 
-                        const T staged = g * static_cast<T>(scalars[K_INVERSE_LOSS_SCALE]);
-                        apply_momentum<T>(theta, staged, b, scalars, decays);
-                    });
-                return;
-            }
-
-            SushiBLAS::Dispatch::execute_zip_inplace(
-                recorder, operands, task_name, op_id,
-                SushiBLAS::Dispatch::bind_reads(
-                    [scalars, gate, slot_index, decays](auto& theta, auto& g, auto& b,
-                                                        auto clip_factor)
-                    {
-                        using T = std::decay_t<decltype(theta)>;
-
-                        if (gate != nullptr && gate[slot_index] != 0) return;
-
-                        const T staged = g * static_cast<T>(scalars[K_INVERSE_LOSS_SCALE])
-                                       * clip_factor[0];
-                        apply_momentum<T>(theta, staged, b, scalars, decays);
-                    },
-                    SushiBLAS::Dispatch::read_as_element(*clip)));
+                    const T staged = g * static_cast<T>(scalars[Scalar::K_INVERSE_LOSS_SCALE])
+                                   * Detail::clip_factor<T>(reads...);
+                    apply_momentum<T>(theta, staged, b, scalars, decays);
+                });
         }
     } // namespace DeviceKernels
 } // namespace SushiAI

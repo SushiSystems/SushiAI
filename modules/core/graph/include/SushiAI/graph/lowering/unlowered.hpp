@@ -36,11 +36,12 @@ namespace SushiAI
 {
     namespace Graph
     {
-        /** @brief Lists the operations no node carries, node sub-tasks included. */
-        inline constexpr std::array<OpID, 6> K_UNLOWERED = {{
-            Ops::K_ADAMW_UPDATE.id,
-            Ops::K_SGD_UPDATE.id,
-            Ops::K_CLIP_SCALE.id,
+        /**
+         * @brief Lists the sub-tasks a node records beside the task of its own identity.
+         *
+         * An operation a step recorder records is not listed: @c Ops::step_op declares it.
+         */
+        inline constexpr std::array<OpID, 3> K_UNLOWERED = {{
             Ops::K_BATCHNORM_UPDATE_STATS.id,
             Ops::K_LAYER_NORM_DEVIATION.id,
             Ops::K_LAYER_NORM_APPLY.id,

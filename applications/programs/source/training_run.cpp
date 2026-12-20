@@ -81,7 +81,8 @@ namespace SushiAI
             IO::RunProgress progress;
             progress.seed = schedule.start.seed;
             progress.step_runs = static_cast<std::uint64_t>(step_runs);
-            const auto current_epoch = schedule.start.epoch + static_cast<std::uint64_t>(at.epoch - 1);
+            const auto current_epoch =
+                schedule.start.epoch + static_cast<std::uint64_t>(at.epoch - 1);
             progress.epoch = ends_epoch ? current_epoch + 1 : current_epoch;
             progress.batch = ends_epoch ? 0 : static_cast<std::uint64_t>(at.batch + 1);
             return progress;
@@ -102,18 +103,46 @@ namespace SushiAI
                 return Status();
 
             SA_ZONE("io", "checkpoint");
-            return IO::save_run_checkpoint(run.spec.checkpoint, run.state, run.optimizer, *progress);
+            return IO::save_run_checkpoint(run.spec.checkpoint, run.state, run.optimizer,
+                                           *progress, run.keepers);
         }
 
-        IO::RunProgress finished_progress(const PreparedRun& run,
-                                          std::size_t step_runs) noexcept
+        IO::RunProgress finished_progress(const PreparedRun& run, std::size_t step_runs,
+                                          std::int64_t epochs_run) noexcept
         {
             IO::RunProgress progress;
             progress.seed = run.start.seed;
             progress.step_runs = static_cast<std::uint64_t>(step_runs);
-            progress.epoch = run.start.epoch + static_cast<std::uint64_t>(run.spec.epochs);
+            progress.epoch = run.start.epoch + static_cast<std::uint64_t>(epochs_run);
             progress.batch = 0;
             return progress;
+        }
+
+        Status check_update_per_batch(const PreparedRun& run)
+        {
+            SA_FAIL_IF(run.spec.grad_accum_steps > 1, StatusCode::InvalidDescription,
+                       "this run applies an update in every batch, so it cannot read {} "
+                       "batches per update; remove 'grad_accum_steps' from the training file",
+                       run.spec.grad_accum_steps);
+            return Status();
+        }
+
+        Status check_no_lifecycle(const PreparedRun& run, std::string_view runner)
+        {
+            SA_FAIL_IF(run.lifecycle != nullptr, StatusCode::Unsupported,
+                       "{} reads none of 'validation', 'early_stopping', 'checkpoint_policy', "
+                       "'spike_guard' or 'metric_sinks'; remove them from the training file",
+                       runner);
+            return Status();
+        }
+
+        Status check_no_stop_request(const PreparedRun& run, std::string_view runner)
+        {
+            SA_FAIL_IF(run.stop != nullptr, StatusCode::Unsupported,
+                       "{} does not end on a signal; remove 'save_on_signal' from the "
+                       "training file",
+                       runner);
+            return Status();
         }
 
         Status check_start_batch(const PreparedRun& run)

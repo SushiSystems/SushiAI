@@ -48,7 +48,8 @@ applications/programs/source/train.cpp  (no type names; never edited again)
    |                             and the readers from the vision registration
    +-- Train::ObjectiveRegistry  "cross_entropy" and the other train rows, then
    |                             the vision and language rows
-   +-- Optim::K_OPTIMIZER_REGISTRY "adamw", "sgd"
+   +-- Optim::K_OPTIMIZER_REGISTRY "adamw", "adopt", "composite", "lion",
+                                 "muon", "musgd", "sgd"
 ```
 
 Three of the four are objects a program fills by calling a `register_*` function of each tier it
@@ -57,6 +58,12 @@ links, so a domain adds its rows without editing a lower tier. The optimizers ar
 four `"type"` is the discriminator key. **Nothing self-registers**, for the reason §4 gives for
 the backward-rule table: a row joins a registry only when a program calls the function that adds
 it.
+
+The parts of a run that only `core/optim` and `layers/train` extend are tables of the
+optimizers' shape: `Optim::K_SCHEDULE_REGISTRY` for the rate curves,
+`Optim::K_GRADIENT_TRANSFORM_REGISTRY` for the entries of an optimizer's `gradient_transforms`,
+`Train::K_GROUP_ASSIGNER_REGISTRY` for the parameter group rules and
+`Train::K_METRIC_SINK_REGISTRY` for the metric files.
 
 Two rules make growth local. A **layer's own factory** is the only thing that
 knows which keys it accepts, so adding a layer type never edits the parser; and an

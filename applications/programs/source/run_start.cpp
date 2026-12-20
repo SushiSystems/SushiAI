@@ -49,7 +49,7 @@ namespace SushiAI
 
         Status start_state(const Config::TrainSpec& spec, ExecutionBackend& backend,
                            NN::ModelState& state, Optim::Optimizer& optimizer,
-                           IO::RunProgress* start)
+                           IO::RunProgress* start, IO::RunStateKeepers keepers)
         {
             IO::RunProgress progress;
             SA_TRY_ASSIGN(progress.seed, Config::read_run_seed(spec, "the training file"));
@@ -59,7 +59,8 @@ namespace SushiAI
                 IO::RunProgress saved;
                 {
                     SA_ZONE("io", "checkpoint");
-                    SA_TRY(IO::load_run_checkpoint(spec.resume, state, optimizer, &saved));
+                    SA_TRY(IO::load_run_checkpoint(spec.resume, state, optimizer, &saved,
+                                                   keepers));
                 }
                 SA_TRY(IO::check_run_seed(saved, progress.seed, spec.resume.string()));
                 progress = saved;

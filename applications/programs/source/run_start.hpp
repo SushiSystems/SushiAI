@@ -33,6 +33,7 @@
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiAI/config/train_config.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/io/run_checkpoint.hpp>
 #include <SushiAI/io/run_progress.hpp>
 #include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/optim/optimizer.hpp>
@@ -45,16 +46,17 @@ namespace SushiAI
         [[nodiscard]] std::string describe_start(const Config::TrainSpec& spec);
 
         /**
-         * @brief Gives the model state, and on a resume the run state, its starting values.
-         * @param spec "resume" loads both from one checkpoint, "weights" the model state
-         *             alone, and neither runs the initialisers of the model.
+         * @brief Loads the starting values of the model state and, on a resume, the run state;
+         *        a spec with neither "resume" nor "weights" runs the model's initialisers.
          * @param start Takes the seed of @p spec and, on a resume, where the saved run stood.
+         * @param keepers What a resume restores beside the optimizer's state.
          * @return Incompatible for a checkpoint of another seed, or the failure of a load.
          * @pre Config::check_start(spec) has returned success.
          */
         [[nodiscard]] Status start_state(const Config::TrainSpec& spec, ExecutionBackend& backend,
                                          NN::ModelState& state, Optim::Optimizer& optimizer,
-                                         IO::RunProgress* start = nullptr);
+                                         IO::RunProgress* start = nullptr,
+                                         IO::RunStateKeepers keepers = {});
 
     } // namespace Apps
 } // namespace SushiAI

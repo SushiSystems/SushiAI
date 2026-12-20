@@ -52,6 +52,8 @@
 #include <SushiAI/optim/adamw.hpp>
 #include <SushiAI/optim/gradient_clip.hpp>
 #include <SushiAI/optim/optimizer.hpp>
+#include <SushiAI/optim/gradient_transform.hpp>
+#include <SushiAI/optim/gradient_transform_chain.hpp>
 #include <SushiAI/optim/optimizer_registry.hpp>
 #include <SushiAI/optim/sgd.hpp>
 #include <SushiAI/tensor_values/tensor_values.hpp>
@@ -332,6 +334,34 @@ TEST_F(Small_GradientClip, ARefusedClipLeavesNoClip)
                       "positive and finite");
 
     EXPECT_EQ(optimizer->gradient_clip(), nullptr);
+}
+
+/** @brief Tests that the clip is the one transform of the optimizer's chain. */
+TEST_F(Small_GradientClip, TheClipIsTheChainsClipByGlobalNorm)
+{
+    const std::unique_ptr<Optim::SGD> optimizer =
+        make_sgd(backend, make_slots(backend, {{3.0, 4.0}}));
+
+    SA_EXPECT_OK(optimizer->enable_gradient_clip(5.0));
+
+    ASSERT_EQ(optimizer->gradient_transforms().size(), 1u);
+    EXPECT_EQ(optimizer->gradient_transforms().at(0).type_name(), "clip_by_global_norm");
+    EXPECT_EQ(optimizer->gradient_transforms().at(0).update_scale(),
+              &optimizer->gradient_clip()->scale());
+}
+
+/** @brief Tests that a second clip is refused and the first one stays. */
+TEST_F(Small_GradientClip, ASecondClipIsRefusedAndTheFirstStays)
+{
+    const std::unique_ptr<Optim::SGD> optimizer =
+        make_sgd(backend, make_slots(backend, {{3.0, 4.0}}));
+    SA_EXPECT_OK(optimizer->enable_gradient_clip(5.0));
+
+    SA_EXPECT_FAILURE(optimizer->enable_gradient_clip(2.5), StatusCode::InvalidDescription,
+                      "'clip_by_global_norm' cannot follow it");
+
+    EXPECT_EQ(optimizer->gradient_clip()->max_norm(), 5.0);
+    EXPECT_EQ(optimizer->gradient_transforms().size(), 1u);
 }
 
 /** @brief Tests that a separate kernel refuses a clip through the optimizer. */
