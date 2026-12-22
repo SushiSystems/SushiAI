@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-22 — cli: Listed `backlog`, `design` and `map` under a Records panel on the help screen (`cli/sushiai/cli.py`).
 - 2026-12-20 — programs: Added `sushiai inspect`, which lists a model's state or prepares the run of a training file on the host and prints its fusion and its bytes without running a step; not built yet (`inspect.cpp`).
 - 2026-12-20 — programs: Added `sushiai lr-find`, which sweeps the learning rate of a training file, prints the loss at each rate and suggests one, and writes no file; not built yet (`lr_find.cpp`).
 - 2026-12-20 — cli: Added `sa inspect` and `sa lr-find`, which forward their arguments to `sushiai_inspect` and `sushiai_lr_find` (`cli/sushiai/cli.py`).

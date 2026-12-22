@@ -2,7 +2,7 @@
 # SushiAI - https://github.com/SushiSystems/SushiAI
 # Copyright (c) 2026-present Mustafa Garip & Sushi Systems
 # Licensed under the Apache License 2.0. See LICENSE.
-"""sa's help screen groups its commands under three headings and carries examples."""
+"""sa's help screen groups its commands under four headings and carries examples."""
 
 from __future__ import annotations
 
@@ -20,10 +20,11 @@ from sushiai.services.project import K_DEFAULT_TYPE
 pytestmark = pytest.mark.medium
 
 K_GROUPS = {
-    "Project": ["build", "test", "run", "clean", "package", "docs", "backlog", "design", "map"],
+    "Project": ["build", "test", "run", "clean", "package", "docs"],
     "Models": ["train", "lr-find", "inspect", "inference", "import", "export", "tokenize",
                "profile", "demo"],
     "Diagnostics": ["config", "env", "setup", "doctor", "link", "unlink"],
+    "Records": ["backlog", "design", "map"],
 }
 
 # Commands whose --help is forwarded to the program they run once that program is built.
@@ -75,7 +76,7 @@ def _commands_by_heading(page: str) -> dict[str, list[str]]:
     return grouped
 
 
-def test_root_help_lists_the_three_groups_in_order():
+def test_root_help_lists_the_four_groups_in_order():
     lines = [line.rstrip() for line in _run("--help").splitlines()]
     positions = [lines.index(heading) for heading in K_GROUPS]
     assert positions == sorted(positions)
