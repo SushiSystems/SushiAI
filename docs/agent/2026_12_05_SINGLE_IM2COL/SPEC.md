@@ -3,7 +3,7 @@
 **Status:** Open — read, designed, tests written and syntax-checked on 2026-12-05; the
 `sa` training program's column mode waits for the owner (Interface needs).
 
-Backlog entry B-219. A convolution lowers to IM2COL and MATMUL. In a training step built with
+A convolution lowers to IM2COL and MATMUL. In a training step built with
 the default `Train::GraphOptions`, `rematerialise_im2col` clones the IM2COL in front of the
 weight-gradient MATMUL, so a windowed convolution records im2col twice. This work states what
 each kind records, where the forward columns already live, and the one line that turns reuse on.
@@ -106,5 +106,5 @@ owner to rule on:
 - The alternative, flipping the default of `GraphOptions::rematerialise` to false, changes the
   behaviour of a public option for every caller (`api-stability`); not recommended.
 
-Until one is ruled, B-219's second condition, the YOLOv4 step's im2col count halving, holds only
+Until one is ruled, the second condition, the YOLOv4 step's im2col count halving, holds only
 for a caller that sets the option.
