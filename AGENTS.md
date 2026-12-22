@@ -28,8 +28,10 @@ python -m sushicore.tools check .
 
 1. Session start, when the owner gave no task: `sa backlog next`. Take what it gives. A task
    from the owner comes first.
-2. A defect or limitation turns up: `sa backlog add issue ...` or `sa backlog add work ...`
-   at once.
+2. What the change opens up in its own code is part of the change: finish it. Only what it cannot
+   finish, a ruling of the owner's, a fault elsewhere or a defect in code it does not touch, takes
+   `sa backlog add issue ...` or `add work ...`: `P0` or `P1` with `--because`; `P2` or `P3`
+   only when the owner allows it in the window the command opens.
 3. Before changing a module: `sa design owner <path>`, and `sa backlog here <path>` for
    the open entries on it.
 4. Finishing: `sa backlog close <ID>`, and the changelog line it prints. A commit needs no
