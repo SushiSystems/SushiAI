@@ -40,6 +40,8 @@
 #include <SushiAI/config/input_normalise.hpp>
 #include <SushiAI/config/model_config.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/data/sampler_config.hpp>
+#include <SushiAI/seam/seam.hpp>
 #include <SushiAI/vision/datasets/collator.hpp>
 #include <SushiAI/vision/datasets/fit_pipeline.hpp>
 #include <SushiAI/vision/datasets/fit_sample.hpp>
@@ -49,10 +51,15 @@
 #include <SushiAI/vision/datasets/sample_cache.hpp>
 #include <SushiAI/vision/datasets/sample_pipeline.hpp>
 #include <SushiAI/vision/datasets/table_dataset.hpp>
+#include <SushiAI/vision/datasets/weighted_collator.hpp>
 #include <SushiAI/vision/imaging/image.hpp>
+#include <SushiAI/vision/imaging/sample_canvas.hpp>
 
+#include "disk.hpp"
+#include "sample_weights.hpp"
 #include "section_count.hpp"
 #include "section_keys.hpp"
+#include "section_seed.hpp"
 
 namespace SushiAI::Vision::Datasets::Detail
 {
@@ -98,6 +105,38 @@ namespace SushiAI::Vision::Datasets::Detail
             SA_TRY_ASSIGN(listed.class_count,
                           resolve_class_count(request, listed.list, context));
             return Result<ListedSamples>(std::move(listed));
+        }
+
+        /** @brief Fills the list's weights from the file the section states. */
+        [[nodiscard]] Status apply_sample_weights(const Config::Value& section,
+                                                  std::string_view context,
+                                                  const ReaderRequest& request, SampleList& list)
+        {
+            const std::string where = named(context, K_SAMPLE_WEIGHTS_KEY);
+            SA_TRY_ASSIGN(const Config::Value& stated,
+                          section.at(K_SAMPLE_WEIGHTS_KEY, context));
+            SA_TRY_ASSIGN(const std::string& name, stated.as_string(where));
+
+            return at_boundary("sample_weights", [&]() -> Status
+            {
+                const std::filesystem::path path(name);
+                const std::filesystem::path file = path.is_relative() ? request.root / path : path;
+                const FileSystemSource disk;
+                const ByteSource& source =
+                    request.storage.source != nullptr ? *request.storage.source : disk;
+                return read_sample_weights(request.root, file, source, list);
+            });
+        }
+
+        /** @brief Wraps @p collator so it writes the weights of a list that has them. */
+        [[nodiscard]] Status weigh_collator(const SampleList& list,
+                                            std::unique_ptr<const Collator>& collator)
+        {
+            if (list.weights.empty())
+                return Status();
+
+            SA_TRY_ASSIGN(collator, WeightedCollator::make(std::move(collator)));
+            return Status();
         }
 
         /** @brief Reads "input" as [height, width], each at least 1. */
@@ -243,12 +282,22 @@ namespace SushiAI::Vision::Datasets::Detail
                           section.at_or(K_SHUFFLE_KEY, shuffle)
                               .as_bool(named(context, K_SHUFFLE_KEY)));
 
-            // Reinterpreting the signed integer keeps every 64-bit seed a file can state.
-            const Config::Value seed = Config::Value::integer(0);
-            SA_TRY_ASSIGN(const std::int64_t stated_seed,
-                          section.at_or(K_SEED_KEY, seed).as_int(named(context, K_SEED_KEY)));
-            options.seed = static_cast<std::uint64_t>(stated_seed);
+            SA_TRY_ASSIGN(options.seed, read_section_seed(section, context));
             return options;
+        }
+
+        /** @brief Returns what the samples of @p list carry to a pipeline. */
+        [[nodiscard]] Imaging::SampleContent content_of(const SampleList& list,
+                                                        bool decodes_masks) noexcept
+        {
+            Imaging::SampleContent content;
+            for (const Sample& sample : list.samples)
+            {
+                content.boxes = content.boxes || !sample.objects.is_empty();
+                content.masks = content.masks || (decodes_masks && sample.mask.has_value());
+            }
+
+            return content;
         }
 
         /**
@@ -264,8 +313,8 @@ namespace SushiAI::Vision::Datasets::Detail
                 return rows.data();
 
             SA_TRY_ASSIGN(const Config::Value& stated, section.at(K_PIPELINE_KEY, context));
-            SA_TRY_ASSIGN(const std::string& name,
-                          stated.as_string(named(context, K_PIPELINE_KEY)));
+            SA_TRY_ASSIGN(const std::string name,
+                          pipeline_name_of(stated, named(context, K_PIPELINE_KEY)));
             const PipelineEntry* const row = find_pipeline(name);
 
             std::string listed;
@@ -316,6 +365,43 @@ namespace SushiAI::Vision::Datasets::Detail
         }
     } // namespace
 
+    namespace
+    {
+        /** @brief Builds the sampler "sampler" states over the classes of the listed samples. */
+        [[nodiscard]] Result<std::shared_ptr<const Data::IndexSampler>> read_sampler(
+            const Config::Value& section, std::string_view context, const ListedSamples& listed,
+            const ReaderDatasetOptions& options)
+        {
+            const std::string where = named(context, Data::K_SAMPLER_KEY);
+            SA_FAIL_IF(section.has(K_SHUFFLE_KEY) && !options.shuffle,
+                       StatusCode::InvalidDescription,
+                       "{} draws a shuffled epoch, and {} is false", where,
+                       named(context, K_SHUFFLE_KEY));
+            SA_TRY_ASSIGN(const Config::Value& stated, section.at(Data::K_SAMPLER_KEY, context));
+
+            SA_TRY_ASSIGN(const Data::SampleCategories categories,
+                          SushiAI::Detail::guard_value(
+                              SushiAI::Detail::SeamPhase::Allocate, [&]()
+            {
+                Data::SampleCategories made;
+                made.count = listed.class_count;
+                made.of.reserve(listed.list.samples.size());
+                for (const Sample& sample : listed.list.samples)
+                {
+                    std::vector<std::int32_t> of = sample.objects.classes();
+                    if (sample.class_index.has_value())
+                        of.push_back(*sample.class_index);
+                    made.of.push_back(std::move(of));
+                }
+                return made;
+            }));
+
+            SA_TRY_ASSIGN(std::unique_ptr<Data::IndexSampler> sampler,
+                          Data::make_sampler(stated, where, categories, options.seed));
+            return std::shared_ptr<const Data::IndexSampler>(std::move(sampler));
+        }
+    } // namespace
+
     Result<std::unique_ptr<Data::Dataset>> build_image_dataset(
         SushiBLAS::Engine& engine, const Config::Value& section, std::string_view context,
         const TaskEntry& task, const ReaderEntry& reader, const ReaderRequest& request)
@@ -336,19 +422,33 @@ namespace SushiAI::Vision::Datasets::Detail
                    "{} is '{}', which reads images; the reader '{}' lists rows of numbers",
                    named(context, K_TASK_KEY), task.name, reader.name);
 
+        // Matched by name, so before a cache replaces the file names.
+        if (section.has(K_SAMPLE_WEIGHTS_KEY))
+            SA_TRY(apply_sample_weights(section, context, request, listed.list));
+
         if (cache.has_value())
             SA_TRY(cache_samples(*cache, listed.list, request.storage));
+
+        if (section.has(Data::K_SAMPLER_KEY))
+        {
+            SA_TRY_ASSIGN(options.sampler, read_sampler(section, context, listed, options));
+            options.shuffle = true;
+        }
 
         SA_TRY_ASSIGN(const Config::InputNormalise normalise, read_normalise(section, context));
         SA_TRY_ASSIGN(std::unique_ptr<const Collator> collator,
                       task.make_collator(section, context,
                                          CollatorRequest{listed.list, listed.class_count,
                                                          options.fit.size, normalise}));
+        SA_TRY(weigh_collator(listed.list, collator));
         SA_TRY_ASSIGN(std::unique_ptr<const SamplePipeline> pipeline,
                       pipeline_row->make(
                           PipelineRequest{options.fit, options.channels, options.seed,
                                           request.storage.source, collator->reads_mask(),
                                           section, std::string(context)}));
+        SA_TRY(SA_ANNOTATE(
+            pipeline->check_content(content_of(listed.list, collator->reads_mask())), "{}",
+            named(context, K_PIPELINE_KEY)));
         SA_TRY_ASSIGN(std::unique_ptr<ReaderDataset> dataset,
                       ReaderDataset::make(engine, std::move(listed.list), std::move(collator),
                                           std::move(pipeline), std::move(options)));
@@ -380,6 +480,7 @@ namespace SushiAI::Vision::Datasets::Detail
                       task.make_collator(section, context,
                                          CollatorRequest{listed.list, listed.class_count,
                                                          Imaging::ImageSize{}}));
+        SA_TRY(weigh_collator(listed.list, collator));
         SA_TRY_ASSIGN(std::unique_ptr<TableDataset> dataset,
                       TableDataset::make(engine, std::move(listed.list), std::move(collator),
                                          std::move(options)));

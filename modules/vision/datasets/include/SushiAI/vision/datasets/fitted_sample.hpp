@@ -58,6 +58,9 @@ namespace SushiAI::Vision::Datasets
         /** @brief Holds the index, in SampleList::files, of the file the pixels came from. */
         std::uint32_t file = 0;
 
+        /** @brief Holds the sample's loss weight, from SampleList::weights. */
+        float weight = 1.0f;
+
         /** @brief Holds the class of the whole image; absent when the layout labels objects. */
         std::optional<std::int32_t> class_index;
 

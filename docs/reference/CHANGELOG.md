@@ -57,17 +57,23 @@
 - 2026-12-23 — distribution: Added the run length to a replica position, so a replica run closes its closing epochs (B-254, `replica_position.hpp`).
 - 2026-12-23 — data: Added `list_sources`, so `sushiai audit` names the file faults of every source of a mixture (B-256, `dataset_registry.hpp`).
 - 2026-12-23 — imaging: Moved the reference stage order into one unit that the pipeline and the preset share (B-258, `reference_order.hpp`).
+- 2026-12-23 — datasets: Refused augmix over boxes or masks and mixup over mask files when the dataset is built (B-260, `spatial_transform.hpp`).
 - 2026-12-23 — imaging: Fixed Gaussian blur and elastic warping allocating a kernel on every sample (`gaussian_kernel.hpp`).
+- 2026-12-23 — datasets: Fixed a sample weight file that quotes a file name stopping the run (B-259, `sample_weights.cpp`).
 - 2026-12-22 — cli: Listed `backlog`, `design` and `map` under a Records panel on the help screen (`cli/sushiai/cli.py`).
+- 2026-12-22 — datasets: Added a `pipeline` object (preset overrides or composed stages), `transform_table` and `ChainRecipe` (`compose_recipe.hpp`).
 - 2026-12-22 — imaging: Added pixel, spatial and partner transforms and `TransformChain`; `TrainingPipeline` runs on it (`transform_chain.hpp`).
 - 2026-12-22 — imaging: Added geometric, occlusion, colour, blur, noise, tone and CLAHE transforms (`modules/vision/imaging/`).
 - 2026-12-22 — codecs: Added `JpegCompressionTransform`, and `seam` as a private dependency of codecs (`jpeg_compression_transform.hpp`).
 - 2026-12-22 — imaging: Added `mosaic9`, detection MixUp, RandAugment, TrivialAugmentWide, AugMix and a one-of stage (`magnitude_policy_transform.hpp`).
+- 2026-12-22 — datasets: Added the `copy_paste` stage (`copy_paste_transform.hpp`).
 - 2026-12-22 — data: Added `BatchTransform`, MixUp, CutMix, their switch, the `batch_transforms` key, `soft_labels` and `begin_run` (`batch_transform.hpp`).
 - 2026-12-22 — data: Added weighted, repeat-factor and repeated samplers and the `mixture` dataset type (`index_sampler.hpp`).
 - 2026-12-22 — train: Added `augmix_jsd`; `match_roles` now refuses `soft_labels` or `sample_weight` an objective would ignore (`augmix_jsd_objective.hpp`).
 - 2026-12-22 — train: Added the `sample_weight` key to the cross-entropy, binary, multi-label and squared-error objectives (`row_mask.hpp`).
+- 2026-12-22 — datasets: Added `sample_weights`, csv's `weight_column` and `WeightedCollator`, which publish `sample_weight` (`weighted_collator.hpp`).
 - 2026-12-22 — data: Added `audit_dataset`, `find_shared_files`, a dataset row's file auditor and `TargetDescription::ignored_class` (`dataset_audit.hpp`).
+- 2026-12-22 — vision: Added `audit_vision_split`, `audit_sample_list` and `list_section_samples` (`split_audit.hpp`).
 - 2026-12-22 — train: Added `make_batch_step` and the staged run of `BatchStep`, and gave the detection steps a count of batches per update; `training()` returns a `BatchStep` (`batch_step_factory.hpp`).
 - 2026-12-22 — optim: Added `GradientReduction`, which `GradientAccumulator::make` and `HeadDeltaRule::gradient_reduction` take, to release the mean or the sum of a run of batches (`gradient_reduction.hpp`).
 - 2026-12-22 — optim: Added a warmup start rate and a decay scale to a parameter group, `warmup_initial_lr` and `decay_scale` (`parameter_group.hpp`).

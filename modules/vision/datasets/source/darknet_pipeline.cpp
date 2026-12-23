@@ -38,9 +38,10 @@
 #include <SushiAI/vision/datasets/fit_pipeline.hpp>
 #include <SushiAI/vision/datasets/load_sample_image.hpp>
 #include <SushiAI/vision/imaging/darknet_augment.hpp>
+#include <SushiAI/vision/imaging/image.hpp>
 #include <SushiAI/vision/imaging/label_set.hpp>
-#include <SushiAI/vision/imaging/pipeline.hpp>
 #include <SushiAI/vision/imaging/random.hpp>
+#include <SushiAI/vision/imaging/sample_canvas.hpp>
 
 #include "disk.hpp"
 
@@ -123,9 +124,20 @@ namespace SushiAI::Vision::Datasets
                                     std::int64_t epoch,
                                     SushiRuntime::span<FittedSample> fitted) const
     {
-        SA_FAIL_IF(samples.size() != fitted.size(), StatusCode::InvalidDescription,
-                   "{}: {} samples were asked for into {} fitted samples", K_PIPELINE,
-                   samples.size(), fitted.size());
+        return produce_copies(list, samples, {}, epoch, fitted);
+    }
+
+    Status DarknetPipeline::produce_copies(const SampleList& list,
+                                           SushiRuntime::span<const std::size_t> samples,
+                                           SushiRuntime::span<const std::uint32_t> copies,
+                                           std::int64_t epoch,
+                                           SushiRuntime::span<FittedSample> fitted) const
+    {
+        SA_FAIL_IF(samples.size() != fitted.size() ||
+                       (!copies.empty() && copies.size() != samples.size()),
+                   StatusCode::InvalidDescription,
+                   "{}: {} samples and {} copies were asked for into {} fitted samples",
+                   K_PIPELINE, samples.size(), copies.size(), fitted.size());
         SA_FAIL_IF(epoch < 0 || epoch >= K_EPOCH_LIMIT, StatusCode::InvalidDescription,
                    "{}: epoch {} is outside [0, {})", K_PIPELINE, epoch, K_EPOCH_LIMIT);
 
@@ -144,7 +156,9 @@ namespace SushiAI::Vision::Datasets
                            "{}: '{}' has a mask, and the pipeline '{}' augments no mask",
                            K_PIPELINE, Detail::display_of(file), K_PIPELINE_DARKNET);
 
-                SA_TRY(SA_ANNOTATE(augment_one(record, samples[row],
+                // Copy 0 draws as a plain read does; each further copy has a key of its own.
+                const std::size_t copy = copies.empty() ? 0 : copies[row];
+                SA_TRY(SA_ANNOTATE(augment_one(record, samples[row] + copy * list.samples.size(),
                                                static_cast<std::int32_t>(epoch), options_, loaded,
                                                fitted[row]),
                                    "'{}'", Detail::display_of(file)));
@@ -152,5 +166,14 @@ namespace SushiAI::Vision::Datasets
 
             return Status();
         });
+    }
+
+    Status DarknetPipeline::check_content(const Imaging::SampleContent& content) const noexcept
+    {
+        SA_FAIL_IF(content.masks, StatusCode::InvalidDescription,
+                   "{}: the samples have masks, and the pipeline '{}' augments no mask",
+                   K_PIPELINE, K_PIPELINE_DARKNET);
+
+        return Status();
     }
 } // namespace SushiAI::Vision::Datasets

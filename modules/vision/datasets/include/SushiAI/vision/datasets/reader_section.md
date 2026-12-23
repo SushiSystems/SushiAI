@@ -5,6 +5,9 @@
 `vision/registration` adds it to a `Data::DatasetRegistry` as the row `reader`, and
 `Config::parse_train` gives that type to a data block that spells `reader` and no `type`.
 
+`list_section_samples(section, context)` runs the reader the section names and returns its
+`SampleList` without a task, a collator or an engine; the split audit reads it.
+
 A second form takes a fourth argument, a `DatasetStorage` (`byte_sink.hpp`) of a `source` and a `sink`; the first form is the second
 with a default `DatasetStorage`, whose null members read and write the file system. When a source is given the reader lists and opens its folders and files through it (`ReaderRequest::storage`), the
 pipeline reads the images through it (`PipelineRequest::source`), and the cache of a section

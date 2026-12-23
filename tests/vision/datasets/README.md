@@ -22,9 +22,12 @@ Each test file has a page beside it that says what its cases pin.
 | `test_load_sample_image.cpp` | [`test_load_sample_image.md`](test_load_sample_image.md) |
 | `test_mask_png.cpp` | [`test_mask_png.md`](test_mask_png.md) |
 | `test_polygon_mask.cpp` | [`test_polygon_mask.md`](test_polygon_mask.md) |
-| `test_reader_dataset.cpp` | [`test_reader_dataset.md`](test_reader_dataset.md) |
+| `test_preset_recipe.cpp` | [`test_preset_recipe.md`](test_preset_recipe.md) |
+| `test_reader_dataset/test_batches.cpp` | [`test_reader_dataset/test_batches.md`](test_reader_dataset/test_batches.md) |
+| `test_reader_dataset/test_worker_determinism.cpp` | [`test_reader_dataset/test_worker_determinism.md`](test_reader_dataset/test_worker_determinism.md) |
 | `test_reader_section.cpp` | [`test_reader_section.md`](test_reader_section.md) |
 | `test_sample_cache.cpp` | [`test_sample_cache.md`](test_sample_cache.md) |
+| `test_compose_recipe/test_stage_promises.cpp` | [`test_compose_recipe/test_stage_promises.md`](test_compose_recipe/test_stage_promises.md) |
 | `test_stored_pixels.cpp` | [`test_stored_pixels.md`](test_stored_pixels.md) |
 | `test_table_dataset.cpp` | [`test_table_dataset.md`](test_table_dataset.md) |
 | `test_voc_xml.cpp` | [`test_voc_xml.md`](test_voc_xml.md) |

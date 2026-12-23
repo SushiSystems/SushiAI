@@ -138,6 +138,8 @@ namespace SushiAI::Vision::Datasets
                 const std::size_t sample = first + row;
 
                 fitted[row].file = list_.samples[sample].file;
+                if (!list_.weights.empty())
+                    fitted[row].weight = list_.weights[sample];
                 fitted[row].features = list_.table.features(sample);
                 fitted[row].targets = list_.table.targets(sample);
             }

@@ -57,8 +57,8 @@ and runs on a letterboxed image.
 ## Depends on
 
 - `failure`, `shape`, `dtype`, `seam`, `config` and `data` (`PUBLIC_DEPENDS`). Of the core modules,
-  `dtype` and `seam` are private (`PRIVATE_DEPENDS`), and so is `hash`, which names the cache
-  files in `sample_cache.cpp` through its 64-bit FNV-1a.
+  `dtype` and `seam` are private (`PRIVATE_DEPENDS`), and so is `hash`, whose 64-bit FNV-1a names
+  the cache files in `sample_cache.cpp` and digests the image files in `split_audit.cpp`.
 - `vision/imaging` (`PUBLIC_DEPENDS`), for the readers: `sample.hpp` names `Imaging::FileLabels`,
   `stored_pixels.hpp` names `Imaging::Image`, and `read_yolo_txt` calls `Imaging::parse_label_text`.
 
@@ -91,6 +91,10 @@ a CSV library: `source/xml_element.cpp` and `source/csv.cpp` parse their formats
 | `<SushiAI/vision/datasets/fit_pipeline.hpp>` | `K_PIPELINE_NONE`, `FitPipeline` |
 | `<SushiAI/vision/datasets/augment_pipeline.hpp>` | `K_PIPELINE_DEFAULT`, `AugmentOptions`, `AugmentPipeline` |
 | `<SushiAI/vision/datasets/darknet_pipeline.hpp>` | `K_PIPELINE_DARKNET`, `K_DARKNET_JITTER_KEY`, `K_DARKNET_HUE_KEY`, `K_DARKNET_SATURATION_KEY`, `K_DARKNET_EXPOSURE_KEY`, `DarknetOptions`, `validate_darknet_settings`, `DarknetPipeline` |
+| `<SushiAI/vision/datasets/chain_recipe.hpp>`, `preset_recipe.hpp`, `compose_recipe.hpp` | `ChainRecipe`, `PresetRecipe`, `ComposeRecipe` |
+| `<SushiAI/vision/datasets/transform_table.hpp>` | `TransformEntry`, `transform_table`, `find_transform` |
+| `<SushiAI/vision/datasets/copy_paste_transform.hpp>` | `CopyPasteTransform` |
+| `<SushiAI/vision/datasets/weighted_collator.hpp>` | `WeightedCollator` |
 | `<SushiAI/vision/datasets/pipeline_table.hpp>` | `PipelineRequest`, `PipelineFactory`, `PipelineCheck`, `PipelineEntry`, `pipeline_table`, `find_pipeline` |
 | `<SushiAI/vision/datasets/polygon_mask.hpp>` | `paint_polygon_mask` |
 | `<SushiAI/vision/datasets/csv.hpp>` | `CSVOptions`, `read_csv` |
@@ -121,7 +125,8 @@ a CSV library: `source/xml_element.cpp` and `source/csv.cpp` parse their formats
 | `<SushiAI/vision/datasets/reader_dataset.hpp>` | `ReaderDatasetOptions`, `ReaderDataset` |
 | `<SushiAI/vision/datasets/reader_table.hpp>` | `ReaderRequest`, `SampleReader`, `ReaderEntry`, `reader_table`, `find_reader` |
 | `<SushiAI/vision/datasets/task_table.hpp>` | `CollatorRequest`, `CollatorFactory`, `DatasetBuilder`, `TaskEntry`, `task_table`, `find_task` |
-| `<SushiAI/vision/datasets/reader_section.hpp>` | `make_reader_dataset` |
+| `<SushiAI/vision/datasets/reader_section.hpp>` | `make_reader_dataset`, `list_section_samples` |
+| `<SushiAI/vision/datasets/split_audit.hpp>` | `audit_sample_list`, `audit_vision_split` |
 | `<SushiAI/vision/datasets/mnist.hpp>` | `MNISTLayout`, `MNISTOptions`, `mnist_available`, `mnist_expected_paths`, `try_load_mnist`, `make_mnist` |
 
 `try_load_mnist` returns the dataset, or a failure: `FileNotFound` when a file of the split is
@@ -228,6 +233,15 @@ files are read through (`mnist_available` takes one too); the overloads above re
 
 [`include/SushiAI/vision/datasets/load_sample_mask.md`](include/SushiAI/vision/datasets/load_sample_mask.md) describes it.
 
+### split_audit.hpp
+
+`audit_sample_list` opens every image and mask a `SampleList` names through a `ByteSource`. It
+reports a file that is missing or holds no byte, an image or a mask that does not decode, a box of
+no width or height and a box past an edge by more than `Imaging::K_LABEL_COORDINATE_SLACK`, and it
+returns one FNV-1a digest per image file. `audit_vision_split` lists the split of a reader section
+with `list_section_samples` and audits it on the file system; `vision/registration` sets it as the
+file auditor of the `reader` dataset row.
+
 ### fit_mask.hpp
 
 [`include/SushiAI/vision/datasets/fit_mask.md`](include/SushiAI/vision/datasets/fit_mask.md) describes it.
@@ -253,15 +267,55 @@ files are read through (`mnist_available` takes one too); the overloads above re
 A `SamplePipeline` makes the fitted samples of one batch: `produce(list, samples, epoch,
 fitted)` takes the indices of the samples, one per row, and fills one `FittedSample` per
 index. An implementer keeps no state between calls, so threads may call it at once.
+`produce_copies` does the same for a sampler that draws one sample several times in an epoch: a
+pipeline that augments draws each copy anew, and one that does not repeats the sample.
 
 `pipeline_table()` lists the rows a data section names with `"pipeline"`.
 
 | Row | Class | Makes |
 | --- | --- | --- |
 | `none` | `FitPipeline` | Each sample loaded with `load_sample_image`, fitted with `fit_sample`, its mask loaded with `load_sample_mask` and fitted with `fit_mask`. The epoch is not read. The default |
-| `default` | `AugmentPipeline` | Each sample through `Imaging::TrainingPipeline`: mosaic with three partners, random affine, colour jitter and horizontal flip, at their default settings |
+| `default` | `AugmentPipeline` | Each sample through the `PresetRecipe` chain: mosaic with three partners, random affine, colour jitter and horizontal flip, at the reference's default settings |
 
 A new pipeline is a class that implements `SamplePipeline` and one row of `K_PIPELINES`.
+
+`"pipeline"` is also an object with exactly one of two keys. `{"preset": "default", ...}` runs the
+reference transforms with the overrides `close_mosaic`, `mosaic`, `scale`, `translate`, `degrees`,
+`shear`, `perspective`, `hsv_h`, `hsv_s`, `hsv_v`, `fliplr` and `flipud`.
+`{"type": "compose", "stages": [...]}` runs the listed stages in order. A stage is
+`{"type": <row of transform_table.hpp>, "p": 1, "start_epoch": 0, "end_epoch": ..,
+"close_epochs": 0, ...}` with the keys of its row; `close_epochs` shuts it for the last epochs of a
+run that states its length, which a distributed replica does not.
+
+| Family | Stage types |
+| --- | --- |
+| Geometric | affine, mosaic, random resized and object crops, flips, quarter turns, elastic, aspect pad |
+| Photometric | colour jitter, HSV, blurs, noise, tone curves, CLAHE, sharpness, grayscale, JPEG |
+| Occlusion | random erasing, coarse dropout, grid mask |
+| Partner | `mosaic9`, `copy_paste`, `mixup` (the default `p` of `mixup` is 0.15) |
+| Policy | `three_augment`, `rand_augment` (`ops`, `magnitude`), `trivial_augment`, `augmix` (`width`, `severity`, `keep_first_copy`) |
+
+`transform_table()` holds the exact type names and the keys of each. A stage that cannot take what
+the samples carry is refused when the dataset is built: `augmix` over boxes or masks, and `mixup`
+over mask files.
+
+### Sampling, batch transforms and weights
+
+`"sampler"` replaces the epoch's order: `{"type": "weighted", "power": 1}` (or `"class_weights"`,
+and `"length"`), `{"type": "repeat_factor", "threshold": 0.001}` (LVIS) and
+`{"type": "repeated", "copies": 3}`, which keeps the epoch's length and puts a sample's copies side
+by side, each with its own augmentation draw. A sampler implies shuffling, so `"shuffle": false`
+beside it is refused.
+
+`"batch_transforms"` mixes whole batches: `mixup`, `cutmix` or `mixup_cutmix`, which
+`core/data` documents.
+
+`"sample_weights": "weights.csv"` (images, relative to `root`) or csv's `"weight_column"` publishes
+`sample_weight`, which an objective stating `"sample_weight": true` applies. The file has the header
+`file,weight` and its records are read as the `csv` reader reads its own, so a name may be quoted
+and one that holds a comma must be. A name is a sample's path relative to `root`, a sample it does not name weighs 1,
+and a name no sample has is refused. Packed formats such as CIFAR have no per-sample file and
+refuse it.
 
 `FitPipeline` decodes a mask whatever the task, so a list of `read_mask_png` under another task
 than segmentation decodes masks it does not use.
@@ -271,34 +325,36 @@ samples, and `ReaderDatasetOptions::source` passes one to the `FitPipeline` the 
 `ReaderDataset::make` builds. A null source reads the file system. A test serves its samples
 from a `MemorySource`, so a read of a dataset touches no file.
 
-`AugmentPipeline` builds one `Imaging::TrainingPipeline` and one `Imaging::TrainingMaskPipeline`
-per call of `produce`, over the list, with `Imaging::DatasetPartners`. A sample's draws come
-from `Imaging::make_sample_random(seed, epoch, sample index)` and its partners from the same
+`AugmentPipeline` runs the chain its `ChainRecipe` builds, one chain and its buffers per
+concurrent call of `produce`, with `Imaging::DatasetPartners` over the list, and pads an output of
+another size to the input size. A sample's draws come
+from `Imaging::make_sample_random(seed, epoch, sample index)`, the index moved by one list length
+for each repeated copy, and its partners from the same
 generator, so a sample is the same whatever batch it is in, whatever thread makes it and
-whatever was made before it. The boxes and the polygons come out as the pipeline moves them. A
-mask is loaded for the sample and for each partner and takes the mosaic, the warp and the flip
-of the trace with nearest sampling; where no mask lands it holds `K_MASK_VOID`.
+whatever was made before it. The boxes and the polygons come out as the stages move them. A
+mask is loaded for the sample and for each partner and takes every geometric step with nearest
+sampling; where no mask lands it holds `K_MASK_VOID`.
 
 | `AugmentOptions` field | Default | Meaning |
 | --- | --- | --- |
 | `image_size` | `640` by `640` | The height and width of the sample; each side in [1, 8192] |
 | `seed` | `0` | The seed of every draw |
-| `mosaic_epochs` | the largest int32 | The first epochs that compose mosaics; from that epoch on a sample is its own image |
+| `mosaic_epochs` | the largest int32 | The first epochs that compose mosaics, in the default recipe |
+| `source` | null | Serves the files; null reads the file system |
+| `decode_masks` | true | False leaves the mask empty and opens no mask file |
+| `recipe` | null | Builds the stages; null is the default recipe |
 
 The row `default` takes `image_size` from `input`, square or not, and `seed` from the
-section. It makes three channels, so `channels` must be 3. No key sets `mosaic_epochs`: the data
-section does not know how many epochs the run has.
+section. It makes three channels, so `channels` must be 3. No key sets `mosaic_epochs`; a preset's
+`close_mosaic` shuts the mosaic for the last epochs of a run once `begin_run` states its length.
 
 | Code | From | When |
 | --- | --- | --- |
 | `InvalidDescription` | `FitPipeline::make` | An input size outside the bounds of an image |
 | `InvalidDescription` | `AugmentPipeline::make`, the row `default` | A training size with a side outside [1, 8192]; a negative `mosaic_epochs`; an input not of three channels |
-| `InvalidDescription` | `produce` | Another count of samples than of fitted samples; for `AugmentPipeline`, an epoch outside [0, the largest int32) and a list of no sample |
+| `InvalidDescription` | `produce` | Another count of samples than of fitted samples; for `AugmentPipeline`, another count of copies, an epoch outside [0, the largest int32), a list of no sample and a sample outside the list |
 | `Incompatible` | `produce` | A mask of several channels or of another size than its image; the message opens with the mask file |
 | Any other | `produce` | What `load_sample_image` or `load_sample_mask` returns; what a transform of `vision/imaging` returns |
-
-`AugmentPipeline` reads a failed image load from the adapter it gives the imaging pipeline: the
-adapter keeps the status and hands over an image of no pixels, which the pipeline refuses.
 
 ### reader_dataset.hpp
 
@@ -370,8 +426,7 @@ exception's text for anything else. A transform of `vision/imaging` returns its 
 - A list with masks cannot be cached at a reduced size; the masks would need the same reduction.
 - `AugmentPipeline` allocates its scratch images on every batch, and both pipelines allocate
   the fitted samples on every batch.
-- `AugmentPipeline` runs the transforms at the defaults of `Imaging::TrainingSettings`; no key
-  of the data section sets a probability, a gain or `mosaic_epochs`.
+- No key of the data section sets `mosaic_epochs`; a `preset` object sets `close_mosaic`.
 - A mask of a mosaic partner is taken to be the size of its image; only the sample's own mask
   is checked against its image. Each image is the sample itself once per epoch.
 - `Imaging::clip_labels` clamps the vertices of a polygon to the image; it does not clip the
@@ -419,6 +474,7 @@ needs a decodable image or mask writes a raw image file with `Support::write_raw
 | `test_datasets_mask_png.cpp` | `Small_DatasetsMaskPng` | Images paired with the masks of their stems in sorted order, named folders with no split, an image without a mask, a mask without an image, two images of one stem, a class count below 1, an absent and an empty folder, the two suffixes over names as Cityscapes spells them, an image without the image suffix, a mask of the suffix without an image |
 | `test_datasets_sample_cache.cpp` | `Small_DatasetsSampleCache`, `Medium_DatasetsSampleCache` | The name of a cache file and its hash over a memory source, a list pointed at a cache file the source holds, an image with no cache file refused, a cache file reused, the refusals; on disk: a first pass that writes and a second that reuses, the pixels read back through the cache, a longest side that reduces only what exceeds it, a source that changed found stale and cached again, stored pixels and masks left alone |
 | `test_datasets_pipelines.cpp` | `Small_DatasetsPipelineTable`, `Small_DatasetsFitPipeline`, `Small_DatasetsAugmentPipeline` | The two rows and what each builds, the inputs `default` refuses; a fit that is the same in every epoch; training samples of the training size, a sample that is the same alone, in a batch and in a reversed batch and differs in the next epoch, the objects past the mosaic epochs, a mask at the training size, an unreadable image as the failure, the refusals |
+| `test_split_audit.cpp` | `Small_SplitAudit` | A missing and an empty file, a file and a mask that do not decode, a box of no width and one past its image, equal digests of equal files, all over a memory source |
 | `test_datasets_polygon_mask.cpp` | `Small_DatasetsPolygonMask` | The pixels a polygon paints, the later object winning an overlap, a set of no object, an object without a polygon, a class no byte names |
 | `test_datasets_csv.cpp` | `Small_DatasetsCsv` | The default and the named columns, quoted fields, a doubled quote, a line break inside quotes, carriage returns and a byte order mark, and the line and column of a cell that is no number; a record of another field count, the three malformed quotes, a column the header lacks, a header name used twice, a file with no record |
 | `test_datasets_fit_mask.cpp` | `Small_DatasetsFitMask`, `Small_DatasetsLoadSampleMask` | An enlarged and a reduced mask by nearest neighbour, a letterbox with its void padding with and without a reduction, a mask of several channels or of another size; a mask file decoded, a sample without a mask, indices outside the list, an absent file |

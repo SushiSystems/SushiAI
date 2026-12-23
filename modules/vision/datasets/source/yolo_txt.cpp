@@ -37,7 +37,6 @@
 #include <utility>
 #include <vector>
 
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/vision/datasets/image_extensions.hpp>

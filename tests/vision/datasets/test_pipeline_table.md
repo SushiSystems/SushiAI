@@ -15,9 +15,39 @@ are `Medium_`. They read four raw RGB images of the sizes 20 by 16, 16 by 20, 16
 temporary directory; sample i holds one object of class i. The training pipelines have a size
 of 16 and the seed 20261011.
 
-## ItListsNoneDefaultThenDarknet
+## ItListsNoneDefaultDarknetThenCompose
 
-`pipeline_table` has three rows, named "none", "default" and then "darknet".
+`pipeline_table` has four rows, named "none", "default", "darknet" and then "compose".
+
+## APipelineValueNamesItsPipeline
+
+`pipeline_name_of` returns "darknet" for that string, "default" for a preset object naming it and
+"compose" for an object of `type` "compose".
+
+## APipelineObjectStatesOneNamingKey
+
+An object with neither `preset` nor `type` fails with `InvalidDescription` and "exactly one of";
+a `type` of "chain" fails naming 'compose'.
+
+## APresetRefusesAnOverrideOutOfRange
+
+The "default" row's check refuses a `flipud` of 2.0 with "vertical flip".
+
+## APresetWithOverridesBuildsTheDefaultPipeline
+
+A preset object with `mosaic` 0 and `degrees` 5 builds a pipeline named "default".
+
+## ComposeBuildsItsStages
+
+A compose object of one `rot90` stage builds a pipeline named "compose".
+
+## ComposeRefusesAnUnknownStage
+
+A stage of type "swirl" fails with `InvalidDescription`, naming it and the known types.
+
+## ComposeRefusesAKeyItsStageDoesNotRead
+
+A `rot90` stage with a key `alpha` fails with `InvalidDescription` naming 'alpha'.
 
 ## OnlyTheDarknetRowListsKeys
 

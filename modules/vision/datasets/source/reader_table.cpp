@@ -89,6 +89,9 @@ namespace SushiAI::Vision::Datasets
         /** @brief Names the key of the feature columns of csv. */
         constexpr std::string_view K_FEATURES_KEY = "features";
 
+        /** @brief Names the key of the loss weight column of csv. */
+        constexpr std::string_view K_WEIGHT_COLUMN_KEY = "weight_column";
+
         /** @brief Names the key of the target columns of csv. */
         constexpr std::string_view K_TARGETS_KEY = "targets";
 
@@ -278,7 +281,8 @@ namespace SushiAI::Vision::Datasets
         }
 
         /** @brief Lists the keys the csv row reads. */
-        constexpr std::string_view K_CSV_KEYS[] = {K_FILE_KEY, K_FEATURES_KEY, K_TARGETS_KEY};
+        constexpr std::string_view K_CSV_KEYS[] = {K_FILE_KEY, K_FEATURES_KEY, K_TARGETS_KEY,
+                                                   K_WEIGHT_COLUMN_KEY};
 
         /**
          * @brief Reads one annotation JSON and its image folder.
@@ -365,6 +369,7 @@ namespace SushiAI::Vision::Datasets
             SA_TRY_ASSIGN(options.file, text_of(request, K_FILE_KEY));
             SA_TRY_ASSIGN(options.features, names_of(request, K_FEATURES_KEY));
             SA_TRY_ASSIGN(options.targets, names_of(request, K_TARGETS_KEY));
+            SA_TRY_ASSIGN(options.weight_column, text_of(request, K_WEIGHT_COLUMN_KEY));
 
             return Detail::at_boundary(K_TABLE, [&]() -> Result<SampleList>
             {

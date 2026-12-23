@@ -71,6 +71,22 @@ namespace SushiAI::Vision::Datasets
                 return "in-memory";
             }
 
+            /** @brief Takes any content: it keeps the boxes and masks each sample came with. */
+            [[nodiscard]] Status check_content(
+                const Imaging::SampleContent&) const noexcept override
+            {
+                return Status();
+            }
+
+            /** @brief Returns produce(), which gives every copy of a sample the same fit. */
+            [[nodiscard]] Status produce_copies(
+                const SampleList& list, SushiRuntime::span<const std::size_t> samples,
+                SushiRuntime::span<const std::uint32_t>, std::int64_t epoch,
+                SushiRuntime::span<FittedSample> fitted) const override
+            {
+                return produce(list, samples, epoch, fitted);
+            }
+
             /**
              * @brief Copies the file and the class of each listed sample into its fitted sample.
              * @return Success; the scripted failure; or InvalidDescription for an index the

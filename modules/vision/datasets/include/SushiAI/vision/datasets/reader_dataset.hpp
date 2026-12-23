@@ -42,6 +42,7 @@
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/data/dataset.hpp>
+#include <SushiAI/data/index_sampler.hpp>
 #include <SushiAI/data/epoch.hpp>
 #include <SushiAI/data/target.hpp>
 #include <SushiAI/vision/datasets/collator.hpp>
@@ -75,6 +76,12 @@ namespace SushiAI::Vision::Datasets
         std::uint64_t seed = 0;
 
         /**
+         * @brief Maps positions to samples in place of the list's order or its shuffle.
+         * @pre Every sample it answers with is in the list.
+         */
+        std::shared_ptr<const Data::IndexSampler> sampler;
+
+        /**
          * @brief Serves the files of the samples through the FitPipeline the first make builds;
          *        null reads the file system. The form that takes a pipeline does not read it.
          * @pre The source, when given, outlives the dataset.
@@ -85,9 +92,9 @@ namespace SushiAI::Vision::Datasets
     /**
      * @brief Builds batch i from positions [i * batch size, (i + 1) * batch size) of an epoch.
      *
-     * A position is a sample of the list: the same one, or under shuffle the one
-     * Data::EpochPermutation gives the epoch. Positions past the last whole batch are not
-     * read. read() changes nothing, so threads may call it at once, each with its own Batch.
+     * A position is a sample of the list: the same one, under shuffle the one
+     * Data::EpochPermutation gives the epoch, or with a sampler the one it answers. Positions
+     * past the last whole batch are not read. read() changes nothing, so threads may call it at once, each with its own Batch.
      * @pre The engine outlives the dataset.
      */
     class ReaderDataset final : public Data::Dataset, public Data::EpochAware
@@ -160,6 +167,9 @@ namespace SushiAI::Vision::Datasets
              * @pre What Data::EpochAware::begin_epoch() states; the epoch is 0 until a call.
              */
             void begin_epoch(std::int64_t epoch) const noexcept override;
+
+            /** @brief Tells the pipeline how many epochs the run has. */
+            void begin_run(std::int64_t epochs) const noexcept override;
 
         private:
             /** @brief Takes the parts make() checked. */

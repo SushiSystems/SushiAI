@@ -32,6 +32,8 @@
 #include <string>
 #include <string_view>
 
+#include <SushiAI/data/sampler_config.hpp>
+
 namespace SushiAI::Vision::Datasets::Detail
 {
     /** @brief Names the key that selects the row of the reader table. */
@@ -76,6 +78,9 @@ namespace SushiAI::Vision::Datasets::Detail
     /** @brief Names the key of the longest side an image is cached at. */
     inline constexpr std::string_view K_CACHE_SIDE_KEY = "cache_side";
 
+    /** @brief Names the key of the per-image loss weight file, relative to the root. */
+    inline constexpr std::string_view K_SAMPLE_WEIGHTS_KEY = "sample_weights";
+
     /** @brief Names the key that gives every epoch its own order. */
     inline constexpr std::string_view K_SHUFFLE_KEY = "shuffle";
 
@@ -95,7 +100,7 @@ namespace SushiAI::Vision::Datasets::Detail
     inline constexpr std::string_view K_IMAGE_KEYS[] = {
         K_FIT_KEY,     K_LETTERBOX_PADDING_KEY, K_LETTERBOX_SCALE_UP_KEY, K_NORMALISE_KEY,
         K_CACHE_KEY,   K_CACHE_SIDE_KEY,        K_SHUFFLE_KEY,            K_SEED_KEY,
-        K_PIPELINE_KEY,
+        K_PIPELINE_KEY, Data::K_SAMPLER_KEY,      K_SAMPLE_WEIGHTS_KEY,
     };
 
     /** @brief Returns "<prefix> '<key>'", what a diagnostic calls one value of a section. */

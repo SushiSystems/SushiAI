@@ -76,6 +76,9 @@ namespace SushiAI::Vision::Datasets
         /** @brief Holds one record per sample. */
         std::vector<Sample> samples;
 
+        /** @brief Holds one loss weight per sample; empty weighs every sample 1. */
+        std::vector<float> weights;
+
         /** @brief Holds one name per class, or nothing when the layout names no class. */
         std::vector<std::string> class_names;
 

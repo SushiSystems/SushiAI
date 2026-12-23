@@ -204,6 +204,16 @@ A segmentation section over one image of 2 rows and 4 columns and its mask, with
 the role `K_ROLE_MASK`, the sample shape [4, 4] and 3 classes. In batch 0 the mask's two rows
 0, 1, 2, 0 and 1, 1, 2, 2 lie between two rows of -1.
 
+## ADetectionSectionMixingByAugMixIsRefused
+
+A compose pipeline with `augmix` over a detection split fails at build with `Unsupported`, naming
+data 'pipeline' and `AugMixTransform`, so no batch is read.
+
+## ASegmentationSectionMixingItsImagesIsRefused
+
+A compose pipeline with `augmix`, and one with `mixup`, over a segmentation split fails at build with
+`Unsupported`.
+
 ## AnImageTaskOverARowReaderIsRefused
 
 The task classification over the reader csv fails with `InvalidDescription`,

@@ -109,11 +109,21 @@ namespace SushiAI::Vision::Datasets
     /**
      * @brief Returns the rows of the table.
      *
-     * They are none, which only fits; default, the training transforms of imaging; and darknet,
-     * the crop and colour distortion of Darknet's detector training, which reads the keys
-     * jitter, hue, saturation and exposure of the section.
+     * They are none, which only fits; default, the reference training transforms, whose preset
+     * object overrides their settings; darknet, the crop and colour distortion of Darknet's
+     * detector training, which reads the keys jitter, hue, saturation and exposure of the
+     * section; and compose, the stages a compose object lists.
      */
     [[nodiscard]] SushiRuntime::span<const PipelineEntry> pipeline_table() noexcept;
+
+    /**
+     * @brief Returns the pipeline a "pipeline" value names: a string, a preset object or a
+     *        compose object.
+     * @return The name, whether or not the table holds it; InvalidDescription for a value of
+     *         another shape.
+     */
+    [[nodiscard]] Result<std::string> pipeline_name_of(const Config::Value& stated,
+                                                       std::string_view context) noexcept;
 
     /** @brief Returns the row named @p name, or null when the table holds none. */
     [[nodiscard]] const PipelineEntry* find_pipeline(std::string_view name) noexcept;

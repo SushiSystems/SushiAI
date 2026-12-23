@@ -1,4 +1,4 @@
-# tests/vision/datasets/test_reader_dataset.cpp
+# tests/vision/datasets/test_reader_dataset/test_batches.cpp
 
 
 Suites: `Small_DatasetsReaderDataset`, `Small_DatasetsReaderDatasetOptions`,

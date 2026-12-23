@@ -38,10 +38,20 @@ or alone, and sample 0 is the same in the first two.
 
 Sample 2 differs between epoch 0 and epoch 1.
 
+## ACopyOfASampleIsDrawnAnew
+
+`produce_copies` of sample 2 as copies 0 and 1 gives the image `produce` gives for copy 0 and
+another for copy 1.
+
 ## ASampleWithAMaskIsRefused
 
 A list whose sample 0 has a mask fails `produce` with `InvalidDescription`, "a.saim", "has a
 mask" and "'darknet'".
+
+## MasksAreRefusedBeforeTheFirstBatch
+
+`check_content` takes boxes alone and refuses masks with `InvalidDescription`, "have masks" and
+"'darknet'", so a run fails when it is built.
 
 ## MakeRefusesWhatItCannotBuild
 

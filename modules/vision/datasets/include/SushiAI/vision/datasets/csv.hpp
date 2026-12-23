@@ -57,6 +57,9 @@ namespace SushiAI::Vision::Datasets
 
         /** @brief Names the target columns; empty for the last column. */
         std::vector<std::string> targets;
+
+        /** @brief Names the column of loss weights, neither a feature nor a target; or empty. */
+        std::string weight_column;
     };
 
     /**

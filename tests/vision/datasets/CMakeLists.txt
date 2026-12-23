@@ -12,10 +12,14 @@ sushiai_add_test_program(OWNER vision/datasets
         test_binary_collator.cpp
         test_byte_sink.cpp
         test_byte_source.cpp
+        test_chain_recipe.cpp
         test_cifar.cpp
         test_classification_collator.cpp
         test_coco_json.cpp
         test_collator.cpp
+        test_compose_recipe/test_stage_list.cpp
+        test_compose_recipe/test_stage_promises.cpp
+        test_copy_paste_transform.cpp
         test_csv.cpp
         test_darknet_pipeline.cpp
         test_detection_collator.cpp
@@ -37,7 +41,9 @@ sushiai_add_test_program(OWNER vision/datasets
         test_multi_label_collator.cpp
         test_pipeline_table.cpp
         test_polygon_mask.cpp
-        test_reader_dataset.cpp
+        test_preset_recipe.cpp
+        test_reader_dataset/test_batches.cpp
+        test_reader_dataset/test_worker_determinism.cpp
         test_reader_section.cpp
         test_reader_table.cpp
         test_regression_collator.cpp
@@ -45,11 +51,14 @@ sushiai_add_test_program(OWNER vision/datasets
         test_sample_cache.cpp
         test_sample_pipeline.cpp
         test_segmentation_collator.cpp
+        test_split_audit.cpp
         test_stored_pixels.cpp
         test_table_dataset.cpp
         test_task_table.cpp
+        test_transform_table.cpp
         test_value_table.cpp
         test_voc_xml.cpp
+        test_weighted_collator.cpp
         test_xml_element.cpp
         test_yolo_txt.cpp
     DEPENDS

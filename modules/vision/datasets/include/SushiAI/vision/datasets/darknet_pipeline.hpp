@@ -122,6 +122,21 @@ namespace SushiAI::Vision::Datasets
                                          std::int64_t epoch,
                                          SushiRuntime::span<FittedSample> fitted) const override;
 
+            /**
+             * @brief Produces each sample as produce() does for copy 0, and draws every further
+             *        copy from a key of its own.
+             * @return What produce() states, and InvalidDescription for @p copies that are
+             *         neither empty nor one per sample.
+             */
+            [[nodiscard]] Status produce_copies(
+                const SampleList& list, SushiRuntime::span<const std::size_t> samples,
+                SushiRuntime::span<const std::uint32_t> copies, std::int64_t epoch,
+                SushiRuntime::span<FittedSample> fitted) const override;
+
+            /** @brief Refuses masks, which the Darknet augmentation does not move. */
+            [[nodiscard]] Status check_content(
+                const Imaging::SampleContent& content) const noexcept override;
+
         private:
             /** @brief Holds the options make() checked. */
             DarknetPipeline(const DarknetOptions& options, const ByteSource& source) noexcept;

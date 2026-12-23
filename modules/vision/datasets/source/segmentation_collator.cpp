@@ -91,7 +91,8 @@ namespace SushiAI::Vision::Datasets
         : options_(options),
           targets_{Data::TargetDescription{std::string(Data::K_ROLE_MASK),
                                            Shape{options.size.height, options.size.width},
-                                           DType::Int32, options.class_count}}
+                                           DType::Int32, options.class_count,
+                                           options.ignore_index}}
     {
 
     }

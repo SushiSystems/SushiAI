@@ -80,6 +80,22 @@ namespace SushiAI::Vision::Datasets
                                          std::int64_t epoch,
                                          SushiRuntime::span<FittedSample> fitted) const override;
 
+            /** @brief Takes boxes and masks, which it fits as it fits the image. */
+            [[nodiscard]] Status check_content(
+                const Imaging::SampleContent&) const noexcept override
+            {
+                return Status();
+            }
+
+            /** @brief Returns produce(): a sample that is not augmented has one form. */
+            [[nodiscard]] Status produce_copies(
+                const SampleList& list, SushiRuntime::span<const std::size_t> samples,
+                SushiRuntime::span<const std::uint32_t>, std::int64_t epoch,
+                SushiRuntime::span<FittedSample> fitted) const override
+            {
+                return produce(list, samples, epoch, fitted);
+            }
+
         private:
             /** @brief Holds the fit and the decoding of the channel count. */
             FitPipeline(const SampleFitOptions& fit, std::int32_t channels,

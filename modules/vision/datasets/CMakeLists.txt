@@ -8,6 +8,18 @@
 sushiai_add_module(NAME datasets TIER vision
     SOURCES
         source/augment_pipeline.cpp
+        source/compose_recipe.cpp
+        source/copy_paste_transform.cpp
+        source/geometric_stages.cpp
+        source/list_sources.cpp
+        source/occlusion_stages.cpp
+        source/partner_stages.cpp
+        source/policy_stages.cpp
+        source/photometric_stages.cpp
+        source/preset_recipe.cpp
+        source/reference_stages.cpp
+        source/stage_params.cpp
+        source/transform_table.cpp
         source/batch_inputs.cpp
         source/byte_sink.cpp
         source/binary_collator.cpp
@@ -16,6 +28,7 @@ sushiai_add_module(NAME datasets TIER vision
         source/coco_json.cpp
         source/collate_support.cpp
         source/csv.cpp
+        source/csv_record.cpp
         source/darknet_pipeline.cpp
         source/decode_file.cpp
         source/detection_collator.cpp
@@ -42,7 +55,10 @@ sushiai_add_module(NAME datasets TIER vision
         source/sample_cache.cpp
         source/section_count.cpp
         source/segmentation_collator.cpp
+        source/weighted_collator.cpp
+        source/split_audit.cpp
         source/stored_pixels.cpp
+        source/sample_weights.cpp
         source/table_dataset.cpp
         source/task_dataset.cpp
         source/task_table.cpp

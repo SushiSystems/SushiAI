@@ -43,6 +43,7 @@
 
 #include <SushiAI/failure/status.hpp>
 
+#include "csv_record.hpp"
 #include "disk.hpp"
 
 namespace SushiAI::Vision::Datasets
@@ -55,142 +56,13 @@ namespace SushiAI::Vision::Datasets
         /** @brief Holds the extension of the file a split names. */
         constexpr std::string_view K_CSV_EXTENSION = ".csv";
 
-        /** @brief Holds the three bytes a UTF-8 file may open with. */
-        constexpr std::string_view K_BYTE_ORDER_MARK = "\xEF\xBB\xBF";
-
-        /** @brief Lists the bytes dropped around a header name and around a number. */
-        constexpr std::string_view K_CELL_PADDING = " \t";
-
-        /** @brief Holds the text of one file and the place of its next unread record. */
-        struct CSVCursor
-        {
-            std::string_view text;    /**< Holds the whole file. */
-            std::string file;         /**< Names the file in a message. */
-            std::size_t position = 0; /**< Counts the bytes read. */
-            std::size_t line = 1;     /**< Holds the one-based line of the next unread byte. */
-        };
-
         /** @brief Holds the positions, in a record, of the columns a row of the table takes. */
         struct ColumnPicks
         {
             std::vector<std::size_t> features; /**< Holds the feature columns, in row order. */
             std::vector<std::size_t> targets;  /**< Holds the target columns, in row order. */
+            std::optional<std::size_t> weight; /**< Holds the weight column, when named. */
         };
-
-        /** @brief Reports whether a byte ends a field that is not quoted. */
-        [[nodiscard]] constexpr bool ends_field(char c) noexcept
-        {
-            return c == ',' || c == '\n' || c == '\r';
-        }
-
-        /** @brief Returns a view without the spaces and tabs around it. */
-        [[nodiscard]] std::string_view trimmed(std::string_view text) noexcept
-        {
-            const std::size_t first = text.find_first_not_of(K_CELL_PADDING);
-            if (first == std::string_view::npos)
-                return std::string_view();
-
-            return text.substr(first, text.find_last_not_of(K_CELL_PADDING) - first + 1);
-        }
-
-        /**
-         * @brief Reads a quoted field after its opening quote; a doubled quote is one quote.
-         * @return InvalidFile, with the line of the opening quote, for a field left open,
-         *         and with the column for text after the closing quote.
-         */
-        [[nodiscard]] Status read_quoted_field(CSVCursor& cursor, std::size_t column,
-                                               std::string& field)
-        {
-            const std::size_t opened = cursor.line;
-
-            for (++cursor.position;; ++cursor.position)
-            {
-                SA_FAIL_IF(cursor.position >= cursor.text.size(), StatusCode::InvalidFile,
-                           "'{}': line {}: column {}: {}: the quoted field is not closed",
-                           cursor.file, opened, column, K_READER);
-
-                const char c = cursor.text[cursor.position];
-                const bool is_doubled = c == '"' && cursor.position + 1 < cursor.text.size() &&
-                                        cursor.text[cursor.position + 1] == '"';
-                if (c == '"' && !is_doubled)
-                    break;
-
-                if (is_doubled)
-                    ++cursor.position;
-                if (c == '\n')
-                    ++cursor.line;
-
-                field.push_back(c);
-            }
-
-            ++cursor.position;
-            SA_FAIL_IF(cursor.position < cursor.text.size() &&
-                           !ends_field(cursor.text[cursor.position]),
-                       StatusCode::InvalidFile,
-                       "'{}': line {}: column {}: {}: text follows the closing quote of the field",
-                       cursor.file, cursor.line, column, K_READER);
-            return Status();
-        }
-
-        /** @brief Reads a field with no quote around it; InvalidFile for a quote inside it. */
-        [[nodiscard]] Status read_plain_field(CSVCursor& cursor, std::size_t column,
-                                              std::string& field)
-        {
-            for (; cursor.position < cursor.text.size() &&
-                   !ends_field(cursor.text[cursor.position]);
-                 ++cursor.position)
-            {
-                SA_FAIL_IF(cursor.text[cursor.position] == '"', StatusCode::InvalidFile,
-                           "'{}': line {}: column {}: {}: a quote stands inside a field that "
-                           "does not open with one",
-                           cursor.file, cursor.line, column, K_READER);
-
-                field.push_back(cursor.text[cursor.position]);
-            }
-
-            return Status();
-        }
-
-        /**
-         * @brief Reads the fields of one record and the line break that ends it.
-         * @param fields Replaced by the fields; a blank line gives one field of no text.
-         * @pre The cursor is not at the end of its text.
-         */
-        [[nodiscard]] Status read_record(CSVCursor& cursor, std::vector<std::string>& fields)
-        {
-            fields.clear();
-
-            for (bool has_more = true; has_more;)
-            {
-                const bool is_quoted = cursor.position < cursor.text.size() &&
-                                       cursor.text[cursor.position] == '"';
-
-                fields.emplace_back();
-                if (is_quoted)
-                    SA_TRY(read_quoted_field(cursor, fields.size(), fields.back()));
-                else
-                    SA_TRY(read_plain_field(cursor, fields.size(), fields.back()));
-
-                has_more = cursor.position < cursor.text.size() &&
-                           cursor.text[cursor.position] == ',';
-                if (has_more)
-                    ++cursor.position;
-            }
-
-            if (cursor.position < cursor.text.size() && cursor.text[cursor.position] == '\r')
-                ++cursor.position;
-            if (cursor.position < cursor.text.size() && cursor.text[cursor.position] == '\n')
-                ++cursor.position;
-
-            ++cursor.line;
-            return Status();
-        }
-
-        /** @brief Reports whether a record is a line with nothing on it. */
-        [[nodiscard]] bool is_blank(const std::vector<std::string>& fields) noexcept
-        {
-            return fields.size() == 1 && fields[0].empty();
-        }
 
         /** @brief Joins names into "'a', 'b'" for a message. */
         [[nodiscard]] std::string quoted_list(const std::vector<std::string>& names)
@@ -243,9 +115,23 @@ namespace SushiAI::Vision::Datasets
         {
             ColumnPicks picks;
 
+            if (!options.weight_column.empty())
+            {
+                SA_TRY_ASSIGN(const std::vector<std::size_t> found,
+                              find_columns(header, {options.weight_column}, "weight", file));
+                picks.weight = found.front();
+            }
+
             SA_TRY_ASSIGN(picks.targets, find_columns(header, options.targets, "target", file));
-            if (options.targets.empty())
-                picks.targets.push_back(header.size() - 1);
+            for (std::size_t column = header.size(); options.targets.empty() && column > 0;
+                 --column)
+            {
+                if (column - 1 != picks.weight)
+                {
+                    picks.targets.push_back(column - 1);
+                    break;
+                }
+            }
 
             const auto is_target = [&](std::size_t column)
             {
@@ -259,7 +145,7 @@ namespace SushiAI::Vision::Datasets
             for (std::size_t column = 0; options.features.empty() && column < header.size();
                  ++column)
             {
-                if (!is_target(column))
+                if (!is_target(column) && column != picks.weight)
                     picks.features.push_back(column);
             }
 
@@ -268,7 +154,14 @@ namespace SushiAI::Vision::Datasets
                 SA_FAIL_IF(is_target(column), StatusCode::InvalidDescription,
                            "'{}': {}: the column '{}' is named as a feature and as a target",
                            file, K_READER, header[column]);
+                SA_FAIL_IF(column == picks.weight, StatusCode::InvalidDescription,
+                           "'{}': {}: the column '{}' is named as a feature and as the weight",
+                           file, K_READER, header[column]);
             }
+            SA_FAIL_IF(picks.weight.has_value() && is_target(*picks.weight),
+                       StatusCode::InvalidDescription,
+                       "'{}': {}: the column '{}' is named as a target and as the weight", file,
+                       K_READER, header[*picks.weight]);
 
             SA_FAIL_IF(picks.features.empty(), StatusCode::InvalidDescription,
                        "'{}': {}: no column is left as a feature; the header has {}", file,
@@ -279,7 +172,7 @@ namespace SushiAI::Vision::Datasets
         /** @brief Returns the number a whole cell spells, or nothing when it is no finite float. */
         [[nodiscard]] std::optional<float> parse_cell(std::string_view cell) noexcept
         {
-            std::string_view digits = trimmed(cell);
+            std::string_view digits = Detail::trimmed_cell(cell);
 
             // std::from_chars takes no plus sign; one is dropped unless a sign follows it.
             if (digits.size() > 1 && digits[0] == '+' && digits[1] != '-' && digits[1] != '+')
@@ -303,23 +196,24 @@ namespace SushiAI::Vision::Datasets
          * @return The names without the spaces around them; InvalidFile for a file with no
          *         record and, with both columns, for a name that occurs twice.
          */
-        [[nodiscard]] Result<std::vector<std::string>> read_header(CSVCursor& cursor)
+        [[nodiscard]] Result<std::vector<std::string>> read_header(Detail::CSVCursor& cursor)
         {
             std::vector<std::string> header;
             std::size_t line = cursor.line;
 
-            while (cursor.position < cursor.text.size() && (header.empty() || is_blank(header)))
+            while (cursor.position < cursor.text.size() &&
+                   (header.empty() || Detail::is_blank_record(header)))
             {
                 line = cursor.line;
-                SA_TRY(read_record(cursor, header));
+                SA_TRY(Detail::read_csv_record(cursor, header));
             }
 
-            SA_FAIL_IF(header.empty() || is_blank(header), StatusCode::InvalidFile,
+            SA_FAIL_IF(header.empty() || Detail::is_blank_record(header), StatusCode::InvalidFile,
                        "'{}': {}: the file holds no header row", cursor.file, K_READER);
 
             for (std::size_t column = 0; column < header.size(); ++column)
             {
-                header[column] = std::string(trimmed(header[column]));
+                header[column] = std::string(Detail::trimmed_cell(header[column]));
 
                 const auto first = std::find(header.begin(), header.begin() + column,
                                              header[column]);
@@ -367,11 +261,8 @@ namespace SushiAI::Vision::Datasets
         {
             SA_TRY_ASSIGN(const std::string text, source.read(path, K_READER));
 
-            CSVCursor cursor;
-            cursor.text = text;
-            cursor.file = Detail::display_of(path);
-            if (cursor.text.substr(0, K_BYTE_ORDER_MARK.size()) == K_BYTE_ORDER_MARK)
-                cursor.position = K_BYTE_ORDER_MARK.size();
+            Detail::CSVCursor cursor =
+                Detail::open_csv(text, Detail::display_of(path), K_READER);
 
             SA_TRY_ASSIGN(const std::vector<std::string> header, read_header(cursor));
             SA_TRY_ASSIGN(const ColumnPicks picks, pick_columns(header, options, cursor.file));
@@ -391,9 +282,9 @@ namespace SushiAI::Vision::Datasets
             while (cursor.position < cursor.text.size())
             {
                 const std::size_t line = cursor.line;
-                SA_TRY(read_record(cursor, fields));
+                SA_TRY(Detail::read_csv_record(cursor, fields));
 
-                if (is_blank(fields))
+                if (Detail::is_blank_record(fields))
                     continue;
 
                 SA_FAIL_IF(fields.size() != header.size(), StatusCode::InvalidFile,
@@ -403,6 +294,14 @@ namespace SushiAI::Vision::Datasets
                                   list.table.values));
                 SA_TRY(append_row(fields, picks.targets, header, cursor.file, line,
                                   list.table.values));
+                if (picks.weight.has_value())
+                {
+                    SA_TRY(append_row(fields, {*picks.weight}, header, cursor.file, line,
+                                      list.weights));
+                    SA_FAIL_IF(list.weights.back() < 0.0f, StatusCode::InvalidFile,
+                               "'{}': line {}: {}: the weight {} is negative", cursor.file, line,
+                               K_READER, list.weights.back());
+                }
 
                 list.samples.emplace_back();
             }

@@ -30,7 +30,6 @@
 #include <SushiAI/vision/datasets/reader_section.hpp>
 
 #include <iterator>
-#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -38,7 +37,9 @@
 #include <SushiRuntime/core/span.hpp>
 
 #include <SushiAI/failure/status.hpp>
-#include <SushiAI/data/threaded_loader.hpp>
+#include <SushiAI/data/batch_transform_config.hpp>
+#include <SushiAI/data/dataset_wrappers.hpp>
+#include <SushiAI/data/sampler_config.hpp>
 #include <SushiAI/vision/datasets/pipeline_table.hpp>
 #include <SushiAI/vision/datasets/reader_table.hpp>
 #include <SushiAI/vision/datasets/task_table.hpp>
@@ -58,6 +59,7 @@ namespace SushiAI::Vision::Datasets
             Detail::K_LETTERBOX_PADDING_KEY, Detail::K_LETTERBOX_SCALE_UP_KEY,
             Detail::K_NORMALISE_KEY, Detail::K_CACHE_KEY, Detail::K_CACHE_SIDE_KEY, Detail::K_SHUFFLE_KEY, Detail::K_SEED_KEY,
             Detail::K_PIPELINE_KEY, Detail::K_WORKERS_KEY, Detail::K_PREFETCH_KEY,
+            Data::K_BATCH_TRANSFORMS_KEY, Data::K_SAMPLER_KEY, Detail::K_SAMPLE_WEIGHTS_KEY,
         };
 
         /** @brief Joins the names of @p rows into "'a', 'b'" for a diagnostic. */
@@ -76,21 +78,37 @@ namespace SushiAI::Vision::Datasets
             return listed;
         }
 
+        /** @brief Returns the reader row the section names, or InvalidDescription. */
+        [[nodiscard]] Result<const ReaderEntry*> find_section_reader(const Config::Value& section,
+                                                                     std::string_view context)
+        {
+            SA_TRY_ASSIGN(const Config::Value& stated_reader,
+                          section.at(Detail::K_READER_KEY, context));
+            SA_TRY_ASSIGN(const std::string& reader_name,
+                          stated_reader.as_string(Detail::named(context, Detail::K_READER_KEY)));
+            const ReaderEntry* const reader = find_reader(reader_name);
+            SA_FAIL_IF(reader == nullptr, StatusCode::InvalidDescription,
+                       "{} is '{}', which is no reader; this build has: {}",
+                       Detail::named(context, Detail::K_READER_KEY), reader_name,
+                       list_names(reader_table()));
+            return reader;
+        }
+
         /**
          * @brief Returns the keys the pipeline row of a section reads.
          *
-         * A section without "pipeline", with one that is no string and with one the table lacks
-         * has none here; the dataset builder reports the last two when it reads the key.
+         * A section without "pipeline", with one that names no pipeline and with one the table
+         * lacks has none here; the dataset builder reports the last two when it reads the key.
          */
         [[nodiscard]] SushiRuntime::span<const std::string_view> pipeline_keys_of(
             const Config::Value& section) noexcept
         {
             const Config::Value absent;
             const Config::Value& stated = section.at_or(Detail::K_PIPELINE_KEY, absent);
-            if (stated.kind() != Config::Kind::String)
+            const Result<std::string> name = pipeline_name_of(stated, Detail::K_PIPELINE_KEY);
+            if (!name.has_value())
                 return {};
 
-            const Result<const std::string&> name = stated.as_string(Detail::K_PIPELINE_KEY);
             const PipelineEntry* const row = find_pipeline(name.value());
             if (row == nullptr)
                 return {};
@@ -145,39 +163,6 @@ namespace SushiAI::Vision::Datasets
                               Detail::K_CLASSES_KEY, context, 0));
             return request;
         }
-
-        /**
-         * @brief Reads "workers" and "prefetch", which defaults to the worker count.
-         * @return The options, or nothing for no worker; InvalidDescription for a count
-         *         out of range and for "prefetch" stated with no worker.
-         */
-        [[nodiscard]] Result<std::optional<Data::LoaderOptions>> read_loader_options(
-            const Config::Value& section, std::string_view context)
-        {
-            const Config::Value none = Config::Value::integer(0);
-            SA_TRY_ASSIGN(const std::int32_t workers,
-                          Detail::read_section_count(
-                              section.at_or(Detail::K_WORKERS_KEY, none),
-                              Detail::K_WORKERS_KEY, context, 0));
-            SA_FAIL_IF(workers == 0 && section.has(Detail::K_PREFETCH_KEY),
-                       StatusCode::InvalidDescription,
-                       "{} is stated and {} is 0; batches are read ahead by worker threads",
-                       Detail::named(context, Detail::K_PREFETCH_KEY),
-                       Detail::named(context, Detail::K_WORKERS_KEY));
-
-            if (workers == 0)
-                return std::optional<Data::LoaderOptions>();
-
-            Data::LoaderOptions options;
-            options.workers = workers;
-
-            const Config::Value fallback = Config::Value::integer(workers);
-            SA_TRY_ASSIGN(options.prefetch,
-                          Detail::read_section_count(
-                              section.at_or(Detail::K_PREFETCH_KEY, fallback),
-                              Detail::K_PREFETCH_KEY, context, 1));
-            return std::optional<Data::LoaderOptions>(options);
-        }
     } // namespace
 
     Result<std::unique_ptr<Data::Dataset>> make_reader_dataset(SushiBLAS::Engine& engine,
@@ -192,15 +177,7 @@ namespace SushiAI::Vision::Datasets
                                                                std::string_view context,
                                                                DatasetStorage storage) noexcept
     {
-        SA_TRY_ASSIGN(const Config::Value& stated_reader,
-                      section.at(Detail::K_READER_KEY, context));
-        SA_TRY_ASSIGN(const std::string& reader_name,
-                      stated_reader.as_string(Detail::named(context, Detail::K_READER_KEY)));
-        const ReaderEntry* const reader = find_reader(reader_name);
-        SA_FAIL_IF(reader == nullptr, StatusCode::InvalidDescription,
-                   "{} is '{}', which is no reader; this build has: {}",
-                   Detail::named(context, Detail::K_READER_KEY), reader_name,
-                   list_names(reader_table()));
+        SA_TRY_ASSIGN(const ReaderEntry* const reader, find_section_reader(section, context));
 
         SA_TRY_ASSIGN(const Config::Value& stated_task, section.at(Detail::K_TASK_KEY, context));
         SA_TRY_ASSIGN(const std::string& task_name,
@@ -215,16 +192,18 @@ namespace SushiAI::Vision::Datasets
 
         SA_TRY_ASSIGN(ReaderRequest request, read_request(section, context));
         request.storage = storage;
-        SA_TRY_ASSIGN(const std::optional<Data::LoaderOptions> loader,
-                      read_loader_options(section, context));
+        SA_TRY_ASSIGN(Data::DatasetWrappers wrappers, Data::read_wrappers(section, context));
         SA_TRY_ASSIGN(std::unique_ptr<Data::Dataset> dataset,
                       task->build(engine, section, context, *task, *reader, request));
 
-        if (!loader.has_value())
-            return Result<std::unique_ptr<Data::Dataset>>(std::move(dataset));
+        return Data::apply_wrappers(std::move(wrappers), std::move(dataset), engine);
+    }
 
-        SA_TRY_ASSIGN(std::unique_ptr<Data::ThreadedLoader> threaded,
-                      Data::ThreadedLoader::make(std::move(dataset), *loader));
-        return std::unique_ptr<Data::Dataset>(std::move(threaded));
+    Result<SampleList> list_section_samples(const Config::Value& section,
+                                            std::string_view context) noexcept
+    {
+        SA_TRY_ASSIGN(const ReaderEntry* const reader, find_section_reader(section, context));
+        SA_TRY_ASSIGN(const ReaderRequest request, read_request(section, context));
+        return reader->read(request);
     }
 } // namespace SushiAI::Vision::Datasets

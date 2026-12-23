@@ -33,8 +33,6 @@
 #include <iterator>
 #include <string_view>
 
-
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/vision/imaging/darknet_letterbox.hpp>

@@ -73,7 +73,7 @@ backlog = "B-168"
 [[finding]]
 checker = "testing/check_test_odr.py"
 rule = "rule_unsafe_name"
-path = "tests/vision/datasets/test_reader_dataset.cpp"
+path = "tests/vision/datasets/test_reader_dataset/test_batches.cpp"
 count = 1
 backlog = "B-168"
 

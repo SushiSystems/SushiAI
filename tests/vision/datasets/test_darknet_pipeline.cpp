@@ -44,7 +44,9 @@
 #include <SushiAI/vision/imaging/darknet_augment.hpp>
 #include <SushiAI/vision/imaging/darknet_resize.hpp>
 #include <SushiAI/vision/imaging/image.hpp>
-#include <SushiAI/vision/imaging/pipeline.hpp>
+#include <SushiAI/vision/imaging/label_set.hpp>
+#include <SushiAI/vision/imaging/random.hpp>
+#include <SushiAI/vision/imaging/sample_canvas.hpp>
 
 using namespace SushiAI;
 using namespace SushiAI::Vision::Datasets;
@@ -52,6 +54,7 @@ using Vision::Imaging::DarknetAugmentSettings;
 using Vision::Imaging::Image;
 using Vision::Imaging::ImageSize;
 using Vision::Imaging::NormalizedBox;
+using Vision::Imaging::SampleContent;
 
 namespace
 {
@@ -242,6 +245,27 @@ TEST(Small_DatasetsDarknetPipeline, ANewEpochChangesTheImage)
     EXPECT_FALSE(same_pixels(first[0].image, second[0].image));
 }
 
+/** @brief Tests that copy 0 is the plain read and a further copy of the sample draws again. */
+TEST(Small_DatasetsDarknetPipeline, ACopyOfASampleIsDrawnAnew)
+{
+    MemorySource source;
+    const SampleList list = three_images(source);
+    const std::unique_ptr<DarknetPipeline> pipeline = darknet(augmenting(), source);
+    ASSERT_NE(pipeline, nullptr);
+    const std::vector<std::size_t> samples = {2, 2};
+    const std::vector<std::uint32_t> copies = {0, 1};
+    std::vector<FittedSample> drawn(samples.size());
+
+    const Status status = pipeline->produce_copies(
+        list, SushiRuntime::span<const std::size_t>(samples.data(), samples.size()),
+        SushiRuntime::span<const std::uint32_t>(copies.data(), copies.size()), 0,
+        SushiRuntime::span<FittedSample>(drawn.data(), drawn.size()));
+    ASSERT_TRUE(status.is_ok()) << status.message();
+
+    EXPECT_TRUE(same_pixels(drawn[0].image, produce(*pipeline, list, {2}, 0)[0].image));
+    EXPECT_FALSE(same_pixels(drawn[0].image, drawn[1].image));
+}
+
 /** @brief Tests that a sample with a mask is refused, naming its file and the pipeline. */
 TEST(Small_DatasetsDarknetPipeline, ASampleWithAMaskIsRefused)
 {
@@ -260,6 +284,18 @@ TEST(Small_DatasetsDarknetPipeline, ASampleWithAMaskIsRefused)
                                         SushiRuntime::span<const std::size_t>(samples.data(), 1), 0,
                                         SushiRuntime::span<FittedSample>(fitted.data(), 1)),
                       StatusCode::InvalidDescription, "a.saim", "has a mask", "'darknet'");
+}
+
+/** @brief Tests that a list with masks is refused before the first batch. */
+TEST(Small_DatasetsDarknetPipeline, MasksAreRefusedBeforeTheFirstBatch)
+{
+    MemorySource source;
+    const std::unique_ptr<DarknetPipeline> pipeline = darknet(augmenting(), source);
+    ASSERT_NE(pipeline, nullptr);
+
+    SA_EXPECT_OK(pipeline->check_content(SampleContent{true, false}));
+    SA_EXPECT_FAILURE(pipeline->check_content(SampleContent{true, true}),
+                      StatusCode::InvalidDescription, "have masks", "'darknet'");
 }
 
 /** @brief Tests that make refuses a size, a channel count and settings it cannot serve. */

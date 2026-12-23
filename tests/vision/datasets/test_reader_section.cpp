@@ -334,7 +334,7 @@ namespace
             {"coco_json", {"annotations", "images", "polygons"}},
             {"voc_xml", {"class_names", "keep_difficult"}},
             {"mask_png", {"images", "masks", "image_suffix", "mask_suffix"}},
-            {"csv", {"file", "features", "targets"}},
+            {"csv", {"file", "features", "targets", "weight_column"}},
         };
         return rows;
     }
@@ -1040,6 +1040,44 @@ TEST_F(Small_DatasetsReaderSection, ADetectionSectionNeedsMaxObjects)
         StatusCode::InvalidDescription, "data", "'max_objects'");
 }
 
+/** @brief Tests that a quoted name in a weight file takes the weight to its sample. */
+TEST_F(Small_DatasetsReaderSection, AQuotedNameInAWeightFileTakesItsSample)
+{
+    add_split(yolo_split());
+    add_text("weights.csv", "file,weight\n\"images/train/a.saim\",3\n");
+
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<Data::Dataset> dataset,
+        build_in_memory(section_in_memory(R"(, "reader": "yolo_txt", "task": "detection",
+            "batch_size": 2, "input": [4, 4], "classes": 3, "max_objects": 1,
+            "sample_weights": "weights.csv")")));
+
+    Data::Batch batch;
+    ASSERT_TRUE(SaTest::status_is_ok(dataset->read(0, batch)));
+
+    // The weights are the whole numbers the file and the default state, so they compare exactly.
+    const Data::BatchTarget* const weights =
+        Data::find_target(batch.targets, Data::K_ROLE_SAMPLE_WEIGHT);
+    ASSERT_NE(weights, nullptr);
+    const float* values = weights->values.data_as<float>();
+    EXPECT_EQ(std::vector<float>(values, values + 2), (std::vector<float>{3.0f, 1.0f}));
+}
+
+/** @brief Tests that a weight file may open with a byte order mark, as a CSV split may. */
+TEST_F(Small_DatasetsReaderSection, AWeightFileMayOpenWithAByteOrderMark)
+{
+    add_split(yolo_split());
+    add_text("weights.csv", "\xEF\xBB\xBF" "file,weight\nimages/train/a.saim,3\n");
+
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<Data::Dataset> dataset,
+        build_in_memory(section_in_memory(R"(, "reader": "yolo_txt", "task": "detection",
+            "batch_size": 2, "input": [4, 4], "classes": 3, "max_objects": 1,
+            "sample_weights": "weights.csv")")));
+
+    EXPECT_NE(Data::find_target(dataset->targets(), Data::K_ROLE_SAMPLE_WEIGHT), nullptr);
+}
+
 /** @brief Tests that a regression section over a CSV file yields rows and their targets. */
 TEST_F(Small_DatasetsReaderSection, ARegressionSectionReadsTheRowsOfACSVFile)
 {
@@ -1092,6 +1130,35 @@ TEST_F(Small_DatasetsReaderSection, ASegmentationSectionFitsTheMaskOfEachImage)
     const std::int32_t* mask = batch.targets[0].values.data_as<std::int32_t>();
     EXPECT_EQ(std::vector<std::int32_t>(mask, mask + 16),
               (std::vector<std::int32_t>{-1, -1, -1, -1, 0, 1, 2, 0, 1, 1, 2, 2, -1, -1, -1, -1}));
+}
+
+/** @brief Tests that augmix over boxes is refused when the dataset is built. */
+TEST_F(Small_DatasetsReaderSection, ADetectionSectionMixingByAugMixIsRefused)
+{
+    add_split(yolo_split());
+
+    SA_EXPECT_FAILURE(
+        build_in_memory(section_in_memory(R"(, "reader": "yolo_txt", "task": "detection",
+            "split": "train", "batch_size": 2, "input": [4, 4], "max_objects": 2,
+            "classes": 3, "pipeline": {"type": "compose", "stages": [{"type": "augmix"}]})")),
+        StatusCode::Unsupported, "data 'pipeline'", "AugMixTransform");
+}
+
+/** @brief Tests that augmix and mixup over masks are refused when the dataset is built. */
+TEST_F(Small_DatasetsReaderSection, ASegmentationSectionMixingItsImagesIsRefused)
+{
+    add_image("images/train/a.saim", Support::uniform_image(ImageSize{2, 4}, 3, 255));
+    add_image("masks/train/a.png", Support::gray_image(ImageSize{2, 4}, {0, 1, 2, 0, 1, 1, 2, 2}));
+    const std::string_view head = R"(, "reader": "mask_png", "task": "segmentation",
+        "batch_size": 1, "input": [4, 4], "classes": 3,
+        "pipeline": {"type": "compose", "stages": [{"type": ")";
+
+    SA_EXPECT_FAILURE(
+        build_in_memory(section_in_memory(std::string(head) + R"(augmix"}]})")),
+        StatusCode::Unsupported, "data 'pipeline'", "AugMixTransform");
+    SA_EXPECT_FAILURE(
+        build_in_memory(section_in_memory(std::string(head) + R"(mixup"}]})")),
+        StatusCode::Unsupported, "data 'pipeline'", "do not blend");
 }
 
 /** @brief Tests that a task of images over rows of numbers is refused. */

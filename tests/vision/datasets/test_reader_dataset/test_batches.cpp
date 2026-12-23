@@ -1,5 +1,5 @@
 /**************************************************************************/
-/* test_reader_dataset.cpp                                                */
+/* test_batches.cpp                                                       */
 /**************************************************************************/
 /*                          This file is part of:                         */
 /*                                 SushiAI                                */
@@ -23,7 +23,7 @@
 
 
 /**
- * @file test_reader_dataset.cpp
+ * @file test_batches.cpp
  * @brief Tests the dataset that builds each batch of a sample list when it is asked for.
  * @author Mustafa Garip
  */
@@ -39,7 +39,7 @@
 #include <vector>
 #include <gtest/gtest.h>
 #include <SushiBLAS/tensor/tensor.hpp>
-#include "datasets_test_support.hpp"
+#include "../datasets_test_support.hpp"
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/vision/datasets/collator.hpp>
 #include <SushiAI/vision/datasets/stored_pixels.hpp>

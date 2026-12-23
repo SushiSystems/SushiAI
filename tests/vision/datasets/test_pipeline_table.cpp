@@ -77,17 +77,138 @@ namespace
     {
         return ::SushiAI::Test::parameter_name(info.param);
     }
+
+    /** @brief Returns a data section whose "pipeline" is @p pipeline. */
+    Config::Value section_of(Config::Value pipeline)
+    {
+        return Config::Value::object({"pipeline"}, {std::move(pipeline)});
+    }
+
+    /** @brief Returns a compose object of the one stage @p stage. */
+    Config::Value compose_of(Config::Value stage)
+    {
+        return Config::Value::object(
+            {"type", "stages"},
+            {Config::Value::string("compose"), Config::Value::array({std::move(stage)})});
+    }
+
+    /** @brief Returns a request of the test size and three channels for @p section. */
+    PipelineRequest request_of(Config::Value section)
+    {
+        PipelineRequest request;
+        request.fit.size = ImageSize{K_SIDE, K_SIDE};
+        request.channels = 3;
+        request.seed = K_SEED;
+        request.section = std::move(section);
+        request.context = "data";
+        return request;
+    }
 } // namespace
 
-/** @brief Tests that the table lists none, default, then darknet. */
-TEST(Small_DatasetsPipelineTable, ItListsNoneDefaultThenDarknet)
+/** @brief Tests that the table lists none, default, darknet, then compose. */
+TEST(Small_DatasetsPipelineTable, ItListsNoneDefaultDarknetThenCompose)
 {
     const SushiRuntime::span<const PipelineEntry> rows = pipeline_table();
 
-    ASSERT_EQ(rows.size(), 3u);
+    ASSERT_EQ(rows.size(), 4u);
     EXPECT_EQ(rows[0].name, "none");
     EXPECT_EQ(rows[1].name, "default");
     EXPECT_EQ(rows[2].name, "darknet");
+    EXPECT_EQ(rows[3].name, "compose");
+}
+
+/** @brief Tests that a pipeline value names its pipeline in each of its three forms. */
+TEST(Small_DatasetsPipelineTable, APipelineValueNamesItsPipeline)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const std::string word,
+                            pipeline_name_of(Config::Value::string("darknet"), "pipeline"));
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::string preset,
+        pipeline_name_of(Config::Value::object({"preset"}, {Config::Value::string("default")}),
+                         "pipeline"));
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::string composed,
+        pipeline_name_of(Config::Value::object({"type"}, {Config::Value::string("compose")}),
+                         "pipeline"));
+
+    EXPECT_EQ(word, "darknet");
+    EXPECT_EQ(preset, "default");
+    EXPECT_EQ(composed, "compose");
+}
+
+/** @brief Tests that a pipeline object with neither or both of its naming keys is refused. */
+TEST(Small_DatasetsPipelineTable, APipelineObjectStatesOneNamingKey)
+{
+    SA_EXPECT_FAILURE(pipeline_name_of(Config::Value::object({}, {}), "pipeline"),
+                      StatusCode::InvalidDescription, "exactly one of");
+    SA_EXPECT_FAILURE(
+        pipeline_name_of(Config::Value::object({"type"}, {Config::Value::string("chain")}),
+                         "pipeline"),
+        StatusCode::InvalidDescription, "'compose'");
+}
+
+/** @brief Tests that a preset object refuses an override outside the preset's ranges. */
+TEST(Small_DatasetsPipelineTable, APresetRefusesAnOverrideOutOfRange)
+{
+    const PipelineEntry* const row = find_pipeline(K_PIPELINE_DEFAULT);
+    ASSERT_NE(row, nullptr);
+    const Config::Value section = section_of(Config::Value::object(
+        {"preset", "flipud"}, {Config::Value::string("default"), Config::Value::real(2.0)}));
+
+    SA_EXPECT_FAILURE(row->check(section, "data"), StatusCode::InvalidDescription,
+                      "vertical flip");
+}
+
+/** @brief Tests that a preset object with overrides builds the default pipeline. */
+TEST(Small_DatasetsPipelineTable, APresetWithOverridesBuildsTheDefaultPipeline)
+{
+    const PipelineEntry* const row = find_pipeline(K_PIPELINE_DEFAULT);
+    ASSERT_NE(row, nullptr);
+    const PipelineRequest request = request_of(section_of(Config::Value::object(
+        {"preset", "mosaic", "degrees"},
+        {Config::Value::string("default"), Config::Value::real(0.0), Config::Value::real(5.0)})));
+
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<const SamplePipeline> pipeline,
+                            row->make(request));
+
+    EXPECT_EQ(pipeline->name(), "default");
+}
+
+/** @brief Tests that a compose object of one stage builds the compose pipeline. */
+TEST(Small_DatasetsPipelineTable, ComposeBuildsItsStages)
+{
+    const PipelineEntry* const row = find_pipeline("compose");
+    ASSERT_NE(row, nullptr);
+    const PipelineRequest request = request_of(section_of(
+        compose_of(Config::Value::object({"type"}, {Config::Value::string("rot90")}))));
+
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<const SamplePipeline> pipeline,
+                            row->make(request));
+
+    EXPECT_EQ(pipeline->name(), "compose");
+}
+
+/** @brief Tests that a compose stage of an unknown type is refused with the known ones. */
+TEST(Small_DatasetsPipelineTable, ComposeRefusesAnUnknownStage)
+{
+    const PipelineEntry* const row = find_pipeline("compose");
+    ASSERT_NE(row, nullptr);
+    const Config::Value section = section_of(
+        compose_of(Config::Value::object({"type"}, {Config::Value::string("swirl")})));
+
+    SA_EXPECT_FAILURE(row->check(section, "data"), StatusCode::InvalidDescription, "'swirl'",
+                      "'rot90'");
+}
+
+/** @brief Tests that a compose stage refuses a key its type does not read. */
+TEST(Small_DatasetsPipelineTable, ComposeRefusesAKeyItsStageDoesNotRead)
+{
+    const PipelineEntry* const row = find_pipeline("compose");
+    ASSERT_NE(row, nullptr);
+    const Config::Value section = section_of(compose_of(Config::Value::object(
+        {"type", "alpha"}, {Config::Value::string("rot90"), Config::Value::real(1.0)})));
+
+    SA_EXPECT_FAILURE(row->check(section, "data"), StatusCode::InvalidDescription, "'alpha'");
 }
 
 /** @brief Tests that the darknet row lists its four keys and the other rows list none. */

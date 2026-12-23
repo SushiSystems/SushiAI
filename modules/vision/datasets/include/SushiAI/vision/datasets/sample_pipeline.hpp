@@ -40,13 +40,18 @@
 #include <SushiAI/vision/datasets/sample.hpp>
 
 /** @brief Holds the readers of the on-disk layouts vision datasets are kept in. */
+namespace SushiAI::Vision::Imaging
+{
+    struct SampleContent;
+} // namespace SushiAI::Vision::Imaging
+
 namespace SushiAI::Vision::Datasets
 {
     /**
      * @brief Loads the samples of one batch and gives each the input size and its labels.
      *
-     * An implementer keeps no state between two calls, so threads may call produce() at
-     * once, each with its own fitted samples.
+     * No state an implementer keeps between calls changes what a sample holds, so threads may
+     * call produce() at once, each with its own fitted samples.
      * @see modules/vision/datasets/README.md, section "Pipelines".
      */
     class SamplePipeline
@@ -57,6 +62,24 @@ namespace SushiAI::Vision::Datasets
 
             /** @brief Returns the name of the pipeline, as a data section spells it. */
             [[nodiscard]] virtual std::string_view name() const noexcept = 0;
+
+            /**
+             * @brief Checks that the pipeline takes samples that carry @p content.
+             * @return Success; else why its produce() refuses such a sample.
+             */
+            [[nodiscard]] virtual Status check_content(
+                const Imaging::SampleContent& content) const noexcept = 0;
+
+            /**
+             * @brief Tells the pipeline how many epochs the run has; 0 when unknown.
+             *
+             * Stages that close near the end of a run need it; a pipeline without them
+             * ignores it.
+             */
+            virtual void begin_run(std::int64_t epochs) const noexcept
+            {
+                (void)epochs;
+            }
 
             /**
              * @brief Produces one fitted sample per index of @p samples.
@@ -70,5 +93,18 @@ namespace SushiAI::Vision::Datasets
                                                  std::int64_t epoch,
                                                  SushiRuntime::span<FittedSample> fitted)
                 const = 0;
+
+            /**
+             * @brief Produces copy @p copies[row] of each sample, as a sampler that draws one
+             *        sample several times in an epoch asks.
+             *
+             * A pipeline that draws at random draws each copy above 0 anew; one that does not
+             * repeats the sample.
+             * @return What produce() states.
+             */
+            [[nodiscard]] virtual Status produce_copies(
+                const SampleList& list, SushiRuntime::span<const std::size_t> samples,
+                SushiRuntime::span<const std::uint32_t> copies, std::int64_t epoch,
+                SushiRuntime::span<FittedSample> fitted) const = 0;
     };
 } // namespace SushiAI::Vision::Datasets

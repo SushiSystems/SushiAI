@@ -39,6 +39,7 @@
 #include <SushiAI/data/dataset.hpp>
 #include <SushiAI/vision/datasets/byte_sink.hpp>
 #include <SushiAI/vision/datasets/byte_source.hpp>
+#include <SushiAI/vision/datasets/sample.hpp>
 
 namespace SushiAI::Vision::Datasets
 {
@@ -63,4 +64,12 @@ namespace SushiAI::Vision::Datasets
     [[nodiscard]] Result<std::unique_ptr<Data::Dataset>> make_reader_dataset(
         SushiBLAS::Engine& engine, const Config::Value& section, std::string_view context,
         DatasetStorage storage) noexcept;
+
+    /**
+     * @brief Lists the samples a section's reader finds, without building a dataset.
+     * @return The list; InvalidDescription for a reader the table lacks or a key of the wrong
+     *         kind; or the reader's failure.
+     */
+    [[nodiscard]] Result<SampleList> list_section_samples(const Config::Value& section,
+                                                          std::string_view context) noexcept;
 } // namespace SushiAI::Vision::Datasets
