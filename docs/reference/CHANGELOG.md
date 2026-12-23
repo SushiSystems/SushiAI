@@ -2,10 +2,12 @@
 
 ## Unreleased
 
+- 2026-12-23 — vision: Removed `ValidationPipeline`, `ValidationSettings`, `Imaging::Sample` and `RecentPartners`, which only their tests used, a breaking change (`modules/vision/imaging/include/SushiAI/vision/imaging/sample_loading.hpp`).
 - 2026-12-23 — layers: Moved each `NN::make_*` layer factory to its layer's header, which a caller now includes, a breaking change (`modules/layers/nn/include/SushiAI/nn/layer_registry.hpp`).
 - 2026-12-23 — core: Read factory keys through `SectionReader`, so an unknown or absent key is refused in one wording (`modules/core/config/include/SushiAI/config/section_reader.hpp`).
 - 2026-12-23 — train: Added `Train::can_share_update`, which multi-scale training asks in place of testing for SAM (`modules/layers/train/include/SushiAI/train/batch_step_factory.hpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.27.1 with the other repositories of the stack (`cli/pyproject.toml`).
+- 2026-12-23 — vision: Removed `TrainingPipeline`, `TrainingMaskPipeline` and the stage accessors only they read, a breaking change (`modules/vision/imaging/include/SushiAI/vision/imaging/transform_chain.hpp`).
 - 2026-12-23 — optim: Added Schedule-Free AdamW and SGD, whose averaged weights the run validates and writes (`modules/core/optim/include/SushiAI/optim/schedule_free_adamw.hpp`).
 - 2026-12-23 — optim: Added the LAMB optimizer as the `"lamb"` registry row, with a clamped weight norm in its trust ratio (`modules/core/optim/include/SushiAI/optim/lamb.hpp`).
 - 2026-12-23 — nn: Added `unit_rows`, the one row normalisation of cosine heads and contrastive logits (`unit_rows.hpp`).
@@ -14,6 +16,7 @@
 - 2026-12-23 — train: Fixed `sum` refusing a `distillation` term (`distillation_objective.hpp`).
 - 2026-12-23 — train: Moved `run_staged` and `lead` from `BatchStep` to `StagedBatchStep` (`staged_batch_step.hpp`).
 - 2026-12-23 — data: Moved the audit's role rules into `TargetDescription::valid_role` and `is_counted` (`target.hpp`).
+- 2026-12-23 — vision: Required `check_content` of every stage and pipeline; darknet refuses masks when built (`spatial_transform.hpp`).
 - 2026-12-23 — hash: Added `splitmix64_mix`, which every seeded draw now mixes through (`splitmix64.hpp`).
 - 2026-12-23 — nn: Added `FakeQuantAdapter`, 2 to 8 bit weights and inputs on `Linear` and `Conv2d` (`fake_quant_adapter.hpp`).
 - 2026-12-23 — train: Added the `quantization` block and min-max or percentile calibration (`quantization_calibrator.hpp`).
@@ -53,7 +56,12 @@
 - 2026-12-23 — cli: Raised sushicore to 0.26.0 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — distribution: Added the run length to a replica position, so a replica run closes its closing epochs (B-254, `replica_position.hpp`).
 - 2026-12-23 — data: Added `list_sources`, so `sushiai audit` names the file faults of every source of a mixture (B-256, `dataset_registry.hpp`).
+- 2026-12-23 — imaging: Moved the reference stage order into one unit that the pipeline and the preset share (B-258, `reference_order.hpp`).
+- 2026-12-23 — imaging: Fixed Gaussian blur and elastic warping allocating a kernel on every sample (`gaussian_kernel.hpp`).
 - 2026-12-22 — cli: Listed `backlog`, `design` and `map` under a Records panel on the help screen (`cli/sushiai/cli.py`).
+- 2026-12-22 — imaging: Added pixel, spatial and partner transforms and `TransformChain`; `TrainingPipeline` runs on it (`transform_chain.hpp`).
+- 2026-12-22 — imaging: Added geometric, occlusion, colour, blur, noise, tone and CLAHE transforms (`modules/vision/imaging/`).
+- 2026-12-22 — imaging: Added `mosaic9`, detection MixUp, RandAugment, TrivialAugmentWide, AugMix and a one-of stage (`magnitude_policy_transform.hpp`).
 - 2026-12-22 — data: Added `BatchTransform`, MixUp, CutMix, their switch, the `batch_transforms` key, `soft_labels` and `begin_run` (`batch_transform.hpp`).
 - 2026-12-22 — data: Added weighted, repeat-factor and repeated samplers and the `mixture` dataset type (`index_sampler.hpp`).
 - 2026-12-22 — train: Added `augmix_jsd`; `match_roles` now refuses `soft_labels` or `sample_weight` an objective would ignore (`augmix_jsd_objective.hpp`).

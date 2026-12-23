@@ -61,6 +61,15 @@ namespace SushiAI::Vision::Imaging
     [[nodiscard]] Status resize_bilinear(ImageView source, ImageSize size, Image& destination) noexcept;
 
     /**
+     * @brief Resizes an [H, W, C] float image by bilinear interpolation at the positions of
+     *        resize_bilinear(), with no rounding.
+     * @pre @p source holds from.height * from.width * channels values and @p destination room
+     *      for to.height * to.width * channels; both sizes pass is_valid_size.
+     */
+    void resize_bilinear_floats(const float* source, ImageSize from, std::int32_t channels,
+                                ImageSize to, float* destination) noexcept;
+
+    /**
      * @brief Resizes an image by giving each pixel the source pixel its centre falls in.
      *
      * Destination column x reads source column floor((x + 0.5) * source width / width),

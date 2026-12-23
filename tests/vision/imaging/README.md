@@ -21,12 +21,11 @@ Each test file has a page beside it that says what its cases pin.
 | `test_darknet_resize.cpp` | [`test_darknet_resize.md`](test_darknet_resize.md) |
 | `test_darknet_letterbox.cpp` | [`test_darknet_letterbox.md`](test_darknet_letterbox.md) |
 | `test_darknet_augment.cpp` | [`test_darknet_augment.md`](test_darknet_augment.md) |
-| `test_mask_pipeline.cpp` | [`test_mask_pipeline.md`](test_mask_pipeline.md) |
 | `test_mosaic.cpp` | [`test_mosaic.md`](test_mosaic.md) |
-| `test_pipeline.cpp` | [`test_pipeline.md`](test_pipeline.md) |
 | `test_polygon.cpp` | [`test_polygon.md`](test_polygon.md) |
 | `test_random.cpp` | [`test_random.md`](test_random.md) |
 | `test_raw_cache.cpp` | [`test_raw_cache.md`](test_raw_cache.md) |
 | `test_rectangle.cpp` | [`test_rectangle.md`](test_rectangle.md) |
+| `test_reference_order.cpp` | [`test_reference_order.md`](test_reference_order.md) |
 | `test_resize.cpp` | [`test_resize.md`](test_resize.md) |
-| `test_dataset_partners.cpp, test_recent_partners.cpp` | [`test_dataset_partners.md`](test_dataset_partners.md) |
+| `test_dataset_partners.cpp` | [`test_dataset_partners.md`](test_dataset_partners.md) |

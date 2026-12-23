@@ -38,7 +38,6 @@
 #include <SushiAI/vision/imaging/image.hpp>
 #include <SushiAI/vision/imaging/in_memory_sample_source.hpp>
 #include <SushiAI/vision/imaging/label_set.hpp>
-#include <SushiAI/vision/imaging/pipeline.hpp>
 
 using namespace SushiAI;
 using namespace SushiAI::Vision::Imaging;

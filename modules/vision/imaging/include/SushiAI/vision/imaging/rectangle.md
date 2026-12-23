@@ -23,6 +23,6 @@ unit     = (hi, 1)       if hi < 1
 shape[b] = ceil(unit * image_size / stride + pad) * stride         per side
 ```
 
-The result is `order` and one `shape` per batch; `shape_at(position)` is the target to pass to
-`ValidationPipeline::make_sample` for the image `order[position]`. With the defaults, a batch
+The result is `order` and one `shape` per batch; `shape_at(position)` is the letterbox target
+of the image `order[position]`. With the defaults, a batch
 of images 480 high and 640 wide gets a shape 512 high and 672 wide.

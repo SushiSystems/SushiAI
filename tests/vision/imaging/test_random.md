@@ -122,3 +122,8 @@ A copy taken after one draw equals the original, and their next 16 draws are equ
 ## EqualityComparesTheCounter
 
 Two generators of one seed are equal, and are unequal after one of them draws.
+
+## SampleRandomDerivesFromTheSeedTheEpochAndTheIndex
+
+`make_sample_random(2026, 3, 17)` equals `Random(2026).derive(3).derive(17)`. Another seed,
+epoch or index gives another generator, and so do the epoch and the index swapped.

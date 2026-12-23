@@ -38,6 +38,13 @@ in unsigned 32-bit arithmetic; the largest sum is 2048 * 2048 * 255 + 2^21, belo
 weight rounding and the blend are `Detail::to_weight`, `Detail::blend_pair` and
 `Detail::blend_rows` in `modules/vision/imaging/source/bilinear.hpp`; the warp uses the same three.
 
+## resize_bilinear_floats
+
+The same positions as `resize_bilinear` for a float image of `[H, W, C]`, blended in `float` with
+no rounding: a source position is clamped to the edges, `x0` is its floor and the weight its
+fraction. Multi-scale training resizes a batch the loader already normalised with it, so the
+values never pass through bytes. It reads and writes host spans and takes no `Image`.
+
 ## resize_nearest
 
 Each destination pixel is a copy of one source pixel, so the function never produces a value the

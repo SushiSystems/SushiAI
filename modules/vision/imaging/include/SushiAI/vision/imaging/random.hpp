@@ -29,7 +29,10 @@
 
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
+
+#include <SushiAI/hash/splitmix64.hpp>
 
 /** @brief Holds the host-side 8-bit image transforms of the detection data pipeline. */
 namespace SushiAI::Vision::Imaging
@@ -46,13 +49,13 @@ namespace SushiAI::Vision::Imaging
     {
         public:
             /** @brief Holds the amount the counter advances by on each draw. */
-            static constexpr std::uint64_t K_INCREMENT = 0x9E3779B97F4A7C15ull;
+            static constexpr std::uint64_t K_INCREMENT = Hash::K_SPLITMIX64_INCREMENT;
 
             /** @brief Holds the first multiplier of mix(). */
-            static constexpr std::uint64_t K_FIRST_MULTIPLIER = 0xBF58476D1CE4E5B9ull;
+            static constexpr std::uint64_t K_FIRST_MULTIPLIER = Hash::K_SPLITMIX64_FIRST_MULTIPLIER;
 
             /** @brief Holds the second multiplier of mix(). */
-            static constexpr std::uint64_t K_SECOND_MULTIPLIER = 0x94D049BB133111EBull;
+            static constexpr std::uint64_t K_SECOND_MULTIPLIER = Hash::K_SPLITMIX64_SECOND_MULTIPLIER;
 
             /**
              * @brief Constructs a generator whose counter starts at the seed.
@@ -143,4 +146,11 @@ namespace SushiAI::Vision::Imaging
             /// @brief Holds the counter the next draw advances.
             std::uint64_t state_ = 0;
     };
+
+    /**
+     * @brief Returns the generator that makes every draw of one sample.
+     * @return Random(seed).derive(epoch).derive(index), so no sample's draws shift another's.
+     */
+    [[nodiscard]] Random make_sample_random(std::uint64_t seed, std::int32_t epoch,
+                                            std::size_t index) noexcept;
 } // namespace SushiAI::Vision::Imaging

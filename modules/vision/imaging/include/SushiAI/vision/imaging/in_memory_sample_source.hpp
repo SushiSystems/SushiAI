@@ -39,7 +39,7 @@
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/vision/imaging/image.hpp>
 #include <SushiAI/vision/imaging/label_set.hpp>
-#include <SushiAI/vision/imaging/pipeline.hpp>
+#include <SushiAI/vision/imaging/sample_source.hpp>
 
 /** @brief Holds the host-side 8-bit image transforms of the detection data pipeline. */
 namespace SushiAI::Vision::Imaging

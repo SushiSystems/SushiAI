@@ -44,10 +44,7 @@ namespace SushiAI::Vision::Imaging
 
     std::uint64_t Random::mix(std::uint64_t value) noexcept
     {
-        std::uint64_t z = value;
-        z = (z ^ (z >> 30)) * K_FIRST_MULTIPLIER;
-        z = (z ^ (z >> 27)) * K_SECOND_MULTIPLIER;
-        return z ^ (z >> 31);
+        return Hash::splitmix64_mix(value);
     }
 
     Random Random::derive(std::uint64_t key) const noexcept
@@ -94,5 +91,12 @@ namespace SushiAI::Vision::Imaging
     bool Random::bernoulli(float probability) noexcept
     {
         return uniform() < probability;
+    }
+
+    Random make_sample_random(std::uint64_t seed, std::int32_t epoch, std::size_t index) noexcept
+    {
+        return Random(seed)
+            .derive(static_cast<std::uint64_t>(epoch))
+            .derive(static_cast<std::uint64_t>(index));
     }
 } // namespace SushiAI::Vision::Imaging

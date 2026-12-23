@@ -47,8 +47,8 @@ namespace SushiAI::Vision::Imaging
      * @brief Chooses the partners of a mosaic.
      *
      * A training pipeline owns one source and asks it once per sample, so a source may keep
-     * state between samples. The reference has two rules (data/augment.py:499-502), and each
-     * is one implementation: RecentPartners and DatasetPartners.
+     * state between samples. DatasetPartners draws from the whole dataset, the reference's rule
+     * under a RAM cache (data/augment.py:501-502).
      */
     class PartnerSource
     {

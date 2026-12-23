@@ -7,7 +7,7 @@
 
 `validate_mosaic_size` owns the rule that the canvas is a valid image: each side of
 `image_size` is in [1, `K_MAX_MOSAIC_IMAGE_SIZE`], which is `K_MAX_IMAGE_SIDE / 2`, and
-`mosaic_canvas` is twice each side. `draw_mosaic`, `plan_mosaic`, both `apply_mosaic` overloads and `validate_training` call it, so
+`mosaic_canvas` is twice each side. `draw_mosaic`, `plan_mosaic` and both `apply_mosaic` overloads call it, so
 its message opens with `validate_mosaic_size:` whoever the caller is.
 
 Draws, in order: the three partners through the `PartnerSource`, the gate, `center_y`,

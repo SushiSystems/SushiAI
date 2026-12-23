@@ -1,17 +1,16 @@
 # imaging
 
 The host-side data pipeline of the YOLO26 programme: label parsing, the raw image file, resize,
-letterbox, mosaic, random affine, HSV jitter and horizontal flip, composed into a training
-pipeline and a validation pipeline. Everything works on `uint8` pixels and `float` boxes in host
+letterbox, mosaic, random affine, HSV jitter and horizontal flip, composed by
+`TransformChain` into training samples and by a validation pipeline into validation ones. Everything works on `uint8` pixels and `float` boxes in host
 memory. Nothing here reaches an engine, SYCL or a third-party library, so every unit is tested
-without a device. The module depends on `failure`, on `seam` for the allocation guard of
-`TrainingMaskPipeline` and on the C++ standard library. Its public headers return a `Status` or
+without a device. The module depends on `failure`, on `hash` for the splitmix64 finaliser, on `seam` for the allocation guard of
+`apply_affine_nearest` and on the C++ standard library. Its public headers return a `Status` or
 a `Result` and include `<SushiAI/failure/status.hpp>` and `<SushiAI/failure/result.hpp>`.
 
 Each header has one source under `modules/vision/imaging/source/` and one test file under
 `tests/vision/imaging/`, named `test_<header>.cpp` and compiled into
 `sushiai_vision_tests`. `partner_source.hpp` is an interface with no source and no test.
-`test_mask_pipeline.cpp` tests `affine_nearest.hpp` and `mask_pipeline.hpp`.
 `modules/vision/imaging/source/bilinear.hpp` and `bilinear.cpp` are private and hold the
 fixed-point arithmetic the resize, the letterbox and the warp share.
 
@@ -95,11 +94,10 @@ on a handle or on call order stops the process through `SA_FATAL_IF`: a view tha
 `check_source`, a plan applied to an image of another size, an index outside a source, an
 `Image` of a size outside the bounds. Every message opens with the name of the public function
 that was called, a colon and a space: `apply_flip: `, `Image::reset: `,
-`TrainingPipeline::make_sample: `, and `Image: ` for a constructor. A setting rejected through a
+`Image::reset: `, and `Image: ` for a constructor. A setting rejected through a
 `plan_` function carries the `validate_` name. A size is printed as `{height}x{width}`. One
-predicate, `is_valid_size`, holds the [1, `K_MAX_IMAGE_SIDE`] rule. `DatasetPartners`,
-`RecentPartners`, `TrainingPipeline` and `ValidationPipeline` have a private constructor and a
-static `make` that returns a `Result`, because a constructor cannot return a status.
+predicate, `is_valid_size`, holds the [1, `K_MAX_IMAGE_SIDE`] rule. `DatasetPartners` has
+a private constructor and a static `make` that returns a `Result`, because a constructor cannot return a status.
 
 ## image.hpp
 
@@ -169,11 +167,7 @@ the colour distortion draws an `HSVPlan` and applies it with `apply_hsv`.
 
 [`include/SushiAI/vision/imaging/affine_nearest.md`](include/SushiAI/vision/imaging/affine_nearest.md) describes it.
 
-## mask_pipeline.hpp
-
-[`include/SushiAI/vision/imaging/mask_pipeline.md`](include/SushiAI/vision/imaging/mask_pipeline.md) describes it.
-
-## partner_source.hpp, dataset_partners.hpp, recent_partners.hpp
+## partner_source.hpp, dataset_partners.hpp
 
 [`include/SushiAI/vision/imaging/partner_source.md`](include/SushiAI/vision/imaging/partner_source.md) describes it.
 
@@ -202,9 +196,37 @@ exactly three draws per call. All three are header-only, read no file and are te
 
 [`include/SushiAI/vision/imaging/rectangle.md`](include/SushiAI/vision/imaging/rectangle.md) describes it.
 
-## pipeline.hpp
+## sample_source.hpp
 
-[`include/SushiAI/vision/imaging/pipeline.md`](include/SushiAI/vision/imaging/pipeline.md) describes it.
+[`include/SushiAI/vision/imaging/sample_source.md`](include/SushiAI/vision/imaging/sample_source.md) describes it.
+
+## Transform interfaces and chain
+
+A stage is one of three interfaces: `PixelTransform` changes bytes alone, `SpatialTransform` moves
+pixels and takes the labels and the mask along in a `SampleCanvas`, and `PartnerTransform` also
+loads other samples through a `PartnerContext`. `TransformChain` runs stages in order, each behind a
+`StageGate` (probability, first epoch, end epoch, closing epochs of the run), drawing from one
+generator per sample (`StreamPolicy::Shared`) or one per stage (`PerStage`). `mosaic_transform.hpp`,
+`affine_transform.hpp`, `hsv_transform.hpp` and `flip_transform.hpp` are the stages of
+the reference's detection augmentation. `reference_order.hpp` states the order they run in, for
+the datasets module's preset. `SpatialTransform` and `PartnerTransform` refuse a kind of sample
+through `check_content`, which `TransformChain` asks of every stage before a run.
+
+| Header | Stage |
+| --- | --- |
+| `full_affine_transform.hpp` | Rotation, shear, perspective, scale and translation |
+| `random_resized_crop_transform.hpp` | Crop of a drawn area and ratio, resized |
+| `min_iou_crop_transform.hpp`, `object_centric_crop_transform.hpp` | Crops that keep objects |
+| `vertical_flip_transform.hpp`, `rot90_transform.hpp`, `elastic_transform.hpp` | Geometry |
+| `aspect_pad_transform.hpp` | Aspect-preserving resize and pad |
+| `random_erasing_transform.hpp`, `coarse_dropout_transform.hpp`, `grid_mask_transform.hpp` | Occlusion |
+| `color_jitter_transform.hpp`, `grayscale_transform.hpp`, `sharpness_transform.hpp` | Colour |
+| `gaussian_blur_transform.hpp`, `motion_blur_transform.hpp`, `sensor_noise_transform.hpp` | Blur and noise |
+| `tone_transform.hpp`, `clahe_transform.hpp` | Gamma, auto contrast, equalise, posterize, solarize, CLAHE |
+| `mosaic9_transform.hpp`, `partner_mixup_transform.hpp` | Nine-tile mosaic, detection MixUp |
+| `magnitude_policy_transform.hpp` | RandAugment and TrivialAugmentWide |
+| `augmix_transform.hpp` | AugMix; refuses boxes and masks |
+| `one_of_pixel_transform.hpp` | One of several pixel stages, as 3-Augment |
 
 ## Known differences from the reference
 

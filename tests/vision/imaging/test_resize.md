@@ -197,3 +197,9 @@ Suite `Medium_ImagingResize`. A destination size of 0 by 2 stops the process wit
 ## NearestRejectsADestinationThatHoldsTheSource
 
 Suite `Medium_ImagingResize`. A destination that is the source image stops the process with "resize_nearest" and "destination holds the source's pixels".
+
+## AFloatImageIsBlendedAtPixelCentres
+
+Suite `Small_ImagingResize`. A 1 by 2 image of two channels resized to 1 by 4 reads positions -0.25,
+0.25, 0.75 and 1.25, clamped to the edges, so the values are the pixel centres' blends at weights 0,
+0.25, 0.75 and 0.

@@ -38,7 +38,6 @@
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/vision/imaging/dataset_partners.hpp>
-#include <SushiAI/vision/imaging/recent_partners.hpp>
 
 using namespace SushiAI;
 using namespace SushiAI::Vision::Imaging;

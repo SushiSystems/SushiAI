@@ -39,7 +39,6 @@
 #include <SushiAI/vision/imaging/in_memory_partner_source.hpp>
 #include <SushiAI/vision/imaging/partner_source.hpp>
 #include <SushiAI/vision/imaging/random.hpp>
-#include <SushiAI/vision/imaging/recent_partners.hpp>
 
 using namespace SushiAI::Vision::Imaging;
 
@@ -74,23 +73,13 @@ namespace
         }
     };
 
-    /** @brief Makes the recent-indices source of the contract. */
-    struct RecentMaker
-    {
-        /** @brief Returns a source over a dataset of K_DATASET_SIZE images and a batch of 4. */
-        static std::unique_ptr<PartnerSource> make()
-        {
-            return require_value(RecentPartners::make(K_DATASET_SIZE, 4));
-        }
-    };
-
     /** @brief Runs the PartnerSource contract once per implementation. */
     template <typename Maker>
     class Small_ImagingPartnerSourceContract : public ::testing::Test
     {
     };
 
-    using Sources = ::testing::Types<InMemoryMaker, DatasetMaker, RecentMaker>;
+    using Sources = ::testing::Types<InMemoryMaker, DatasetMaker>;
 
     /** @brief Names each implementation of the contract by its maker. */
     class SourceNames
@@ -102,9 +91,7 @@ namespace
             {
                 if (std::is_same_v<Maker, InMemoryMaker>)
                     return "InMemory";
-                if (std::is_same_v<Maker, DatasetMaker>)
-                    return "Dataset";
-                return "Recent";
+                return "Dataset";
             }
     };
 

@@ -37,7 +37,7 @@
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/vision/imaging/image.hpp>
-#include <SushiAI/vision/imaging/mask_pipeline.hpp>
+#include <SushiAI/vision/imaging/mask_source.hpp>
 
 /** @brief Holds the host-side 8-bit image transforms of the detection data pipeline. */
 namespace SushiAI::Vision::Imaging

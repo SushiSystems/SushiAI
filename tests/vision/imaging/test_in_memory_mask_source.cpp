@@ -35,7 +35,6 @@
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/vision/imaging/image.hpp>
 #include <SushiAI/vision/imaging/in_memory_mask_source.hpp>
-#include <SushiAI/vision/imaging/mask_pipeline.hpp>
 
 using namespace SushiAI;
 using namespace SushiAI::Vision::Imaging;

@@ -47,6 +47,7 @@ using SushiAI::Vision::Imaging::square_size;
 using SushiAI::Vision::Imaging::ImageView;
 using SushiAI::Vision::Imaging::K_MAX_IMAGE_SIDE;
 using SushiAI::Vision::Imaging::resize_bilinear;
+using SushiAI::Vision::Imaging::resize_bilinear_floats;
 using SushiAI::Vision::Imaging::resize_within;
 using SushiAI::Vision::Imaging::resize_nearest;
 
@@ -734,4 +735,16 @@ TEST(Medium_ImagingResize, NearestRejectsADestinationThatHoldsTheSource)
     SA_EXPECT_FATAL(static_cast<void>(resize_nearest(image.view(), ImageSize{4, 4}, image)),
                     "resize_nearest",
                     "destination holds the source's pixels");
+}
+
+/** @brief Tests that doubling a row blends neighbouring pixel centres channel by channel. */
+TEST(Small_ImagingResize, AFloatImageIsBlendedAtPixelCentres)
+{
+    const std::vector<float> source = {0.0f, 8.0f, 4.0f, 0.0f};
+    std::vector<float> destination(8, -1.0f);
+
+    resize_bilinear_floats(source.data(), ImageSize{1, 2}, 2, ImageSize{1, 4},
+                           destination.data());
+
+    EXPECT_EQ(destination, (std::vector<float>{0.0f, 8.0f, 1.0f, 6.0f, 3.0f, 2.0f, 4.0f, 0.0f}));
 }

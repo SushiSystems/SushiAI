@@ -24,14 +24,15 @@ mix = z ^ (z >> 31)
 
 Every mapping consumes exactly one draw whatever its arguments. The number of draws one sample
 makes is not constant: it depends on whether the epoch is closed and on whether the mosaic gate
-opened (7, 11 or 13; see the table under `pipeline.hpp`). That does not couple samples, because
-`TrainingPipeline::make_sample` builds a generator of its own for each sample and no caller
-passes one in. `index` rejects nothing; the probability of a value differs from `1 / count` by
+opened. That does not couple samples, because
+`TransformChain::apply` builds a generator of its own for each sample and no caller passes one
+in. `index` rejects nothing; the probability of a value differs from `1 / count` by
 at most 2^-32.
 
 `derive(key)` returns a generator whose counter starts at `mix(state ^ mix(key + K_INCREMENT))`
-and leaves the parent untouched. `make_sample_random(seed, epoch, index)` in `pipeline.hpp` is
-the one place that applies it: `Random(seed).derive(epoch).derive(index)`.
+and leaves the parent untouched. `make_sample_random(seed, epoch, index)`, also in `random.hpp`,
+is `Random(seed).derive(epoch).derive(index)`; a chain in the per-stage stream derives once more
+by the stage's position.
 
 The reference draws from Python's `random` and from `np.random` (Mersenne Twister, seeded per
 worker at `data/build.py:233-235`). This module does not reproduce those sequences. A run here

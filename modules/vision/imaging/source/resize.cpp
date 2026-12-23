@@ -35,8 +35,6 @@
 #include <cstring>
 #include <vector>
 
-#include <SushiAI/failure/check.hpp>
-#include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 
 #include "bilinear.hpp"
@@ -56,6 +54,36 @@ namespace SushiAI::Vision::Imaging
                                        (2 * static_cast<std::int64_t>(destination));
 
             return static_cast<std::int32_t>(std::min<std::int64_t>(index, source - 1));
+        }
+
+        /** @brief Holds the two source indices one axis blends and the weight of the second. */
+        struct Neighbours
+        {
+            std::size_t low = 0;  /**< The index at or before the position. */
+            std::size_t high = 0; /**< The index after it, clamped to the last. */
+            float weight = 0.0f;  /**< The weight of high, in [0, 1). */
+        };
+
+        /**
+         * @brief Returns the neighbours of destination index @p at, at position
+         *        (at + 0.5) * step - 0.5 clamped to [0, source).
+         */
+        [[nodiscard]] Neighbours neighbours_of(std::int32_t at, double step,
+                                               std::int32_t source) noexcept
+        {
+            const double position = std::min(std::max((at + 0.5) * step - 0.5, 0.0),
+                                             static_cast<double>(source - 1));
+            const std::int32_t low = static_cast<std::int32_t>(position);
+
+            return Neighbours{static_cast<std::size_t>(low),
+                              static_cast<std::size_t>(std::min(low + 1, source - 1)),
+                              static_cast<float>(position - low)};
+        }
+
+        /** @brief Returns @p first moved toward @p second by @p weight. */
+        [[nodiscard]] constexpr float mix_of(float first, float second, float weight) noexcept
+        {
+            return first + (second - first) * weight;
         }
     } // namespace
 
@@ -87,6 +115,34 @@ namespace SushiAI::Vision::Imaging
         destination.reset(size, source.channels());
         Detail::resize_rows(source, size, destination.data(), destination.row_bytes());
         return Status();
+    }
+
+    void resize_bilinear_floats(const float* source, ImageSize from, std::int32_t channels,
+                                ImageSize to, float* destination) noexcept
+    {
+        const double step_y = static_cast<double>(from.height) / to.height;
+        const double step_x = static_cast<double>(from.width) / to.width;
+        const std::size_t depth = static_cast<std::size_t>(channels);
+        const std::size_t row = static_cast<std::size_t>(from.width) * depth;
+
+        for (std::int32_t y = 0; y < to.height; ++y)
+        {
+            const Neighbours vertical = neighbours_of(y, step_y, from.height);
+            const float* const top = source + vertical.low * row;
+            const float* const bottom = source + vertical.high * row;
+            for (std::int32_t x = 0; x < to.width; ++x)
+            {
+                const Neighbours across = neighbours_of(x, step_x, from.width);
+                const std::size_t low = across.low * depth;
+                const std::size_t high = across.high * depth;
+                for (std::size_t c = 0; c < depth; ++c)
+                {
+                    const float upper = mix_of(top[low + c], top[high + c], across.weight);
+                    const float lower = mix_of(bottom[low + c], bottom[high + c], across.weight);
+                    *destination++ = mix_of(upper, lower, vertical.weight);
+                }
+            }
+        }
     }
 
     void resize_nearest(ImageView source, ImageSize size, Image& destination) noexcept

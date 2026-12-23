@@ -40,6 +40,7 @@
 #include <support/test_names.hpp>
 
 using SushiAI::Vision::Imaging::Random;
+using SushiAI::Vision::Imaging::make_sample_random;
 
 namespace
 {
@@ -508,4 +509,16 @@ TEST(Small_ImagingRandom, EqualityComparesTheCounter)
 
     EXPECT_FALSE(left == right);
     EXPECT_TRUE(left != right);
+}
+
+/** @brief Tests that a sample's generator is the seed derived by the epoch, then by the index. */
+TEST(Small_ImagingRandom, SampleRandomDerivesFromTheSeedTheEpochAndTheIndex)
+{
+    const Random random = make_sample_random(2026u, 3, 17);
+
+    EXPECT_TRUE(random == Random(2026u).derive(3u).derive(17u));
+    EXPECT_TRUE(random != make_sample_random(2027u, 3, 17));
+    EXPECT_TRUE(random != make_sample_random(2026u, 4, 17));
+    EXPECT_TRUE(random != make_sample_random(2026u, 3, 18));
+    EXPECT_TRUE(random != make_sample_random(2026u, 17, 3));
 }
