@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sushicore import build_admission, build_report
-from sushicore.build_tree import K_DEFAULT_BUILD_TYPE, refuse_another_build_type
+from sushicore.build_tree import K_DEFAULT_BUILD_TYPE
 from sushicore.cmake_cache import cached_value
 from sushicore.cmake_driver import CMakeDriver
 from sushicore.errors import ProjectRootNotFoundError
@@ -28,7 +28,7 @@ from sushicore.testing.program_runner import ProgramRunner
 from sushicore.provision.sushi_packages import PackageError, PackageSet, configure_arguments
 from sushicore.toolchain_args import c_compiler_for as _resolved_c_compiler
 from sushicore.toolchain_args import vcpkg_prefix as _vcpkg_prefix
-from sushicore.tree_reuse import refuse_unreusable_tree
+from sushicore.tree_guard import VariantClaim, refuse_unfit_tree
 
 from .. import memory_limit
 from ..config import PROFILE, Config, find_project_root
@@ -282,14 +282,12 @@ def build(tools: Toolbox, build_type: BuildType,
         target_dir = build_trees.build_dir(root, build_type.value, sanitizer, distributed)
     owns_name = build_dir is None
     build_dir = target_dir
-    refuse_another_build_type(build_dir, cmake_build_type, defines or ())
-    if owns_name:
-        build_trees.K_TREE_VARIANTS.refuse_another_variant(
-            build_dir, features,
-            f"sa clean {_tree_flags(build_type, sanitizer, distributed)} --yes")
-    build_admission.refuse_a_stopped_gate(build_dir)
-    refuse_unreusable_tree(tools.driver, build_dir, generator=cfg.generator, root=root,
-                           program="sa")
+    claim = VariantClaim(
+        build_trees.K_TREE_VARIANTS, features,
+        f"sa clean {_tree_flags(build_type, sanitizer, distributed)} --yes") if owns_name else None
+    refuse_unfit_tree(tools.driver, build_dir, build_type=cmake_build_type,
+                      generator=cfg.generator, source=root, program="sa", defines=defines or (),
+                      variant=claim)
 
     console.info(f"Compiler: {cfg.resolved_compiler(root)}")
 
