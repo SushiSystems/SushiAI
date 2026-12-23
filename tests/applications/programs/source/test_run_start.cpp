@@ -28,6 +28,7 @@
  * @author Mustafa Garip
  */
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -45,6 +46,7 @@
 #include <SushiAI/classifier_objective/classifier_objective.hpp>
 #include <SushiAI/config/model_config.hpp>
 #include <SushiAI/config/train_config.hpp>
+#include <SushiAI/config/value.hpp>
 #include <SushiAI/data/dataset.hpp>
 #include <SushiAI/engine_fixture/engine_test.hpp>
 #include <SushiAI/failure/result.hpp>
@@ -57,6 +59,7 @@
 #include <SushiAI/optim/optimizer.hpp>
 #include <SushiAI/optim/sgd.hpp>
 #include <SushiAI/scratch_files/scratch_file.hpp>
+#include <SushiAI/tensor_values/tensor_values.hpp>
 #include <SushiAI/train/evaluation_step.hpp>
 #include <SushiAI/train/objective_context.hpp>
 #include <SushiAI/train/steps.hpp>
@@ -261,4 +264,68 @@ TEST_F(Medium_RunStart, AResumedStartRestoresTheStepCountOfTheSavedRun)
     EXPECT_EQ(fresh->optimizer->step_count(), trained_steps);
     EXPECT_EQ(fresh->optimizer->step_count(),
               static_cast<std::uint64_t>(K_EPOCHS * K_BATCHES));
+}
+
+/** @brief Tests that the "initialization" section chooses how a start without files draws. */
+TEST_F(Medium_RunStart, AnInitializationSectionChoosesTheFill)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Pieces> fresh, make_pieces(backend()));
+    SA_ASSERT_OK_AND_ASSIGN(fresh->spec.initialization,
+                            Config::parse_json(R"({"zero_final_layer": false})", "<test>"));
+
+    SA_EXPECT_OK(Apps::start_state(fresh->spec, backend(), *fresh->state, *fresh->optimizer));
+
+    SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor* last, fresh->state->tensor("2.weight"));
+    const std::vector<double> values = SaTest::read_tensor(*last);
+    EXPECT_TRUE(std::any_of(values.begin(), values.end(),
+                            [](double value) { return value != 0.0; }));
+}
+
+/** @brief Tests that two starts of one training file give the same weights. */
+TEST_F(Medium_RunStart, TwoStartsOfOneFileGiveTheSameWeights)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Pieces> first, make_pieces(backend()));
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Pieces> second, make_pieces(backend()));
+    SA_ASSERT_OK_AND_ASSIGN(const Config::Value section,
+                            Config::parse_json(R"({"family": "orthogonal"})", "<test>"));
+    first->spec.initialization = section;
+    second->spec.initialization = section;
+
+    SA_EXPECT_OK(Apps::start_state(first->spec, backend(), *first->state, *first->optimizer));
+    SA_EXPECT_OK(Apps::start_state(second->spec, backend(), *second->state, *second->optimizer));
+
+    for (const char* name : {"0.weight", "0.bias", "2.weight", "2.bias"})
+    {
+        SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor* a, first->state->tensor(name));
+        SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor* b, second->state->tensor(name));
+        EXPECT_EQ(SaTest::read_tensor_bytes(*a), SaTest::read_tensor_bytes(*b)) << name;
+    }
+}
+
+/** @brief Tests that two training files that differ only in seed start from other weights. */
+TEST_F(Medium_RunStart, TwoSeedsStartFromDifferentWeights)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Pieces> first, make_pieces(backend()));
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Pieces> second, make_pieces(backend()));
+    second->spec.seed = 1;
+
+    SA_EXPECT_OK(Apps::start_state(first->spec, backend(), *first->state, *first->optimizer));
+    SA_EXPECT_OK(Apps::start_state(second->spec, backend(), *second->state, *second->optimizer));
+
+    SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor* a, first->state->tensor("0.weight"));
+    SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor* b, second->state->tensor("0.weight"));
+    EXPECT_NE(SaTest::read_tensor_bytes(*a), SaTest::read_tensor_bytes(*b));
+}
+
+/** @brief Tests that a wrong section is refused even when weights would skip the fill. */
+TEST_F(Medium_RunStart, AWrongInitializationSectionIsRefusedBesideWeights)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Pieces> fresh, make_pieces(backend()));
+    fresh->spec.weights = "weights.sushi";
+    SA_ASSERT_OK_AND_ASSIGN(fresh->spec.initialization,
+                            Config::parse_json(R"({"famly": "xavier"})", "<test>"));
+
+    SA_EXPECT_FAILURE(
+        Apps::start_state(fresh->spec, backend(), *fresh->state, *fresh->optimizer),
+        StatusCode::InvalidDescription, "'famly'");
 }

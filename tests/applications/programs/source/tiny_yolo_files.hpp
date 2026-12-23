@@ -32,6 +32,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
@@ -119,8 +120,9 @@ namespace SushiAI::Apps::TinyYoloTest
      *        which prints the report of the task type of the model file.
      * @return The first failure of the build, the load or the report.
      */
-    inline Status report_the_fixture(ExecutionBackend& backend,
-                                     const std::filesystem::path& checkpoint)
+    inline Status report_the_fixture(
+        ExecutionBackend& backend, const std::filesystem::path& checkpoint,
+        const std::optional<std::filesystem::path>& calibrated = std::nullopt)
     {
         const std::filesystem::path model_path = fixture_directory() / "model.json";
         const Config::ModelSpec model_spec = Test::require_value(Config::load_model(model_path));
@@ -128,6 +130,7 @@ namespace SushiAI::Apps::TinyYoloTest
             Test::require_value(Config::parse_json(R"({"sushiai_data": 1, "data": )" + data_block() + "}",
                                              "<test>")),
             "<test>", {}));
-        return run_inference_file(model_path, checkpoint, model_spec, data_spec, backend);
+        return run_inference_file(model_path, checkpoint, model_spec, data_spec, backend, {},
+                                  Comparison::WithTruth, calibrated);
     }
 } // namespace SushiAI::Apps::TinyYoloTest

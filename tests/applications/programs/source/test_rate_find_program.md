@@ -23,6 +23,11 @@ A file that states an average, an early stopping, a checkpoint policy, a spike g
 sinks, a validation, a checkpoint, averaged weights, a checkpoint every epoch and
 `save_on_signal` gives a swept file with none of them.
 
+## AWarmupAndItsStartRatesAreLeftOut
+
+A sweep sets each rate itself: the `warmup` of the file is left out, and each pattern rule loses
+its `warmup_initial_lr` and keeps the rest.
+
 ## WhatAStepIsBuiltFromIsKept
 
 The model path, the objective type, the optimizer type, the seed and a `grad_accum_steps` of 2

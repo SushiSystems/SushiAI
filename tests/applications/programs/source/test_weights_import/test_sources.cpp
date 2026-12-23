@@ -1,5 +1,5 @@
 /**************************************************************************/
-/* test_weights_import.cpp                                                */
+/* test_sources.cpp                                                       */
 /**************************************************************************/
 /*                          This file is part of:                         */
 /*                                 SushiAI                                */
@@ -22,7 +22,7 @@
 /**************************************************************************/
 
 /**
- * @file test_weights_import.cpp
+ * @file test_sources.cpp
  * @brief Tests the containers a weights import reads and that a failed import writes no file.
  * @author Mustafa Garip
  */

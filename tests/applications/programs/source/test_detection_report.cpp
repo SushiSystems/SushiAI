@@ -142,7 +142,7 @@ namespace
     /** @brief Wraps @p decoder as the callable a report takes, without copying it. */
     Apps::DecodeDetections decode_with(ScriptedDecoder& decoder)
     {
-        return [&decoder](std::vector<std::vector<float>>& detections)
+        return [&decoder](const Data::Batch&, std::vector<std::vector<float>>& detections)
         {
             return decoder(detections);
         };

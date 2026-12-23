@@ -50,8 +50,13 @@
 #include <SushiAI/language/text/vocabulary.hpp>
 #include <SushiAI/language/text/vocabulary_file.hpp>
 
+#include "command_line.hpp"
+
 /** @brief Shortens the namespace of the tokenizer. */
 namespace Text = SushiAI::Language::Text;
+
+/** @brief Shortens the namespace of the flag reader. */
+namespace Apps = SushiAI::Apps;
 
 namespace
 {
@@ -104,85 +109,52 @@ namespace
         bool force = false;
     };
 
-    /** @brief Holds one flag that takes a value, and where the value goes. */
-    struct ValueFlag
-    {
-        std::string_view flag;                             /**< The flag as it is typed. */
-        void (*store)(TokenizeRequest&, std::string_view); /**< Keeps the value. */
+    /** @brief Lists the flags of `sushiai tokenize`. */
+    constexpr Apps::FlagRule K_FLAGS[] = {
+        {K_FORCE_FLAG, {}, {}},
+        {"--vocabulary-size", {}, "value"},
+        {"--vocabulary", {}, "value"},
+        {"--output", "-o", "value"},
     };
 
-    /** @brief Keeps the value of --vocabulary-size as it was typed. */
-    void store_vocabulary_size(TokenizeRequest& request, std::string_view value)
+    /** @brief Keeps @p word in @p request, refusing a second corpus. */
+    [[nodiscard]] Status keep_word(const Apps::CommandWord& word, TokenizeRequest& request)
     {
-        request.vocabulary_size = value;
-    }
-
-    /** @brief Keeps the value of --vocabulary. */
-    void store_vocabulary(TokenizeRequest& request, std::string_view value)
-    {
-        request.vocabulary = value;
-    }
-
-    /** @brief Keeps the value of --output. */
-    void store_output(TokenizeRequest& request, std::string_view value)
-    {
-        request.output = value;
-    }
-
-    /** @brief Lists the flags that take a value. */
-    constexpr ValueFlag K_VALUE_FLAGS[] = {
-        {"--vocabulary-size", &store_vocabulary_size},
-        {"--vocabulary", &store_vocabulary},
-        {"--output", &store_output},
-        {"-o", &store_output},
-    };
-
-    /** @brief Returns the row of @p argument in K_VALUE_FLAGS, or null for another text. */
-    [[nodiscard]] const ValueFlag* find_value_flag(std::string_view argument) noexcept
-    {
-        for (const ValueFlag& row : K_VALUE_FLAGS)
+        if (word.flag == K_FORCE_FLAG)
+            request.force = true;
+        else if (word.flag == "--vocabulary-size")
+            request.vocabulary_size = word.text;
+        else if (word.flag == "--vocabulary")
+            request.vocabulary = word.text;
+        else if (word.flag == "--output")
+            request.output = word.text;
+        else
         {
-            if (row.flag == argument)
-                return &row;
+            SA_FAIL_IF(!request.corpus.empty(), StatusCode::InvalidDescription,
+                       "two corpus files were given, '{}' and '{}'; {}",
+                       request.corpus.string(), word.text, K_USAGE_LINE);
+            request.corpus = word.text;
         }
 
-        return nullptr;
+        return Status();
     }
 
     /**
      * @brief Reads the command line into a request.
      * @return The request; InvalidDescription quoting the usage line for no verb, a flag
-     *         without a value, no corpus, two corpora or no output file.
+     *         without a value or given twice, no corpus, two corpora or no output file.
      */
     [[nodiscard]] Result<TokenizeRequest> read_request(int argc, char** argv)
     {
         SA_FAIL_IF(argc < 2, StatusCode::InvalidDescription, "{}", K_USAGE_LINE);
 
+        const Apps::CommandSyntax syntax{"tokenize", K_USAGE_LINE, K_FLAGS};
+        SA_TRY_ASSIGN(const std::vector<Apps::CommandWord> words,
+                      Apps::read_command_line(argc, argv, 2, syntax));
         TokenizeRequest request;
         request.verb = argv[1];
-        for (int at = 2; at < argc; ++at)
-        {
-            const std::string_view argument = argv[at];
-            if (argument == K_FORCE_FLAG)
-            {
-                request.force = true;
-                continue;
-            }
-
-            const ValueFlag* const flag = find_value_flag(argument);
-            if (flag != nullptr)
-            {
-                SA_FAIL_IF(at + 1 >= argc, StatusCode::InvalidDescription,
-                           "'{}' is followed by no value; {}", argument, K_USAGE_LINE);
-                flag->store(request, argv[++at]);
-                continue;
-            }
-
-            SA_FAIL_IF(!request.corpus.empty(), StatusCode::InvalidDescription,
-                       "two corpus files were given, '{}' and '{}'; {}",
-                       request.corpus.string(), argument, K_USAGE_LINE);
-            request.corpus = argument;
-        }
+        for (const Apps::CommandWord& word : words)
+            SA_TRY(keep_word(word, request));
 
         SA_FAIL_IF(request.corpus.empty(), StatusCode::InvalidDescription,
                    "no corpus file was given; {}", K_USAGE_LINE);

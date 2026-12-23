@@ -1,0 +1,80 @@
+{
+  "rename": [
+    {
+      "from": "token.",
+      "to": "0."
+    },
+    {
+      "from": "position.",
+      "to": "1."
+    },
+    {
+      "from": "encoder.layers.0.norm1.",
+      "to": "2.norm1."
+    },
+    {
+      "from": "encoder.layers.0.self_attn.in_proj_",
+      "to": "2.attn.qkv."
+    },
+    {
+      "from": "encoder.layers.0.self_attn.out_proj.",
+      "to": "2.attn.proj."
+    },
+    {
+      "from": "encoder.layers.0.norm2.",
+      "to": "2.norm2."
+    },
+    {
+      "from": "encoder.layers.0.linear1.",
+      "to": "2.ff.expand."
+    },
+    {
+      "from": "encoder.layers.0.linear2.",
+      "to": "2.ff.project."
+    },
+    {
+      "from": "encoder.layers.1.norm1.",
+      "to": "3.norm1."
+    },
+    {
+      "from": "encoder.layers.1.self_attn.in_proj_",
+      "to": "3.attn.qkv."
+    },
+    {
+      "from": "encoder.layers.1.self_attn.out_proj.",
+      "to": "3.attn.proj."
+    },
+    {
+      "from": "encoder.layers.1.norm2.",
+      "to": "3.norm2."
+    },
+    {
+      "from": "encoder.layers.1.linear1.",
+      "to": "3.ff.expand."
+    },
+    {
+      "from": "encoder.layers.1.linear2.",
+      "to": "3.ff.project."
+    },
+    {
+      "from": "encoder.norm.",
+      "to": "4.norm."
+    }
+  ],
+  "drop": [
+    "encoder.layers.1.self_attn.in_proj_weight",
+    "encoder.layers.1.self_attn.in_proj_bias",
+    "encoder.layers.1.self_attn.out_proj.weight",
+    "encoder.layers.1.self_attn.out_proj.bias",
+    "encoder.layers.1.linear1.weight",
+    "encoder.layers.1.linear1.bias",
+    "encoder.layers.1.linear2.weight",
+    "encoder.layers.1.linear2.bias",
+    "encoder.layers.1.norm1.weight",
+    "encoder.layers.1.norm1.bias",
+    "encoder.layers.1.norm2.weight",
+    "encoder.layers.1.norm2.bias",
+    "encoder.norm.weight",
+    "encoder.norm.bias"
+  ]
+}

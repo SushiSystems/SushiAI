@@ -232,14 +232,3 @@ TEST_F(Medium_DetectionReports, TheYoloxReportRefusesAnInputThatIsNotHeightWidth
     SA_EXPECT_FAILURE(Apps::report_yolox_detections(*harness->prepared),
                       StatusCode::InvalidDescription, "a YOLOX model");
 }
-
-/** @brief Tests that the YOLOX report refuses a score threshold below the confidence floor. */
-TEST_F(Medium_DetectionReports, TheYoloxReportRefusesAScoreThresholdBelowTheConfidenceFloor)
-{
-    const auto harness = built_harness(backend());
-    harness->model.task = task_section(K_YOLOX_TASK);
-    harness->prepared->detection.confidence_floor = 0.75f;
-
-    SA_EXPECT_FAILURE(Apps::report_yolox_detections(*harness->prepared),
-                      StatusCode::InvalidDescription, "confidence floor 0.75");
-}

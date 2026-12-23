@@ -46,8 +46,8 @@
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/optim/optimizer.hpp>
-#include <SushiAI/optim/run_state_keeper.hpp>
 #include <SushiAI/train/objective.hpp>
+#include <SushiAI/train/pattern_group_assigner.hpp>
 #include <SushiAI/train/trainer.hpp>
 #include <SushiAI/train/trainer_sweep_step.hpp>
 
@@ -96,6 +96,9 @@ namespace SushiAI
             }
 
             swept.ema = Config::Value();
+            // A sweep sets each rate itself, so nothing ramps and no rule keeps a start rate.
+            swept.warmup = Config::Value();
+            swept.parameter_groups = Train::without_warmup_starts(spec.parameter_groups);
             swept.validation.reset();
             swept.early_stopping = Config::Value();
             swept.checkpoint_policy = Config::Value();
@@ -103,6 +106,7 @@ namespace SushiAI
             swept.metric_sinks = Config::Value();
             swept.checkpoint.clear();
             swept.averaged_weights.clear();
+            swept.adapter_checkpoint.clear();
             swept.checkpoint_every = Config::CheckpointEvery();
             swept.save_on_signal = false;
 

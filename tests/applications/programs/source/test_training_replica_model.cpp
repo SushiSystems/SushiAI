@@ -32,17 +32,21 @@
 #include <fstream>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 #include <gtest/gtest.h>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/config/train_config.hpp>
 #include <SushiAI/config/value.hpp>
+#include <SushiAI/data/dataset.hpp>
+#include <SushiAI/data/dataset_registry.hpp>
+#include <SushiAI/data/epoch.hpp>
 #include <SushiAI/distribution/replica_draws.hpp>
 #include <SushiAI/distribution/replica_model.hpp>
 #include <SushiAI/engine_fixture/engine_test.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
-#include <SushiAI/scratch_files/scratch_file.hpp>
+#include <SushiAI/scratch_files/scratch_file.hpp>
 #include <support/test_names.hpp>
 
 #include "cluster_test_files.hpp"
@@ -325,4 +329,108 @@ TEST(Small_ReplicaRows, RefusesRowsOutsideTheirBatch)
 TEST(Small_ReplicaRows, AcceptsRowsOfTheTracedCountInsideTheirBatch)
 {
     SA_EXPECT_OK(Apps::check_replica_rows(rows_at(2, 2), 2, 4, 1));
+}
+
+namespace
+{
+    /** @brief Holds the run length the last RunLengthRecorder was told. */
+    std::int64_t recorded_run_length = 0;
+
+    /** @brief Forwards a dataset and records the run length it is told. */
+    class RunLengthRecorder final : public Data::Dataset, public Data::EpochAware
+    {
+        public:
+            /** @brief Wraps @p inner. */
+            explicit RunLengthRecorder(std::unique_ptr<Data::Dataset> inner) noexcept
+                : inner_(std::move(inner))
+            {
+
+            }
+
+            std::int64_t batch_size() const noexcept override
+            {
+                return inner_->batch_size();
+            }
+
+            Shape sample_shape() const override
+            {
+                return inner_->sample_shape();
+            }
+
+            DType sample_dtype() const noexcept override
+            {
+                return inner_->sample_dtype();
+            }
+
+            const std::vector<Data::TargetDescription>& targets() const noexcept override
+            {
+                return inner_->targets();
+            }
+
+            std::size_t batch_count() const noexcept override
+            {
+                return inner_->batch_count();
+            }
+
+            Status read(std::size_t index, Data::Batch& batch) const override
+            {
+                return inner_->read(index, batch);
+            }
+
+            Status read_rows(std::size_t index, Data::RowRange rows,
+                             Data::Batch& batch) const override
+            {
+                return inner_->read_rows(index, rows, batch);
+            }
+
+            std::string_view name() const noexcept override
+            {
+                return inner_->name();
+            }
+
+            void begin_epoch(std::int64_t epoch) const noexcept override
+            {
+                Data::begin_epoch(*inner_, epoch);
+            }
+
+            void begin_run(std::int64_t epochs) const noexcept override
+            {
+                recorded_run_length = epochs;
+                Data::begin_run(*inner_, epochs);
+            }
+
+        private:
+            /** @brief Holds the dataset the calls go to. */
+            std::unique_ptr<Data::Dataset> inner_;
+    };
+
+    /** @brief Builds the rings dataset behind a recorder. */
+    Result<std::unique_ptr<Data::Dataset>> make_recorded_rings(SushiBLAS::Engine& engine,
+                                                               const Config::Value& attributes,
+                                                               std::string_view context)
+    {
+        SA_TRY_ASSIGN(std::unique_ptr<Data::Dataset> rings,
+                      Data::make_rings(engine, attributes, context));
+        return Result<std::unique_ptr<Data::Dataset>>(
+            std::unique_ptr<Data::Dataset>(new RunLengthRecorder(std::move(rings))));
+    }
+} // namespace
+
+/** @brief Tests that a replica tells its data the run length its rows name. */
+TEST_F(Medium_TrainingReplicaModel, AReplicaTellsItsDataTheRunLengthOfItsRows)
+{
+    ClusterTestSpec files;
+    files.spec.data.type = "recorded_rings";
+    Apps::Registries registries = require_value(Apps::compose_registries());
+    SA_EXPECT_OK(registries.datasets.add(
+        Data::DatasetEntry{"recorded_rings", &make_recorded_rings}));
+    const std::shared_ptr<const Apps::ReplicaSource> source = require_value(
+        Apps::ReplicaSource::make(std::move(registries), files.spec, files.model_spec,
+                                  "architecture"));
+    Distribution::ReplicaRows rows = rows_at(2, 2);
+    rows.run_epochs = 9;
+
+    SA_EXPECT_OK(model_of(source)->feed(rows));
+
+    EXPECT_EQ(recorded_run_length, 9);
 }

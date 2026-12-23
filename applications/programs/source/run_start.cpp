@@ -33,12 +33,28 @@
 #include <SushiAI/io/checkpoint.hpp>
 #include <SushiAI/io/run_checkpoint.hpp>
 #include <SushiAI/nn/init.hpp>
+#include <SushiAI/nn/init_policy_reader.hpp>
 #include <SushiAI/profile/profile.hpp>
 
 namespace SushiAI
 {
     namespace Apps
     {
+        namespace
+        {
+            /** @brief Reports whether @p state holds a parameter a weight adapter declared. */
+            [[nodiscard]] bool holds_adapter(const NN::ModelState& state) noexcept
+            {
+                for (const NN::StateEntry& entry : state.entries())
+                {
+                    if (entry.adapter)
+                        return true;
+                }
+
+                return false;
+            }
+        } // namespace
+
         std::string describe_start(const Config::TrainSpec& spec)
         {
             if (!spec.resume.empty())
@@ -53,6 +69,12 @@ namespace SushiAI
         {
             IO::RunProgress progress;
             SA_TRY_ASSIGN(progress.seed, Config::read_run_seed(spec, "the training file"));
+            // Read on every start, so a wrong section is refused even when no initialiser runs.
+            SA_TRY_ASSIGN(NN::InitPolicy initialisers,
+                          NN::read_init_policy(spec.initialization,
+                                               "the training file's 'initialization'"));
+            // The run seed moves the initialiser's stream; seed 0 leaves it where it was.
+            initialisers.seed ^= progress.seed;
 
             if (!spec.resume.empty())
             {
@@ -67,13 +89,16 @@ namespace SushiAI
             }
             else if (!spec.weights.empty())
             {
-                // A weight file supplies every parameter and buffer, so no initialiser runs.
+                // A weight file may leave the adapter parameters out, so they are drawn first.
+                if (holds_adapter(state))
+                    SA_TRY(NN::initialize(backend, state, initialisers));
+
                 SA_ZONE("io", "checkpoint");
                 SA_TRY(IO::load_checkpoint(spec.weights, state));
             }
             else
             {
-                SA_TRY(NN::initialize(backend, state));
+                SA_TRY(NN::initialize(backend, state, initialisers));
             }
 
             if (start != nullptr)

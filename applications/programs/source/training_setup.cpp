@@ -34,6 +34,8 @@
 #include <memory>
 #include <string_view>
 #include <utility>
+#include <vector>
+#include <SushiRuntime/core/span.hpp>
 #include <SushiAI/config/data_adapt.hpp>
 #include <SushiAI/data/dataset_registry.hpp>
 #include <SushiAI/data/roles.hpp>
@@ -41,10 +43,16 @@
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/nn/embedding.hpp>
 #include <SushiAI/nn/node_registry.hpp>
+#include <SushiAI/train/adapter_rules.hpp>
+#include <SushiAI/train/freeze_rules.hpp>
 #include <SushiAI/train/objective_registry.hpp>
 #include <SushiAI/train/role_match.hpp>
 #include <SushiAI/train/steps.hpp>
+#include <SushiAI/train/teacher_dataset.hpp>
 #include <SushiAI/train/trainer.hpp>
+
+#include "quantization_setup.hpp"
+#include "teacher_build.hpp"
 
 namespace SushiAI
 {
@@ -88,6 +96,42 @@ namespace SushiAI
                 return 0;
             }
 
+            /** @brief Attaches the adapters of the "adapters" block of @p spec, if it has one. */
+            [[nodiscard]] Status attach_stated_adapters(NN::ModelGraph& model,
+                                                        const Config::TrainSpec& spec)
+            {
+                if (spec.adapters.is_null())
+                    return Status();
+
+                SA_TRY_ASSIGN(const Train::AdapterPlan plan,
+                              Train::read_adapter_plan(spec.adapters, "the adapters block"));
+                return Train::attach_adapters(model, plan);
+            }
+
+            /**
+             * @brief Freezes @p model as the "freeze" rules of @p spec state for @p epoch, then
+             *        all but its adapters if it has any, and sets @p options to match.
+             * @return InvalidDescription for a rule that names no parameter.
+             */
+            [[nodiscard]] Status freeze_model(NN::ModelGraph& model,
+                                              const Config::TrainSpec& spec,
+                                              std::int64_t epoch, Train::GraphOptions& options)
+            {
+                SA_TRY_ASSIGN(const std::vector<Train::FreezeRule> rules,
+                              Train::read_freeze_rules(spec.freeze, "the freeze block"));
+
+                // An adapter run changes no base statistic, or its merge would not reproduce it.
+                options.keep_frozen_statistics =
+                    spec.freeze_batchnorm || !spec.adapters.is_null();
+                SA_TRY(Train::apply_freeze_rules(
+                    model, SushiRuntime::span<const Train::FreezeRule>(rules.data(), rules.size()),
+                    epoch));
+                if (!spec.adapters.is_null())
+                    Train::freeze_outside_adapters(model);
+
+                return Status();
+            }
+
         } // namespace
 
         std::int64_t trace_batch(std::optional<std::int64_t> rows,
@@ -117,7 +161,8 @@ namespace SushiAI
         Result<std::unique_ptr<TrainingSetup>> TrainingSetup::make(
             const Registries& registries, const Config::TrainSpec& spec,
             const Config::ModelSpec& model_spec, ExecutionBackend& backend,
-            std::uint64_t seed, std::optional<std::int64_t> rows, SetupScope scope)
+            std::uint64_t seed, std::optional<std::int64_t> rows, SetupScope scope,
+            std::int64_t freeze_epoch)
         {
             SushiBLAS::Engine& engine = backend.engine();
 
@@ -133,6 +178,8 @@ namespace SushiAI
                                      dataset->name(), sample_shape));
 
             SA_TRY_ASSIGN(NN::ModelGraph model, NN::build_model(registries.nodes, model_spec));
+            SA_TRY(attach_stated_adapters(model, spec));
+            SA_TRY(attach_stated_quantization(model, spec));
 
             const std::int64_t batch_rows = trace_batch(rows, dataset->batch_size());
             SA_TRY_ASSIGN(const Shape batch_shape, Train::batch_shape(batch_rows, sample_shape));
@@ -146,6 +193,8 @@ namespace SushiAI
             controls->apply(graph_options);
             SA_TRY_ASSIGN(const Train::TracedStep probe,
                           Train::build_probe_graph(model, batch_shape, graph_options));
+            // The probe trace declared every parameter, so a rule can name one.
+            SA_TRY(freeze_model(model, spec, freeze_epoch, graph_options));
 
             Train::ObjectiveContext given;
             given.batch = batch_rows;
@@ -155,8 +204,27 @@ namespace SushiAI
             given.task = model_spec.task;
             SA_TRY_ASSIGN(given.outputs, Train::list_output_shapes(probe.graph, probe.outputs));
 
+            std::shared_ptr<Train::Teacher> teacher;
+            Train::AveragedTeacher* averaged = nullptr;
+            if (spec.teacher && spec.teacher->averaged)
+            {
+                SA_TRY_ASSIGN(const std::shared_ptr<Train::AveragedTeacher> made,
+                              make_averaged_teacher(*spec.teacher, given.outputs));
+                averaged = made.get();
+                teacher = made;
+            }
+            else if (spec.teacher)
+            {
+                SA_TRY_ASSIGN(teacher, make_frozen_teacher(registries, *spec.teacher, backend,
+                                                           batch_shape));
+            }
+
             std::unique_ptr<TrainingSetup> setup(new TrainingSetup(
-                std::move(dataset), std::move(model), std::move(given), engine));
+                nullptr, std::move(model), std::move(given), engine));
+            setup->teacher_ = std::move(teacher);
+            setup->averaged_teacher_ = averaged;
+            setup->engine_ = &engine;
+            SA_TRY_ASSIGN(setup->dataset_, setup->annotate_with_teacher(std::move(dataset)));
 
             // The options above view the controls, which keep their address through the move.
             setup->controls_ = std::move(controls);
@@ -170,7 +238,9 @@ namespace SushiAI
             SA_TRY_ASSIGN(setup->built_,
                           Train::build_training_graph(setup->model_, *setup->objective_,
                                                       batch_shape, graph_options));
-            SA_TRY(Train::match_roles(setup->built_.leaves.required(), *setup->dataset_));
+            SA_TRY(Train::match_roles(setup->built_.leaves, *setup->dataset_));
+
+            setup->graph_options_ = graph_options;
 
             // The trace above declared every parameter and buffer the state lists.
             SA_TRY_ASSIGN(NN::ModelState state, NN::ModelState::create(engine, setup->model_));
@@ -204,6 +274,16 @@ namespace SushiAI
         const NN::ModelGraph& TrainingSetup::model() const noexcept
         {
             return model_;
+        }
+
+        NN::ModelGraph& TrainingSetup::model() noexcept
+        {
+            return model_;
+        }
+
+        DType TrainingSetup::input_dtype() const noexcept
+        {
+            return input_dtype_;
         }
 
         const Train::ObjectiveContext& TrainingSetup::given() const noexcept
@@ -246,12 +326,72 @@ namespace SushiAI
             return updates_;
         }
 
+        Result<std::unique_ptr<Data::Dataset>> TrainingSetup::annotate_with_teacher(
+            std::unique_ptr<Data::Dataset> dataset)
+        {
+            if (teacher_ == nullptr)
+                return std::move(dataset);
+
+            SA_TRY_ASSIGN(std::unique_ptr<Data::Dataset> annotated,
+                          Train::TeacherDataset::make(*engine_, std::move(dataset), teacher_));
+            return std::move(annotated);
+        }
+
+        Train::AveragedTeacher* TrainingSetup::averaged_teacher() noexcept
+        {
+            return averaged_teacher_;
+        }
+
         Result<Train::TracedStep> TrainingSetup::trace_evaluation(const Shape& batch_shape)
         {
             Train::GraphOptions options;
             options.dtype = input_dtype_;
 
             return Train::build_evaluation_graph(model_, batch_shape, *objective_, options);
+        }
+
+        Result<Train::TracedStep> TrainingSetup::trace_inference(const Shape& batch_shape)
+        {
+            Train::GraphOptions options;
+            options.dtype = input_dtype_;
+
+            return Train::build_evaluation_graph(model_, batch_shape, options);
+        }
+
+        Result<SizedGraph> TrainingSetup::trace_size(const Train::ObjectiveRegistry& objectives,
+                                                     const Config::TrainSpec& spec,
+                                                     ExecutionBackend& backend,
+                                                     const Shape& sample_shape)
+        {
+            SA_TRY_ASSIGN(const Shape batch_shape,
+                          Train::batch_shape(given_.batch, sample_shape));
+            Train::GraphOptions options = graph_options_;
+            options.resized_input = true;
+            SA_TRY_ASSIGN(const Train::TracedStep probe,
+                          Train::build_probe_graph(model_, batch_shape, options));
+
+            SizedGraph sized;
+            sized.given = given_;
+            sized.given.input_sample = sample_shape;
+            SA_TRY_ASSIGN(sized.given.outputs,
+                          Train::list_output_shapes(probe.graph, probe.outputs));
+            SA_TRY_ASSIGN(sized.objective,
+                          Train::make_objective(objectives, spec.objective_type, sized.given,
+                                                spec.objective_attributes,
+                                                "the objective block"));
+            SA_TRY_ASSIGN(sized.built,
+                          Train::build_training_graph(model_, *sized.objective, batch_shape,
+                                                      options));
+            SA_TRY(Train::match_roles(sized.built.leaves, *dataset_));
+
+            sized.pool = std::make_unique<Graph::TensorPool>(backend.engine());
+            SA_TRY(Train::bind_shared_parameters(backend, sized.built, *state_, *sized.pool,
+                                                 built_, *pool_));
+            SA_TRY_ASSIGN(sized.updates,
+                          Train::bind_buffer_updates(sized.built.updates, *state_,
+                                                     *sized.pool));
+
+            return Result<SizedGraph>(std::move(sized));
         }
 
         std::vector<Train::BufferUpdateSlot> TrainingSetup::take_updates() noexcept

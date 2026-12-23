@@ -80,6 +80,8 @@ namespace SushiAI
             // Forward pass only: no loss, backward or optimizer; see the programs README.
             SA_TRY_ASSIGN(NN::ModelGraph model, NN::build_model(registries.nodes, model_spec));
             made->graph_.emplace(std::move(model));
+            if (request.hooks.prepare_model)
+                SA_TRY(request.hooks.prepare_model(*made->graph_));
             const std::int64_t rows = made->dataset_->batch_size();
 
             SA_TRY_ASSIGN(const Shape batch_shape, Train::batch_shape(rows, sample_shape));
@@ -110,6 +112,9 @@ namespace SushiAI
                 SA_TRY(IO::load_checkpoint(request.weights_path, *made->state_));
             }
 
+            if (request.hooks.check_state)
+                SA_TRY(request.hooks.check_state(*made->graph_, *made->state_));
+
             SA_TRY_ASSIGN(made->step_, Train::EvaluationStep::make(backend, *made->traced_,
                                                                    *made->state_, made->pool_));
 
@@ -117,7 +122,7 @@ namespace SushiAI
             made->prepared_.emplace(PreparedInference{
                 request.model_path, request.weights_path, model_spec, made->graph_->size(),
                 *made->dataset_, *made->step_, published, backend, &*made->graph_,
-                &*made->state_, request.detection, request.comparison,
+                &*made->state_, request.detection, request.comparison, request.views,
             });
             return std::move(made);
         }

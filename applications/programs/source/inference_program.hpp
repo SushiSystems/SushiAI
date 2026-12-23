@@ -31,10 +31,12 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <SushiAI/config/model_config.hpp>
 #include <SushiAI/config/train_config.hpp>
 #include <SushiAI/execution/execution_backend.hpp>
 #include <SushiAI/failure/status.hpp>
+#include "inference_preparation.hpp"
 #include "inference_run.hpp"
 
 namespace SushiAI
@@ -43,9 +45,9 @@ namespace SushiAI
     {
         /**
          * @brief Evaluates a checkpoint over a dataset and prints its report.
-         * @param backend Runs the forward pass; its engine allocates the tensors.
-         * @param detection The thresholds the file states; an unset one keeps the default.
-         * @param comparison DetectionsOnly for one image with no truth.
+         * @param detection Thresholds; @p comparison scores truth; @p views are `--tta`.
+         * @param calibrated Where a classifier writes its weights with a fitted temperature.
+         * @param hooks The changes to the build, such as the rounding of a quantised run.
          * @return Success, or the first failure.
          */
         [[nodiscard]] Status run_inference_file(const std::filesystem::path& model_path,
@@ -54,6 +56,11 @@ namespace SushiAI
                                                 const Config::DataSpec& data_spec,
                                                 ExecutionBackend& backend,
                                                 const Config::DetectionSettings& detection = {},
-                                                Comparison comparison = Comparison::WithTruth);
+                                                Comparison comparison = Comparison::WithTruth,
+                                                const std::optional<std::filesystem::path>&
+                                                    calibrated = std::nullopt,
+                                                const InferenceHooks& hooks = {},
+                                                const std::optional<AugmentedViews>& views =
+                                                    std::nullopt);
     } // namespace Apps
 } // namespace SushiAI

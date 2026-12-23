@@ -40,6 +40,7 @@
 #include <SushiAI/config/json_writer.hpp>
 #include <SushiAI/config/model_config.hpp>
 #include <SushiAI/data/epoch.hpp>
+#include <SushiAI/train/objective_epoch.hpp>
 #include <SushiAI/distribution/cluster_section.hpp>
 #include <SushiAI/distribution/replica_plan.hpp>
 #include <SushiAI/distribution/replica_draws.hpp>
@@ -218,12 +219,15 @@ namespace SushiAI
             return source_->fingerprint;
         }
 
-        void TrainingReplicaModel::enter_epoch(std::uint64_t epoch) noexcept
+        void TrainingReplicaModel::enter_epoch(std::uint64_t epoch,
+                                               std::uint64_t run_epochs) noexcept
         {
             if (entered_ && entered_epoch_ == epoch)
                 return;
 
+            Data::begin_run(setup_->dataset(), static_cast<std::int64_t>(run_epochs));
             Data::begin_epoch(setup_->dataset(), static_cast<std::int64_t>(epoch));
+            Train::begin_objective_epoch(setup_->objective(), static_cast<std::int64_t>(epoch));
             entered_ = true;
             entered_epoch_ = epoch;
         }
@@ -256,7 +260,7 @@ namespace SushiAI
             const std::uint64_t first =
                 rows.batch_index * static_cast<std::uint64_t>(dataset.batch_size());
 
-            enter_epoch(rows.epoch);
+            enter_epoch(rows.epoch, rows.run_epochs);
             const Data::RowRange range{static_cast<std::int64_t>(rows.rows.first - first),
                                        static_cast<std::int64_t>(rows.rows.count)};
             return rows_.feed(static_cast<std::size_t>(rows.batch_index), range);

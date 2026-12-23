@@ -258,6 +258,18 @@ TEST_F(Medium_InferenceRun, TheReportRunsTheRowOfItsType)
                       StatusCode::DeviceFailed, "the classification row ran");
 }
 
+/** @brief Tests that views are refused for a row whose report runs none. */
+TEST_F(Medium_InferenceRun, ViewsForARowThatRunsNoneAreRefused)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<InferenceCase> made, make_case(backend()));
+    made->prepared->views = Apps::AugmentedViews{{1.0f}};
+    Apps::InferenceRegistry registry;
+    SA_EXPECT_OK(registry.add(Apps::InferenceEntry{"classification", &report_nothing}));
+
+    SA_EXPECT_FAILURE(Apps::report_inference(registry, "classification", *made->prepared),
+                      StatusCode::InvalidDescription, "leave out --tta");
+}
+
 /** @brief Tests that an unknown task type is refused, naming the model file and the known type. */
 TEST_F(Medium_InferenceRun, AnUnknownTaskTypeIsRefusedNamingTheKnownOne)
 {

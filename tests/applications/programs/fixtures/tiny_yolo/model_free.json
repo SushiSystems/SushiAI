@@ -1,0 +1,16 @@
+{
+    "format_version": 2,
+    "input": { "shape": [16, 16, 3] },
+    "layers": [
+        { "type": "conv", "filters": 8, "kernel": 3, "stride": 2 },
+        { "type": "conv", "filters": 16, "kernel": 3, "stride": 2 },
+        { "type": "detect", "from": [1], "classes": 2, "reg_max": 4, "end2end": false,
+          "class_branch": "plain" }
+    ],
+    "outputs": [ { "node": 2 } ],
+    "task": {
+        "type": "anchor_free_detection",
+        "score_threshold": 0.25,
+        "suppression": { "criterion": "iou", "threshold": 0.7 }
+    }
+}

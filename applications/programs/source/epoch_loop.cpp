@@ -30,7 +30,7 @@
 #include "epoch_loop.hpp"
 
 #include <SushiAI/data/dataset.hpp>
-#include <SushiAI/failure/check.hpp>
+#include <SushiAI/data/epoch.hpp>
 #include <SushiAI/optim/apply_step_schedule.hpp>
 #include <SushiAI/profile/profile.hpp>
 #include <SushiAI/profile/timelines.hpp>
@@ -52,9 +52,10 @@ namespace SushiAI
                        "batches per update; remove 'grad_accum_steps' from the training file",
                        plan.accumulation);
 
-            std::int64_t updates = 0;
+            const std::int64_t last_epoch = plan.to_epoch == 0 ? plan.epochs : plan.to_epoch;
+            std::int64_t updates = plan.updates_before;
             bool stopped = false;
-            for (std::int64_t epoch = 1; epoch <= plan.epochs; ++epoch)
+            for (std::int64_t epoch = plan.from_epoch; epoch <= last_epoch; ++epoch)
             {
                 UpdateAt last{epoch, 0, updates};
                 if (steps.enter_epoch)
@@ -81,7 +82,7 @@ namespace SushiAI
                         SA_TRY(steps.after_update(last));
                     stopped = stop != nullptr && stop->is_requested();
                     if (stopped && index + 1 != plan.batches)
-                        return LoopEnd{epoch - 1, index + 1, true};
+                        return LoopEnd{epoch - 1, index + 1, true, false, updates};
                 }
                 if (is_reported_epoch(epoch, plan.epochs))
                     steps.report(epoch, plan.epochs);
@@ -91,11 +92,11 @@ namespace SushiAI
                     SA_TRY_ASSIGN(goes_on, steps.after_epoch(last));
                 }
                 if (!goes_on)
-                    return LoopEnd{epoch, 0, false};
+                    return LoopEnd{epoch, 0, false, true, updates};
                 if (stopped && epoch != plan.epochs)
-                    return LoopEnd{epoch, 0, true};
+                    return LoopEnd{epoch, 0, true, false, updates};
             }
-            return LoopEnd{plan.epochs, 0, false};
+            return LoopEnd{last_epoch, 0, false, false, updates};
         }
 
         Result<LoopEnd> run_epochs(const PreparedRun& run, const EpochSteps& steps)
@@ -106,9 +107,13 @@ namespace SushiAI
             plan.first_batch = static_cast<std::size_t>(run.start.batch);
             plan.batches = run.dataset.batch_count();
             plan.accumulation = static_cast<std::size_t>(run.spec.grad_accum_steps);
+            plan.from_epoch = run.from_epoch;
+            plan.to_epoch = run.to_epoch;
+            plan.updates_before = run.updates_before;
             if (!steps.apply_update)
                 SA_TRY(check_update_per_batch(run));
 
+            Data::begin_run(run.dataset, plan.first_epoch + plan.epochs);
             EpochSteps scheduled = steps;
             if (run.schedule != nullptr)
             {

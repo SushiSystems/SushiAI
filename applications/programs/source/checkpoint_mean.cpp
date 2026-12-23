@@ -33,11 +33,14 @@
 #include <filesystem>
 #include <string_view>
 #include <system_error>
+#include <vector>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/io/checkpoint_average.hpp>
 #include <SushiAI/io/imported_model_writer.hpp>
+
+#include "command_line.hpp"
 
 namespace SushiAI
 {
@@ -45,49 +48,25 @@ namespace SushiAI
     {
         namespace
         {
-            /** @brief Holds the flag that names the output, and its short form. */
-            constexpr std::string_view K_OUTPUT_FLAGS[] = {"--output", "-o"};
-
-            /** @brief Holds the flag that lets the mean replace an existing file. */
-            constexpr std::string_view K_FORCE_FLAG = "--force";
-
-            /** @brief Returns whether @p argument is a spelling of the output flag. */
-            [[nodiscard]] bool is_output_flag(std::string_view argument) noexcept
-            {
-                for (const std::string_view flag : K_OUTPUT_FLAGS)
-                {
-                    if (flag == argument)
-                        return true;
-                }
-
-                return false;
-            }
+            /** @brief Lists the flags of `sushiai average`. */
+            constexpr FlagRule K_FLAGS[] = {{"--force", {}, {}}, {"--output", "-o", "file"}};
         } // namespace
 
         Result<CheckpointMeanRequest> read_checkpoint_mean_request(
             SushiRuntime::span<const std::string_view> arguments)
         {
+            const CommandSyntax syntax{"average", K_CHECKPOINT_MEAN_USAGE_LINE, K_FLAGS};
+            SA_TRY_ASSIGN(const std::vector<CommandWord> words,
+                          read_command_line(arguments, syntax));
             CheckpointMeanRequest request;
-            for (std::size_t at = 0; at < arguments.size(); ++at)
+            for (const CommandWord& word : words)
             {
-                const std::string_view argument = arguments[at];
-                if (argument == K_FORCE_FLAG)
-                {
+                if (word.flag == "--force")
                     request.existing = IO::ExistingFiles::Replace;
-                    continue;
-                }
-
-                if (!is_output_flag(argument))
-                {
-                    request.inputs.emplace_back(argument);
-                    continue;
-                }
-
-                SA_FAIL_IF(at + 1 >= arguments.size(), StatusCode::InvalidDescription,
-                           "'{}' names no file; {}", argument, K_CHECKPOINT_MEAN_USAGE_LINE);
-                SA_FAIL_IF(!request.output.empty(), StatusCode::InvalidDescription,
-                           "'{}' is given twice; {}", argument, K_CHECKPOINT_MEAN_USAGE_LINE);
-                request.output = arguments[++at];
+                else if (word.flag == "--output")
+                    request.output = word.text;
+                else
+                    request.inputs.emplace_back(word.text);
             }
 
             SA_FAIL_IF(request.inputs.empty(), StatusCode::InvalidDescription,

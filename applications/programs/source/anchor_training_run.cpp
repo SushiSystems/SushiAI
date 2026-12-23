@@ -41,15 +41,17 @@
 #include <SushiAI/config/model_config.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/train/training_step.hpp>
 #include <SushiAI/vision/detect/anchor/anchor_task.hpp>
+#include <SushiAI/vision/detect/anchor/head_cost.hpp>
 #include <SushiAI/vision/training/anchor_bias_init.hpp>
 #include <SushiAI/vision/training/anchor_objective.hpp>
 #include <SushiAI/vision/training/anchor_objective_factory.hpp>
-#include <SushiAI/vision/training/anchor_training_loop.hpp>
-#include <SushiAI/train/training_step.hpp>
 #include <SushiAI/vision/training/anchor_training_step.hpp>
 
-#include "epoch_loop.hpp"
+#include "detection_run.hpp"
+#include "multi_scale_family.hpp"
+#include "staged_family.hpp"
 
 namespace SushiAI
 {
@@ -57,16 +59,60 @@ namespace SushiAI
     {
         namespace
         {
-            /** @brief Prints the cost and the rate of the last update of an epoch. */
-            void print_epoch(const Vision::Training::AnchorProgress& progress,
-                             std::int64_t epochs)
+            /** @brief Trains anchor heads at each point of run_detection(). */
+            class AnchorFamily final : public StagedFamily
             {
-                std::cout << SushiLog::format_text(
-                    "  epoch {}/{} loss {}   box {}   rate {}\n",
-                    SushiLog::right(progress.epoch, 3), SushiLog::left(epochs, 3),
-                    SushiLog::fixed(progress.cost.total, 6), SushiLog::fixed(progress.cost.box, 6),
-                    SushiLog::general(progress.rate, 6));
-            }
+                public:
+                    /** @brief Drives @p step, which the family owns. */
+                    explicit AnchorFamily(
+                        std::unique_ptr<Vision::Training::AnchorTrainingStep> step) noexcept
+                        : StagedFamily(*step, "heads"), step_(std::move(step))
+                    {
+
+                    }
+
+                    /** @brief Returns the batch and the classes the first head fixes. */
+                    [[nodiscard]] Vision::Training::DetectionRunSubject subject() const override
+                    {
+                        const Vision::Training::AnchorHead& head =
+                            step_->objective().heads().front();
+
+                        Vision::Training::DetectionRunSubject subject;
+                        subject.run_name = "An anchor run";
+                        subject.batch_origin = "heads were declared for";
+                        subject.batch = head.shape.batch;
+                        subject.classes = head.options.num_classes;
+                        subject.reads_sample_weight = step_->objective().reads_sample_weight();
+                        return subject;
+                    }
+
+                    /** @brief Trains on @p batch and keeps its cost for the progress line. */
+                    [[nodiscard]] Result<double> run_batch(
+                        const Data::Batch& batch,
+                        const Vision::Detect::GroundTruthBatch& truth) override
+                    {
+                        SA_TRY_ASSIGN(cost_, step_->run(batch.inputs, truth));
+                        return static_cast<double>(cost_.total);
+                    }
+
+                    /** @brief Prints the cost and the rate of the last update of an epoch. */
+                    void print_epoch(std::int64_t epoch, std::int64_t epochs,
+                                     double rate) const override
+                    {
+                        std::cout << SushiLog::format_text(
+                            "  epoch {}/{} loss {}   box {}   rate {}\n",
+                            SushiLog::right(epoch, 3), SushiLog::left(epochs, 3),
+                            SushiLog::fixed(cost_.total, 6), SushiLog::fixed(cost_.box, 6),
+                            SushiLog::general(rate, 6));
+                    }
+
+                private:
+                    /// @brief The step the family drives.
+                    std::unique_ptr<Vision::Training::AnchorTrainingStep> step_;
+
+                    /// @brief The cost of the last batch.
+                    Vision::Detect::Anchor::HeadCost cost_{};
+            };
 
             /**
              * @brief Starts the objectness and class biases of every anchor head of @p run from
@@ -85,76 +131,55 @@ namespace SushiAI
                 return Vision::Training::initialize_anchor_biases(task, heads, run.state);
             }
 
+            /**
+             * @brief Returns the family of a step of @p objective over @p graph.
+             * @param update The update the step sums into; null compiles its own.
+             * @return The family, or what AnchorTrainingStep::make() refuses.
+             */
+            [[nodiscard]] Result<std::unique_ptr<DetectionFamily>> make_anchor_family(
+                ExecutionBackend& backend, const PreparedRun& run,
+                const Vision::Training::AnchorObjective& objective, DetectionGraph graph,
+                const std::shared_ptr<Train::UpdatePlan>& update)
+            {
+                SA_TRY_ASSIGN(
+                    std::unique_ptr<Vision::Training::AnchorTrainingStep> step,
+                    Vision::Training::AnchorTrainingStep::make(
+                        backend, objective, graph.built, graph.pool, run.optimizer,
+                        std::move(graph.updates), detection_step_options(run, update)));
+
+                return std::unique_ptr<DetectionFamily>(
+                    std::make_unique<AnchorFamily>(std::move(step)));
+            }
+
         } // namespace
 
         Result<RunSummary> run_anchor(ExecutionBackend& backend, PreparedRun& run)
         {
-            SA_TRY(check_update_per_batch(run));
-            SA_TRY(check_no_lifecycle(run, "the run of an anchor-based detection objective"));
-            SA_TRY(check_no_stop_request(run,
-                                         "the run of an anchor-based detection objective"));
-
             // The registry returns the interface; the step takes the type behind it.
             SA_TRY_ASSIGN(const Vision::Training::AnchorObjective objective,
                           Vision::Training::build_anchor_objective(
                               run.given, run.spec.objective_attributes));
 
-            if (run.spec.resume.empty() && run.spec.weights.empty())
+            // Only the first phase of a new run starts biases; a later one keeps the trained.
+            if (run.spec.resume.empty() && run.spec.weights.empty() && run.from_epoch == 1)
             {
                 SA_TRY(start_anchor_biases(run));
             }
 
-            Train::TrainingStepOptions step_options;
-            step_options.after_update = run.after_update;
-
-            SA_TRY_ASSIGN(
-                const std::unique_ptr<Vision::Training::AnchorTrainingStep> step,
-                Vision::Training::AnchorTrainingStep::make(
-                    backend, objective, run.built, run.pool, run.optimizer,
-                    std::move(run.updates), step_options));
-
-            SA_TRY(check_start_batch(run));
-            SA_TRY(step->restore_run_count(static_cast<std::size_t>(run.start.step_runs)));
-
-            const std::int64_t epochs = run.spec.epochs;
-            const std::size_t batches = run.dataset.batch_count();
-
-            Vision::Training::AnchorLoopOptions options;
-            options.epochs = epochs;
-            options.schedule = run.schedule;
-            options.first_epoch = static_cast<std::int64_t>(run.start.epoch);
-            options.first_batch = static_cast<std::size_t>(run.start.batch);
-            const auto first_iteration = static_cast<std::int64_t>(run.optimizer.step_count());
-            options.on_update = [epochs, batches](
-                                    const Vision::Training::AnchorProgress& progress)
+            const MakeDetectionFamily make_family =
+                [&backend, &run](DetectionGraph graph,
+                                 const std::shared_ptr<Train::UpdatePlan>& update)
+                -> Result<std::unique_ptr<DetectionFamily>>
             {
-                if (is_reported_epoch(progress.epoch, epochs)
-                    && progress.batch + 1 == batches)
-                    print_epoch(progress, epochs);
-            };
-            options.after_update = [&run, &step, first_iteration](
-                                       const Vision::Training::AnchorProgress& progress)
-            {
-                return checkpoint_after_update(
-                    run,
-                    UpdateAt{progress.epoch, progress.batch,
-                             progress.iteration - first_iteration},
-                    step->run_count());
+                SA_TRY_ASSIGN(const Vision::Training::AnchorObjective sized,
+                              Vision::Training::build_anchor_objective(
+                                  graph.given, run.spec.objective_attributes));
+
+                return make_anchor_family(backend, run, sized, std::move(graph), update);
             };
 
-            // The progress lines carry what the report holds, so only its status is read.
-            SA_TRY(Vision::Training::run_anchor_training(*step, run.dataset, options)
-                       .status());
-
-            const std::size_t forward_compiles = step->training().lead()->compile_count();
-            SA_FAIL_IF(forward_compiles != 1, StatusCode::InvalidDescription,
-                       "the part of the step before its heads was compiled {} times",
-                       forward_compiles);
-
-            RunSummary summary;
-            summary.compile_count = step->training().step().compile_count();
-            summary.progress = finished_progress(run, step->run_count(), run.spec.epochs);
-            return summary;
+            return run_detection_at_sizes(backend, run, objective.gradient_reduction(),
+                                          make_family);
         }
 
     } // namespace Apps

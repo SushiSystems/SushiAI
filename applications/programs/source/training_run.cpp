@@ -136,15 +136,6 @@ namespace SushiAI
             return Status();
         }
 
-        Status check_no_stop_request(const PreparedRun& run, std::string_view runner)
-        {
-            SA_FAIL_IF(run.stop != nullptr, StatusCode::Unsupported,
-                       "{} does not end on a signal; remove 'save_on_signal' from the "
-                       "training file",
-                       runner);
-            return Status();
-        }
-
         Status check_start_batch(const PreparedRun& run)
         {
             const std::size_t batches = run.dataset.batch_count();
@@ -183,14 +174,25 @@ namespace SushiAI
             return nullptr;
         }
 
-        Status RunRegistry::set_fallback(RunFunction run)
+        Status RunRegistry::set_fallback(RunFunction run, ValidationForm validation)
         {
             SA_FATAL_IF(run == nullptr, "The fallback run has no function");
             SA_FAIL_IF(fallback_ != nullptr, StatusCode::InvalidDescription,
                        "a fallback run is already registered");
 
             fallback_ = run;
+            fallback_validation_ = validation;
             return Status();
+        }
+
+        const ValidationForm* RunRegistry::validation_of(
+            std::string_view objective) const noexcept
+        {
+            const RunEntry* const row = find(objective);
+            if (row != nullptr)
+                return &row->validation;
+
+            return fallback_ != nullptr ? &fallback_validation_ : nullptr;
         }
 
         RunFunction RunRegistry::fallback() const noexcept
@@ -207,6 +209,11 @@ namespace SushiAI
                                         ExecutionBackend& backend, PreparedRun& run)
         {
             const RunEntry* const row = registry.find(objective);
+            SA_FAIL_IF(!run.spec.multi_scale.is_null() && (row == nullptr || !row->scales_inputs),
+                       StatusCode::Unsupported,
+                       "the run of the objective type '{}' trains at the data's size; remove "
+                       "'multi_scale' from the training file",
+                       objective);
             if (row != nullptr)
                 return row->run(backend, run);
 

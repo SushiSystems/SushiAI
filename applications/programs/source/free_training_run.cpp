@@ -42,15 +42,18 @@
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/nn/model_state.hpp>
+#include <SushiAI/train/training_step.hpp>
 #include <SushiAI/vision/detect/free/head_contract.hpp>
 #include <SushiAI/vision/training/free_bias_init.hpp>
+#include <SushiAI/vision/training/free_branch_weights.hpp>
+#include <SushiAI/vision/training/free_loss_terms.hpp>
 #include <SushiAI/vision/training/free_objective.hpp>
 #include <SushiAI/vision/training/free_objective_factory.hpp>
-#include <SushiAI/vision/training/free_training_loop.hpp>
-#include <SushiAI/train/training_step.hpp>
 #include <SushiAI/vision/training/free_training_step.hpp>
 
-#include "epoch_loop.hpp"
+#include "detection_run.hpp"
+#include "multi_scale_family.hpp"
+#include "staged_family.hpp"
 
 namespace SushiAI
 {
@@ -58,19 +61,69 @@ namespace SushiAI
     {
         namespace
         {
-            /** @brief Prints the loss and the terms of the last update of an anchor-free epoch. */
-            void print_free_epoch(const Vision::Training::FreeProgress& progress,
-                                  std::int64_t epochs)
+            /** @brief Trains anchor-free heads at each point of run_detection(). */
+            class FreeFamily final : public StagedFamily
             {
-                std::cout << SushiLog::format_text(
-                    "  epoch {}/{} loss {}   box {}   class {}   dfl {}   rate {}\n",
-                    SushiLog::right(progress.epoch, 3), SushiLog::left(epochs, 3),
-                    SushiLog::fixed(progress.terms.total, 6),
-                    SushiLog::fixed(progress.terms.box, 6),
-                    SushiLog::fixed(progress.terms.classes, 6),
-                    SushiLog::fixed(progress.terms.distribution, 6),
-                    SushiLog::general(progress.rate, 6));
-            }
+                public:
+                    /** @brief Drives @p step, which the family owns. */
+                    explicit FreeFamily(
+                        std::unique_ptr<Vision::Training::FreeTrainingStep> step) noexcept
+                        : StagedFamily(*step, "ports"), step_(std::move(step))
+                    {
+
+                    }
+
+                    /** @brief Returns the batch and the classes of the objective. */
+                    [[nodiscard]] Vision::Training::DetectionRunSubject subject() const override
+                    {
+                        const Vision::Training::FreeObjective& objective = step_->objective();
+
+                        Vision::Training::DetectionRunSubject subject;
+                        subject.run_name = "An anchor-free run";
+                        subject.batch_origin = "ports were traced for";
+                        subject.batch = objective.batch();
+                        subject.classes = objective.facts().classes;
+                        subject.reads_sample_weight = objective.reads_sample_weight();
+                        return subject;
+                    }
+
+                    /** @brief Sets the one-to-many weight of the epoch over the whole run. */
+                    void enter_epoch(std::int64_t epoch_index,
+                                     std::int64_t horizon) noexcept override
+                    {
+                        step_->set_one_to_many_weight(Vision::Training::one_to_many_weight(
+                            step_->objective().branch_weights(), epoch_index, horizon));
+                    }
+
+                    /** @brief Trains on @p batch and keeps its terms for the progress line. */
+                    [[nodiscard]] Result<double> run_batch(
+                        const Data::Batch& batch,
+                        const Vision::Detect::GroundTruthBatch& truth) override
+                    {
+                        SA_TRY_ASSIGN(terms_, step_->run(batch.inputs, truth));
+                        return terms_.total;
+                    }
+
+                    /** @brief Prints the loss and the terms of the last update of an epoch. */
+                    void print_epoch(std::int64_t epoch, std::int64_t epochs,
+                                     double rate) const override
+                    {
+                        std::cout << SushiLog::format_text(
+                            "  epoch {}/{} loss {}   box {}   class {}   dfl {}   rate {}\n",
+                            SushiLog::right(epoch, 3), SushiLog::left(epochs, 3),
+                            SushiLog::fixed(terms_.total, 6), SushiLog::fixed(terms_.box, 6),
+                            SushiLog::fixed(terms_.classes, 6),
+                            SushiLog::fixed(terms_.distribution, 6),
+                            SushiLog::general(rate, 6));
+                    }
+
+                private:
+                    /// @brief The step the family drives.
+                    std::unique_ptr<Vision::Training::FreeTrainingStep> step_;
+
+                    /// @brief The loss terms of the last batch.
+                    Vision::Training::FreeLossTerms terms_{};
+            };
 
             /**
              * @brief Returns the dotted name the detect row's state hangs under, found as the
@@ -104,76 +157,57 @@ namespace SushiAI
                 return found.front();
             }
 
+            /**
+             * @brief Returns the family of a step of @p objective over @p graph.
+             * @param update The update the step sums into; null compiles its own.
+             * @return The family, or what FreeTrainingStep::make() refuses.
+             */
+            [[nodiscard]] Result<std::unique_ptr<DetectionFamily>> make_free_family(
+                ExecutionBackend& backend, const PreparedRun& run,
+                const Vision::Training::FreeObjective& objective, DetectionGraph graph,
+                const std::shared_ptr<Train::UpdatePlan>& update)
+            {
+                SA_TRY_ASSIGN(
+                    std::unique_ptr<Vision::Training::FreeTrainingStep> step,
+                    Vision::Training::FreeTrainingStep::make(
+                        backend, objective, graph.built, graph.pool, run.optimizer,
+                        std::move(graph.updates), detection_step_options(run, update)));
+
+                return std::unique_ptr<DetectionFamily>(
+                    std::make_unique<FreeFamily>(std::move(step)));
+            }
+
         } // namespace
 
         Result<RunSummary> run_anchor_free(ExecutionBackend& backend, PreparedRun& run)
         {
-            SA_TRY(check_update_per_batch(run));
-            SA_TRY(check_no_lifecycle(run, "the run of an anchor-free detection objective"));
-            SA_TRY(check_no_stop_request(run, "the run of an anchor-free detection objective"));
-
             // The registry returns the interface; the step takes the type behind it.
             SA_TRY_ASSIGN(const Vision::Training::FreeObjective objective,
                           Vision::Training::build_free_objective(
                               run.given, run.spec.objective_attributes));
 
-            if (run.spec.resume.empty() && run.spec.weights.empty())
+            // Only the first phase of a new run starts biases; a later one keeps the trained.
+            if (run.spec.resume.empty() && run.spec.weights.empty() && run.from_epoch == 1)
             {
                 SA_TRY_ASSIGN(const std::string prefix, find_free_head_prefix(run.state));
                 SA_TRY(Vision::Training::initialize_free_biases(objective.facts(), prefix,
                                                                 run.state));
             }
 
-            Train::TrainingStepOptions step_options;
-            step_options.after_update = run.after_update;
-
-            SA_TRY_ASSIGN(
-                const std::unique_ptr<Vision::Training::FreeTrainingStep> step,
-                Vision::Training::FreeTrainingStep::make(
-                    backend, objective, run.built, run.pool, run.optimizer,
-                    std::move(run.updates), step_options));
-
-            SA_TRY(check_start_batch(run));
-            SA_TRY(step->restore_run_count(static_cast<std::size_t>(run.start.step_runs)));
-
-            const std::int64_t epochs = run.spec.epochs;
-            const std::size_t batches = run.dataset.batch_count();
-
-            Vision::Training::FreeLoopOptions options;
-            options.epochs = epochs;
-            options.schedule = run.schedule;
-            options.first_epoch = static_cast<std::int64_t>(run.start.epoch);
-            options.first_batch = static_cast<std::size_t>(run.start.batch);
-            const auto first_iteration = static_cast<std::int64_t>(run.optimizer.step_count());
-            options.on_update = [epochs, batches](
-                                    const Vision::Training::FreeProgress& progress)
+            const MakeDetectionFamily make_family =
+                [&backend, &run](DetectionGraph graph,
+                                 const std::shared_ptr<Train::UpdatePlan>& update)
+                -> Result<std::unique_ptr<DetectionFamily>>
             {
-                if (is_reported_epoch(progress.epoch, epochs)
-                    && progress.batch + 1 == batches)
-                    print_free_epoch(progress, epochs);
-            };
-            options.after_update = [&run, &step, first_iteration](
-                                       const Vision::Training::FreeProgress& progress)
-            {
-                return checkpoint_after_update(
-                    run,
-                    UpdateAt{progress.epoch, progress.batch,
-                             progress.iteration - first_iteration},
-                    step->run_count());
+                SA_TRY_ASSIGN(const Vision::Training::FreeObjective sized,
+                              Vision::Training::build_free_objective(
+                                  graph.given, run.spec.objective_attributes));
+
+                return make_free_family(backend, run, sized, std::move(graph), update);
             };
 
-            // The progress lines carry what the report holds, so only its status is read.
-            SA_TRY(Vision::Training::run_free_training(*step, run.dataset, options).status());
-
-            const std::size_t forward_compiles = step->training().lead()->compile_count();
-            SA_FAIL_IF(forward_compiles != 1, StatusCode::InvalidDescription,
-                       "the part of the step before its ports was compiled {} times",
-                       forward_compiles);
-
-            RunSummary summary;
-            summary.compile_count = step->training().step().compile_count();
-            summary.progress = finished_progress(run, step->run_count(), run.spec.epochs);
-            return summary;
+            return run_detection_at_sizes(backend, run, Vision::Training::K_FREE_GRADIENT_REDUCTION,
+                                          make_family);
         }
 
     } // namespace Apps

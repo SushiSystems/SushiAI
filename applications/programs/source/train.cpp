@@ -33,7 +33,9 @@
 #include <memory>
 #include <string>
 #include <string_view>
-#include <SushiAI/SushiAI.hpp>
+#include <SushiAI/config/train_config.hpp>
+#include <SushiAI/failure/result.hpp>
+#include <SushiAI/failure/status.hpp>
 #include <SushiAI/execution/execution.hpp>
 #include <SushiAI/execution/runtime_execution_backend.hpp>
 #include <SushiBLAS/engine/engine.hpp>
@@ -44,6 +46,7 @@
 #include "signal_stop_request.hpp"
 #include "training_program.hpp"
 
+namespace sa = SushiAI;
 namespace sb = SushiBLAS;
 
 namespace

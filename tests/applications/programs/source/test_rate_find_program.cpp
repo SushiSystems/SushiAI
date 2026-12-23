@@ -154,6 +154,24 @@ TEST(Small_SweepSpec, WhatARunWritesAndWatchesIsLeftOut)
     EXPECT_FALSE(swept.save_on_signal);
 }
 
+/** @brief Tests that a sweep ramps nothing: no warmup and no rule's start rate. */
+TEST(Small_SweepSpec, AWarmupAndItsStartRatesAreLeftOut)
+{
+    Config::TrainSpec spec = TinyRun::tiny_spec("");
+    spec.warmup = stated_section();
+    spec.parameter_groups = SaTest::require_value(Config::parse_json(
+        R"([{"match": "*", "lr_scale": 2, "warmup_initial_lr": 0.1}])", "<test>"));
+
+    const Config::TrainSpec swept = Apps::sweep_spec(spec);
+
+    EXPECT_TRUE(swept.warmup.is_null());
+    SA_ASSERT_OK_AND_ASSIGN(const std::vector<Config::Value>& rules,
+                            swept.parameter_groups.as_array("parameter_groups"));
+    ASSERT_EQ(rules.size(), 1u);
+    EXPECT_TRUE(rules.front().has("lr_scale"));
+    EXPECT_FALSE(rules.front().has("warmup_initial_lr"));
+}
+
 /** @brief Tests that the model, the data, the optimizer and the update of a file are kept. */
 TEST(Small_SweepSpec, WhatAStepIsBuiltFromIsKept)
 {

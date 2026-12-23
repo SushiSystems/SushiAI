@@ -54,7 +54,7 @@ namespace SushiAI
     {
         /**
          * @struct InferenceHooks
-         * @brief Names the two steps of the build a caller may replace; an empty one keeps the
+         * @brief Names the steps of the build a caller may change; an empty one keeps the
          *        behaviour of `sushiai inference`.
          */
         struct InferenceHooks
@@ -65,6 +65,12 @@ namespace SushiAI
             /** @brief Wraps the dataset the data block built; empty serves it as it is. */
             std::function<std::unique_ptr<Data::Dataset>(std::unique_ptr<Data::Dataset>)>
                 wrap_dataset;
+
+            /** @brief Changes the model before it is traced; empty keeps the model file's. */
+            std::function<Status(NN::ModelGraph&)> prepare_model;
+
+            /** @brief Checks the filled state before the step is built; empty checks nothing. */
+            std::function<Status(NN::ModelGraph&, NN::ModelState&)> check_state;
         };
 
         /**
@@ -96,6 +102,9 @@ namespace SushiAI
 
             /** @brief The steps of the build the caller replaces. */
             InferenceHooks hooks = {};
+
+            /** @brief The views of `--tta`; nothing runs the input as it is. */
+            std::optional<AugmentedViews> views = {};
         };
 
         /**

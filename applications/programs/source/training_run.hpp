@@ -39,6 +39,8 @@
 #include <SushiAI/failure/result.hpp>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
+#include <memory>
 #include <optional>
 #include <SushiAI/config/train_config.hpp>
 #include <SushiAI/failure/status.hpp>
@@ -52,11 +54,14 @@
 #include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/optim/optimizer.hpp>
 #include <SushiAI/optim/rate_schedule.hpp>
+#include <SushiAI/optim/sharpness_perturbation.hpp>
 #include <SushiAI/train/buffer_update_recorder.hpp>
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/objective_context.hpp>
 #include <SushiAI/train/steps.hpp>
 #include <SushiAI/train/training_graph.hpp>
+
+#include "validation_form.hpp"
 
 namespace SushiAI
 {
@@ -64,6 +69,25 @@ namespace SushiAI
     {
         class RunLifecycle;
         class StopRequest;
+
+        /** @brief Holds what a step needs to train one run at another input size. */
+        struct SizedGraph
+        {
+            /** @brief What the objective below was built from. */
+            Train::ObjectiveContext given;
+
+            /** @brief The objective the graph below was built with. */
+            std::unique_ptr<Train::Objective> objective;
+
+            /** @brief The training graph over a batch of the other size. */
+            Train::TrainingGraph built;
+
+            /** @brief The pool of the graph, bound to the parameters of the run's state. */
+            std::unique_ptr<Graph::TensorPool> pool;
+
+            /** @brief The running-statistic updates of the trace, over the run's buffers. */
+            std::vector<Train::BufferUpdateSlot> updates;
+        };
 
         /**
          * @struct PreparedRun
@@ -110,14 +134,31 @@ namespace SushiAI
             const Graph::PrecisionPolicy* precision = nullptr;
             /** @brief What a run records behind its update; null records nothing. */
             Graph::StepRecorder* after_update = nullptr;
+            /** @brief Trains with SAM, two passes a step; unset runs one pass. */
+            std::optional<Optim::SharpnessOptions> sharpness{};
             /** @brief What a checkpoint of the run holds beside the optimizer's state. */
             IO::RunStateKeepers keepers{};
+
+            /**
+             * @brief Traces the run's graph at another sample shape and binds it to the run's
+             *        state; empty for a run that cannot, which refuses "multi_scale".
+             */
+            std::function<Result<SizedGraph>(const Shape&)> trace_size{};
 
             /** @brief What the run does at the end of a step and of an epoch; null nothing. */
             RunLifecycle* lifecycle = nullptr;
 
             /** @brief What a run asks behind each update whether it ends; null never ends it. */
             const StopRequest* stop = nullptr;
+
+            /** @brief The first epoch of the run this step trains, counted from 1. */
+            std::int64_t from_epoch = 1;
+
+            /** @brief The last epoch of the run this step trains; 0 runs to the file's last. */
+            std::int64_t to_epoch = 0;
+
+            /** @brief The updates the run has finished before from_epoch. */
+            std::int64_t updates_before = 0;
         };
 
         /**
@@ -134,6 +175,12 @@ namespace SushiAI
 
             /** @brief Whether a stop request ended the run before the epochs of its file. */
             bool interrupted = false;
+
+            /** @brief Whether the run's lifecycle ended it behind an epoch. */
+            bool ended_early = false;
+
+            /** @brief The updates the run has finished, those before this step included. */
+            std::int64_t updates = 0;
         };
 
         /**
@@ -197,21 +244,13 @@ namespace SushiAI
         [[nodiscard]] Status check_no_lifecycle(const PreparedRun& run, std::string_view runner);
 
         /**
-         * @brief Checks that @p run has no stop request, for a run that cannot end on one.
-         * @param runner Names the run at the start of the refusal.
-         * @return Unsupported, naming @p runner and 'save_on_signal', when it has one.
-         */
-        [[nodiscard]] Status check_no_stop_request(const PreparedRun& run,
-                                                   std::string_view runner);
-
-        /**
          * @brief Checks that @p run can start at the batch its start names.
          * @return Incompatible, with the batch and the count, for a batch the data lacks.
          */
         [[nodiscard]] Status check_start_batch(const PreparedRun& run);
 
         /**
-         * @brief Trains over every epoch of the run and prints its progress lines.
+         * @brief Trains the epochs from_epoch to to_epoch of the run and prints their lines.
          * @param backend The backend every step is compiled and run on.
          * @return The summary, or the first failure of a step, a read or a compilation.
          */
@@ -228,6 +267,12 @@ namespace SushiAI
 
             /** @brief What performs the run. */
             RunFunction run;
+
+            /** @brief How the run validates; an empty form is a run that cannot. */
+            ValidationForm validation{};
+
+            /** @brief States whether the run trains the sizes "multi_scale" states. */
+            bool scales_inputs = false;
         };
 
         /**
@@ -251,12 +296,22 @@ namespace SushiAI
                 /**
                  * @brief Sets the run of every objective type that has no row.
                  * @param run The run; a null function is fatal.
+                 * @param validation How the run validates; an empty form is one that cannot.
                  * @return InvalidDescription when a fallback is already set.
                  */
-                [[nodiscard]] Status set_fallback(RunFunction run);
+                [[nodiscard]] Status set_fallback(RunFunction run,
+                                                  ValidationForm validation = {});
 
                 /** @brief Returns the run set_fallback() was given, or null when none was. */
                 [[nodiscard]] RunFunction fallback() const noexcept;
+
+                /**
+                 * @brief Returns the validation form of the run of @p objective: its row's, or
+                 *        the fallback's.
+                 * @return A view the next add() invalidates, or null when no run is set.
+                 */
+                [[nodiscard]] const ValidationForm* validation_of(
+                    std::string_view objective) const noexcept;
 
                 /**
                  * @brief Returns the rows in the order they were added.
@@ -270,6 +325,9 @@ namespace SushiAI
 
                 /** @brief Holds the run of an objective type with no row, or null. */
                 RunFunction fallback_ = nullptr;
+
+                /** @brief Holds how the fallback run validates. */
+                ValidationForm fallback_validation_{};
         };
 
         /**

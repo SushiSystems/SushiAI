@@ -99,6 +99,11 @@ namespace SushiAI
                       << SushiLog::format_text("Data       : {} ({} x {})\n\n",
                                                  run.dataset.name(), run.dataset.batch_count(),
                                                  run.dataset.batch_size());
+            if (run.views)
+            {
+                std::cout << SushiLog::format_text("Views      : {} per image\n\n",
+                                                   2 * run.views->scales.size());
+            }
         }
 
         Status report_inference(const InferenceRegistry& registry, std::string_view task,
@@ -109,6 +114,10 @@ namespace SushiAI
                        "'{}' has the task type '{}', and no report is registered for it; this "
                        "build reports: {}",
                        run.model_path.string(), task, list_tasks(registry.rows()));
+
+            SA_FAIL_IF(run.views.has_value() && !row->runs_views, StatusCode::InvalidDescription,
+                       "the report of the task '{}' runs no augmented views; leave out --tta",
+                       task);
 
             return row->report(run);
         }

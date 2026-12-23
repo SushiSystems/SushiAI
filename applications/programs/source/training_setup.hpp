@@ -50,13 +50,20 @@
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/objective_context.hpp>
 #include <SushiAI/train/steps.hpp>
+#include <SushiAI/train/teacher.hpp>
 #include <SushiAI/train/training_graph.hpp>
 
 #include "graph_controls.hpp"
 #include "registries.hpp"
+#include "training_run.hpp"
 
 namespace SushiAI
 {
+    namespace Train
+    {
+        class AveragedTeacher;
+    } // namespace Train
+
     namespace Apps
     {
         /**
@@ -103,14 +110,14 @@ namespace SushiAI
                  * @param backend Outlives the setup; its engine allocates the tensors.
                  * @param seed Seeds the random sites of the training trace.
                  * @param rows The rows of the traced batch; nothing takes the data's batch.
-                 * @param scope What the pool holds memory for.
+                 * @param freeze_epoch The epoch whose "freeze" rules the graph follows.
                  * @return The setup, or the first refusal of a factory, a trace or a bind.
                  */
                 [[nodiscard]] static Result<std::unique_ptr<TrainingSetup>> make(
                     const Registries& registries, const Config::TrainSpec& spec,
                     const Config::ModelSpec& model_spec, ExecutionBackend& backend,
                     std::uint64_t seed, std::optional<std::int64_t> rows = std::nullopt,
-                    SetupScope scope = SetupScope::Step);
+                    SetupScope scope = SetupScope::Step, std::int64_t freeze_epoch = 0);
 
                 TrainingSetup(const TrainingSetup&) = delete;
                 TrainingSetup& operator=(const TrainingSetup&) = delete;
@@ -123,6 +130,12 @@ namespace SushiAI
 
                 /** @brief Returns the model the architecture file describes. */
                 [[nodiscard]] const NN::ModelGraph& model() const noexcept;
+
+                /** @brief Returns the model for a graph traced after the setup was made. */
+                [[nodiscard]] NN::ModelGraph& model() noexcept;
+
+                /** @brief Returns the element type the architecture file states for the input. */
+                [[nodiscard]] DType input_dtype() const noexcept;
 
                 /** @brief Returns what the objective was built from. */
                 [[nodiscard]] const Train::ObjectiveContext& given() const noexcept;
@@ -161,16 +174,54 @@ namespace SushiAI
                     const Shape& batch_shape);
 
                 /**
+                 * @brief Traces the training graph at @p sample_shape and binds it to the
+                 *        state, the gradients and the loss scale of this setup.
+                 * @param spec The file the setup was built from, its objective in @p objectives.
+                 * @return The graph, or the first refusal of the factory, the trace or the bind;
+                 *         a model whose parameters follow the input size is refused.
+                 */
+                [[nodiscard]] Result<SizedGraph> trace_size(
+                    const Train::ObjectiveRegistry& objectives, const Config::TrainSpec& spec,
+                    ExecutionBackend& backend, const Shape& sample_shape);
+
+                /**
+                 * @brief Traces the model in Evaluation mode over @p batch_shape, with no
+                 *        value of the objective, as an inference run does.
+                 * @return A forward graph whose state leaves are those of state(), or the
+                 *         failure of the model or a pass.
+                 */
+                [[nodiscard]] Result<Train::TracedStep> trace_inference(const Shape& batch_shape);
+
+                /**
                  * @brief Moves the running-statistic updates out, for a step to own.
                  * @return The updates; updates() is empty after the call.
                  */
                 [[nodiscard]] std::vector<Train::BufferUpdateSlot> take_updates() noexcept;
+
+                /**
+                 * @brief Adds the roles of the file's "teacher" to the batches of @p dataset,
+                 *        which it returns unchanged when the file has none.
+                 */
+                [[nodiscard]] Result<std::unique_ptr<Data::Dataset>> annotate_with_teacher(
+                    std::unique_ptr<Data::Dataset> dataset);
+
+                /** @brief Returns the averaged teacher awaiting its average, or null. */
+                [[nodiscard]] Train::AveragedTeacher* averaged_teacher() noexcept;
 
             private:
                 /** @brief Holds the parts read first; make() fills every other member. */
                 TrainingSetup(std::unique_ptr<Data::Dataset> read_dataset,
                               NN::ModelGraph built_model, Train::ObjectiveContext context,
                               SushiBLAS::Engine& engine) noexcept;
+
+                /// @brief The teacher of the file, shared by the training and validation data.
+                std::shared_ptr<Train::Teacher> teacher_;
+
+                /// @brief The same teacher when it is the averaged student, else null.
+                Train::AveragedTeacher* averaged_teacher_ = nullptr;
+
+                /// @brief Allocates the roles the teacher fills; null without one.
+                SushiBLAS::Engine* engine_ = nullptr;
 
                 /// @brief The batches of one epoch, read on the setup's engine.
                 std::unique_ptr<Data::Dataset> dataset_;
@@ -180,6 +231,9 @@ namespace SushiAI
 
                 /// @brief The element type of the input leaf, as the architecture file states it.
                 DType input_dtype_ = DType::Float32;
+
+                /// @brief The options the training graph was traced with; they view controls_.
+                Train::GraphOptions graph_options_;
 
                 /// @brief What the objective was built from.
                 Train::ObjectiveContext given_;

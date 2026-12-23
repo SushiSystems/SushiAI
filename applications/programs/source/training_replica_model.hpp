@@ -176,8 +176,10 @@ namespace SushiAI
                                      std::unique_ptr<TrainingSetup> setup,
                                      ReplicaTensors tensors) noexcept;
 
-                /** @brief Makes the reads that follow return batches of @p epoch. */
-                void enter_epoch(std::uint64_t epoch) noexcept;
+                /** @brief Makes the reads that follow return batches of @p epoch, of a run that
+                 *         ends after @p run_epochs; 0 when unknown.
+                 */
+                void enter_epoch(std::uint64_t epoch, std::uint64_t run_epochs) noexcept;
 
                 /// @brief The files the model was built from; shared by every replica.
                 std::shared_ptr<const ReplicaSource> source_;

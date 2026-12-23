@@ -64,6 +64,9 @@ namespace SushiAI
             /** @brief The reports of `sushiai inference`, by the task type each reads. */
             InferenceRegistry inferences;
 
+            /** @brief Scores a classifier over augmented views; null without vision. */
+            ViewScoringFactory view_scoring = nullptr;
+
             /** @brief The importers `sushiai import` may name, by format. */
             IO::ImporterRegistry importers;
 

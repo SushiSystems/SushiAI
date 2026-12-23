@@ -23,6 +23,12 @@ table.
 With both a row for 'anchor' and a fallback registered, 'anchor' runs the row's stub, which reports
 a compile count of 7, and 'cross_entropy' runs the fallback's, which reports 9.
 
+### AValidationFormIsThatOfTheRunOfTheType
+
+`validation_of` returns the row's form for 'anchor' and the fallback's for 'cross_entropy', and
+null for 'cross_entropy' before a fallback is set. The row added with no form holds an empty one,
+which is a run that cannot validate.
+
 ### AnUnknownTypeWithoutAFallbackIsRefusedNamingTheKnownOne
 
 Without a fallback, the type 'cross_entropy' is refused with a message that names it and 'anchor'.
@@ -50,12 +56,19 @@ A report for 'classification' runs its row. A report for 'pose' is refused as `I
 and the message names "model.json", 'pose' and 'classification'. A second row for 'classification'
 is refused with "already registered".
 
+### ViewsForARowThatRunsNoneAreRefused
+
+A run that states views reaches a row whose report runs none; the message says to leave out
+`--tta`.
+
 ### Small_RunStart and Medium_RunStart
 
 `describe_start` returns "initialised" for a spec without files, the path for a spec with `weights`
 and "resumed from " and the path for a spec with `resume`. A run is trained and saved with its run
 state to a file in the temporary directory. `start_state` leaves the optimizer at step 0 for a spec
 without files and for `weights`, and for `resume` it restores the trained run's 16 steps.
+An `initialization` section draws an orthogonal fill, and two starts of one file give the same
+bytes in every parameter.
 
 ## source/test_training_setup.cpp
 
@@ -72,6 +85,11 @@ A setup of `SetupScope::Results` over the cluster test files has no plan in its 
 loss and not the inputs, and holds a gradient with data for every parameter slot, as many slots as
 a setup of `SetupScope::Step`. The pool of the `Results` setup allocates fewer bytes than the pool
 of the `Step` setup, which has a plan.
+
+## source/test_training_audit.cpp
+
+`Medium_TrainingAudit` audits two detection splits of raw images with one fault of each file kind,
+and a mixture of the training split with a second split, whose torn image the report names too.
 
 ## source/test_training_cluster_section.cpp
 
@@ -102,6 +120,11 @@ Suites: `Medium_TrainingReplicaModel`, `Medium_ReplicaFingerprintEntry`,
 
 The model a source builds reports the fingerprint of that source.
 
+### AReplicaTellsItsDataTheRunLengthOfItsRows
+
+Rows that name a run of nine epochs reach the replica's dataset as a run of nine epochs, through a
+recording row over `rings`.
+
 ### TwoReadsOfTheSameFilesGiveOneFingerprint
 
 Two sources made from the same files, through `load` and through `make`, carry one fingerprint.
@@ -115,7 +138,9 @@ one per part that leaves it alone.
 
 Train the `tiny_yolo` fixture, two convolutions and one anchor head over four 16 by 16 images,
 for two steps through the `anchor` run row (`run_training_file`), then report its checkpoint
-through the `anchor_detection` inference row (`run_inference_file`).
+through the `anchor_detection` inference row (`run_inference_file`). The fixture's
+`model_free.json` is the anchor-free model the lifecycle case trains over the same images, and one
+`Large` case trains the YOLO26 example model at 64 by 64.
 `source/tiny_yolo_files.hpp` holds the training and evaluation files both share.
 [`source/test_training_program.md`](source/test_training_program.md) and
 [`source/test_inference_program.md`](source/test_inference_program.md) describe each case.
@@ -133,6 +158,12 @@ need data with no `fit` or no `boxes`. The cases are described in
 [`source/test_detection_report.md`](source/test_detection_report.md),
 [`source/test_detection_reports.md`](source/test_detection_reports.md) and
 [`source/test_vision_training_runs.md`](source/test_vision_training_runs.md).
+
+## source/compile_staged_family.cpp
+
+Checks at compile time that `StagedFamily` of `staged_family.hpp` is an abstract
+`DetectionFamily`; the vision runs above test its answers. See
+[`source/compile_staged_family.md`](source/compile_staged_family.md).
 
 ## source/test_inference_preparation.cpp, source/test_run_preparation.cpp
 
@@ -217,11 +248,41 @@ Suite: `Small_ModelStateEntries`. Its cases are described in
 [source/test_model_state_entries.md](source/test_model_state_entries.md). They list the state records
 of the tiny run's model file without an engine.
 
-## source/test_weights_import.cpp
+## source/test_weights_import/
 
-Suite: `Small_WeightsImport`. Its cases are described in
-[source/test_weights_import.md](source/test_weights_import.md). They check the composed weight
-sources and that a failed import writes no file.
+`test_sources.cpp`, suite `Small_WeightsImport`, described in
+[its page](source/test_weights_import/test_sources.md): the composed weight sources, and that a
+failed import writes no file. `test_decoder_reference.cpp`, suite `Medium_DecoderReference`,
+built with the language domain and described in
+[its page](source/test_weights_import/test_decoder_reference.md): a decoder imported from torch
+gives torch's block output, greedy tokens, loss and one update, from the tensors of
+`fixtures/decoder_reference/`.
+
+## source/test_teacher_build.cpp
+
+The cases are listed in [source/test_teacher_build.md](source/test_teacher_build.md).
+
+## source/test_pruning_run.cpp
+
+The cases are listed in [source/test_pruning_run.md](source/test_pruning_run.md).
+
+## source/test_quantize_run.cpp
+
+Tests `sushiai quantize` and the inference that rounds its weights and activations; see
+[`source/test_quantize_run.md`](source/test_quantize_run.md).
+
+## source/test_command_line.cpp
+
+Tests the reader every program takes its flags from; see
+[`source/test_command_line.md`](source/test_command_line.md).
+
+## source/test_quantization_setup.cpp
+
+The cases are listed in [source/test_quantization_setup.md](source/test_quantization_setup.md).
+
+## source/test_adapter_merge.cpp
+
+The cases are listed in [source/test_adapter_merge.md](source/test_adapter_merge.md).
 
 ## source/test_weights_export.cpp
 

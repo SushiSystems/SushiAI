@@ -68,6 +68,7 @@ namespace SushiAI
             std::vector<FusedCount> fused;           /**< The chains that became one node. */
             std::vector<DeclineCount> declined;      /**< The chains that were refused. */
             std::string reuse_note;                  /**< Why no arena overlaps a buffer. */
+            std::string size_note;                   /**< Why the run may hold more memory. */
         };
 
         /**

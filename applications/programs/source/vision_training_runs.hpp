@@ -44,7 +44,7 @@ namespace SushiAI
          * @return The compile count of the training pass and where the run stands;
          *         InvalidDescription when the forward-only pass was not compiled exactly
          *         once; or the first failure of the objective, of the bias start, of the
-         *         step, of the start or of run_anchor_training.
+         *         step or of run_detection().
          */
         [[nodiscard]] Result<RunSummary> run_anchor(ExecutionBackend& backend, PreparedRun& run);
 
@@ -53,7 +53,7 @@ namespace SushiAI
          *        the last biases from the strides when no checkpoint or weights are read.
          * @return The compile count and where the run stands; InvalidDescription when the
          *         part before the ports was not compiled once; or the first failure of the
-         *         objective, the bias start, the step or run_free_training.
+         *         objective, the bias start, the step or run_detection().
          */
         [[nodiscard]] Result<RunSummary> run_anchor_free(ExecutionBackend& backend,
                                                          PreparedRun& run);

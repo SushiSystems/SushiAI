@@ -53,6 +53,21 @@ returns 1 for every slot.
 A rule over `no_such_layer.*` makes `prepare_run` return `InvalidDescription` naming the pattern
 and "takes no parameter".
 
+## AScheduleFreeRunHandsItsAverageOut
+
+The tiny run's file with the optimizer replaced by `schedule_free_adamw` hands out the optimizer's
+own average for evaluation, describes it as "schedule-free" and records nothing behind the update.
+
+## AScheduleFreeRunTakesAFileOfAveragedWeights
+
+A file with `averaged_weights`, no `ema` and the optimizer replaced by `schedule_free_adamw` is
+prepared and hands out an average to write there.
+
+## AveragedWeightsWithoutAnAverageAreRefused
+
+A file with `averaged_weights` and neither `ema` nor a schedule-free optimizer is refused with
+`InvalidDescription`, naming the key and the schedule-free optimizer.
+
 ## TheAverageOfAFileIsRecordedBehindTheUpdate, TheAverageOfAFileIsAKeeperOfItsCheckpoints
 
 `K_AVERAGE` adds `"ema": {"decay": 0.5, "warmup_tau": 0}` to the tiny run's file. The build then

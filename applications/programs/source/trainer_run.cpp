@@ -42,9 +42,11 @@
 #include <SushiAI/data/dataset.hpp>
 #include <SushiAI/profile/profile.hpp>
 #include <SushiAI/train/metrics.hpp>
+#include <SushiAI/train/objective_epoch.hpp>
 #include <SushiAI/train/trainer.hpp>
 
 #include "epoch_loop.hpp"
+#include "objective_validation_pass.hpp"
 #include "run_lifecycle.hpp"
 
 namespace SushiAI
@@ -90,6 +92,7 @@ namespace SushiAI
                 steps.enter_epoch = [&run](std::int64_t epoch_index)
                 {
                     Data::begin_epoch(run.dataset, epoch_index);
+                    Train::begin_objective_epoch(run.objective, epoch_index);
                 };
                 steps.run_step = [&](std::size_t index) -> Status
                 {
@@ -133,6 +136,8 @@ namespace SushiAI
                 summary.compile_count = trainer->compile_count();
                 summary.progress = progress_behind(run, trainer->step().run_count(), end);
                 summary.interrupted = end.interrupted;
+                summary.ended_early = end.ended;
+                summary.updates = end.updates;
                 return summary;
             }
 
@@ -146,6 +151,7 @@ namespace SushiAI
             options.precision = run.precision;
             options.accumulation_steps = static_cast<std::size_t>(run.spec.grad_accum_steps);
             options.after_update = run.after_update;
+            options.sharpness = run.sharpness;
 
             return Train::Trainer::make(backend, run.built, run.pool, run.objective,
                                         run.optimizer, options, std::move(run.updates));
@@ -153,7 +159,7 @@ namespace SushiAI
 
         Status register_runs(RunRegistry& registry)
         {
-            return registry.set_fallback(&run_with_trainer);
+            return registry.set_fallback(&run_with_trainer, objective_validation_form());
         }
 
     } // namespace Apps

@@ -30,6 +30,11 @@ The bias start reads the model file. With a model path that names no file, a run
 a checkpoint nor weights fails as `FileNotFound` naming the file, and a run that reads weights does
 not touch the file and succeeds.
 
+## TheAnchorRowLeavesItsBiasesAloneInALaterPhase
+
+The same absent model file under a run that starts at its second epoch, the phase behind a thaw,
+succeeds: the bias start belongs to the first phase.
+
 ## TheAnchorRowRefusesAStartBatchTheDataLacks
 
 A start at batch 99 of an epoch of two batches fails as `Incompatible` naming "batch 99" and takes

@@ -1,4 +1,4 @@
-# tests/applications/programs/source/test_weights_import.cpp
+# tests/applications/programs/source/test_weights_import/test_sources.cpp
 
 Suites: `Small_WeightsImport`.
 

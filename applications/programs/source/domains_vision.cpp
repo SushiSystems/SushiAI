@@ -40,6 +40,8 @@
 #include <SushiAI/vision/training/free_objective.hpp>
 
 #include "detection_reports.hpp"
+#include "detection_validation_pass.hpp"
+#include "vision_views.hpp"
 #include "inference_run.hpp"
 #include "training_run.hpp"
 #include "vision_training_runs.hpp"
@@ -48,21 +50,30 @@ namespace SushiAI
 {
     namespace Apps
     {
+        namespace
+        {
+            /** @brief States that a row's run trains the sizes "multi_scale" states. */
+            constexpr bool K_SCALES_INPUTS = true;
+        } // namespace
+
         Status register_vision_domain(Registries& registries)
         {
             SA_TRY(Vision::register_nodes(registries.nodes));
             SA_TRY(Vision::register_datasets(registries.datasets));
             SA_TRY(Vision::register_objectives(registries.objectives));
-            SA_TRY(registries.runs.add(
-                RunEntry{Vision::Detect::Anchor::K_ANCHOR_OBJECTIVE_TYPE, &run_anchor}));
-            SA_TRY(registries.runs.add(
-                RunEntry{Vision::Training::K_FREE_OBJECTIVE_TYPE, &run_anchor_free}));
+            SA_TRY(registries.runs.add(RunEntry{Vision::Detect::Anchor::K_ANCHOR_OBJECTIVE_TYPE,
+                                                &run_anchor, anchor_validation_form(),
+                                                K_SCALES_INPUTS}));
+            SA_TRY(registries.runs.add(RunEntry{Vision::Training::K_FREE_OBJECTIVE_TYPE,
+                                                &run_anchor_free, free_validation_form(),
+                                                K_SCALES_INPUTS}));
             SA_TRY(registries.inferences.add(InferenceEntry{
-                Vision::Detect::Anchor::K_ANCHOR_TASK_TYPE, &report_anchor_detections}));
+                Vision::Detect::Anchor::K_ANCHOR_TASK_TYPE, &report_anchor_detections, true}));
             SA_TRY(registries.inferences.add(InferenceEntry{
-                Vision::Detect::Free::K_FREE_TASK_TYPE, &report_free_detections}));
+                Vision::Detect::Free::K_FREE_TASK_TYPE, &report_free_detections, true}));
             SA_TRY(registries.inferences.add(InferenceEntry{
-                Vision::Detect::Yolox::K_YOLOX_TASK_TYPE, &report_yolox_detections}));
+                Vision::Detect::Yolox::K_YOLOX_TASK_TYPE, &report_yolox_detections, true}));
+            registries.view_scoring = &make_view_scoring;
             SA_TRY(Vision::register_importers(registries.importers));
             SA_TRY(Vision::register_exporters(registries.exporters));
 

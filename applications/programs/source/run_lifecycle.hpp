@@ -72,13 +72,15 @@ namespace SushiAI
             public:
                 /**
                  * @brief Builds what the four keys of @p spec ask for and opens the sink files.
-                 * @param metric_names The metrics the objective of the run measures.
+                 * @param train_metrics The metrics a training step measures.
+                 * @param validation_metrics The metrics a validation pass measures.
                  * @return The lifecycle; null for a file with none of the four keys and no
                  *         "validation"; or the first refusal of a key or of a file.
                  */
                 [[nodiscard]] static Result<std::unique_ptr<RunLifecycle>> make(
                     const Config::TrainSpec& spec,
-                    SushiRuntime::span<const std::string_view> metric_names);
+                    SushiRuntime::span<const std::string_view> train_metrics,
+                    SushiRuntime::span<const std::string_view> validation_metrics);
 
                 RunLifecycle(const RunLifecycle&) = delete;
                 RunLifecycle& operator=(const RunLifecycle&) = delete;

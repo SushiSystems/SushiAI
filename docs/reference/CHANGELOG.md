@@ -13,8 +13,12 @@
 - 2026-12-23 — cli: Raised sushicore to 0.27.1 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — vision: Removed `TrainingPipeline`, `TrainingMaskPipeline` and the stage accessors only they read, a breaking change (`modules/vision/imaging/include/SushiAI/vision/imaging/transform_chain.hpp`).
 - 2026-12-23 — vision: Took `Train::BatchStepOptions` in both detection step factories in place of `TrainingStepOptions` (`modules/vision/training/include/SushiAI/vision/training/anchor_training_step.hpp`).
+- 2026-12-23 — programs: Trained classification and detection runs with SAM or ASAM through the `"sam"` key (`modules/layers/train/include/SushiAI/train/sam_step.hpp`).
 - 2026-12-23 — optim: Added Schedule-Free AdamW and SGD, whose averaged weights the run validates and writes (`modules/core/optim/include/SushiAI/optim/schedule_free_adamw.hpp`).
+- 2026-12-23 — programs: Accepted `averaged_weights` with a schedule-free optimizer and refused it at run build without one or `ema` (`applications/programs/source/run_preparation.cpp`).
 - 2026-12-23 — optim: Added the LAMB optimizer as the `"lamb"` registry row, with a clamped weight norm in its trust ratio (`modules/core/optim/include/SushiAI/optim/lamb.hpp`).
+- 2026-12-23 — programs: Made every program read its flags one way, refusing unknown and repeated flags (`command_line.hpp`).
+- 2026-12-23 — programs: Added `sushiai quantize` and `inference --training`, quantisation without training (`quantize_run.hpp`).
 - 2026-12-23 — vision: Added `DetectionStep`, the interface the anchor and anchor-free steps share (`detection_step.hpp`).
 - 2026-12-23 — nn: Added `unit_rows`, the one row normalisation of cosine heads and contrastive logits (`unit_rows.hpp`).
 - 2026-12-23 — config: Added `SectionReader::read_optional`, the one reader of optional members (`section_reader.hpp`).
@@ -26,7 +30,9 @@
 - 2026-12-23 — hash: Added `splitmix64_mix`, which every seeded draw now mixes through (`splitmix64.hpp`).
 - 2026-12-23 — nn: Added `FakeQuantAdapter`, 2 to 8 bit weights and inputs on `Linear` and `Conv2d` (`fake_quant_adapter.hpp`).
 - 2026-12-23 — train: Added the `quantization` block and min-max or percentile calibration (`quantization_calibrator.hpp`).
+- 2026-12-23 — programs: Added quantisation-aware training and the export of rounded weights (`quantization_setup.hpp`).
 - 2026-12-23 — graph: Added `fake_quantize`, a per-tensor or per-channel grid with LSQ gradients (`fake_quant_grid.hpp`).
+- 2026-12-23 — programs: Added `sushiai prune` and `sa prune`, structured channel pruning (`pruning_run.hpp`).
 - 2026-12-23 — train: Added channel groups, Taylor scores, state slicing and the cubic schedule (`structured_pruner.hpp`).
 - 2026-12-23 — train: Changed the step to feed a batch through `feed_batch`, which pruning shares (`batch_feed.hpp`).
 - 2026-12-23 — train: Added distillation from a frozen or averaged `teacher` (`teacher_dataset.hpp`).
@@ -38,6 +44,7 @@
 - 2026-12-23 — nn: Added LoRA adapters that `Linear` and `Conv2d` carry inside any block (`lora_adapter.hpp`).
 - 2026-12-23 — train: Added the `adapters` block, the base freeze and LoRA+ rate groups (`adapter_rules.hpp`).
 - 2026-12-23 — io: Added adapter-only weight files and the merge of adapters into weights (`adapter_checkpoint.hpp`).
+- 2026-12-23 — programs: Added `sushiai export --merge-adapters` (`adapter_merge.cpp`).
 - 2026-12-23 — nn: Added the `conv_transpose2d` layer (`conv_transpose2d.hpp`).
 - 2026-12-23 — nn: Added the `gated_ffn` layer, SwiGLU or GeGLU (`gated_feed_forward.hpp`).
 - 2026-12-23 — nn: Added `rotary_turn` over sequences and maps (`rotary_turn.hpp`).
@@ -54,11 +61,16 @@
 - 2026-12-23 — train: Added the sigmoid losses `soft_bce`, `focal` and `varifocal` (`class_loss_objective.hpp`).
 - 2026-12-23 — train: Added the losses `logit_adjusted_ce`, `symmetric_ce` and `generalized_ce` (`class_loss_factories.hpp`).
 - 2026-12-23 — train: Added `label_smoothing` and `class_weights` to `cross_entropy` (`objective.hpp`).
+- 2026-12-23 — programs: Made `sushiai audit` list the count of every class, also beyond 20 classes (`training_audit.cpp`).
 - 2026-12-23 — train: Moved temperature fitting and the calibration error to `layers/train` and added the Brier score; the `language/training` names are deprecated (`train/calibration.hpp`).
 - 2026-12-23 — io: Added `.sushi` format version 3 with named annotations and `annotate_checkpoint`; versions 1 and 2 still read, older builds refuse new files (`checkpoint_format.hpp`).
+- 2026-12-23 — programs: Added calibration to the classifier report of `sushiai inference` and `--calibrate <out.sushi>`, which stores a fitted temperature (`classification_report.cpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.27.0 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — distribution: Registered the replica kernel with `register_host_kernel()`, whose views the calling thread may read and write (`replica_kernel.cpp`).
+- 2026-12-23 — tools: Added a torch decoder reference and the tests that import it through `sushiai import` (`tools/reference/export_decoder_reference.py`).
+- 2026-12-23 — programs: Added the training key `multi_scale`, which trains blocks of a detection run's batches at drawn input sizes over one update (`multi_scale_section.hpp`, `update_plan.hpp`).
 - 2026-12-23 — nn: Fixed `residual_depth` and `zero_residual_norm` doing nothing on a model with no marked residual branch; `initialize` now refuses them (B-249, `init.hpp`).
+- 2026-12-23 — programs: Fixed the `seed` of a training file leaving the initial weights unchanged (B-250, `run_start.cpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.26.0 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — vision: Added `"sample_weight": true` to both detection objectives, which scales each image's loss by the batch role `sample_weight` (`head_training_options.hpp`, `free_objective.hpp`).
 - 2026-12-23 — distribution: Added the run length to a replica position, so a replica run closes its closing epochs (B-254, `replica_position.hpp`).
@@ -79,26 +91,34 @@
 - 2026-12-22 — train: Added `augmix_jsd`; `match_roles` now refuses `soft_labels` or `sample_weight` an objective would ignore (`augmix_jsd_objective.hpp`).
 - 2026-12-22 — train: Added the `sample_weight` key to the cross-entropy, binary, multi-label and squared-error objectives (`row_mask.hpp`).
 - 2026-12-22 — datasets: Added `sample_weights`, csv's `weight_column` and `WeightedCollator`, which publish `sample_weight` (`weighted_collator.hpp`).
+- 2026-12-22 — programs: Added `sushiai audit` and `sa audit`, which name the faults of a training file's data: corrupt files, bad boxes, class skew and files two splits share (`training_audit.hpp`).
 - 2026-12-22 — data: Added `audit_dataset`, `find_shared_files`, a dataset row's file auditor and `TargetDescription::ignored_class` (`dataset_audit.hpp`).
 - 2026-12-22 — vision: Added `audit_vision_split`, `audit_sample_list` and `list_section_samples` (`split_audit.hpp`).
+- 2026-12-22 — programs: Changed the detection runs to drive the trainer run's epoch loop, so a detection run takes the life-of-a-run keys, `save_on_signal`, a thaw and a resume (B-232, `detection_run.hpp`).
 - 2026-12-22 — vision: Removed `run_anchor_training`, `run_free_training`, their loop types, `run_progress.hpp` and the schedule of the detection run check; drive the steps from your own loop (`modules/vision/training/`).
+- 2026-12-22 — programs: Added detection validation, which reports `map50` and `map50_95` of the decoded boxes for early stopping and the checkpoint policy (`detection_validation_pass.hpp`).
+- 2026-12-22 — programs: Changed `ValidationPass` to an abstract pass, gave a run row a `ValidationForm` and `RunLifecycle::make` the names of the validation split (`validation_form.hpp`).
+- 2026-12-22 — programs: Added `grad_accum_steps` above 1 to the `anchor` and `anchor_free` runs; a cluster run still refuses it (`detection_run.hpp`).
 - 2026-12-22 — train: Added `make_batch_step` and the staged run of `BatchStep`, and gave the detection steps a count of batches per update; `training()` returns a `BatchStep` (`batch_step_factory.hpp`).
 - 2026-12-22 — optim: Added `GradientReduction`, which `GradientAccumulator::make` and `HeadDeltaRule::gradient_reduction` take, to release the mean or the sum of a run of batches (`gradient_reduction.hpp`).
 - 2026-12-22 — optim: Added a warmup start rate and a decay scale to a parameter group, `warmup_initial_lr` and `decay_scale` (`parameter_group.hpp`).
 - 2026-12-22 — optim: Added `warmup_momentum` to a parameter group and `Optimizer::takes_momentum_warmup` (`optimizer.hpp`).
 - 2026-12-22 — train: Added `read_warmup_section`, `warmup_updates` and `apply_warmup` (`warmup_section.hpp`).
 - 2026-12-22 — train: Added `nominal_decay_scale` and the `warmup_initial_lr` key of a pattern rule (`parameter_groups.hpp`).
+- 2026-12-22 — programs: Added the `warmup` and `nominal_batch_size` keys to a training file of version 7; `lr-find` leaves the warmup out (`applications/programs/`).
 - 2026-12-22 — nn: Added truncated-normal and orthogonal initialisation, a residual depth, a head prior and `read_init_policy` (`init_policy_reader.hpp`).
+- 2026-12-22 — programs: Added the `initialization` key to a training file of version 7 (`applications/programs/`).
 - 2026-12-22 — nn: Added `weight_init` to `Conv2d` and `BatchNorm2d`; the residual blocks mark what ends each branch (`conv2d.hpp`, `batch_norm2d.hpp`).
 - 2026-12-22 — nn: Added `NN::Parameter::set_trainable` and `Trace::keep_frozen_statistics`; a frozen leaf asks for no gradient (`module.hpp`, `trace.hpp`).
 - 2026-12-22 — train: Added freeze rules, the split of a run at its thaws and `CarriedRunState`; a frozen parameter takes no optimizer slot (`freeze_rules.hpp`, `freeze_phases.hpp`, `carried_run_state.hpp`).
 - 2026-12-22 — optim: Added a linear warmup of a parameter group's rate from a given update (`parameter_group.hpp`).
 - 2026-12-22 — io: Added `read_run_progress`, which reads a run checkpoint's position without loading it (`run_checkpoint.hpp`).
 - 2026-12-22 — config: Added `TrainSpec::freeze` and `freeze_batchnorm`, refused in a file older than version 7 (`train_config.hpp`).
-- 2026-12-20 — programs: Added `sushiai inspect`, which lists a model's state or prepares the run of a training file on the host and prints its fusion and its bytes without running a step; not built yet (`inspect.cpp`).
-- 2026-12-20 — programs: Added `sushiai lr-find`, which sweeps the learning rate of a training file, prints the loss at each rate and suggests one, and writes no file; not built yet (`lr_find.cpp`).
+- 2026-12-22 — programs: Added `freeze` and `freeze_batchnorm` to a training file, with gradual unfreezing that rebuilds the step at each thaw (`applications/programs/`).
+- 2026-12-20 — programs: Added `sushiai inspect`, which lists a model's state or prepares the run of a training file on the host and prints its fusion and its bytes without running a step (`inspect.cpp`).
+- 2026-12-20 — programs: Added `sushiai lr-find`, which sweeps the learning rate of a training file, prints the loss at each rate and suggests one, and writes no file (`lr_find.cpp`).
 - 2026-12-20 — cli: Added `sa inspect` and `sa lr-find`, which forward their arguments to `sushiai_inspect` and `sushiai_lr_find` (`cli/sushiai/cli.py`).
-- 2026-12-20 — programs: Added `make_run_trainer`, which builds the `Train::Trainer` of a prepared run for the trainer run and the range test; not built yet (`trainer_run.hpp`).
+- 2026-12-20 — programs: Added `make_run_trainer`, which builds the `Train::Trainer` of a prepared run for the trainer run and the range test (`trainer_run.hpp`).
 - 2026-12-20 — train: Added `LRFinder` and `sweep_rates`, a range test over a `SweepStep` that puts back the weights, the run state and the rate it changed (`lr_finder.hpp`).
 - 2026-12-20 — train: Added `TrainerSweepStep`, which runs one update of a `Trainer` at the rate a sweep gives it, over as many batches as the trainer accumulates (`trainer_sweep_step.hpp`).
 - 2026-12-20 — train: Added `RateSweepOptions`, `LossSmoother` and `suggest_rate`, the rates, the smoothed loss and the suggestion of a range test (`rate_sweep.hpp`, `loss_curve.hpp`).
@@ -126,8 +146,8 @@
 - 2026-12-20 — optim: Added `AgreementMask`, which marks the elements whose momentum agrees with their gradient and divides the mask by its mean (`agreement_mask.hpp`).
 - 2026-12-20 — device_kernels: Added `record_adopt_fused_slot`, `record_adamw_cautious_slot`, `record_agreement_mask` and `record_agreement_scale` (`optim_kernels.hpp`).
 - 2026-12-20 — tests: Added the Lion, ADOPT and cautious AdamW rows to the test that an overflowed step freezes every parameter (`test_loss_scaling.cpp`).
-- 2026-12-20 — programs: Added `save_on_signal` to a training file of version 7: the first SIGINT or SIGTERM ends the run behind its update, writes `checkpoint` and exits with 130; not built yet (`applications/programs/`).
-- 2026-12-20 — programs: Added `StopRequest`, which `run_epoch_loop` asks behind each update, and `SignalStopRequest`, which answers it from the two signals; not built yet (`stop_request.hpp`).
+- 2026-12-20 — programs: Added `save_on_signal` to a training file of version 7: the first SIGINT or SIGTERM ends the run behind its update, writes `checkpoint` and exits with 130 (`applications/programs/`).
+- 2026-12-20 — programs: Added `StopRequest`, which `run_epoch_loop` asks behind each update, and `SignalStopRequest`, which answers it from the two signals (`stop_request.hpp`).
 - 2026-12-20 — config: Added `TrainSpec::save_on_signal`, refused without `checkpoint`; a version 6 file refuses the key (`train_config.hpp`).
 - 2026-12-20 — tests: Added the `Lion` and `MuSGD` rows of the bit-identical resume through a run checkpoint (`tests/layers/io/test_run_checkpoint.cpp`).
 - 2026-12-20 — fusion_ir: Skip the whole step on overflow (B-108).

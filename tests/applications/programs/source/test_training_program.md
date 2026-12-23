@@ -105,8 +105,59 @@ writes its own; a third resumes from that file for two epochs, the rest of epoch
 of epoch 1. The third ends with the optimizer steps of the first run, 4, and its checkpoint holds
 the bytes of the first run's: weights, optimizer state and progress.
 
-## TheAnchorRowRefusesAStopRequest
+## TheAnchorRowEndsOnAStopRequest
 
-`run_training_file` over the `tiny_yolo` file with a stop request returns `Unsupported`, naming
-the anchor-based run, "does not end on a signal" and `'save_on_signal'`. The loop of
-`Vision::Training` never asks a request, so a run that took one would not end on it.
+A request that says yes behind the first update ends the `anchor` run there. The outcome is
+interrupted, one optimizer step was taken and a resumed run goes on at batch 1 of epoch 0.
+
+## AnAnchorRunTakesEveryLifecycleKey
+
+A file of 2 epochs that states a thaw of `0.*` at epoch 1, a checkpoint policy, a JSON-lines sink,
+a spike guard and `save_on_signal` runs its 4 updates, writes one record per epoch and writes
+`last.sushi` and `best.sushi` into the policy's directory.
+
+## AnAnchorRunStopsOnPatienceOverItsMapAndKeepsTheBest
+
+A file of 5 epochs that validates on the fixture, stops on a patience of 1 over `map50` and keeps
+`best.sushi` by `map50`. At a rate of 1e-12 the second epoch measures what the first did, so the
+run ends after 4 updates, its sink holds 2 validation records that carry `map50` and `map50_95`,
+and the policy writes `best.sushi` but not `last.sushi`.
+
+## AnAnchorFreeRunTakesEveryLifecycleKey
+
+The same lifecycle keys as the anchor case over `model_free.json`, one `detect` row of one level,
+with the `anchor_free` objective: the run takes its 4 updates and writes 2 metric records,
+`last.sushi` and `best.sushi`.
+
+## ARunAtANonSquareSizeTrainsAndEvaluates
+
+The fixture's anchor model and data at 16 by 24, one epoch with `validation` over the same images:
+the run takes its updates and writes one `map50` record.
+
+## Large_TrainingProgram.AYolo26RunOnOneBatchHalvesItsLoss
+
+`applications/examples/yolo26/model.json` at 64 by 64 and two classes, one batch of the four
+fixture images for 40 epochs of SGD at a rate of 0.01. The loss of the last epoch is below half the
+loss of the first.
+
+## AnAccumulatingAnchorRunEqualsTheRunOfTheWholeBatch
+
+One epoch of one batch of 4 images and one epoch of 4 batches of 1 image at `grad_accum_steps` 4,
+at a rate of 0.01, each take one update. Every weight and bias of the two checkpoints agrees within
+1e-5. The anchor-free counterpart is not tested: its loss divides each batch by its own target
+score sum, so micro-batches equal the whole batch only when their sums are equal.
+
+## AMultiScaleRunOfTheDataSizeEqualsARunWithoutTheKey
+
+"multi_scale" with the data's size alone trains through the shared update plan and leaves the
+weights of the run without the key, within tolerance.
+
+## AResumedMultiScaleRunEndsWhereTheWholeRunDoes
+
+Two sizes drawn every batch, stopped after batch 3 of 4 epochs and resumed for 3: the optimizer
+takes as many steps and the weights match the whole run's. Seed 7 draws both sizes before the
+stop, so the resumed run restores the count of each size's step.
+
+## ARunOfAClassifierRefusesMultiScale
+
+A run with no detection head returns `Unsupported` naming 'multi_scale'.

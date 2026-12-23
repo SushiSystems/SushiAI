@@ -14,17 +14,27 @@ if(SA_BUILD_VISION)
     list(APPEND SUSHIAI_PROGRAM_TEST_SOURCES
         source/test_detection_report.cpp
         source/test_detection_reports.cpp
+        source/test_detection_run.cpp
+        source/test_vision_views.cpp
+        source/compile_staged_family.cpp
+        source/test_detection_validation_pass.cpp
         source/test_image_input.cpp
         source/test_inference_preparation.cpp
         source/test_inference_program.cpp
         source/test_model_export.cpp
+        source/test_multi_scale_family.cpp
         source/test_run_preparation.cpp
+        source/test_training_audit.cpp
         source/test_training_program.cpp
         source/test_vision_training_runs.cpp)
     list(APPEND SUSHIAI_PROGRAM_TEST_LINKS sushiai_vision)
 endif()
+set(SUSHIAI_PROGRAM_TEST_LANGUAGE_DEPENDS)
 if(SA_BUILD_LANGUAGE)
+    list(APPEND SUSHIAI_PROGRAM_TEST_SOURCES
+        source/test_weights_import/test_decoder_reference.cpp)
     list(APPEND SUSHIAI_PROGRAM_TEST_LINKS sushiai_language)
+    list(APPEND SUSHIAI_PROGRAM_TEST_LANGUAGE_DEPENDS language/decoder_models)
 endif()
 
 # The cluster tests exist in a distributed build; any other build has none.
@@ -63,7 +73,15 @@ sushiai_add_test_program(APPLICATION programs
         source/test_work_sharing_setting.cpp
         source/compile_programs_log_category.cpp
         source/compile_stop_request.cpp
+        source/compile_validation_form.cpp
         source/test_byte_text.cpp
+        source/test_adapter_merge.cpp
+        source/test_teacher_build.cpp
+        source/test_pruning_run.cpp
+        source/test_command_line.cpp
+        source/test_quantization_setup.cpp
+        source/test_quantize_run.cpp
+        source/test_classification_report.cpp
         source/test_checkpoint_mean.cpp
         source/test_epoch_loop.cpp
         source/test_footprint_remedies.cpp
@@ -74,6 +92,7 @@ sushiai_add_test_program(APPLICATION programs
         source/test_inspect_request.cpp
         source/test_model_inspection.cpp
         source/test_model_state_entries.cpp
+        source/test_phased_training.cpp
         source/test_rate_find_program.cpp
         source/test_rate_find_request.cpp
         source/test_registries.cpp
@@ -85,8 +104,9 @@ sushiai_add_test_program(APPLICATION programs
         source/test_training_inspection.cpp
         source/test_training_run.cpp
         source/test_validation_pass.cpp
+        source/test_objective_validation_pass.cpp
         source/test_weights_export.cpp
-        source/test_weights_import.cpp
+        source/test_weights_import/test_sources.cpp
         source/test_profile_arguments.cpp
         ${SUSHIAI_PROGRAM_TEST_PROFILED}
         ${SUSHIAI_PROGRAM_TEST_CLUSTER}
@@ -95,7 +115,9 @@ sushiai_add_test_program(APPLICATION programs
         classifier_objective
         failure_expectations
         scratch_files
+        tensor_values
         ${SUSHIAI_PROGRAM_TEST_CLUSTER_DEPENDS}
+        ${SUSHIAI_PROGRAM_TEST_LANGUAGE_DEPENDS}
         ${SUSHIAI_PROGRAM_TEST_PROFILED_DEPENDS}
     LINKS
         ${SUSHIAI_PROGRAM_TEST_LINKS}

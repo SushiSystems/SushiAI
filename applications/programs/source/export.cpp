@@ -34,12 +34,18 @@
 #include <string>
 #include <string_view>
 #include <vector>
-#include <SushiAI/SushiAI.hpp>
+#include <SushiAI/failure/result.hpp>
+#include <SushiAI/io/imported_model_writer.hpp>
+#include <SushiAI/failure/status.hpp>
 #include <SushiAI/io/exporter_registry.hpp>
 #include <SushiLog/text/text_format.hpp>
+#include "adapter_merge.hpp"
+#include "command_line.hpp"
 #include "model_export.hpp"
 #include "registries.hpp"
 #include "weights_export.hpp"
+
+namespace sa = SushiAI;
 
 namespace
 {
@@ -65,7 +71,16 @@ namespace
         "  weights.sushi  the .sushi file whose model-state records are written\n"
         "  --map          the name map `import weights` takes; its renames are applied\n"
         "                 backwards and its state_dict names the key of the dictionary\n"
-        "  --output       the weight file to write\n";
+        "  --output       the weight file to write\n"
+        "\n"
+        "Usage: sushiai export --merge-adapters <model.json> <weights.sushi>\n"
+        "                      --training <train.json> --output <merged.sushi>\n"
+        "                      [--adapter <adapter.sushi>] [--force]\n"
+        "\n"
+        "  weights.sushi  the base weights, or a run's file that holds the adapters too\n"
+        "  --training     the training file whose 'adapters' or 'quantization' block\n"
+        "                 says what was attached\n"
+        "  --adapter      the adapter file of the run, when the weights hold no adapters\n";
 
     /** @brief Holds the usage line a refused command line quotes. */
     constexpr std::string_view K_USAGE_LINE =
@@ -77,6 +92,17 @@ namespace
         "usage: sushiai export weights <safetensors|torch> <model.json> <weights.sushi> "
         "--output <file> [--map <map.json>] [--force]";
 
+    /** @brief Holds the word that asks for a merge of adapters. */
+    constexpr std::string_view K_MERGE_WORD = "--merge-adapters";
+
+    /** @brief Holds the usage line a refused merge command line quotes. */
+    constexpr std::string_view K_MERGE_USAGE_LINE =
+        "usage: sushiai export --merge-adapters <model.json> <weights.sushi> --training "
+        "<train.json> --output <merged.sushi> [--adapter <adapter.sushi>] [--force]";
+
+    /** @brief Holds the flag that names the adapter file. */
+    constexpr std::string_view K_ADAPTER_FLAG = "--adapter";
+
     /** @brief Holds the flag that names the name map. */
     constexpr std::string_view K_MAP_FLAG = "--map";
 
@@ -87,36 +113,33 @@ namespace
     constexpr std::string_view K_NAME_FLAG = "--name";
 
     /** @brief Holds the flag that names the output, and its short form. */
-    constexpr std::string_view K_OUTPUT_FLAGS[] = {"--output", "-o"};
+    constexpr std::string_view K_OUTPUT_FLAG = "--output";
 
     /** @brief Holds the flag that lets the export replace existing files. */
     constexpr std::string_view K_FORCE_FLAG = "--force";
 
-    /** @brief Returns whether @p argument is a spelling of the output flag. */
-    [[nodiscard]] bool is_output_flag(std::string_view argument) noexcept
-    {
-        for (const std::string_view flag : K_OUTPUT_FLAGS)
-        {
-            if (flag == argument)
-                return true;
-        }
+    /** @brief Lists the flags of a model export. */
+    constexpr sa::Apps::FlagRule K_MODEL_FLAGS[] = {
+        {K_FORCE_FLAG, {}, {}},
+        {K_NAME_FLAG, {}, "stem"},
+        {K_OUTPUT_FLAG, "-o", "path"},
+        {K_TRAINING_FLAG, {}, "path"},
+    };
 
-        return false;
-    }
+    /** @brief Lists the flags of `export weights`. */
+    constexpr sa::Apps::FlagRule K_WEIGHTS_FLAGS[] = {
+        {K_FORCE_FLAG, {}, {}},
+        {K_MAP_FLAG, {}, "file"},
+        {K_OUTPUT_FLAG, "-o", "file"},
+    };
 
-    /**
-     * @brief Returns the value field of @p request that the flag @p argument sets.
-     * @return Null when @p argument is no flag that takes a value.
-     */
-    [[nodiscard]] std::filesystem::path* model_flag_target(std::string_view argument,
-                                                           sa::Apps::ModelExportRequest& request)
-    {
-        if (is_output_flag(argument))
-            return &request.output;
-        if (argument == K_TRAINING_FLAG)
-            return &request.training;
-        return nullptr;
-    }
+    /** @brief Lists the flags of `export --merge-adapters`. */
+    constexpr sa::Apps::FlagRule K_MERGE_FLAGS[] = {
+        {K_FORCE_FLAG, {}, {}},
+        {K_OUTPUT_FLAG, "-o", "file"},
+        {K_TRAINING_FLAG, {}, "file"},
+        {K_ADAPTER_FLAG, {}, "file"},
+    };
 
     /**
      * @brief Reads the command line of a model export into a request.
@@ -128,42 +151,24 @@ namespace
     {
         SA_FAIL_IF(argc < 2, sa::StatusCode::InvalidDescription, "{}", K_USAGE_LINE);
 
+        const sa::Apps::CommandSyntax syntax{"export", K_USAGE_LINE, K_MODEL_FLAGS};
+        SA_TRY_ASSIGN(const std::vector<sa::Apps::CommandWord> words,
+                      sa::Apps::read_command_line(argc, argv, 2, syntax));
         sa::Apps::ModelExportRequest request;
         request.format = argv[1];
         std::vector<std::filesystem::path> files;
-        bool named = false;
-        for (int at = 2; at < argc; ++at)
+        for (const sa::Apps::CommandWord& word : words)
         {
-            const std::string_view argument = argv[at];
-            if (argument == K_FORCE_FLAG)
-            {
+            if (word.flag == K_FORCE_FLAG)
                 request.existing = sa::IO::ExistingFiles::Replace;
-                continue;
-            }
-
-            if (argument == K_NAME_FLAG)
-            {
-                SA_FAIL_IF(at + 1 >= argc, sa::StatusCode::InvalidDescription,
-                           "'{}' names no stem; {}", argument, K_USAGE_LINE);
-                SA_FAIL_IF(named, sa::StatusCode::InvalidDescription, "'{}' is given twice; {}",
-                           argument, K_USAGE_LINE);
-                request.name = argv[++at];
-                named = true;
-                continue;
-            }
-
-            std::filesystem::path* const target = model_flag_target(argument, request);
-            if (target == nullptr)
-            {
-                files.emplace_back(argument);
-                continue;
-            }
-
-            SA_FAIL_IF(at + 1 >= argc, sa::StatusCode::InvalidDescription,
-                       "'{}' names no path; {}", argument, K_USAGE_LINE);
-            SA_FAIL_IF(!target->empty(), sa::StatusCode::InvalidDescription,
-                       "'{}' is given twice; {}", argument, K_USAGE_LINE);
-            *target = argv[++at];
+            else if (word.flag == K_NAME_FLAG)
+                request.name = word.text;
+            else if (word.flag == K_OUTPUT_FLAG)
+                request.output = word.text;
+            else if (word.flag == K_TRAINING_FLAG)
+                request.training = word.text;
+            else
+                files.emplace_back(word.text);
         }
 
         SA_FAIL_IF(files.empty() || files.size() > 2, sa::StatusCode::InvalidDescription,
@@ -186,30 +191,22 @@ namespace
     [[nodiscard]] sa::Result<sa::Apps::WeightsExportRequest> read_weights_request(int argc,
                                                                                   char** argv)
     {
+        const sa::Apps::CommandSyntax syntax{"export weights", K_WEIGHTS_USAGE_LINE,
+                                             K_WEIGHTS_FLAGS};
+        SA_TRY_ASSIGN(const std::vector<sa::Apps::CommandWord> read,
+                      sa::Apps::read_command_line(argc, argv, 2, syntax));
         sa::Apps::WeightsExportRequest request;
         std::vector<std::string> words;
-        for (int at = 2; at < argc; ++at)
+        for (const sa::Apps::CommandWord& word : read)
         {
-            const std::string_view argument = argv[at];
-            if (argument == K_FORCE_FLAG)
-            {
+            if (word.flag == K_FORCE_FLAG)
                 request.existing = sa::IO::ExistingFiles::Replace;
-                continue;
-            }
-
-            const bool is_map = argument == K_MAP_FLAG;
-            if (!is_map && !is_output_flag(argument))
-            {
-                words.emplace_back(argument);
-                continue;
-            }
-
-            std::filesystem::path& target = is_map ? request.map : request.output;
-            SA_FAIL_IF(at + 1 >= argc, sa::StatusCode::InvalidDescription, "'{}' names no file; {}",
-                       argument, K_WEIGHTS_USAGE_LINE);
-            SA_FAIL_IF(!target.empty(), sa::StatusCode::InvalidDescription,
-                       "'{}' is given twice; {}", argument, K_WEIGHTS_USAGE_LINE);
-            target = argv[++at];
+            else if (word.flag == K_MAP_FLAG)
+                request.map = word.text;
+            else if (word.flag == K_OUTPUT_FLAG)
+                request.output = word.text;
+            else
+                words.emplace_back(word.text);
         }
 
         SA_FAIL_IF(words.size() != 3, sa::StatusCode::InvalidDescription,
@@ -220,6 +217,41 @@ namespace
         request.format = words[0];
         request.model = words[1];
         request.weights = words[2];
+        return request;
+    }
+
+    /**
+     * @brief Reads the command line of `export --merge-adapters` into a request.
+     * @return The request; InvalidDescription quoting the usage line for a file count other
+     *         than two, no training file or output, or a flag without a value or given twice.
+     */
+    [[nodiscard]] sa::Result<sa::Apps::AdapterMergeRequest> read_merge_request(int argc,
+                                                                               char** argv)
+    {
+        const sa::Apps::CommandSyntax syntax{"export --merge-adapters", K_MERGE_USAGE_LINE,
+                                             K_MERGE_FLAGS};
+        SA_TRY_ASSIGN(const std::vector<sa::Apps::CommandWord> words,
+                      sa::Apps::read_command_line(argc, argv, 2, syntax));
+        sa::Apps::AdapterMergeRequest request;
+        std::vector<std::filesystem::path> files;
+        for (const sa::Apps::CommandWord& word : words)
+        {
+            if (word.flag == K_FORCE_FLAG)
+                request.existing = sa::IO::ExistingFiles::Replace;
+            else if (word.flag == K_OUTPUT_FLAG)
+                request.output = word.text;
+            else if (word.flag == K_TRAINING_FLAG)
+                request.training = word.text;
+            else if (word.flag == K_ADAPTER_FLAG)
+                request.adapter = word.text;
+            else
+                files.emplace_back(word.text);
+        }
+
+        SA_FAIL_IF(files.size() != 2 || request.training.empty() || request.output.empty(),
+                   sa::StatusCode::InvalidDescription, "{}", K_MERGE_USAGE_LINE);
+        request.model = files[0];
+        request.weights = files[1];
         return request;
     }
 
@@ -256,6 +288,25 @@ namespace
         return sa::Status();
     }
 
+    /** @brief Folds the adapters into a plain weight file and prints what was written. */
+    [[nodiscard]] sa::Status run_merge(int argc, char** argv)
+    {
+        SA_TRY_ASSIGN(const sa::Apps::AdapterMergeRequest request,
+                      read_merge_request(argc, argv));
+        SA_TRY_ASSIGN(const sa::Apps::Registries registries, sa::Apps::compose_registries());
+        SA_TRY_ASSIGN(const sa::Apps::AdapterMergeReport report,
+                      sa::Apps::merge_adapter_weights(request, registries));
+
+        std::cout << "sushiai export --merge-adapters\n"
+                  << "----------------------------------------------------------------\n"
+                  << SushiLog::format_text("Model      : {}\n", request.model.string())
+                  << SushiLog::format_text("Weights    : {}\n", request.weights.string())
+                  << SushiLog::format_text("Training   : {}\n", request.training.string())
+                  << SushiLog::format_text("Tensors    : {} written\n\n", report.records)
+                  << SushiLog::format_text("wrote {}\n", request.output.string());
+        return sa::Status();
+    }
+
     /**
      * @brief Exports the files the arguments name and writes the files of the format.
      * @return Success, or the first failure of the command line, the exporter or the writer.
@@ -270,6 +321,9 @@ namespace
 
         if (argc >= 2 && sa::IO::K_WEIGHT_EXPORT_WORD == argv[1])
             return run_weights(argc, argv);
+
+        if (argc >= 2 && K_MERGE_WORD == argv[1])
+            return run_merge(argc, argv);
 
         SA_TRY_ASSIGN(const sa::Apps::ModelExportRequest request, read_request(argc, argv));
         SA_TRY_ASSIGN(const sa::Apps::Registries registries, sa::Apps::compose_registries());

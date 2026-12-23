@@ -33,12 +33,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <optional>
 #include <string_view>
 #include <vector>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/config/model_config.hpp>
 #include <SushiAI/config/train_config.hpp>
+#include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/data/dataset.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
@@ -60,6 +63,16 @@ namespace SushiAI
             WithTruth,      /**< The report scores the detections against the boxes of the data. */
             DetectionsOnly, /**< The data is one image with no truth, so the report scores nothing. */
         };
+
+        /** @brief States the views `--tta` runs: each scale plain and mirrored. */
+        struct AugmentedViews
+        {
+            std::vector<float> scales; /**< A view's input side over the model's. */
+        };
+
+        /** @brief Returns the [images, classes] probabilities of a batch over its views. */
+        using BatchScores =
+            std::function<Status(const Data::Batch& batch, std::vector<float>& probabilities)>;
 
         /**
          * @struct PreparedInference
@@ -102,7 +115,18 @@ namespace SushiAI
 
             /** @brief Whether a detection report scores its detections against the data's truth. */
             Comparison comparison = Comparison::WithTruth;
+
+            /** @brief The views of `--tta`; nothing runs the input as it is. */
+            std::optional<AugmentedViews> views = {};
         };
+
+        /**
+         * @brief Builds the averaged scoring of the output @p output over the views of @p run.
+         * @param publishes_probabilities Whether the output is past its softmax already.
+         */
+        using ViewScoringFactory = Result<BatchScores> (*)(PreparedInference& run,
+                                                           std::string_view output,
+                                                           bool publishes_probabilities);
 
         /**
          * @brief Runs the model over every batch and prints what its outputs mean.
@@ -121,6 +145,9 @@ namespace SushiAI
 
             /** @brief What runs the model and prints the report. */
             InferenceFunction report;
+
+            /** @brief Whether the report runs the views of `--tta`. */
+            bool runs_views = false;
         };
 
         /** @brief Holds the reports `sushiai inference` may pick, by task type. */

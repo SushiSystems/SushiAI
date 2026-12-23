@@ -381,7 +381,33 @@ TEST(Small_EpochLoop, AnEpochEndThatSaysStopEndsTheLoop)
 
     EXPECT_EQ(end.epochs, 2);
     EXPECT_FALSE(end.interrupted);
+    EXPECT_TRUE(end.ended);
     EXPECT_EQ(calls.size(), 2 * K_BATCHES);
+}
+
+/** @brief Tests that a slice runs its own epochs and counts the updates made before it. */
+TEST(Small_EpochLoop, ASliceRunsItsEpochsAndGoesOnFromTheUpdatesBeforeIt)
+{
+    std::vector<char> calls;
+    Apps::EpochSteps steps = recording_steps(calls);
+    steps.set_rate = nullptr;
+    steps.apply_update = nullptr;
+    std::vector<std::int64_t> entered;
+    steps.enter_epoch = [&entered](std::int64_t index)
+    {
+        entered.push_back(index);
+    };
+    Apps::EpochPlan plan = plan_of(5, 10);
+    plan.from_epoch = 3;
+    plan.to_epoch = 4;
+    plan.updates_before = 6;
+
+    SA_ASSERT_OK_AND_ASSIGN(const Apps::LoopEnd end, Apps::run_epoch_loop(plan, steps));
+
+    EXPECT_EQ(entered, (std::vector<std::int64_t>{12, 13}));
+    EXPECT_EQ(end.epochs, 4);
+    EXPECT_EQ(end.updates, 6 + 2 * static_cast<std::int64_t>(K_BATCHES));
+    EXPECT_FALSE(end.ended);
 }
 
 /** @brief Tests that the failure of an epoch end ends the loop with its status. */

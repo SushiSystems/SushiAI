@@ -11,22 +11,20 @@ sushiai inference  applications/examples/heavy_mlp/model.json \
                    applications/examples/heavy_mlp/eval.json
 ```
 
-`sa` and `sushiai` are the same program (`cli/pyproject.toml` binds both), so
-these work under either name; they are spelled `sushiai` here because that is
-how the design document names them.
+`sa` and `sushiai` are the same program (`cli/pyproject.toml` binds both), so these work under
+either name; they are spelled `sushiai` here because that is how the design document names them.
 
 [`examples/mnist_cnn/`](../../applications/examples/mnist_cnn/README.md) holds a second set of the three
 files, for a convolutional network on MNIST. Its README says where the IDX files go.
 
 ### What the two commands are for
 
-A model's architecture lives in a JSON file rather than in the C++ type
-system, and these two drivers consume it. The point is not convenience: it is
-that `applications/programs/source/train.cpp` contains **no layer, loss, dataset or optimizer type
-name** and therefore never has to be edited as the library grows. Every one of
-those arrives through a constant registry table keyed by a string out of the
-configuration, so adding a layer type or a detection loss is a table row and
-a factory function in the library.
+A model's architecture lives in a JSON file rather than in the C++ type system, and these two
+drivers consume it. The point is not convenience: it is that
+`applications/programs/source/train.cpp` contains **no layer, loss, dataset or optimizer type name**
+and therefore never has to be edited as the library grows. Every one of those arrives through a
+constant registry table keyed by a string out of the configuration, so adding a layer type or a
+detection loss is a table row and a factory function in the library.
 
 ### The three documents
 
@@ -69,10 +67,9 @@ closes a way of being silently wrong:
   `cluster` section, the `deterministic` key, the `checkpoint_every` key, the
   `work_sharing` key (`"off"`, the default, `"time"` or `"energy"`) and the
   three graph keys, `precision`, `fusion` and `rematerialise`,
-  `parameter_groups`, `grad_accum_steps`, `ema` and `averaged_weights`; a file that
-  states version 6 to 1 still reads, one of those seven keys in version 6 or older is an
-  error, a `work_sharing` key in version 5 or older
-  is an error, a `checkpoint_every` key in version 3 or older is an error, a
+  `parameter_groups`, `grad_accum_steps`, `ema` and `averaged_weights`; a file that states version 6
+  to 1 still reads, one of those seven keys in version 6 or older is an error, a `work_sharing` key
+  in version 5 or older is an error, a `checkpoint_every` key in version 3 or older is an error, a
   `deterministic` key in version 2 or older is an error, and a `cluster` section
   in a version 1 file is an error. A `device_split` list is refused in every
   version; `work_sharing` replaces it.
@@ -97,7 +94,7 @@ Optional parts of `train.json`:
 | --- | --- |
 | `weights` | A `.sushi` file loaded by name before training, in place of the initialiser. A name, shape or element type that differs is an error |
 | `resume` | A `.sushi` checkpoint a run of the same model, optimizer and `seed` wrote. It loads the model state as `weights` does and the run state with it: the optimizer's step count and its momentum buffers or moments, and where the run stood. A file states `weights` or `resume`; both is an error |
-| `seed` | An integer of 0 or above, 0 when absent. It seeds the random sites of the training graph, which today are the dropout layers. The `seed` of a `data` block is a different key: it seeds the data |
+| `seed` | An integer of 0 or above, 0 when absent. It seeds the random sites of the training graph, which today are the dropout layers, and the initialisers, so a run without `weights` starts from other values under another seed. The `seed` of a `data` block is a different key: it seeds the data |
 | `schedule` | `{ "type": "step", "base_rate": ..., "warmup_iterations": ..., "warmup_power": ..., "steps": [...], "scales": [...] }`. `type` is `step` when absent, or one of `cosine`, `wsd`, `one_cycle`, `cosine_restarts`, `linear` and `inverse_sqrt`; the keys of each type are in `modules/core/optim/README.md`. A file with a schedule states its rate there: `learning_rate` in `optimizer` is then an error |
 | `data` with `reader` | A dataset read from files, in place of `type` |
 | `deterministic` | Version 3 and later. A boolean, `true` when absent. While it is `true`, the same files, seed and device give the same weights after every step, bit for bit, and a key that asks for an unordered path is refused when the file is read, naming the key. `false` opens such paths. One key asks for one: a `cluster` replica with `"if_absent": "local"` runs a lost worker's replica on the master's device, so a file that states it also states `"deterministic": false`. The data loader hands batches over in index order whatever `workers` and `prefetch` say |
@@ -106,12 +103,14 @@ Optional parts of `train.json`:
 | `fusion` | Version 7 and later. `false` turns the fusion pass off, and `{ "disabled": ["gemm+bias+relu"] }` leaves the fused forms it names unmatched. Every form is on when the key is absent |
 | `rematerialise` | Version 7 and later. `"im2col"`, the default, recomputes a stored im2col result at its later readers, which shortens the span of a step that holds each column matrix; `"off"` keeps the stored result |
 | `parameter_groups` | Version 7 and later. The rule that gives parts of the model their own learning rate and weight decay. An array of `{ "match": "backbone.*", "lr_scale": 0.1 }` rules is tried in order, each `*` standing for any run of characters in a parameter name; a rule may also state `weight_decay` and `decays`. `{ "type": "llrd", "decay": 0.75 }` lowers the rate of each block by its depth, and `{ "type": "mup", "width_mult": 4 }` divides the rate of the hidden weights by the width. A rule that takes no parameter is an error |
-| `grad_accum_steps` | Version 7 and later. A positive whole number, 1 when absent: the batches one update reads. Above 1 the run sums the gradients of that many batches, and of the batches an epoch leaves over, and applies their mean in one update, so a batch that does not fit in memory is trained as several smaller ones. A schedule and `checkpoint_every` count updates. The detection runs and a cluster run refuse a value above 1 |
+| `grad_accum_steps` | Version 7 and later. A positive whole number, 1 when absent: the batches one update reads. Above 1 the run sums the gradients of that many batches, and of the batches an epoch leaves over, and applies their mean in one update, so a batch that does not fit in memory is trained as several smaller ones. A schedule and `checkpoint_every` count updates. A cluster run refuses a value above 1 |
+| `multi_scale` | Version 7 and later, detection runs only. `{ "sizes": [[640, 640], [512, 512]], "every": 10 }` draws one of the sizes, height first, from `seed` for each block of `every` (10) batches, resizes that block's images and boxes to it and trains them through a step compiled for that size. The steps share the weights and one update. Every size must suit the model, a multiple of its largest stride for a detector. Validation, `sushiai inference` and the memory figures of `sushiai inspect` stay at the data's size. A classification or language run and a file with a `cluster` section refuse the key |
 | `ema` | Version 7 and later. An object that makes the run keep a running average of its weights and of the running statistics of its normalisations, updated after every optimizer update. `decay` (0.9999) is the decay the average rises to over `warmup_tau` (2000) updates, `update_every` (1) averages every n-th update, and `"swa_mode": true` keeps the uniform mean of the updates after `swa_start_step` instead. The run checkpoint holds the average, so a resumed run goes on with it; a cluster run refuses the key |
-| `averaged_weights` | Version 7 and later, and only with `ema`. The file the averaged weights are written to when the run ends, resolved like `checkpoint`; `sushiai inference` reads it like any weights |
+| `sam` | Version 7 and later. `{ "rho": 0.05, "adaptive": false }` trains with SAM: each step runs a pass at the weights, moves them `rho` along the normalised gradient, runs a second pass there, and updates the original weights with its gradient, so a step costs two passes. `adaptive` is ASAM, which scales the move by each weight's size. The reported loss is that of the second pass. A run of several `grad_accum_steps` and a `cluster` run refuse the key |
+| `averaged_weights` | Version 7 and later, and only with `ema` or a schedule-free optimizer. The file the averaged weights are written to when the run ends, resolved like `checkpoint`; `sushiai inference` reads it like any weights |
 | `checkpoint_every` | Version 4 and later, and only with a `checkpoint` path. `{ "batches": N }` or `{ "epochs": N }`, a positive integer: the run writes `checkpoint` after every N-th update, or after the last batch of every N-th epoch, and not after the last update, where it writes the final checkpoint anyway. Each write replaces the file whole, and a run that stops can go on from it through `resume`. A write stalls the run for the time of the write, 70 MB for YOLOv3-tiny. A file with a `cluster` section refuses the key |
 
-The `optimizer` block names one of seven types. Each takes `learning_rate`, `clip_norm` and
+The `optimizer` block names one of ten types. Each takes `learning_rate`, `clip_norm` and
 `gradient_transforms`, each but `composite` `weight_decay` and `decay_all`, and no unknown key:
 
 | `type` | Its other keys | Update |
@@ -119,16 +118,17 @@ The `optimizer` block names one of seven types. Each takes `learning_rate`, `cli
 | `sgd` | `momentum`, `dampening`, `nesterov` | SGD with momentum and a coupled weight decay |
 | `adamw` | `beta1`, `beta2`, `eps`, `cautious`, `cautious_weight_decay` | AdamW, with a decoupled weight decay. `cautious` steps only the elements whose momentum agrees with the gradient; `cautious_weight_decay` decays only the elements the step moves towards zero |
 | `adopt` | `beta1`, `beta2`, `eps` | ADOPT: Adam with each gradient divided by the second moment of the steps before it. The first step moves nothing |
+| `lamb` | `beta1`, `beta2`, `eps`, `weight_norm_floor`, `weight_norm_ceiling` | AdamW's direction, scaled on each decaying weight to the norm of that weight, held between the floor and the ceiling |
 | `lion` | `beta1`, `beta2` | A step of the rate against the sign of an interpolated momentum |
 | `musgd` | `momentum`, `nesterov`, `muon`, `sgd` | SGD with momentum, plus an orthogonalised direction on every weight of rank 2 or more; `muon` and `sgd` weigh the two on such a weight |
 | `muon` | `momentum`, `nesterov`, `orthogonalizer`, `ns_steps`, `scale` | A step along the orthogonalised momentum of each weight, every one of which must be a matrix: `ns_steps` (5) rounds of `polar_express` or `newton_schulz`, scaled by `aspect` or `rms`, with a decoupled weight decay |
+| `schedule_free_adamw`, `schedule_free_sgd` | `beta1`, `beta2`, `eps`; `momentum` | AdamW or SGD that average their iterates instead of needing a decaying rate. The run validates, and writes `averaged_weights`, with the average |
 | `composite` | `parts` | One optimizer per part of the model. Each entry of `parts` holds an `optimizer` block and the weights it takes: `match`, a name pattern, `exclude`, a list of patterns, and `min_rank`. The first entry that takes a weight updates it. `learning_rate` is here a factor on the rate each part states, and only the composite states `clip_norm` and `gradient_transforms` |
 
 `gradient_transforms` is an array of `{ "type": ... }` objects that rewrite the gradients before
 each update, in the order written: `zero_nans`, `clip_by_value` (`limit`), `clip_by_block_rms`
 (`threshold`), `adaptive_grad_clip` (`clipping`, `eps`), `centralize`, and `clip_by_global_norm`
-(`max_norm`), which goes last and is what `clip_norm` spells. `modules/core/optim/README.md`,
-section "Gradient transforms", says what each one does.
+(`max_norm`), which goes last and is what `clip_norm` spells. See `modules/core/optim/README.md`.
 
 A `data` block with `reader`:
 
@@ -160,8 +160,8 @@ the same for `parameter_groups`, `grad_accum_steps` and `ema`.
 ### One objective over several outputs
 
 A model that publishes several outputs trains through objectives that each name the one they read. The
-four dense objectives, `cross_entropy`, `binary_cross_entropy`, `multi_label` and `mean_squared_error`,
-share three keys, and the `sum` objective adds the losses of its `terms`:
+dense objectives and the [classification losses](../../modules/layers/train/source/class_losses.md)
+share three keys; `sum` adds the losses of its `terms`, and `scheduled_sum` ramps their weights:
 
 | Key | Holds |
 | --- | --- |
@@ -343,13 +343,13 @@ did. A detection objective and a `cluster` run refuse the key.
 ### Layer types
 
 `NN::register_layers` in `modules/layers/nn/include/SushiAI/nn/layer_registry.hpp` adds
-sixteen layer rows; the table below lists the ones a dense or convolutional chain uses. The shapes below are per sample and leave out the batch axis. The chain
+eighteen layer rows; the table below lists the ones a dense or convolutional chain uses. The shapes below are per sample and leave out the batch axis. The chain
 starts at `[input.features]`, and each layer receives the shape the layer
 before it reports.
 
 | `type` | Keys | Input | Output |
 |---|---|---|---|
-| `linear` | `units` (required, positive), `use_bias` (default `true`) | `[features]` | `[units]` |
+| `linear`, `cosine_linear` | `units` (required, positive); `use_bias` (`linear` only, default `true`) | `[features]` | `[units]` |
 | `gelu`, `relu`, `tanh`, `sigmoid` | none | any shape | the same shape |
 | `leaky_relu` | `slope` (default `0.01`, inside the open range 0 to 1) | any shape | the same shape |
 | `unflatten` | `height`, `width`, `channels` (all required) | `[height * width * channels]` | `[height, width, channels]` |

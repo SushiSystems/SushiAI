@@ -37,18 +37,30 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <SushiAI/SushiAI.hpp>
+#include <vector>
+#include <SushiAI/config/model_config.hpp>
+#include <SushiAI/config/train_config.hpp>
+#include <SushiAI/data/dataset.hpp>
+#include <SushiAI/eager/step.hpp>
+#include <SushiAI/execution/execution_backend.hpp>
+#include <SushiAI/io/run_progress.hpp>
+#include <SushiAI/nn/model_graph.hpp>
+#include <SushiAI/optim/optimizer.hpp>
+#include <SushiAI/optim/parameter_slot.hpp>
+#include <SushiAI/train/training_graph.hpp>
+#include <SushiAI/version.hpp>
 #include <SushiAI/execution/runtime_backend.hpp>
+#include <SushiAI/io/adapter_checkpoint.hpp>
 #include <SushiAI/io/checkpoint.hpp>
 #include <SushiAI/io/run_checkpoint.hpp>
 #include <SushiAI/optim/rate_schedule.hpp>
-#include <SushiAI/optim/run_schedule.hpp>
 #include <SushiAI/optim/evaluation_weights.hpp>
 #include <SushiAI/profile/profile.hpp>
 #include <SushiBLAS/core/version.hpp>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiLog/text/text_format.hpp>
 #include "cluster_training.hpp"
+#include "phased_training.hpp"
 #include "registries.hpp"
 #include "run_header_text.hpp"
 #include "run_preparation.hpp"
@@ -72,20 +84,25 @@ namespace SushiAI
             }
 
             /**
-             * @brief Creates the folder the checkpoint of @p spec is written to, so a run that
-             *        cannot write it fails before it trains.
+             * @brief Creates the folders the checkpoints of @p spec are written to, so a run
+             *        that cannot write them fails before it trains.
              */
             [[nodiscard]] Status prepare_checkpoint_folder(const Config::TrainSpec& spec)
             {
-                const std::filesystem::path folder = spec.checkpoint.parent_path();
-                if (spec.checkpoint.empty() || folder.empty())
-                    return Status();
+                for (const std::filesystem::path* file :
+                     {&spec.checkpoint, &spec.adapter_checkpoint})
+                {
+                    const std::filesystem::path folder = file->parent_path();
+                    if (file->empty() || folder.empty())
+                        continue;
 
-                std::error_code failure;
-                std::filesystem::create_directories(folder, failure);
-                SA_FAIL_IF(failure, StatusCode::InvalidFile,
-                           "could not create '{}', the folder of the checkpoint: {}",
-                           folder.string(), failure.message());
+                    std::error_code failure;
+                    std::filesystem::create_directories(folder, failure);
+                    SA_FAIL_IF(failure, StatusCode::InvalidFile,
+                               "could not create '{}', the folder of the checkpoint: {}",
+                               folder.string(), failure.message());
+                }
+
                 return Status();
             }
         } // namespace
@@ -124,7 +141,6 @@ namespace SushiAI
                 SA_TRY_ASSIGN(const std::unique_ptr<RunBuild> build,
                               prepare_run(registries, origin, spec, model_spec, backend, scope));
                 TrainingSetup& setup = build->setup();
-                Optim::Optimizer& optimizer = build->optimizer();
                 const Optim::RateSchedule* const schedule = build->schedule();
                 // The run is a row or the fallback run; see applications/programs/README.md.
                 PreparedRun& prepared = build->prepared();
@@ -169,34 +185,48 @@ namespace SushiAI
                            "'{}' states 'checkpoint_every' and a 'cluster' section; a cluster run "
                            "writes its checkpoint at the end only",
                            origin);
+                SA_FAIL_IF(!spec.cluster.is_null() && !spec.multi_scale.is_null(),
+                           StatusCode::Unsupported,
+                           "'{}' states 'multi_scale' and a 'cluster' section; a cluster run "
+                           "trains at the data's size",
+                           origin);
+                SA_FAIL_IF(!spec.cluster.is_null() && !spec.sam.is_null(),
+                           StatusCode::Unsupported,
+                           "'{}' states 'sam' and a 'cluster' section; a cluster run takes one "
+                           "pass a step",
+                           origin);
                 SA_FAIL_IF(!spec.cluster.is_null() && build->averaged_weights() != nullptr,
                            StatusCode::Unsupported,
-                           "'{}' states 'ema' and a 'cluster' section; a cluster run keeps no "
-                           "weight average",
+                           "'{}' states 'ema' or a schedule-free optimizer and a 'cluster' "
+                           "section; a cluster run keeps no weight average",
                            origin);
                 SA_FAIL_IF(!spec.cluster.is_null() && (spec.save_on_signal || stop != nullptr),
                            StatusCode::Unsupported,
                            "'{}' states 'save_on_signal' and a 'cluster' section; a cluster run "
                            "writes its checkpoint at the end only",
                            origin);
-                prepared.stop = stop;
-
                 // A file with a cluster section trains over its replicas; see cluster_training.hpp.
-                const SushiRuntime::span<const Optim::ParameterSlot> slots(
-                    setup.parameters().data(), setup.parameters().size());
-                SA_TRY_ASSIGN(
-                    const RunSummary summary,
-                    spec.cluster.is_null()
-                        ? run_training(registries.runs, spec.objective_type, backend, prepared)
-                        : cluster_training(prepared, slots));
+                const bool clustered = !spec.cluster.is_null();
+                const PhaseTraining train_phase = [&](PreparedRun& run) -> Result<RunSummary>
+                {
+                    if (!clustered)
+                        return run_training(registries.runs, spec.objective_type, backend, run);
+
+                    const std::vector<Optim::ParameterSlot>& held = build->setup().parameters();
+                    return cluster_training(run, SushiRuntime::span<const Optim::ParameterSlot>(
+                                                     held.data(), held.size()));
+                };
+                SA_TRY_ASSIGN(const PhasedSummary phased,
+                              train_phases(*build, train_phase, clustered, stop));
+                const RunSummary& summary = phased.last;
+
+                // A thaw rebuilt the step, so what follows reads the build again.
+                TrainingSetup& trained = build->setup();
+                Optim::Optimizer& final_optimizer = build->optimizer();
+                PreparedRun& final_run = build->prepared();
 
                 // CTest pins this line's shape, as in `sa demo mlp`; see the programs README.
-                std::cout << SushiLog::format_text("\ncompiles: {}\n", summary.compile_count);
-                if (summary.compile_count != 1)
-                    std::cerr << "The step must be compiled exactly once.\n";
-
-                SA_FAIL_IF(summary.compile_count != 1, StatusCode::InvalidDescription,
-                           "the step was compiled {} times", summary.compile_count);
+                std::cout << SushiLog::format_text("\ncompiles: {}\n", phased.compiles);
                 if (summary.interrupted)
                     std::cout << SushiLog::format_text(
                         "interrupted: a resumed run goes on at batch {} of epoch {}\n",
@@ -206,12 +236,13 @@ namespace SushiAI
                 {
                     {
                         SA_ZONE("io", "checkpoint");
-                        SA_TRY(IO::save_run_checkpoint(spec.checkpoint, setup.state(), optimizer,
-                                                       summary.progress, prepared.keepers));
+                        SA_TRY(IO::save_run_checkpoint(spec.checkpoint, trained.state(),
+                                                       final_optimizer, summary.progress,
+                                                       final_run.keepers));
                     }
                     std::cout << SushiLog::format_text(
                         "wrote {} ({} scalars)\n", spec.checkpoint.string(),
-                        learnable_scalars(setup.state().entries()));
+                        learnable_scalars(trained.state().entries()));
                 }
 
                 // The state holds the averages while the file is written, and its own after.
@@ -222,14 +253,25 @@ namespace SushiAI
                         SA_TRY(Optim::with_evaluation_weights(
                             build->averaged_weights(), backend, [&]()
                             {
-                                return IO::save_checkpoint(spec.averaged_weights, setup.state());
+                                return IO::save_checkpoint(spec.averaged_weights, trained.state());
                             }));
                     }
                     std::cout << SushiLog::format_text("wrote {} (averaged weights)\n",
                                                          spec.averaged_weights.string());
                 }
 
-                return TrainingOutcome{summary, optimizer.step_count()};
+                if (!spec.adapter_checkpoint.empty())
+                {
+                    {
+                        SA_ZONE("io", "checkpoint");
+                        SA_TRY(IO::save_adapter_checkpoint(spec.adapter_checkpoint,
+                                                           trained.state()));
+                    }
+                    std::cout << SushiLog::format_text("wrote {} (adapters)\n",
+                                                         spec.adapter_checkpoint.string());
+                }
+
+                return TrainingOutcome{summary, final_optimizer.step_count()};
             }
         } // namespace
 

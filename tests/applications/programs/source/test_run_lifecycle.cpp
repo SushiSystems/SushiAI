@@ -77,6 +77,9 @@ namespace
     /** @brief Lists the one metric the objective of the tiny run measures. */
     constexpr std::string_view K_METRIC_NAMES[] = {Train::K_ACCURACY_METRIC};
 
+    /** @brief Lists a metric only a validation pass reports. */
+    constexpr std::string_view K_VALIDATION_NAMES[] = {"map50"};
+
     /**
      * @brief Returns the tiny run's training file at version 7 with @p epochs epochs and
      *        @p members behind them: `rings` in two batches of eight, `adamw`.
@@ -153,7 +156,7 @@ namespace
 TEST(Small_RunLifecycle, AFileWithNoLifecycleKeyBuildsNone)
 {
     SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Apps::RunLifecycle> lifecycle,
-                            Apps::RunLifecycle::make(lifecycle_spec(2, ""), K_METRIC_NAMES));
+                            Apps::RunLifecycle::make(lifecycle_spec(2, ""), K_METRIC_NAMES, {}));
 
     EXPECT_EQ(lifecycle, nullptr);
 }
@@ -164,7 +167,7 @@ TEST(Small_RunLifecycle, TheLimitOfSpikesInARowEndsTheRun)
     SA_ASSERT_OK_AND_ASSIGN(
         const std::unique_ptr<Apps::RunLifecycle> lifecycle,
         Apps::RunLifecycle::make(
-            lifecycle_spec(2, R"(, "spike_guard": {"max_consecutive": 2})"), K_METRIC_NAMES));
+            lifecycle_spec(2, R"(, "spike_guard": {"max_consecutive": 2})"), K_METRIC_NAMES, {}));
     ASSERT_NE(lifecycle, nullptr);
     Train::StepMetrics diverged;
     diverged.loss = std::numeric_limits<double>::quiet_NaN();
@@ -181,8 +184,24 @@ TEST(Small_RunLifecycle, AWatchedMetricTheObjectiveDoesNotMeasureIsRefused)
     SA_EXPECT_FAILURE(
         Apps::RunLifecycle::make(
             lifecycle_spec(2, R"(, "early_stopping": {"metric": "recall", "mode": "max"})"),
-            K_METRIC_NAMES),
+            K_METRIC_NAMES, {}),
         StatusCode::InvalidDescription, "'early_stopping'", "'recall'", "'accuracy'");
+}
+
+/** @brief Tests that a watched name is looked up in the split the watcher reads it from. */
+TEST(Small_RunLifecycle, AWatchedNameIsLookedUpInTheSplitItIsReadFrom)
+{
+    const std::string members = std::string(K_VALIDATION) +
+        R"(, "early_stopping": {"metric": "map50", "split": "validation", "mode": "max"})";
+
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Apps::RunLifecycle> lifecycle,
+                            Apps::RunLifecycle::make(lifecycle_spec(2, members), K_METRIC_NAMES,
+                                                     K_VALIDATION_NAMES));
+    EXPECT_NE(lifecycle, nullptr);
+
+    SA_EXPECT_FAILURE(Apps::RunLifecycle::make(lifecycle_spec(2, members), K_METRIC_NAMES,
+                                               K_METRIC_NAMES),
+                      StatusCode::InvalidDescription, "'early_stopping'", "'map50'");
 }
 
 /** @brief Tests that a sink type no row holds refuses the lifecycle and opens no file. */
@@ -192,7 +211,7 @@ TEST(Small_RunLifecycle, AnUnknownSinkTypeIsRefused)
         Apps::RunLifecycle::make(
             lifecycle_spec(2, R"(, "metric_sinks": [{"type": "tensorboard",
                                                      "path": "no_such_folder/run.log"}])"),
-            K_METRIC_NAMES),
+            K_METRIC_NAMES, {}),
         StatusCode::InvalidDescription, "'metric_sinks'", "'tensorboard'", "'jsonl'");
     EXPECT_FALSE(std::filesystem::exists(TinyRun::tiny_run_directory() / "no_such_folder"));
 }

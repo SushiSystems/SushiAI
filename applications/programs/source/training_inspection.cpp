@@ -46,7 +46,7 @@
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/train/objective.hpp>
-#include <SushiAI/train/training_graph.hpp>
+#include <SushiAI/train/objective_context.hpp>
 
 #include "byte_text.hpp"
 #include "footprint_remedies.hpp"
@@ -116,6 +116,8 @@ namespace SushiAI
                 }
 
                 out << memory_line("total", total_bytes(footprint));
+                if (!inspection.size_note.empty())
+                    out << SushiLog::format_text("  {}\n", inspection.size_note);
                 if (!inspection.reuse_note.empty())
                     out << SushiLog::format_text("  the arenas overlap no buffer: {}\n",
                                                  inspection.reuse_note);
@@ -193,6 +195,12 @@ namespace SushiAI
 
             if (run.pool.has_plan() && !run.pool.arenas().plan().reuse_enabled())
                 inspection.reuse_note = std::string(run.pool.arenas().plan().reuse_note());
+
+            if (!spec.multi_scale.is_null())
+            {
+                inspection.size_note = "'multi_scale' trains other sizes too; the figures are "
+                                       "those of the data's size";
+            }
 
             return std::move(inspection);
         }

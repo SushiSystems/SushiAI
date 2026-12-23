@@ -1,0 +1,13 @@
+{
+  "format_version": 1,
+  "torch": "2.16.0+cpu",
+  "seed": 1,
+  "gradient_norm": 0.7942087738313498,
+  "files": {
+    "block_name_map.json": "d853e1688aa2f816603f7977e2cf601f9509b240346b9667e70ee64a44184183",
+    "decoder.safetensors": "0275122f3d23fd759b2eb7387bd1b3f0a80329fd5236ecb0a045dfbb7edbe791",
+    "name_map.json": "6a852cc2358256ebd9cb37e0896395492a01a29269af9e0a0fc8167d441358fc",
+    "reference.safetensors": "3a459e50bad8b48719ea26584b476f272d0f9bdb2790a07386af5b237eda3daa",
+    "updated.safetensors": "8fb19087dad26c45706b4dfbb3205da7a876a5ba86bfd8f709b313c4a1cd5b54"
+  }
+}

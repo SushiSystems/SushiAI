@@ -205,8 +205,7 @@ namespace SushiAI
                     SA_ZONE("data", "read");
                     SA_TRY(run.dataset.read(b, batch));
                 }
-                SA_TRY(run.step.run_batch(batch));
-                SA_TRY(decode(detections));
+                SA_TRY(decode(batch, detections));
 
                 for (std::size_t image = 0; image < detections.size(); ++image)
                 {

@@ -25,3 +25,8 @@ After the same training, the report ends with "compiles: 1".
 ## ACheckpointThatDoesNotExistFailsTheReport
 
 A checkpoint path that names no file makes `run_inference_file` return a failure.
+
+## AModelWithATaskRefusesCalibration
+
+The fixture model has the `anchor_detection` task, so a report asked to calibrate fails with
+`InvalidDescription`, "has the task", and writes no file.

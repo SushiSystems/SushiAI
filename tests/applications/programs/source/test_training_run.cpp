@@ -44,6 +44,7 @@
 #include "run_start.hpp"
 #include "trainer_run.hpp"
 #include "training_run.hpp"
+#include "validation_pass.hpp"
 #include <SushiAI/classifier_objective/classifier_objective.hpp>
 #include <SushiAI/config/model_config.hpp>
 #include <SushiAI/config/train_config.hpp>
@@ -189,6 +190,13 @@ namespace
         return summary;
     }
 
+    /** @brief Stands for the validation of the fallback run; builds no pass. */
+    Result<std::unique_ptr<Apps::ValidationPass>> pass_of_the_fallback(
+        const Apps::ValidationContext&)
+    {
+        return std::unique_ptr<Apps::ValidationPass>();
+    }
+
     /** @brief Stands for the fallback run; reports K_FALLBACK_COUNT and trains nothing. */
     Result<Apps::RunSummary> run_of_the_fallback(SushiAI::ExecutionBackend&, Apps::PreparedRun&)
     {
@@ -309,6 +317,24 @@ TEST_F(Medium_TrainingRun, ARunOfAnotherTypeRunsTheFallback)
     EXPECT_EQ(of_fallback.compile_count, K_FALLBACK_COUNT);
 }
 
+/** @brief Tests that a type validates as its row does, and another type as the fallback does. */
+TEST(Small_TrainingRun, AValidationFormIsThatOfTheRunOfTheType)
+{
+    Apps::RunRegistry registry;
+    SA_EXPECT_OK(registry.add(Apps::RunEntry{"anchor", &run_of_a_row}));
+    EXPECT_EQ(registry.validation_of("cross_entropy"), nullptr);
+    SA_EXPECT_OK(registry.set_fallback(&run_of_the_fallback,
+                                       Apps::ValidationForm{nullptr, &pass_of_the_fallback}));
+
+    const Apps::ValidationForm* const of_row = registry.validation_of("anchor");
+    const Apps::ValidationForm* const of_fallback = registry.validation_of("cross_entropy");
+
+    ASSERT_NE(of_row, nullptr);
+    ASSERT_NE(of_fallback, nullptr);
+    EXPECT_EQ(of_row->make, nullptr);
+    EXPECT_EQ(of_fallback->make, &pass_of_the_fallback);
+}
+
 /** @brief Tests that an unknown type without a fallback is refused, naming the known type. */
 TEST_F(Medium_TrainingRun, AnUnknownTypeWithoutAFallbackIsRefusedNamingTheKnownOne)
 {
@@ -376,7 +402,7 @@ TEST_F(Medium_TrainingRun, ARunThatServesNoLifecycleRefusesOne)
     Config::TrainSpec guarded;
     guarded.spike_guard = SaTest::require_value(Config::parse_json("{}", "<test>"));
     SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Apps::RunLifecycle> lifecycle,
-                            Apps::RunLifecycle::make(guarded, {}));
+                            Apps::RunLifecycle::make(guarded, {}, {}));
     made->prepared->lifecycle = lifecycle.get();
 
     SA_EXPECT_FAILURE(Apps::check_no_lifecycle(*made->prepared, "a run on a cluster"),

@@ -165,6 +165,20 @@ TEST_F(Medium_VisionTrainingRuns, TheAnchorRowLeavesItsBiasesAloneWhenWeightsAre
     EXPECT_TRUE(run.outcome.has_value()) << run.outcome.status().message() << run.printed;
 }
 
+/** @brief Tests that a later phase of a run leaves the biases, and so the model file, alone. */
+TEST_F(Medium_VisionTrainingRuns, TheAnchorRowLeavesItsBiasesAloneInALaterPhase)
+{
+    const SaTest::ScratchFile checkpoint("sushiai_vision_runs_bias_phase.sushi");
+    const auto harness = built_harness(backend(), checkpoint.path());
+    harness->spec.model_path = harness->spec.model_path.parent_path() / "absent_model.json";
+    harness->spec.epochs = 2;
+    harness->prepared->from_epoch = 2;
+
+    const PrintedRun run = anchor_run(backend(), *harness);
+
+    EXPECT_TRUE(run.outcome.has_value()) << run.outcome.status().message() << run.printed;
+}
+
 /** @brief Tests that a start batch the data lacks is refused naming the batch. */
 TEST_F(Medium_VisionTrainingRuns, TheAnchorRowRefusesAStartBatchTheDataLacks)
 {

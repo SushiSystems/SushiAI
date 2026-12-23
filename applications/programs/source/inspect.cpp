@@ -34,7 +34,9 @@
 #include <string_view>
 #include <vector>
 
-#include <SushiAI/SushiAI.hpp>
+#include <SushiAI/config/model_config.hpp>
+#include <SushiAI/config/train_config.hpp>
+#include <SushiAI/failure/status.hpp>
 #include <SushiAI/execution/host_execution_backend.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiRuntime/core/span.hpp>
@@ -43,6 +45,8 @@
 #include "model_inspection.hpp"
 #include "registries.hpp"
 #include "training_inspection.hpp"
+
+namespace sa = SushiAI;
 
 namespace
 {

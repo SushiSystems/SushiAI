@@ -34,7 +34,8 @@
 #include <string_view>
 #include <vector>
 
-#include <SushiAI/SushiAI.hpp>
+#include <SushiAI/config/train_config.hpp>
+#include <SushiAI/failure/status.hpp>
 #include <SushiAI/execution/execution.hpp>
 #include <SushiAI/execution/runtime_execution_backend.hpp>
 #include <SushiBLAS/engine/engine.hpp>
@@ -44,6 +45,7 @@
 #include "rate_find_program.hpp"
 #include "rate_find_request.hpp"
 
+namespace sa = SushiAI;
 namespace sb = SushiBLAS;
 
 namespace

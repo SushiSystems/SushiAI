@@ -149,6 +149,8 @@ namespace SushiAI
             SA_TRY(built.step->restore_run_count(
                 static_cast<std::size_t>(prepared.start.step_runs)));
             built.exchange->set_next_step(prepared.start.epoch * batches + prepared.start.batch);
+            built.exchange->set_run_epochs(
+                prepared.start.epoch + static_cast<std::uint64_t>(prepared.spec.epochs));
 
             const SushiBLAS::Tensor& loss = tensors.results[tensors.parameters.size()];
 

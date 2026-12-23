@@ -46,11 +46,11 @@ namespace SushiAI
         [[nodiscard]] std::string describe_start(const Config::TrainSpec& spec);
 
         /**
-         * @brief Loads the starting values of the model state and, on a resume, the run state;
-         *        a spec with neither "resume" nor "weights" runs the model's initialisers.
+         * @brief Loads the model state and, on a resume, the run state; a spec with neither
+         *        "resume" nor "weights" draws it as its "initialization" section states.
          * @param start Takes the seed of @p spec and, on a resume, where the saved run stood.
          * @param keepers What a resume restores beside the optimizer's state.
-         * @return Incompatible for a checkpoint of another seed, or the failure of a load.
+         * @return Incompatible for another seed, or the failure of the section or of a load.
          * @pre Config::check_start(spec) has returned success.
          */
         [[nodiscard]] Status start_state(const Config::TrainSpec& spec, ExecutionBackend& backend,

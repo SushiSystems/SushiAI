@@ -32,6 +32,7 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 #include <gmock/gmock.h>
@@ -46,6 +47,7 @@
 #include <SushiAI/optim/loss_scaler.hpp>
 #include <SushiAI/optim/optimizer.hpp>
 #include <SushiAI/optim/run_state.hpp>
+#include <SushiAI/optim/schedule_free_adamw.hpp>
 #include <SushiAI/optim/weight_ema.hpp>
 #include <SushiAI/scratch_files/scratch_file.hpp>
 
@@ -102,11 +104,17 @@ namespace
     class Medium_RunPreparation : public SaTest::EngineTest
     {
         protected:
-            /** @brief Runs prepare_run() over the tiny run's file with @p members. */
-            Result<std::unique_ptr<PreparedTinyRun>> prepare_tiny(const std::string& members)
+            /**
+             * @brief Runs prepare_run() over the tiny run's file with @p members, its optimizer
+             *        replaced by @p optimizer unless that is empty.
+             */
+            Result<std::unique_ptr<PreparedTinyRun>> prepare_tiny(const std::string& members,
+                                                                  std::string_view optimizer = {})
             {
                 std::unique_ptr<PreparedTinyRun> made = std::make_unique<PreparedTinyRun>();
                 made->spec = TinyRun::tiny_spec(members, K_PRECISION_VERSION);
+                if (!optimizer.empty())
+                    made->spec.optimizer_type = std::string(optimizer);
                 SA_TRY_ASSIGN(made->model, Config::load_model(made->spec.model_path));
                 SA_TRY_ASSIGN(const Apps::Registries registries, Apps::compose_registries());
                 SA_TRY_ASSIGN(made->build,
@@ -218,6 +226,35 @@ TEST_F(Medium_RunPreparation, ARuleThatTakesNoParameterRefusesTheRun)
     SA_EXPECT_FAILURE(
         prepare_tiny(R"(, "parameter_groups": [{"match": "no_such_layer.*"}])"),
         StatusCode::InvalidDescription, "'no_such_layer.*'", "takes no parameter");
+}
+
+/** @brief Tests that a schedule-free optimizer evaluates with its own average. */
+TEST_F(Medium_RunPreparation, AScheduleFreeRunHandsItsAverageOut)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<PreparedTinyRun> run,
+                            prepare_tiny("", Optim::K_SCHEDULE_FREE_ADAMW_TYPE));
+
+    ASSERT_NE(run->build->averaged_weights(), nullptr);
+    EXPECT_EQ(run->build->averaged_weights(), run->build->optimizer().evaluation_weights());
+    EXPECT_EQ(run->build->average_description(), "schedule-free");
+    EXPECT_EQ(run->build->prepared().after_update, nullptr);
+}
+
+/** @brief Tests that a schedule-free run takes a file of averaged weights with no "ema". */
+TEST_F(Medium_RunPreparation, AScheduleFreeRunTakesAFileOfAveragedWeights)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<PreparedTinyRun> run,
+                            prepare_tiny(R"(, "averaged_weights": "averaged.sushi")",
+                                         Optim::K_SCHEDULE_FREE_ADAMW_TYPE));
+
+    EXPECT_NE(run->build->averaged_weights(), nullptr);
+}
+
+/** @brief Tests that a file of averaged weights with nothing to average them is refused. */
+TEST_F(Medium_RunPreparation, AveragedWeightsWithoutAnAverageAreRefused)
+{
+    SA_EXPECT_FAILURE(prepare_tiny(R"(, "averaged_weights": "averaged.sushi")"),
+                      StatusCode::InvalidDescription, "'averaged_weights'", "schedule-free");
 }
 
 /** @brief Tests that the average of a file is the recorder a run records behind its update. */

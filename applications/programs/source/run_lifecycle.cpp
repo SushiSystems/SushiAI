@@ -30,6 +30,7 @@
 
 #include "run_lifecycle.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <ios>
 #include <iostream>
@@ -84,8 +85,15 @@ namespace SushiAI
         RunLifecycle::~RunLifecycle() = default;
 
         Result<std::unique_ptr<RunLifecycle>> RunLifecycle::make(
-            const Config::TrainSpec& spec, SushiRuntime::span<const std::string_view> metric_names)
+            const Config::TrainSpec& spec,
+            SushiRuntime::span<const std::string_view> train_metrics,
+            SushiRuntime::span<const std::string_view> validation_metrics)
         {
+            const auto names_of = [&](const Train::WatchedMetric& watched)
+            {
+                return watched.split == Train::MetricSplit::Validation ? validation_metrics
+                                                                      : train_metrics;
+            };
             const bool has_validation = spec.validation.has_value();
             SA_TRY_ASSIGN(std::optional<Train::EarlyStoppingSection> stopping,
                           Train::read_early_stopping_section(spec.early_stopping,
@@ -103,7 +111,8 @@ namespace SushiAI
 
             if (stopping)
             {
-                SA_TRY(SA_ANNOTATE(Train::check_watched_metric(stopping->watched, metric_names,
+                SA_TRY(SA_ANNOTATE(Train::check_watched_metric(stopping->watched,
+                                                               names_of(stopping->watched),
                                                                has_validation),
                                    "'{}'", Train::K_EARLY_STOPPING_KEY));
                 SA_TRY_ASSIGN(made->stopping_, Train::EarlyStopping::make(stopping->options));
@@ -112,7 +121,8 @@ namespace SushiAI
 
             if (policy)
             {
-                SA_TRY(SA_ANNOTATE(Train::check_watched_metric(policy->watched, metric_names,
+                SA_TRY(SA_ANNOTATE(Train::check_watched_metric(policy->watched,
+                                                               names_of(policy->watched),
                                                                has_validation),
                                    "'{}'", Train::K_CHECKPOINT_POLICY_KEY));
                 made->store_ = std::make_unique<RunCheckpointStore>();
@@ -128,7 +138,15 @@ namespace SushiAI
                 made->guard_.emplace(built.value());
             }
 
-            SA_TRY(made->open_sinks(spec, metric_names));
+            // A sink holds the records of both splits, so it takes each name once.
+            std::vector<std::string_view> columns(train_metrics.begin(), train_metrics.end());
+            for (const std::string_view name : validation_metrics)
+            {
+                if (std::find(columns.begin(), columns.end(), name) == columns.end())
+                    columns.push_back(name);
+            }
+            SA_TRY(made->open_sinks(
+                spec, SushiRuntime::span<const std::string_view>(columns.data(), columns.size())));
 
             return std::move(made);
         }

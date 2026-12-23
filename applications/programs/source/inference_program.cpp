@@ -30,23 +30,17 @@
 
 #include "inference_program.hpp"
 
-#include <cstddef>
-#include <cstdint>
 #include <iostream>
 #include <memory>
 #include <string>
-#include <string_view>
-#include <vector>
-#include <SushiAI/allocation/host_copy.hpp>
-#include <SushiAI/SushiAI.hpp>
-#include <SushiAI/data/roles.hpp>
-#include <SushiAI/data/target.hpp>
-#include <SushiAI/profile/profile.hpp>
-#include <SushiAI/profile/timelines.hpp>
+#include <SushiAI/config/model_config.hpp>
+#include <SushiAI/config/train_config.hpp>
+#include <SushiAI/config/value.hpp>
+#include <SushiAI/execution/execution_backend.hpp>
+#include <SushiAI/train/evaluation_step.hpp>
 #include <SushiBLAS/engine/engine.hpp>
-#include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiLog/text/text_format.hpp>
-#include <SushiLog/text/value_text.hpp>
+#include "classification_report.hpp"
 #include "inference_preparation.hpp"
 #include "inference_run.hpp"
 #include "registries.hpp"
@@ -55,118 +49,21 @@ namespace SushiAI
 {
     namespace Apps
     {
-        namespace
-        {
-        /** @brief Returns the index of the largest of @p count values. */
-        int64_t argmax_row(const float* row, int64_t count)
-        {
-            int64_t best = 0;
-            for (int64_t i = 1; i < count; ++i)
-                if (row[i] > row[best]) best = i;
-            return best;
-        }
-
-        /**
-         * @brief Counts the predicted class of every sample and prints top-1 agreement.
-         * @param output The name of the one output the model publishes.
-         * @return Success, or the first failure of a read or a step; InvalidDescription for an
-         *         output that is not `[batch, classes]` or a batch without its labels.
-         */
-        [[nodiscard]] Status report_classes(PreparedInference& run,
-                                            std::string_view output)
-        {
-            SA_TRY_ASSIGN(const SushiBLAS::Tensor* const scores_tensor, run.step.output(output));
-            SA_FAIL_IF(scores_tensor->rank != 2, StatusCode::InvalidDescription,
-                       "'{}' publishes '{}' with rank {}, but the report counts classes and reads "
-                       "[batch, classes]",
-                       run.model_path.string(), output, scores_tensor->rank);
-
-            const Data::Dataset& dataset = run.dataset;
-            const int64_t rows = dataset.batch_size();
-            const int64_t outputs = scores_tensor->shape[1];
-            print_inference_header(run, SushiLog::format_text("{} outputs", outputs));
-
-            // Top-1 agreement needs one output per class; see applications/programs/README.md.
-            const Data::TargetDescription* const described =
-                Data::find_target(dataset.targets(), Data::K_ROLE_LABELS);
-            const int64_t classes = described != nullptr ? described->classes : 0;
-            const bool labelled = outputs == classes;
-
-            std::vector<std::size_t> predicted_counts(static_cast<std::size_t>(outputs), 0);
-            std::size_t samples = 0;
-            std::size_t agreeing = 0;
-
-            Data::Batch batch;
-            for (std::size_t b = 0; b < dataset.batch_count(); ++b)
-            {
-                Profile::mark_period(Profile::Timeline::InferenceBatch);
-                {
-                    SA_ZONE("data", "read");
-                    SA_TRY(dataset.read(b, batch));
-                }
-                SA_TRY(run.step.run_batch(batch));
-
-                const Data::BatchTarget* const target =
-                    labelled ? Data::find_target(batch.targets, Data::K_ROLE_LABELS)
-                             : nullptr;
-                SA_FAIL_IF(labelled && target == nullptr, StatusCode::InvalidDescription,
-                           "batch {} of the '{}' data holds no '{}' role, which the data declares",
-                           b, dataset.name(), Data::K_ROLE_LABELS);
-                const int32_t* const labels =
-                    target != nullptr ? target->values.data_as<int32_t>() : nullptr;
-
-                SA_TRY_ASSIGN(const std::vector<float> score_values,
-                              read_elements<float>(*scores_tensor));
-                const float* scores = score_values.data();
-                for (int64_t r = 0; r < rows; ++r)
-                {
-                    const int64_t predicted = argmax_row(scores + r * outputs, outputs);
-                    ++predicted_counts[static_cast<std::size_t>(predicted)];
-                    if (labelled && predicted == labels[r])
-                        ++agreeing;
-                    ++samples;
-                }
-            }
-
-            std::cout << SushiLog::format_text("Evaluated {} samples over {} batches.\n\n",
-                                                 samples, dataset.batch_count());
-            std::cout << "  output  predicted\n";
-            for (std::size_t i = 0; i < predicted_counts.size(); ++i)
-            {
-                const double share = 100.0 * static_cast<double>(predicted_counts[i])
-                                     / static_cast<double>(samples);
-                std::cout << SushiLog::format_text("  {}  {} ({}%)\n", SushiLog::right(i, 6),
-                                                   SushiLog::right(predicted_counts[i], 9),
-                                                   SushiLog::right(SushiLog::fixed(share, 2), 5));
-            }
-
-            if (labelled)
-                std::cout << SushiLog::format_text(
-                    "\ntop-1 agreement with the labels: {}/{} = {}%\n",
-                    agreeing, samples,
-                    SushiLog::fixed(
-                        100.0 * static_cast<double>(agreeing) / static_cast<double>(samples), 2));
-            else
-                std::cout << SushiLog::format_text(
-                    "\nThe model has {} outputs and the data {} classes, so top-1 agreement "
-                    "is not comparable and is not reported.\n",
-                    outputs, classes);
-
-            return Status();
-        }
-        } // namespace
-
         Status run_inference_file(const std::filesystem::path& model_path,
                                   const std::filesystem::path& checkpoint_path,
                                   const Config::ModelSpec& model_spec,
                                   const Config::DataSpec& data_spec, ExecutionBackend& backend,
                                   const Config::DetectionSettings& detection,
-                                  Comparison comparison)
+                                  Comparison comparison,
+                                  const std::optional<std::filesystem::path>& calibrated,
+                                  const InferenceHooks& hooks,
+                                  const std::optional<AugmentedViews>& views)
         {
             SA_TRY_ASSIGN(const Registries registries, compose_registries());
 
             const InferenceRequest request{
-                model_path, checkpoint_path, model_spec, data_spec, detection, comparison, {},
+                model_path, checkpoint_path, model_spec, data_spec, detection, comparison, hooks,
+                views,
             };
             SA_TRY_ASSIGN(const std::unique_ptr<InferenceBuild> build,
                           prepare_inference(registries, backend, request));
@@ -178,11 +75,15 @@ namespace SushiAI
                 SA_TRY_ASSIGN(const Config::Value& stated,
                               model_spec.task.at("type", "the task section"));
                 SA_TRY_ASSIGN(const std::string& task, stated.as_string("the task type"));
+                SA_FAIL_IF(calibrated.has_value(), StatusCode::InvalidDescription,
+                           "calibration fits a classifier, and '{}' has the task '{}'",
+                           model_path.string(), task);
                 SA_TRY(report_inference(registries.inferences, task, prepared));
             }
             else
             {
-                SA_TRY(report_classes(prepared, prepared.outputs.front().first));
+                SA_TRY(report_classes(prepared, prepared.outputs.front().first, calibrated,
+                                      registries.view_scoring));
             }
 
             std::cout << SushiLog::format_text("\ncompiles: {}\n", step.step().compile_count());

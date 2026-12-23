@@ -93,6 +93,9 @@ namespace SushiAI
             std::size_t first_batch = 0;  /**< The batch the first epoch starts at. */
             std::size_t batches = 0;      /**< The batches of one epoch. */
             std::size_t accumulation = 1; /**< The batches one update reads at most. */
+            std::int64_t from_epoch = 1;  /**< The first epoch this loop runs, from 1. */
+            std::int64_t to_epoch = 0;    /**< The last epoch it runs; 0 runs to epochs. */
+            std::int64_t updates_before = 0; /**< The updates finished before from_epoch. */
         };
 
         /**
@@ -104,6 +107,8 @@ namespace SushiAI
             std::int64_t epochs = 0;    /**< The epochs the loop ran to their end. */
             std::size_t next_batch = 0; /**< The batch a loop that went on would read next. */
             bool interrupted = false;   /**< Whether a stop request ended the loop. */
+            bool ended = false;         /**< Whether after_epoch ended the run. */
+            std::int64_t updates = 0;   /**< The updates finished, updates_before included. */
         };
 
         /**

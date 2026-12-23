@@ -30,14 +30,16 @@
 
 #include "inspect_request.hpp"
 
+#include <vector>
+
 #include <cstddef>
 #include <limits>
 #include <string>
 
-#include <SushiLog/text/text_format.hpp>
 
-#include <SushiAI/config/value.hpp>
 #include <SushiAI/failure/status.hpp>
+
+#include "command_line.hpp"
 
 namespace SushiAI
 {
@@ -79,14 +81,14 @@ namespace SushiAI
              */
             [[nodiscard]] Result<std::uint64_t> read_budget(std::string_view text)
             {
-                const std::string where = SushiLog::format_text("the value of '{}'", K_BUDGET_FLAG);
-                SA_TRY_ASSIGN(const Config::Value value, Config::parse_json(text, where));
-                SA_TRY_ASSIGN(const std::int64_t mebibytes, value.as_int(where));
+                std::int64_t mebibytes = 0;
+                SA_TRY(read_flag_number(K_BUDGET_FLAG, text, mebibytes));
                 const std::uint64_t limit = std::numeric_limits<std::uint64_t>::max() / K_MEBIBYTE;
                 SA_FAIL_IF(mebibytes <= 0 || static_cast<std::uint64_t>(mebibytes) > limit,
                            StatusCode::InvalidDescription,
-                           "{} is {}, but a budget is a positive count of mebibytes", where,
-                           mebibytes);
+                           "the value of '{}' is {}, but a budget is a positive count of "
+                           "mebibytes",
+                           K_BUDGET_FLAG, mebibytes);
                 return static_cast<std::uint64_t>(mebibytes) * K_MEBIBYTE;
             }
         } // namespace
@@ -103,27 +105,24 @@ namespace SushiAI
             InspectRequest request;
             request.verb = verb->verb;
 
-            for (std::size_t at = 1; at < arguments.size(); ++at)
+            const FlagRule flags[] = {{K_BUDGET_FLAG, {}, "value"}};
+            const CommandSyntax syntax{"inspect", K_INSPECT_USAGE_LINE, flags};
+            SA_TRY_ASSIGN(const std::vector<CommandWord> words,
+                          read_command_line(arguments.subspan(1), syntax));
+            for (const CommandWord& word : words)
             {
-                const std::string_view argument = arguments[at];
-                if (argument != K_BUDGET_FLAG)
+                if (word.flag.empty())
                 {
-                    SA_FAIL_IF(argument.substr(0, 1) == "-", StatusCode::InvalidDescription,
-                               "'{}' is no flag of inspect; {}", argument, K_INSPECT_USAGE_LINE);
                     SA_FAIL_IF(!request.file.empty(), StatusCode::InvalidDescription,
-                               "'{}' is a second file; {}", argument, K_INSPECT_USAGE_LINE);
-                    request.file = argument;
+                               "'{}' is a second file; {}", word.text, K_INSPECT_USAGE_LINE);
+                    request.file = word.text;
                     continue;
                 }
 
                 SA_FAIL_IF(request.verb != InspectVerb::Training, StatusCode::InvalidDescription,
                            "'{}' belongs to 'inspect training', which measures a run; {}",
-                           argument, K_INSPECT_USAGE_LINE);
-                SA_FAIL_IF(request.budget_bytes.has_value(), StatusCode::InvalidDescription,
-                           "'{}' is given twice; {}", argument, K_INSPECT_USAGE_LINE);
-                SA_FAIL_IF(at + 1 >= arguments.size(), StatusCode::InvalidDescription,
-                           "'{}' names no value; {}", argument, K_INSPECT_USAGE_LINE);
-                SA_TRY_ASSIGN(request.budget_bytes, read_budget(arguments[++at]));
+                           word.flag, K_INSPECT_USAGE_LINE);
+                SA_TRY_ASSIGN(request.budget_bytes, read_budget(word.text));
             }
 
             SA_FAIL_IF(request.file.empty(), StatusCode::InvalidDescription,

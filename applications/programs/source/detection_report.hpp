@@ -73,11 +73,12 @@ namespace SushiAI
         };
 
         /**
-         * @brief Turns the batch the step just ran into the detections of each of its images.
+         * @brief Runs the model over a batch and returns the detections of each of its images.
          * @param detections Receives one row list per image, in descending score.
-         * @return Success, or the failure of the decoding or of the suppression.
+         * @return Success, or the failure of a step, of the decoding or of the suppression.
          */
-        using DecodeDetections = std::function<Status(std::vector<std::vector<float>>& detections)>;
+        using DecodeDetections = std::function<Status(
+            const Data::Batch& batch, std::vector<std::vector<float>>& detections)>;
 
         /**
          * @brief Fails when the input of the model is not height, width, depth.
@@ -108,8 +109,8 @@ namespace SushiAI
         /**
          * @brief Runs the model over every batch, prints the detections past the score threshold
          *        of each image, then the total and the mean average precision.
-         * @param decode Called once per batch after the step ran.
-         * @return Success; the failure of a read, of the step, of @p decode or of the truth roles.
+         * @param decode Called once per batch.
+         * @return Success; the failure of a read, of @p decode or of the truth roles.
          */
         [[nodiscard]] Status run_detection_report(PreparedInference& run,
                                                   const DetectionReportPlan& plan,

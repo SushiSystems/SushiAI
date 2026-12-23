@@ -9,10 +9,10 @@ cross entropy objective that measures `accuracy`, and `adamw`. The medium cases 
 left on disk. Each expected count follows from the file: two updates an epoch, one train record
 an epoch, one validation record for each epoch that validates.
 
-## K_BATCHES, K_VALIDATION, K_METRIC_NAMES
+## K_BATCHES, K_VALIDATION, K_METRIC_NAMES, K_VALIDATION_NAMES
 
-The batches of an epoch, the members of a validation of one batch of rings behind every epoch, and
-the one metric the objective measures.
+The batches of an epoch, the members of a validation of one batch of rings behind every epoch, the
+one metric the objective measures, and a name only a validation pass would report.
 
 ## lifecycle_spec, sink_members, lines_of, files_in
 
@@ -39,6 +39,12 @@ A spike guard with a limit of 2: the first NaN loss is taken with a warning, the
 
 An early stopping on `recall` is `InvalidDescription` naming the key, the metric and `'accuracy'`,
 the one the objective measures.
+
+## AWatchedNameIsLookedUpInTheSplitItIsReadFrom
+
+An early stopping on `map50` of the `validation` split builds when the validation metrics name
+`map50`, and is `InvalidDescription` naming the key and the metric when they do not, whatever the
+training metrics hold.
 
 ## AnUnknownSinkTypeIsRefused
 

@@ -36,13 +36,18 @@
 #include <string_view>
 #include <utility>
 #include <vector>
-#include <SushiAI/SushiAI.hpp>
+#include <SushiAI/config/value.hpp>
+#include <SushiAI/failure/result.hpp>
+#include <SushiAI/failure/status.hpp>
 #include <SushiAI/io/imported_model.hpp>
 #include <SushiAI/io/imported_model_writer.hpp>
 #include <SushiAI/io/importer_registry.hpp>
 #include <SushiLog/text/text_format.hpp>
+#include "command_line.hpp"
 #include "registries.hpp"
 #include "weights_import.hpp"
+
+namespace sa = SushiAI;
 
 namespace
 {
@@ -89,14 +94,28 @@ namespace
     /** @brief Holds the flag that names the name map. */
     constexpr std::string_view K_MAP_FLAG = "--map";
 
-    /** @brief Holds the flag that names the output directory, and its short form. */
-    constexpr std::string_view K_OUTPUT_FLAGS[] = {"--output", "-o"};
+    /** @brief Holds the flag that names the output, and its short form. */
+    constexpr std::string_view K_OUTPUT_FLAG = "--output";
 
     /** @brief Holds the flag that lets the import replace existing files. */
     constexpr std::string_view K_FORCE_FLAG = "--force";
 
     /** @brief Holds the flag that names the task file. */
     constexpr std::string_view K_TASK_FLAG = "--task";
+
+    /** @brief Lists the flags of a model import. */
+    constexpr sa::Apps::FlagRule K_MODEL_FLAGS[] = {
+        {K_FORCE_FLAG, {}, {}},
+        {K_TASK_FLAG, {}, "file"},
+        {K_OUTPUT_FLAG, "-o", "directory"},
+    };
+
+    /** @brief Lists the flags of `import weights`. */
+    constexpr sa::Apps::FlagRule K_WEIGHTS_FLAGS[] = {
+        {K_FORCE_FLAG, {}, {}},
+        {K_MAP_FLAG, {}, "file"},
+        {K_OUTPUT_FLAG, "-o", "file"},
+    };
 
     /** @brief Holds what the command line of one import states. */
     struct ImportRequest
@@ -117,18 +136,6 @@ namespace
         sa::IO::ExistingFiles existing = sa::IO::ExistingFiles::Refuse;
     };
 
-    /** @brief Returns whether @p argument is a spelling of the output flag. */
-    [[nodiscard]] bool is_output_flag(std::string_view argument) noexcept
-    {
-        for (const std::string_view flag : K_OUTPUT_FLAGS)
-        {
-            if (flag == argument)
-                return true;
-        }
-
-        return false;
-    }
-
     /**
      * @brief Reads the command line into a request.
      * @return The request; InvalidDescription quoting the usage line for no format, no file,
@@ -139,38 +146,21 @@ namespace
     {
         SA_FAIL_IF(argc < 2, sa::StatusCode::InvalidDescription, "{}", K_USAGE_LINE);
 
+        const sa::Apps::CommandSyntax syntax{"import", K_USAGE_LINE, K_MODEL_FLAGS};
+        SA_TRY_ASSIGN(const std::vector<sa::Apps::CommandWord> words,
+                      sa::Apps::read_command_line(argc, argv, 2, syntax));
         ImportRequest request;
         request.format = argv[1];
-        for (int at = 2; at < argc; ++at)
+        for (const sa::Apps::CommandWord& word : words)
         {
-            const std::string_view argument = argv[at];
-            if (argument == K_FORCE_FLAG)
-            {
+            if (word.flag == K_FORCE_FLAG)
                 request.existing = sa::IO::ExistingFiles::Replace;
-                continue;
-            }
-
-            if (argument == K_TASK_FLAG)
-            {
-                SA_FAIL_IF(at + 1 >= argc, sa::StatusCode::InvalidDescription,
-                           "'{}' names no file; {}", argument, K_USAGE_LINE);
-                SA_FAIL_IF(!request.task.empty(), sa::StatusCode::InvalidDescription,
-                           "the task file is given twice; {}", K_USAGE_LINE);
-                request.task = argv[++at];
-                continue;
-            }
-
-            if (!is_output_flag(argument))
-            {
-                request.files.emplace_back(argument);
-                continue;
-            }
-
-            SA_FAIL_IF(at + 1 >= argc, sa::StatusCode::InvalidDescription,
-                       "'{}' names no directory; {}", argument, K_USAGE_LINE);
-            SA_FAIL_IF(!request.output.empty(), sa::StatusCode::InvalidDescription,
-                       "the output directory is given twice; {}", K_USAGE_LINE);
-            request.output = argv[++at];
+            else if (word.flag == K_TASK_FLAG)
+                request.task = word.text;
+            else if (word.flag == K_OUTPUT_FLAG)
+                request.output = word.text;
+            else
+                request.files.emplace_back(word.text);
         }
 
         SA_FAIL_IF(request.files.empty(), sa::StatusCode::InvalidDescription,
@@ -254,30 +244,22 @@ namespace
     [[nodiscard]] sa::Result<sa::Apps::WeightsImportRequest> read_weights_request(int argc,
                                                                                   char** argv)
     {
+        const sa::Apps::CommandSyntax syntax{"import weights", K_WEIGHTS_USAGE_LINE,
+                                             K_WEIGHTS_FLAGS};
+        SA_TRY_ASSIGN(const std::vector<sa::Apps::CommandWord> words,
+                      sa::Apps::read_command_line(argc, argv, 2, syntax));
         sa::Apps::WeightsImportRequest request;
         std::vector<std::filesystem::path> files;
-        for (int at = 2; at < argc; ++at)
+        for (const sa::Apps::CommandWord& word : words)
         {
-            const std::string_view argument = argv[at];
-            if (argument == K_FORCE_FLAG)
-            {
+            if (word.flag == K_FORCE_FLAG)
                 request.existing = sa::IO::ExistingFiles::Replace;
-                continue;
-            }
-
-            const bool is_map = argument == K_MAP_FLAG;
-            if (!is_map && !is_output_flag(argument))
-            {
-                files.emplace_back(argument);
-                continue;
-            }
-
-            std::filesystem::path& target = is_map ? request.map : request.output;
-            SA_FAIL_IF(at + 1 >= argc, sa::StatusCode::InvalidDescription, "'{}' names no file; {}",
-                       argument, K_WEIGHTS_USAGE_LINE);
-            SA_FAIL_IF(!target.empty(), sa::StatusCode::InvalidDescription,
-                       "'{}' is given twice; {}", argument, K_WEIGHTS_USAGE_LINE);
-            target = argv[++at];
+            else if (word.flag == K_MAP_FLAG)
+                request.map = word.text;
+            else if (word.flag == K_OUTPUT_FLAG)
+                request.output = word.text;
+            else
+                files.emplace_back(word.text);
         }
 
         SA_FAIL_IF(files.size() != 2, sa::StatusCode::InvalidDescription,

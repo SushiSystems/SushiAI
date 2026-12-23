@@ -138,6 +138,24 @@ TEST_F(Medium_InferenceProgram, ARunWithCheckpointEveryLeavesAWholeCheckpointAnd
     SA_EXPECT_OK(TinyYolo::report_the_fixture(backend(), checkpoint.path()));
 }
 
+/** @brief Tests that a model with a task refuses --calibrate, which fits a classifier. */
+TEST_F(Medium_InferenceProgram, AModelWithATaskRefusesCalibration)
+{
+    const SaTest::ScratchFile checkpoint("sushiai_inference_program_task.sushi");
+    const SaTest::ScratchFile calibrated("sushiai_inference_program_task_calibrated.sushi");
+
+    testing::internal::CaptureStdout();
+    const Result<Apps::TrainingOutcome> trained =
+        TinyYolo::train_the_fixture(backend(), checkpoint.path());
+    const Status reported =
+        TinyYolo::report_the_fixture(backend(), checkpoint.path(), calibrated.path());
+    testing::internal::GetCapturedStdout();
+    ASSERT_TRUE(trained.has_value()) << trained.status().message();
+
+    SA_EXPECT_FAILURE(reported, StatusCode::InvalidDescription, "has the task");
+    EXPECT_FALSE(std::filesystem::exists(calibrated.path()));
+}
+
 /** @brief Tests that the anchor report compiles one graph. */
 TEST_F(Medium_InferenceProgram, TheAnchorReportCompilesOneGraph)
 {
