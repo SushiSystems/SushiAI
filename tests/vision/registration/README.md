@@ -19,11 +19,11 @@ the file is the subject, so they are medium. The `Medium_Yolo26*` fixtures open 
 `weights.sushi` of the fixture directory in `SetUp` and skip the case, naming the file, when one is
 missing. `Medium_Yolo26Whole` runs the forward pass of the whole model once for the program, in `SetUpTestSuite`, and every row reads it; a pass that cannot run skips the rows with its reason.
 
-### RegisterNodesAddsTheTwelveBlocks
+### RegisterNodesAddsTheSeventeenBlocks
 
 `Vision::register_nodes` adds the node rows "conv", "bottleneck", "c3k", "c3k2", "c2f", "c3",
-"sppf", "c2psa", "detect", "segment_head", "focus" and "decoupled_head", in that order, and no
-layer row.
+"sppf", "c2psa", "detect", "segment_head", "focus", "decoupled_head", "patch_embed", "vit_block",
+"token_pool", "convnext_block" and "squeeze_excite", in that order, and no layer row.
 
 ### RegisterDatasetsAddsMNISTThenReader
 
@@ -123,10 +123,10 @@ Row 21 traces to [2, 20, 20, 384].
 The neck's state is the manifest's records for rows 0 to 9 followed by its 145 records for rows 11
 to 21.
 
-### RegisterObjectivesAddsFourRowsAfterTheLayers
+### RegisterObjectivesAddsFiveRowsAfterTheLayers
 
-After `Train::register_objectives`, `Vision::register_objectives` adds four rows: "anchor",
-"anchor_free", "pixel_cross_entropy" and "dice". Row 0 stays "cross_entropy".
+After `Train::register_objectives`, `Vision::register_objectives` adds five rows: "anchor",
+"anchor_free", "pixel_cross_entropy", "dice" and "focal_tversky". Row 0 stays "cross_entropy".
 
 ### RegisterObjectivesTwiceRefusesAnchorAsRegistered
 
@@ -140,7 +140,7 @@ the message holds "the objective block" and "'task'".
 
 ### BuildsOverOneLogitMapAndIsNamedByItsType
 
-Rows over "pixel_cross_entropy" and "dice": each builds an objective over one [2, 4, 4, 3] output
+Rows over "pixel_cross_entropy", "dice" and "focal_tversky": each builds an objective over one [2, 4, 4, 3] output
 with an `ignore_index` of 255, and the objective's name is the row's type.
 
 ### RegisterImportersAddsTheFourImporterRows

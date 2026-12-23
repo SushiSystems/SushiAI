@@ -7,6 +7,7 @@
 
 sushiai_add_test_program(OWNER vision/registration
     SOURCES
+        test_registration/test_backbones.cpp
         test_registration/test_registration.cpp
         test_registration/test_ultralytics_files.cpp
         test_registration/test_yolov5n.cpp
@@ -18,5 +19,8 @@ sushiai_add_test_program(OWNER vision/registration
         layer_rows
         layer_traces
         model_text
+        optim
         reference_files
-        tensor_values)
+        seeded_noise
+        tensor_values
+        train)

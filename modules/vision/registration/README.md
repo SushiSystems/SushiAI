@@ -2,18 +2,19 @@
 
 ## Owns
 
-The five functions that fill the registries with vision rows. `register_nodes` adds the twelve block
-node types, conv, bottleneck, c3k, c3k2, c2f, c3, sppf, c2psa, detect, segment_head, focus and
-decoupled_head, to an
+The five functions that fill the registries with vision rows. `register_nodes` adds the seventeen block
+node types, conv, bottleneck, c3k, c3k2, c2f, c3, sppf, c2psa, detect, segment_head, focus,
+decoupled_head, patch_embed, vit_block, token_pool, convnext_block and squeeze_excite, to an
 `NN::NodeRegistry`, in that order. `register_datasets`
 adds the mnist row and the reader row to a `Data::DatasetRegistry`; the reader row's factory is
-`Datasets::make_reader_dataset`, and its type is `Config::K_READER_DATA_TYPE`, which a data block
-with `reader` and no `type` is given. `register_objectives` adds four rows to a
+`Datasets::make_reader_dataset`, its file auditor `Datasets::audit_vision_split`, and its type is `Config::K_READER_DATA_TYPE`, which a data block
+with `reader` and no `type` is given. `register_objectives` adds five rows to a
 `Train::ObjectiveRegistry`, in this order: `anchor`, whose factory is
 `Training::make_anchor_objective`; `anchor_free`, whose factory is
 `Training::make_free_objective`; `pixel_cross_entropy`, whose factory is
-`Training::make_pixel_cross_entropy_objective`; and `dice`, whose factory is
-`Training::make_dice_objective`.
+`Training::make_pixel_cross_entropy_objective`; `dice`, whose factory is
+`Training::make_dice_objective`; and `focal_tversky`, whose factory is
+`Training::make_focal_tversky_objective`.
 `register_importers` adds the `darknet` row, whose function is
 `Importers::import_darknet_files`, the `ultralytics` row, whose function is
 `Importers::import_ultralytics_files`, the `onnx` row, whose function is

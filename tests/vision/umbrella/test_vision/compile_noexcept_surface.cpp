@@ -104,6 +104,7 @@
 #include <SushiAI/vision/detect/average_precision.hpp>
 #include <SushiAI/vision/detect/batch_average_precision.hpp>
 #include <SushiAI/vision/detect/box_format.hpp>
+#include <SushiAI/vision/detect/box_merger.hpp>
 #include <SushiAI/vision/detect/detections_nms.hpp>
 #include <SushiAI/vision/detect/detections_topk.hpp>
 #include <SushiAI/vision/detect/float_order.hpp>
@@ -123,6 +124,7 @@
 #include <SushiAI/vision/detect/iou_gradient.hpp>
 #include <SushiAI/vision/detect/suppression_criterion.hpp>
 #include <SushiAI/vision/detect/top_k.hpp>
+#include <SushiAI/vision/detect/weighted_box_fusion.hpp>
 #include <SushiAI/vision/imaging/affine.hpp>
 #include <SushiAI/vision/imaging/affine_nearest.hpp>
 #include <SushiAI/vision/imaging/boxes.hpp>
@@ -134,13 +136,10 @@
 #include <SushiAI/vision/imaging/label_set.hpp>
 #include <SushiAI/vision/imaging/labels.hpp>
 #include <SushiAI/vision/imaging/letterbox.hpp>
-#include <SushiAI/vision/imaging/mask_pipeline.hpp>
 #include <SushiAI/vision/imaging/mosaic.hpp>
-#include <SushiAI/vision/imaging/pipeline.hpp>
 #include <SushiAI/vision/imaging/polygon.hpp>
 #include <SushiAI/vision/imaging/random.hpp>
 #include <SushiAI/vision/imaging/raw_cache.hpp>
-#include <SushiAI/vision/imaging/recent_partners.hpp>
 #include <SushiAI/vision/imaging/rectangle.hpp>
 #include <SushiAI/vision/imaging/resize.hpp>
 #include <SushiAI/vision/importers/darknet_config.hpp>
@@ -161,7 +160,6 @@
 #include <SushiAI/vision/training/anchor_bias_init.hpp>
 #include <SushiAI/vision/training/anchor_objective.hpp>
 #include <SushiAI/vision/training/anchor_objective_factory.hpp>
-#include <SushiAI/vision/training/anchor_training_loop.hpp>
 #include <SushiAI/vision/training/anchor_training_step.hpp>
 #include <SushiAI/vision/training/detection_run_check.hpp>
 #include <SushiAI/vision/training/detection_truth_check.hpp>
@@ -169,17 +167,19 @@
 #include <SushiAI/vision/training/dice_targets.hpp>
 #include <SushiAI/vision/training/distribution_expectation_graph.hpp>
 #include <SushiAI/vision/training/distribution_focal_loss.hpp>
+#include <SushiAI/vision/training/focal_tversky_objective.hpp>
 #include <SushiAI/vision/training/free_assignment_stage.hpp>
 #include <SushiAI/vision/training/free_batch_decoder.hpp>
 #include <SushiAI/vision/training/free_bias_init.hpp>
 #include <SushiAI/vision/training/free_branch_weights.hpp>
+#include <SushiAI/vision/training/free_class_loss.hpp>
+#include <SushiAI/vision/training/free_class_loss_choice.hpp>
 #include <SushiAI/vision/training/free_detection_loss.hpp>
 #include <SushiAI/vision/training/free_loss_gains.hpp>
 #include <SushiAI/vision/training/free_loss_terms.hpp>
 #include <SushiAI/vision/training/free_model_facts.hpp>
 #include <SushiAI/vision/training/free_objective.hpp>
 #include <SushiAI/vision/training/free_objective_factory.hpp>
-#include <SushiAI/vision/training/free_training_loop.hpp>
 #include <SushiAI/vision/training/free_training_step.hpp>
 #include <SushiAI/vision/training/head_delta_loss.hpp>
 #include <SushiAI/vision/training/head_delta_rule_choice.hpp>
@@ -188,7 +188,6 @@
 #include <SushiAI/vision/training/pixel_labels.hpp>
 #include <SushiAI/vision/training/pixel_losses.hpp>
 #include <SushiAI/vision/training/pixel_targets.hpp>
-#include <SushiAI/vision/training/run_progress.hpp>
 #include <SushiAI/vision/training/segmentation_metrics.hpp>
 #include <SushiAI/vision/training/shape_ratio_head_delta_rule.hpp>
 #include <SushiAI/vision/training/truth_from_roles.hpp>
@@ -1249,6 +1248,17 @@ namespace SushiAI::Vision::Detect
         noexcept(select_top_k(std::declval<SushiRuntime::span<const float>>(),
                 std::declval<std::int64_t>(), std::declval<std::vector<std::int64_t>&>())),
         "select_top_k is noexcept");
+    static_assert(
+        noexcept(fuse_weighted_boxes(
+                std::declval<SushiRuntime::span<const std::vector<float>>>(),
+                std::declval<const WeightedBoxFusionOptions&>(),
+                std::declval<std::vector<float>&>())),
+        "fuse_weighted_boxes is noexcept");
+    static_assert(
+        noexcept(std::declval<const BoxMerger&>().merge(
+                std::declval<SushiRuntime::span<const std::vector<float>>>(),
+                std::declval<std::vector<float>&>())),
+        "BoxMerger::merge is noexcept");
 } // namespace SushiAI::Vision::Detect
 
 namespace SushiAI::Vision::Imaging
@@ -1456,19 +1466,6 @@ namespace SushiAI::Vision::Imaging
 namespace SushiAI::Vision::Imaging
 {
     static_assert(
-        noexcept(TrainingMaskPipeline(std::declval<const MaskSource&>(),
-                std::declval<const TrainingSettings&>(), std::declval<std::uint8_t>())),
-        "TrainingMaskPipeline is noexcept");
-    static_assert(
-        noexcept(std::declval<TrainingMaskPipeline&>().make_mask(std::declval<std::size_t>(),
-                std::declval<const TrainingTrace&>(), std::declval<ImageSize>(),
-                std::declval<Image&>())),
-        "make_mask is noexcept");
-} // namespace SushiAI::Vision::Imaging
-
-namespace SushiAI::Vision::Imaging
-{
-    static_assert(
         noexcept(validate_mosaic(std::declval<const MosaicSettings&>())),
         "validate_mosaic is noexcept");
     static_assert(
@@ -1497,46 +1494,9 @@ namespace SushiAI::Vision::Imaging
 namespace SushiAI::Vision::Imaging
 {
     static_assert(
-        noexcept(is_mosaic_closed(std::declval<std::int32_t>(), std::declval<std::int32_t>(),
-                std::declval<std::int32_t>())),
-        "is_mosaic_closed is noexcept");
-    static_assert(
-        noexcept(validate_training(std::declval<const TrainingSettings&>())),
-        "validate_training is noexcept");
-    static_assert(
         noexcept(make_sample_random(std::declval<std::uint64_t>(), std::declval<std::int32_t>(),
                 std::declval<std::size_t>())),
         "make_sample_random is noexcept");
-    static_assert(
-        noexcept(std::declval<TrainingPipeline&>().make(std::declval<const SampleSource&>(),
-                std::declval<const TrainingSettings&>())),
-        "make is noexcept");
-    static_assert(
-        noexcept(std::declval<TrainingPipeline&>().make(std::declval<const SampleSource&>(),
-                std::declval<const TrainingSettings&>(),
-                std::declval<std::unique_ptr<PartnerSource>>())),
-        "make is noexcept");
-    static_assert(
-        noexcept(std::declval<TrainingPipeline&>().make_sample(std::declval<std::size_t>(),
-                std::declval<std::int32_t>(), std::declval<Sample&>())),
-        "make_sample is noexcept");
-    static_assert(
-        noexcept(std::declval<const TrainingPipeline&>().settings()),
-        "settings is noexcept");
-    static_assert(
-        noexcept(validate_validation(std::declval<const ValidationSettings&>())),
-        "validate_validation is noexcept");
-    static_assert(
-        noexcept(std::declval<ValidationPipeline&>().make(std::declval<const SampleSource&>(),
-                std::declval<const ValidationSettings&>())),
-        "make is noexcept");
-    static_assert(
-        noexcept(std::declval<ValidationPipeline&>().make_sample(std::declval<std::size_t>(),
-                std::declval<ImageSize>(), std::declval<Sample&>())),
-        "make_sample is noexcept");
-    static_assert(
-        noexcept(std::declval<const ValidationPipeline&>().settings()),
-        "settings is noexcept");
 } // namespace SushiAI::Vision::Imaging
 
 namespace SushiAI::Vision::Imaging
@@ -1620,21 +1580,6 @@ namespace SushiAI::Vision::Imaging
         noexcept(read_raw_image_file(std::declval<const std::filesystem::path&>(),
                 std::declval<Image&>())),
         "read_raw_image_file is noexcept");
-} // namespace SushiAI::Vision::Imaging
-
-namespace SushiAI::Vision::Imaging
-{
-    static_assert(
-        noexcept(recent_capacity(std::declval<std::size_t>(), std::declval<std::int32_t>())),
-        "recent_capacity is noexcept");
-    static_assert(
-        noexcept(std::declval<RecentPartners&>().make(std::declval<std::size_t>(),
-                std::declval<std::int32_t>())),
-        "make is noexcept");
-    static_assert(noexcept(std::declval<const RecentPartners&>().recent()), "recent is noexcept");
-    static_assert(
-        noexcept(std::declval<const RecentPartners&>().capacity()),
-        "capacity is noexcept");
 } // namespace SushiAI::Vision::Imaging
 
 namespace SushiAI::Vision::Imaging
@@ -1893,6 +1838,9 @@ namespace SushiAI::Vision::Training
     static_assert(noexcept(std::declval<const AnchorObjective&>().layout()), "layout is noexcept");
     static_assert(noexcept(std::declval<const AnchorObjective&>().heads()), "heads is noexcept");
     static_assert(noexcept(std::declval<const AnchorObjective&>().rule()), "rule is noexcept");
+    static_assert(
+        noexcept(std::declval<const AnchorObjective&>().gradient_reduction()),
+        "gradient_reduction is noexcept");
 } // namespace SushiAI::Vision::Training
 
 namespace SushiAI::Vision::Training
@@ -1910,19 +1858,11 @@ namespace SushiAI::Vision::Training
 namespace SushiAI::Vision::Training
 {
     static_assert(
-        noexcept(run_anchor_training(std::declval<AnchorTrainingStep&>(),
-                std::declval<const Data::Dataset&>(), std::declval<const AnchorLoopOptions&>())),
-        "run_anchor_training is noexcept");
-} // namespace SushiAI::Vision::Training
-
-namespace SushiAI::Vision::Training
-{
-    static_assert(
         noexcept(std::declval<AnchorTrainingStep&>().make(std::declval<ExecutionBackend&>(),
                 std::declval<const AnchorObjective&>(), std::declval<const Train::TrainingGraph&>(),
                 std::declval<Graph::TensorPool&>(), std::declval<Optim::Optimizer&>(),
                 std::declval<std::vector<Train::BufferUpdateSlot>>(),
-                std::declval<Train::TrainingStepOptions>())),
+                std::declval<Train::BatchStepOptions>())),
         "make is noexcept");
     static_assert(
         noexcept(std::declval<AnchorTrainingStep&>().run(std::declval<const SushiBLAS::Tensor&>(),
@@ -1935,6 +1875,9 @@ namespace SushiAI::Vision::Training
         noexcept(std::declval<const AnchorTrainingStep&>().output(std::declval<std::string_view>(
                 ))),
         "output is noexcept");
+    static_assert(
+        noexcept(std::declval<AnchorTrainingStep&>().apply_update()),
+        "AnchorTrainingStep::apply_update is noexcept");
     static_assert(
         noexcept(std::declval<const AnchorTrainingStep&>().training()),
         "training is noexcept");
@@ -1972,6 +1915,9 @@ namespace SushiAI::Vision::Training
         noexcept(check_truth_labels(std::declval<const Detect::GroundTruthBatch&>(),
                 std::declval<std::int64_t>(), std::declval<std::string_view>())),
         "check_truth_labels is noexcept");
+    static_assert(
+        noexcept(check_truth_weights(std::declval<const Detect::GroundTruthBatch&>(), bool())),
+        "check_truth_weights is noexcept");
 } // namespace SushiAI::Vision::Training
 
 namespace SushiAI::Vision::Training
@@ -1988,6 +1934,13 @@ namespace SushiAI::Vision::Training
         noexcept(make_dice_objective(std::declval<const Train::ObjectiveContext&>(),
                 std::declval<const Config::Value&>(), std::declval<std::string_view>())),
         "make_dice_objective is noexcept");
+    static_assert(
+        noexcept(make_focal_tversky_objective(std::declval<const Train::ObjectiveContext&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_focal_tversky_objective is noexcept");
+    static_assert(
+        noexcept(FocalTverskyObjective::make(std::declval<const PixelExtents&>())),
+        "FocalTverskyObjective::make is noexcept");
 } // namespace SushiAI::Vision::Training
 
 namespace SushiAI::Vision::Training
@@ -2094,8 +2047,19 @@ namespace SushiAI::Vision::Training
     static_assert(
         noexcept(emit_free_detection_loss(std::declval<const Graph::GraphBuilder&>(),
                 std::declval<const Graph::Graph&>(), std::declval<const FreeModelFacts&>(),
-                std::declval<const FreeLossValues&>(), std::declval<const FreeLossGains&>())),
+                std::declval<const FreeLossValues&>(), std::declval<const FreeLossGains&>(),
+                std::declval<const FreeClassLoss&>())),
         "emit_free_detection_loss is noexcept");
+} // namespace SushiAI::Vision::Training
+
+namespace SushiAI::Vision::Training
+{
+    static_assert(noexcept(std::declval<const FreeClassLoss&>().reads_quality()),
+                  "FreeClassLoss::reads_quality is noexcept");
+    static_assert(noexcept(make_assigned_class_loss()),
+                  "make_assigned_class_loss is noexcept");
+    static_assert(noexcept(read_free_class_loss(std::declval<const Config::Value&>())),
+                  "read_free_class_loss is noexcept");
 } // namespace SushiAI::Vision::Training
 
 namespace SushiAI::Vision::Training
@@ -2121,7 +2085,9 @@ namespace SushiAI::Vision::Training
     static_assert(
         noexcept(std::declval<FreeObjective&>().make(std::declval<FreeModelFacts>(),
                 std::declval<Detect::Free::FreeTask>(), std::declval<std::int64_t>(),
-                std::declval<FreeLossGains>(), std::declval<FreeBranchWeights>())),
+                std::declval<FreeLossGains>(),
+                std::declval<std::shared_ptr<const FreeClassLoss>>(),
+                std::declval<FreeBranchWeights>())),
         "make is noexcept");
     static_assert(
         noexcept(std::declval<const FreeObjective&>().reads_leaf(std::declval<FreeLeafKind>())),
@@ -2157,19 +2123,11 @@ namespace SushiAI::Vision::Training
 namespace SushiAI::Vision::Training
 {
     static_assert(
-        noexcept(run_free_training(std::declval<FreeTrainingStep&>(),
-                std::declval<const Data::Dataset&>(), std::declval<const FreeLoopOptions&>())),
-        "run_free_training is noexcept");
-} // namespace SushiAI::Vision::Training
-
-namespace SushiAI::Vision::Training
-{
-    static_assert(
         noexcept(std::declval<FreeTrainingStep&>().make(std::declval<ExecutionBackend&>(),
                 std::declval<const FreeObjective&>(), std::declval<const Train::TrainingGraph&>(),
                 std::declval<Graph::TensorPool&>(), std::declval<Optim::Optimizer&>(),
                 std::declval<std::vector<Train::BufferUpdateSlot>>(),
-                std::declval<Train::TrainingStepOptions>())),
+                std::declval<Train::BatchStepOptions>())),
         "make is noexcept");
     static_assert(
         noexcept(std::declval<FreeTrainingStep&>().run(std::declval<const SushiBLAS::Tensor&>(),
@@ -2182,6 +2140,9 @@ namespace SushiAI::Vision::Training
     static_assert(
         noexcept(std::declval<const FreeTrainingStep&>().one_to_many_weight()),
         "one_to_many_weight is noexcept");
+    static_assert(
+        noexcept(std::declval<FreeTrainingStep&>().apply_update()),
+        "FreeTrainingStep::apply_update is noexcept");
     static_assert(
         noexcept(std::declval<const FreeTrainingStep&>().training()),
         "training is noexcept");
@@ -2262,6 +2223,11 @@ namespace SushiAI::Vision::Training
                 std::declval<const Graph::Graph&>(), std::declval<Graph::ValueID>(),
                 std::declval<const DiceOperands&>())),
         "emit_soft_dice is noexcept");
+    static_assert(
+        noexcept(emit_focal_tversky(std::declval<const Graph::GraphBuilder&>(),
+                std::declval<const Graph::Graph&>(), std::declval<Graph::ValueID>(),
+                std::declval<const DiceOperands&>(), std::declval<const TverskyWeights&>())),
+        "emit_focal_tversky is noexcept");
 } // namespace SushiAI::Vision::Training
 
 namespace SushiAI::Vision::Training
@@ -2271,13 +2237,6 @@ namespace SushiAI::Vision::Training
                 std::declval<std::int64_t>(), std::declval<std::int32_t>(),
                 std::declval<SushiBLAS::Tensor&>(), std::declval<SushiBLAS::Tensor&>())),
         "fill_pixel_targets is noexcept");
-} // namespace SushiAI::Vision::Training
-
-namespace SushiAI::Vision::Training
-{
-    static_assert(
-        noexcept(notify_guarded(std::declval<const std::function<void()>&>())),
-        "notify_guarded is noexcept");
 } // namespace SushiAI::Vision::Training
 
 namespace SushiAI::Vision::Training

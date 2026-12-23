@@ -43,13 +43,19 @@
 #include <SushiAI/vision/blocks/c3k.hpp>
 #include <SushiAI/vision/blocks/c3k2.hpp>
 #include <SushiAI/vision/blocks/conv_norm.hpp>
+#include <SushiAI/vision/blocks/convnext_block.hpp>
 #include <SushiAI/vision/blocks/decoupled_head.hpp>
 #include <SushiAI/vision/blocks/detect_head.hpp>
 #include <SushiAI/vision/blocks/focus.hpp>
+#include <SushiAI/vision/blocks/patch_embed.hpp>
 #include <SushiAI/vision/blocks/segment_head.hpp>
 #include <SushiAI/vision/blocks/sppf.hpp>
+#include <SushiAI/vision/blocks/squeeze_excite.hpp>
+#include <SushiAI/vision/blocks/token_pool.hpp>
+#include <SushiAI/vision/blocks/vit_block.hpp>
 #include <SushiAI/vision/datasets/mnist.hpp>
 #include <SushiAI/vision/datasets/reader_section.hpp>
+#include <SushiAI/vision/datasets/split_audit.hpp>
 #include <SushiAI/vision/detect/anchor/head_training_section.hpp>
 #include <SushiAI/vision/exporters/caffe_export.hpp>
 #include <SushiAI/vision/exporters/darknet_export.hpp>
@@ -60,6 +66,7 @@
 #include <SushiAI/vision/importers/ultralytics_import.hpp>
 #include <SushiAI/vision/training/anchor_objective_factory.hpp>
 #include <SushiAI/vision/training/dice_objective.hpp>
+#include <SushiAI/vision/training/focal_tversky_objective.hpp>
 #include <SushiAI/vision/training/free_objective_factory.hpp>
 #include <SushiAI/vision/training/pixel_cross_entropy_objective.hpp>
 
@@ -79,6 +86,11 @@ namespace SushiAI::Vision
         SA_TRY(registry.add(NN::NodeEntry{"segment_head", &Blocks::make_segment_head_node}));
         SA_TRY(registry.add(NN::NodeEntry{"focus", &Blocks::make_focus_node}));
         SA_TRY(registry.add(NN::NodeEntry{"decoupled_head", &Blocks::make_decoupled_head_node}));
+        SA_TRY(registry.add(NN::NodeEntry{"patch_embed", &Blocks::make_patch_embed_node}));
+        SA_TRY(registry.add(NN::NodeEntry{"vit_block", &Blocks::make_vit_block_node}));
+        SA_TRY(registry.add(NN::NodeEntry{"token_pool", &Blocks::make_token_pool_node}));
+        SA_TRY(registry.add(NN::NodeEntry{"convnext_block", &Blocks::make_convnext_block_node}));
+        SA_TRY(registry.add(NN::NodeEntry{"squeeze_excite", &Blocks::make_squeeze_excite_node}));
 
         return Status();
     }
@@ -87,7 +99,8 @@ namespace SushiAI::Vision
     {
         SA_TRY(registry.add(Data::DatasetEntry{"mnist", &Datasets::make_mnist}));
         SA_TRY(registry.add(Data::DatasetEntry{Config::K_READER_DATA_TYPE,
-                                               &Datasets::make_reader_dataset}));
+                                               &Datasets::make_reader_dataset,
+                                               &Datasets::audit_vision_split}));
 
         return Status();
     }
@@ -103,6 +116,8 @@ namespace SushiAI::Vision
                                   &Training::make_pixel_cross_entropy_objective}));
         SA_TRY(registry.add(Train::ObjectiveEntry{Training::K_DICE_TYPE,
                                                   &Training::make_dice_objective}));
+        SA_TRY(registry.add(Train::ObjectiveEntry{Training::K_FOCAL_TVERSKY_TYPE,
+                                                  &Training::make_focal_tversky_objective}));
 
         return Status();
     }

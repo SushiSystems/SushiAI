@@ -166,8 +166,8 @@ namespace
     constexpr std::size_t K_ATTENTION_INNER_ROW = 22;
 
     /**
-     * @brief Lists a minimal object for every single-port row of register_nodes, in the rows'
-     *        order; detect, the one row with several ports, has K_DETECT_CASE.
+     * @brief Lists a minimal object for the single-port rows that need no state from a case of
+     *        their own, in the rows' order; detect has K_DETECT_CASE.
      */
     const std::vector<MinimalCase> K_MINIMAL_CASES = {
         {"conv", R"({"filters": 5})", {Shape{8, 8, 2}}, Shape{8, 8, 5}},
@@ -178,6 +178,11 @@ namespace
         {"c3", R"({"filters": 8, "hidden": 4})", {Shape{8, 8, 4}}, Shape{8, 8, 8}},
         {"sppf", R"({"filters": 4})", {Shape{8, 8, 4}}, Shape{8, 8, 4}},
         {"c2psa", R"({"filters": 4, "hidden": 4})", {Shape{8, 8, 4}}, Shape{8, 8, 4}},
+        {"patch_embed", R"({"dim": 8, "patch": 4})", {Shape{8, 8, 3}}, Shape{4, 8}},
+        {"vit_block", R"({"heads": 2})", {Shape{4, 8}}, Shape{4, 8}},
+        {"token_pool", R"({})", {Shape{4, 8}}, Shape{8}},
+        {"convnext_block", R"({})", {Shape{8, 8, 4}}, Shape{8, 8, 4}},
+        {"squeeze_excite", R"({})", {Shape{8, 8, 4}}, Shape{8, 8, 4}},
     };
 
     /** @brief Holds the minimal object of segment_head, the row after detect. */
@@ -437,13 +442,15 @@ namespace
 
 /**
  * @brief Tests that register_nodes adds conv, bottleneck, c3k, c3k2, c2f, c3, sppf, c2psa,
- *        detect, segment_head, focus and decoupled_head, in that order.
+ *        detect, segment_head, focus, decoupled_head, patch_embed, vit_block, token_pool,
+ *        convnext_block and squeeze_excite, in that order.
  */
-TEST(Small_VisionRegistration, RegisterNodesAddsTheTwelveBlocks)
+TEST(Small_VisionRegistration, RegisterNodesAddsTheSeventeenBlocks)
 {
     const std::vector<std::string_view> expected = {
         "conv", "bottleneck", "c3k", "c3k2", "c2f", "c3", "sppf", "c2psa", "detect",
-        "segment_head", "focus", "decoupled_head",
+        "segment_head", "focus", "decoupled_head", "patch_embed", "vit_block", "token_pool",
+        "convnext_block", "squeeze_excite",
     };
 
     NN::NodeRegistry registry;
@@ -819,20 +826,21 @@ TEST_F(Medium_VisionRegistrationNeck, StateIsTheManifestRecordsOfRows0To9And11To
     EXPECT_EQ(trace->state, expected);
 }
 
-/** @brief Tests that the vision domain adds its four objectives after the layers' rows. */
-TEST(Small_VisionRegistration, RegisterObjectivesAddsFourRowsAfterTheLayers)
+/** @brief Tests that the vision domain adds its five objectives after the layers' rows. */
+TEST(Small_VisionRegistration, RegisterObjectivesAddsFiveRowsAfterTheLayers)
 {
     Train::ObjectiveRegistry registry;
     SA_EXPECT_OK(Train::register_objectives(registry));
     const std::size_t layers = registry.rows().size();
     SA_EXPECT_OK(Vision::register_objectives(registry));
 
-    ASSERT_EQ(registry.rows().size(), layers + 4);
+    ASSERT_EQ(registry.rows().size(), layers + 5);
     EXPECT_EQ(registry.rows()[0].type, "cross_entropy");
     EXPECT_EQ(registry.rows()[layers].type, "anchor");
     EXPECT_EQ(registry.rows()[layers + 1].type, "anchor_free");
     EXPECT_EQ(registry.rows()[layers + 2].type, "pixel_cross_entropy");
     EXPECT_EQ(registry.rows()[layers + 3].type, "dice");
+    EXPECT_EQ(registry.rows()[layers + 4].type, "focal_tversky");
 }
 
 /** @brief Tests that a second register_objectives refuses "anchor" as already registered. */
@@ -890,7 +898,8 @@ TEST_P(Small_VisionRegistrationPixelRow, BuildsOverOneLogitMapAndIsNamedByItsTyp
 }
 
 INSTANTIATE_TEST_SUITE_P(PixelRows, Small_VisionRegistrationPixelRow,
-                         ::testing::Values("pixel_cross_entropy", "dice"), type_name);
+                         ::testing::Values("pixel_cross_entropy", "dice", "focal_tversky"),
+                         type_name);
 
 /** @brief Tests that the vision domain adds four importer rows: darknet, ultralytics, onnx, caffe. */
 TEST(Small_VisionRegistration, RegisterImportersAddsTheFourImporterRows)

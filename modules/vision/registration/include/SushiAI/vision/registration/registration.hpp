@@ -64,9 +64,9 @@ namespace SushiAI
 namespace SushiAI::Vision
 {
     /**
-     * @brief Adds the block node types to @p registry, in the order conv, bottleneck, c3k,
-     *        c3k2, c2f, c3, sppf, c2psa, detect, segment_head, focus and decoupled_head.
-     * @param registry The registry that receives the twelve rows.
+     * @brief Adds the block node types to @p registry: the YOLO family's, then patch_embed,
+     *        vit_block, token_pool, convnext_block and squeeze_excite.
+     * @param registry The registry that receives the seventeen rows.
      * @return Success, or the first failure of NodeRegistry::add().
      */
     [[nodiscard]] Status register_nodes(NN::NodeRegistry& registry) noexcept;
@@ -80,9 +80,9 @@ namespace SushiAI::Vision
     [[nodiscard]] Status register_datasets(Data::DatasetRegistry& registry) noexcept;
 
     /**
-     * @brief Adds the "anchor", "anchor_free", "pixel_cross_entropy" and "dice" objective rows to
-     *        @p registry, in that order.
-     * @param registry The registry that receives the four rows.
+     * @brief Adds the "anchor", "anchor_free", "pixel_cross_entropy", "dice" and
+     *        "focal_tversky" objective rows to @p registry, in that order.
+     * @param registry The registry that receives the five rows.
      * @return Success, or the first failure of ObjectiveRegistry::add().
      */
     [[nodiscard]] Status register_objectives(Train::ObjectiveRegistry& registry) noexcept;
