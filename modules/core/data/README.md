@@ -20,9 +20,8 @@ dataset whose batches depend on the epoch, `EpochPermutation` is the order of on
 
 ## Depends on
 
-The module declares `failure`, `dtype`, `shape`, `seam`, `execution`, `allocation` and `config` as
-public dependencies. It declares no private
-dependency.
+The module declares `config`, `dtype`, `failure` and `shape` as public dependencies and
+`allocation`, `execution`, `hash` and `seam` as private ones.
 
 ## Public entry points
 
@@ -31,17 +30,65 @@ Each header is named by its include path under `include/`.
 | Header | Declares |
 | --- | --- |
 | `SushiAI/data/batch_allocator.hpp` | `BatchAllocator`, `EngineBatchAllocator`, `InMemoryBatchAllocator` |
+| `SushiAI/data/dataset_audit.hpp` | `AuditFaultKind`, `describe_fault_kind`, `AuditFault`, `ClassCounts`, `FileDigest`, `FileAudit`, `DatasetAudit`, `AuditOptions`, `audit_dataset`, `find_shared_files` |
 | `SushiAI/data/dataset.hpp` | `Batch`, `Dataset`, `RowRange`, `check_rows`, `describe_input`, `fill_round_robin_labels`, `copy_class_means`, `SyntheticOptions`, `SyntheticClassification`, `RingsOptions`, `Rings`, `read_rings_options`, `make_rings` |
-| `SushiAI/data/dataset_registry.hpp` | `DatasetFactory`, `DatasetEntry`, `DatasetRegistry`, `register_datasets`, `find_dataset_row`, `make_dataset` |
+| `SushiAI/data/dataset_registry.hpp` | `DatasetFactory`, `DatasetFileAuditor`, `DatasetSource`, `DatasetSourceLister`, `DatasetEntry`, `DatasetRegistry`, `register_datasets`, `find_dataset_row`, `make_dataset` |
 | `SushiAI/data/epoch.hpp` | `EpochAware`, `begin_epoch` |
 | `SushiAI/data/in_memory_dataset.hpp` | `InMemoryDataset`, `InMemoryEpochDataset` |
 | `SushiAI/data/in_memory_epoch_aware.hpp` | `InMemoryEpochAware` |
 | `SushiAI/data/epoch_permutation.hpp` | `EpochPermutation` |
 | `SushiAI/data/input.hpp` | `InputDescription` |
 | `SushiAI/data/materialised_dataset.hpp` | `MaterialisedDataset`, `allocate_batch`, `share_batch`, `share_rows`, `prepare_batch` |
-| `SushiAI/data/roles.hpp` | `K_ROLE_LABELS`, `K_ROLE_BOXES`, `K_ROLE_CLASSES`, `K_ROLE_VALID`, `K_ROLE_MASK`, `K_ROLE_VALUES`, `K_ROLE_FIT`, `K_ROLE_TYPE_MASK` |
+| `SushiAI/data/roles.hpp` | `K_ROLE_LABELS`, `K_ROLE_BOXES`, `K_ROLE_CLASSES`, `K_ROLE_VALID`, `K_ROLE_MASK`, `K_ROLE_VALUES`, `K_ROLE_FIT`, `K_ROLE_TYPE_MASK`, `K_ROLE_SOFT_LABELS`, `K_ROLE_SAMPLE_WEIGHT`, `K_ROLE_QUALITY_TARGETS`, `K_ROLE_TEACHER_INPUTS`, `K_ROLE_TEACHER_LOGITS` |
 | `SushiAI/data/target.hpp` | `BatchTarget`, `TargetDescription`, `find_target` |
 | `SushiAI/data/threaded_loader.hpp` | `ReadExecutor`, `LoaderOptions`, `ThreadedLoader` |
+| `SushiAI/data/index_sampler.hpp`, `weighted_sampler.hpp`, `repeated_sampler.hpp` | `SampleSlot`, `IndexSampler`, `WeightedSampler`, `RepeatedSampler` |
+| `SushiAI/data/sampler_config.hpp` | `K_SAMPLER_KEY`, `SampleCategories`, `make_sampler` |
+| `SushiAI/data/batch_transform.hpp`, `batch_gate.hpp` | `BatchDraw`, `BatchTransform`, `BatchGate` |
+| `SushiAI/data/mixup_transform.hpp`, `cutmix_transform.hpp`, `switch_transform.hpp` | `MixUpTransform`, `CutMixTransform`, `SwitchTransform` |
+| `SushiAI/data/random_erasing_transform.hpp`, `teacher_view_transform.hpp` | `RandomErasingTransform`, `TeacherViewTransform` |
+| `SushiAI/data/transformed_dataset.hpp` | `TransformedDataset` |
+| `SushiAI/data/batch_transform_config.hpp`, `dataset_wrappers.hpp` | `K_BATCH_TRANSFORMS_KEY`, `make_batch_transform`, `DatasetWrappers`, `read_wrappers`, `apply_wrappers` |
+| `SushiAI/data/mixture_dataset.hpp` | `K_MIXTURE_TYPE`, `MixtureDataset`, `list_mixture_sources`, `make_mixture` |
+
+## Sampling, mixing and mixtures
+
+A sampler maps (epoch, position) to a sample and a copy number, a pure function of the seed, so
+threads and replicas agree. `WeightedSampler` uses systematic sampling over the cumulative expected
+counts, so a sample's count in an epoch differs from its expectation by less than one.
+
+A `BatchTransform` writes a new batch from a source batch, which lets it sit under the threaded
+loader: `TransformedDataset` reads the inner batch and applies the transform, and `apply_wrappers`
+puts it beneath the loader. MixUp and CutMix pair row i with row n - 1 - i and publish
+"soft_labels" beside int32 "labels". A `BatchGate` sets their probability, first epoch and closing
+epochs; the last needs the run's length, which `begin_run` states. An objective that reads none of
+"soft_labels" or "sample_weight" refuses data that publishes it.
+
+Random erasing zeroes a box of each chosen image and keeps the targets. `teacher_view` applies its
+"student" transform to the batch and keeps the batch it received under the role
+"teacher_inputs", which a teacher reads in place of the inputs.
+
+A dataset of type "mixture" draws each batch from one of its "sources" (data sections with "weight"
+and "sample_weight"), in proportion to weight times batches to the power "alpha".
+`list_mixture_sources` gives each source's section as `make_mixture` builds it.
+
+## Auditing
+
+`audit_dataset` reads every batch of a dataset once. It reports the values that are not finite,
+the class indices outside a role's classes, a class that never occurs or is
+`AuditOptions::skew_ratio` times rarer than the commonest, the count of every class and, for
+`float32` inputs, the mean and deviation along the last axis of a sample. A batch that cannot be
+read is one fault and the audit goes on. A target with `is_counted` false, such as a sequence of
+token ids, is range-checked and not counted, and `valid_role` names the role whose zeros mark the
+slots the audit skips, as a detection collator's "valid" does for "classes".
+`TargetDescription::ignored_class`
+is the value of an index role that names no class, such as a segmentation collator's void pixel,
+and the audit leaves it out.
+
+A `DatasetEntry` may carry a `DatasetFileAuditor`, which looks at the files the dataset's
+attributes name before any batch is built and returns their faults and one digest a file. A row
+built of other datasets carries a `DatasetSourceLister` instead, and `sushiai audit` audits each
+section it lists. `find_shared_files` compares the digests of two splits.
 
 ## Seams for tests without a device
 

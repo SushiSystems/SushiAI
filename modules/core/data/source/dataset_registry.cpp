@@ -28,6 +28,7 @@
  */
 
 #include <SushiAI/data/dataset_registry.hpp>
+#include <SushiAI/data/mixture_dataset.hpp>
 
 #include <memory>
 #include <string>
@@ -64,7 +65,8 @@ namespace SushiAI
         Status DatasetRegistry::add(const DatasetEntry& row) noexcept
         {
             SA_FATAL_IF(row.type.empty(), "A dataset row needs a non-empty type");
-            SA_FATAL_IF(row.make == nullptr, "The dataset row '{}' has no factory", row.type);
+            SA_FATAL_IF(row.make == nullptr && row.compose == nullptr,
+                        "The dataset row '{}' has no factory", row.type);
 
             SA_FAIL_IF(find(row.type) != nullptr, StatusCode::InvalidDescription,
                        "dataset type '{}' is already registered", row.type);
@@ -94,7 +96,9 @@ namespace SushiAI
 
         Status register_datasets(DatasetRegistry& registry) noexcept
         {
-            return registry.add(DatasetEntry{"rings", &make_rings});
+            SA_TRY(registry.add(DatasetEntry{"rings", &make_rings}));
+            return registry.add(DatasetEntry{K_MIXTURE_TYPE, nullptr, nullptr, &make_mixture,
+                                             &list_mixture_sources});
         }
 
         Result<const DatasetEntry*> find_dataset_row(const DatasetRegistry& registry,
@@ -116,6 +120,8 @@ namespace SushiAI
         {
             SA_TRY_ASSIGN(const DatasetEntry* const row, find_dataset_row(registry, type));
 
+            if (row->compose != nullptr)
+                return row->compose(registry, engine, attributes, context);
             return row->make(engine, attributes, context);
         }
 

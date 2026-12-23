@@ -131,6 +131,9 @@ namespace SushiAI
                  */
                 void begin_epoch(std::int64_t epoch) const noexcept override;
 
+                /** @brief Drops what was read ahead and forwards the run's length. */
+                void begin_run(std::int64_t epochs) const noexcept override;
+
             private:
                 struct State;
 

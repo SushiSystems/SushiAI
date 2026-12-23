@@ -24,7 +24,7 @@ documented default of `TokenDatasetOptions::batch_size`, written here as the val
 One promise over five rows: `read_tokens_section` fails with `InvalidDescription` for a block
 without `window` ("the data block", "has no 'window'"), a block without `file` ("the data block",
 "has no 'file'"), a `window` of "four" ("'window'", "whole number"), a `window` of 0 ("'window'",
-"positive") and a `vocabulary` key ("the data block", "'vocabulary'", "does not have").
+"positive") and a `vocabulary` key ("the data block", "'vocabulary'", "does not accept").
 
 ## TheKeysDescribeTheDataset
 

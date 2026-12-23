@@ -207,7 +207,7 @@ INSTANTIATE_TEST_SUITE_P(
         BlockCase{"AWindowOfZero", R"({"file": "a.satk", "window": 0})", "'window'", "positive",
                   ""},
         BlockCase{"AnUnknownKey", R"({"file": "a.satk", "window": 4, "vocabulary": 2})",
-                  "the data block", "'vocabulary'", "does not have"}),
+                  "the data block", "'vocabulary'", "does not accept"}),
     [](const ::testing::TestParamInfo<BlockCase>& info)
     {
         return ::SushiAI::Test::parameter_name(info.param.label);

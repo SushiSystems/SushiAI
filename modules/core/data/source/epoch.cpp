@@ -42,5 +42,12 @@ namespace SushiAI
                 aware->begin_epoch(epoch);
         }
 
+        void begin_run(const Dataset& dataset, std::int64_t epochs) noexcept
+        {
+            const EpochAware* const aware = dynamic_cast<const EpochAware*>(&dataset);
+            if (aware != nullptr)
+                aware->begin_run(epochs);
+        }
+
     } // namespace Data
 } // namespace SushiAI

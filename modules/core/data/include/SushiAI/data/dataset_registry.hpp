@@ -30,11 +30,13 @@
 #pragma once
 
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/config/value.hpp>
 #include <SushiAI/data/dataset.hpp>
 
 namespace SushiAI
@@ -52,6 +54,37 @@ namespace SushiAI
                                                                     const Config::Value& attributes,
                                                                     std::string_view context);
 
+        struct FileAudit;
+
+        /**
+         * @brief Audits the files one dataset's attributes name, before any batch is read.
+         * @return What it found, or the failure that kept it from looking.
+         */
+        using DatasetFileAuditor = Result<FileAudit> (*)(const Config::Value& attributes,
+                                                         std::string_view context);
+
+        class DatasetRegistry;
+
+        /** @brief Holds one section of a dataset that is built of other datasets. */
+        struct DatasetSource
+        {
+            std::string type;      /**< The row that builds it. */
+            Config::Value section; /**< Its own keys, with the shared ones filled in. */
+            std::string context;   /**< What a diagnostic calls it. */
+        };
+
+        /**
+         * @brief Lists the sections of the datasets a composed dataset is built of.
+         * @return The sections in the order they are built, or why they cannot be read.
+         */
+        using DatasetSourceLister = Result<std::vector<DatasetSource>> (*)(
+            const Config::Value& attributes, std::string_view context);
+
+        /** @brief Builds a dataset out of other datasets of the same registry. */
+        using DatasetComposer = Result<std::unique_ptr<Dataset>> (*)(
+            const DatasetRegistry& registry, SushiBLAS::Engine& engine,
+            const Config::Value& attributes, std::string_view context);
+
         /**
          * @struct DatasetEntry
          * @brief One row of a DatasetRegistry.
@@ -63,6 +96,15 @@ namespace SushiAI
 
             /** @brief What builds it. */
             DatasetFactory make;
+
+            /** @brief What audits its files; null for a dataset that reads none. */
+            DatasetFileAuditor audit_files = nullptr;
+
+            /** @brief What builds a dataset of datasets; used instead of make when set. */
+            DatasetComposer compose = nullptr;
+
+            /** @brief What lists the sections compose builds from; null beside no compose. */
+            DatasetSourceLister list_sources = nullptr;
         };
 
         /** @brief Holds the dataset rows a configuration file may name, by type. */
@@ -71,7 +113,7 @@ namespace SushiAI
             public:
                 /**
                  * @brief Appends a dataset row.
-                 * @param row Its type text must outlive the registry; an empty type or a null
+                 * @param row Its type text must outlive the registry; an empty type or neither
                  *            factory is fatal.
                  * @return InvalidDescription when a row holds the type.
                  */

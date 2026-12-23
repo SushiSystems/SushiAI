@@ -30,32 +30,19 @@
 #include <SushiAI/data/epoch_permutation.hpp>
 
 #include <SushiAI/failure/check.hpp>
+#include <SushiAI/hash/splitmix64.hpp>
 
 namespace SushiAI
 {
     namespace Data
     {
+        using Hash::K_SPLITMIX64_INCREMENT;
+        using Hash::splitmix64_mix;
+
         namespace
         {
-            /** @brief Holds the odd constant that separates two keys of one seed. */
-            constexpr std::uint64_t K_INCREMENT = 0x9E3779B97F4A7C15ull;
-
-            /** @brief Holds the first multiplier of mix(). */
-            constexpr std::uint64_t K_FIRST_MULTIPLIER = 0xBF58476D1CE4E5B9ull;
-
-            /** @brief Holds the second multiplier of mix(). */
-            constexpr std::uint64_t K_SECOND_MULTIPLIER = 0x94D049BB133111EBull;
-
             /** @brief Counts the bits of the widest value the network permutes. */
             constexpr std::uint32_t K_VALUE_BITS = 64;
-
-            /** @brief Scrambles one 64-bit value with the SplitMix64 finaliser. */
-            [[nodiscard]] constexpr std::uint64_t mix(std::uint64_t value) noexcept
-            {
-                value = (value ^ (value >> 30)) * K_FIRST_MULTIPLIER;
-                value = (value ^ (value >> 27)) * K_SECOND_MULTIPLIER;
-                return value ^ (value >> 31);
-            }
         } // namespace
 
         EpochPermutation::EpochPermutation(std::uint64_t seed, std::int64_t epoch,
@@ -70,10 +57,10 @@ namespace SushiAI
 
             half_mask_ = (std::uint64_t{1} << half_bits_) - 1;
 
-            const std::uint64_t base =
-                mix(seed ^ mix(static_cast<std::uint64_t>(epoch) + K_INCREMENT));
+            const std::uint64_t base = splitmix64_mix(
+                seed ^ splitmix64_mix(static_cast<std::uint64_t>(epoch) + K_SPLITMIX64_INCREMENT));
             for (std::size_t round = 0; round < K_ROUNDS; ++round)
-                keys_[round] = mix(base + (round + 1) * K_INCREMENT);
+                keys_[round] = splitmix64_mix(base + (round + 1) * K_SPLITMIX64_INCREMENT);
         }
 
         std::uint64_t EpochPermutation::at(std::uint64_t position) const noexcept
@@ -91,7 +78,7 @@ namespace SushiAI
 
                 for (std::uint64_t key : keys_)
                 {
-                    const std::uint64_t mixed = left ^ (mix(right + key) & half_mask_);
+                    const std::uint64_t mixed = left ^ (splitmix64_mix(right + key) & half_mask_);
                     left = right;
                     right = mixed;
                 }

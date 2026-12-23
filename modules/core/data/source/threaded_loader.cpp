@@ -255,6 +255,15 @@ namespace SushiAI
                 return Status();
             }
 
+            /** @brief Forwards the run's length with no read running; the next take reads anew. */
+            void enter_run(std::int64_t epochs) noexcept
+            {
+                std::unique_lock<std::mutex> lock(mutex);
+                quiesce(lock);
+                Data::begin_run(*inner, epochs);
+                is_started = false;
+            }
+
             /** @brief Tells every thread to return and joins it; running reads finish first. */
             void stop() noexcept
             {
@@ -388,6 +397,11 @@ namespace SushiAI
         {
             SA_TRY(check_rows(*this, index, rows));
             return state_->inner->read_rows(index, rows, batch);
+        }
+
+        void ThreadedLoader::begin_run(std::int64_t epochs) const noexcept
+        {
+            state_->enter_run(epochs);
         }
 
         void ThreadedLoader::begin_epoch(std::int64_t epoch) const noexcept

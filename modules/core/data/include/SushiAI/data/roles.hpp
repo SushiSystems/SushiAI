@@ -68,5 +68,20 @@ namespace SushiAI
          */
         inline constexpr std::string_view K_ROLE_TYPE_MASK = "type_mask";
 
+        /** @brief Names the role of [C] class weights per sample that replace its label. */
+        inline constexpr std::string_view K_ROLE_SOFT_LABELS = "soft_labels";
+
+        /** @brief Names the role of one float32 per sample that scales its loss. */
+        inline constexpr std::string_view K_ROLE_SAMPLE_WEIGHT = "sample_weight";
+
+        /** @brief Names the [C] quality of each class of a sample, each in [0, 1]. */
+        inline constexpr std::string_view K_ROLE_QUALITY_TARGETS = "quality_targets";
+
+        /** @brief Names the view of the inputs a teacher reads instead of the student's. */
+        inline constexpr std::string_view K_ROLE_TEACHER_INPUTS = "teacher_inputs";
+
+        /** @brief Names the class logits a teacher computed for each sample. */
+        inline constexpr std::string_view K_ROLE_TEACHER_LOGITS = "teacher_logits";
+
     } // namespace Data
 } // namespace SushiAI

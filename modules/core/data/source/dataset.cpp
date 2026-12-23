@@ -41,6 +41,7 @@
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/allocation/host_copy.hpp>
+#include <SushiAI/config/section_reader.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/execution/execution.hpp>
 #include <SushiAI/data/input.hpp>
@@ -59,45 +60,6 @@ namespace SushiAI
                 "batch_size", "batches", "classes", "distractors",
                 "ring_width", "position_noise", "seed",
             };
-
-            /** @brief Wraps a literal key list as a span, for reject_unknown_keys. */
-            template<std::size_t N>
-            SushiRuntime::span<const std::string_view> as_span(const std::string_view (&keys)[N])
-            {
-                return SushiRuntime::span<const std::string_view>(keys, N);
-            }
-
-            /**
-             * @brief Reads an optional whole number from a dataset's attributes.
-             * @param attributes The dataset's keys.
-             * @param key Which one; @p prefix names this dataset in a diagnostic.
-             * @param fallback Returned when @p key is absent.
-             * @return The value, or @p fallback; InvalidDescription for a value that is no whole
-             *         number.
-             */
-            Result<int64_t> read_int(const Config::Value& attributes, std::string_view key,
-                                     const std::string& prefix, int64_t fallback)
-            {
-                const Config::Value spelled = Config::Value::integer(fallback);
-                return attributes.at_or(key, spelled)
-                                 .as_int(prefix + " '" + std::string(key) + "'");
-            }
-
-            /**
-             * @brief Reads an optional real from a dataset's attributes.
-             * @param attributes The dataset's keys.
-             * @param key Which one.
-             * @param prefix What to call this dataset in a diagnostic.
-             * @param fallback Returned when @p key is absent.
-             * @return The value, or @p fallback; InvalidDescription for a value that is no number.
-             */
-            Result<double> read_real(const Config::Value& attributes, std::string_view key,
-                                     const std::string& prefix, double fallback)
-            {
-                const Config::Value spelled = Config::Value::real(fallback);
-                return attributes.at_or(key, spelled)
-                                 .as_real(prefix + " '" + std::string(key) + "'");
-            }
 
             /**
              * @brief Returns the one description a dataset of class indices publishes.
@@ -371,25 +333,22 @@ namespace SushiAI
         Result<RingsOptions> read_rings_options(const Config::Value& attributes,
                                                 std::string_view context) noexcept
         {
-            SA_TRY(attributes.reject_unknown_keys(context, as_span(K_RINGS_KEYS)));
+            SA_TRY(attributes.reject_unknown_keys(context, K_RINGS_KEYS));
 
             RingsOptions options;
             const std::string prefix(context);
 
-            SA_TRY_ASSIGN(options.batch_size,
-                          read_int(attributes, "batch_size", prefix, options.batch_size));
-            SA_TRY_ASSIGN(options.batches, read_int(attributes, "batches", prefix, options.batches));
-            SA_TRY_ASSIGN(options.classes, read_int(attributes, "classes", prefix, options.classes));
-            SA_TRY_ASSIGN(options.distractor_features,
-                          read_int(attributes, "distractors", prefix, options.distractor_features));
-            SA_TRY_ASSIGN(options.ring_width,
-                          read_real(attributes, "ring_width", prefix, options.ring_width));
-            SA_TRY_ASSIGN(options.position_noise,
-                          read_real(attributes, "position_noise", prefix, options.position_noise));
+            const Config::SectionReader reader(attributes, prefix);
+            SA_TRY(reader.read_optional("batch_size", options.batch_size));
+            SA_TRY(reader.read_optional("batches", options.batches));
+            SA_TRY(reader.read_optional("classes", options.classes));
+            SA_TRY(reader.read_optional("distractors", options.distractor_features));
+            SA_TRY(reader.read_optional("ring_width", options.ring_width));
+            SA_TRY(reader.read_optional("position_noise", options.position_noise));
 
             // Reinterpreting the signed integer preserves arbitrary 64-bit seed patterns.
-            SA_TRY_ASSIGN(const int64_t seed,
-                          read_int(attributes, "seed", prefix, static_cast<int64_t>(options.seed)));
+            int64_t seed = static_cast<int64_t>(options.seed);
+            SA_TRY(reader.read_optional("seed", seed));
             options.seed = static_cast<std::uint64_t>(seed);
 
             return options;

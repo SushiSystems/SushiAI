@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -71,6 +72,15 @@ namespace SushiAI
 
             /** @brief Counts the classes an index spans, or 0 when the values are no index. */
             int64_t classes = 0;
+
+            /** @brief A value of an index role that names no class, such as a void pixel. */
+            std::optional<int64_t> ignored_class = std::nullopt;
+
+            /** @brief The role whose zeros mark the unused slots of this one; empty: none. */
+            std::string valid_role = {};
+
+            /** @brief False for indices into a vocabulary, which an audit does not count. */
+            bool is_counted = true;
         };
 
         /**

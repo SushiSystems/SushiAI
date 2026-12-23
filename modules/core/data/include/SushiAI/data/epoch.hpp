@@ -53,6 +53,18 @@ namespace SushiAI
                  * @pre No other thread is reading the dataset or calling this.
                  */
                 virtual void begin_epoch(std::int64_t epoch) const noexcept = 0;
+
+                /**
+                 * @brief Tells the dataset how many epochs the run has, before its first epoch.
+                 *
+                 * A dataset with stages that close near the end of a run needs it; the others
+                 * ignore it, which is what this does.
+                 * @pre No other thread is reading the dataset or calling this.
+                 */
+                virtual void begin_run(std::int64_t epochs) const noexcept
+                {
+                    (void)epochs;
+                }
         };
 
         /**
@@ -62,6 +74,12 @@ namespace SushiAI
          * @pre What EpochAware::begin_epoch() states.
          */
         void begin_epoch(const Dataset& dataset, std::int64_t epoch) noexcept;
+
+        /**
+         * @brief Calls EpochAware::begin_run() on a dataset that implements it.
+         * @pre What EpochAware::begin_run() states.
+         */
+        void begin_run(const Dataset& dataset, std::int64_t epochs) noexcept;
 
     } // namespace Data
 } // namespace SushiAI

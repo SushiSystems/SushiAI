@@ -83,7 +83,8 @@ namespace SushiAI::Language::Datasets
     NextTokenCollator::NextTokenCollator(std::int64_t window_length, std::int32_t vocabulary_size)
         : window_length_(window_length), vocabulary_size_(vocabulary_size),
           targets_{Data::TargetDescription{std::string(Data::K_ROLE_LABELS), Shape{window_length},
-                                           DType::Int32, vocabulary_size}}
+                                           DType::Int32, vocabulary_size, std::nullopt, {},
+                                           false}}
     {
 
     }
