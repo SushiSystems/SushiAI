@@ -52,6 +52,7 @@ namespace SushiAI
             std::vector<std::int64_t> labels; /**< `[B, M]` classes; 0 in a padding row. */
             std::vector<float> boxes;         /**< `[B, M, 4]` x1 y1 x2 y2 in pixels. */
             std::vector<std::uint8_t> valid;  /**< `[B, M]`; 1 where the row holds a box. */
+            std::vector<float> weights;       /**< `[B]` loss weight of each image; empty: 1. */
         };
 
         /** @brief Holds a batch's label rows as a dataset gives them, one row per box. */
@@ -75,6 +76,12 @@ namespace SushiAI
                                               float image_width,
                                               float image_height,
                                               GroundTruthBatch& padded) noexcept;
+
+        /**
+         * @brief Multiplies every x of the boxes of @p truth by @p width_scale and every y by
+         *        @p height_scale, which follows an input resized by the same factors.
+         */
+        void scale_boxes(GroundTruthBatch& truth, float width_scale, float height_scale) noexcept;
 
     } // namespace Vision::Detect
 } // namespace SushiAI

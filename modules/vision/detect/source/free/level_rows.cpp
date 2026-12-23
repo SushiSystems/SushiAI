@@ -33,7 +33,6 @@
 #include <algorithm>
 #include <cstddef>
 
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 

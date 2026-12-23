@@ -59,9 +59,10 @@ namespace SushiAI
          * @pre The delta holds `batch * height * width * slots * (5 + C)` values for some
          *      slot count, and the batch, the grid and the class count are positive.
          */
-        [[nodiscard]] HeadCost measure_head_cost(const HeadDelta& delta, const HeadShape& shape,
-                                                 const HeadOptions& options,
-                                                 const HeadTrainingOptions& training) noexcept;
+        [[nodiscard]] HeadCost measure_head_cost(
+            const HeadDelta& delta, const HeadShape& shape, const HeadOptions& options,
+            const HeadTrainingOptions& training,
+            SushiRuntime::span<const float> weights = {}) noexcept;
 
     } // namespace Vision::Detect::Anchor
 } // namespace SushiAI

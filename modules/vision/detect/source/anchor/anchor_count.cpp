@@ -34,8 +34,6 @@
 #include <limits>
 #include <utility>
 
-#include <SushiAI/failure/check.hpp>
-
 namespace SushiAI
 {
     namespace Vision::Detect::Anchor

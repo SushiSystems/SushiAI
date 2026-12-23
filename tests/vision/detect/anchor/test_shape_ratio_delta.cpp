@@ -499,3 +499,42 @@ TEST(Small_DetectAnchorShapeRatioDelta, RefusesANonFiniteHeadValue)
         compute_shape_ratio_delta(make_input(layout, training, 1, 2, head, none), delta),
         StatusCode::InvalidDescription, "head 1", "at value 11", "finite");
 }
+
+TEST(Small_DetectAnchorShapeRatioDelta, AnImageWeightScalesTheLossAndTheDeltaOfItsImage)
+{
+    const HandLevel level;
+    const std::array<float, 1> weight = {0.5f};
+    ShapeRatioDeltaInput weighed = level.input();
+    weighed.weights = SushiRuntime::span<const float>(weight.data(), weight.size());
+    std::vector<float> targets;
+    SA_EXPECT_OK(build_objectness_targets(level.input(), targets));
+    const SushiRuntime::span<const float> wanted(targets.data(), targets.size());
+
+    HeadDelta plain_delta;
+    HeadDelta weighed_delta;
+    SA_EXPECT_OK(compute_shape_ratio_delta(level.input(), plain_delta));
+    SA_EXPECT_OK(compute_shape_ratio_delta(weighed, weighed_delta));
+    SA_ASSERT_OK_AND_ASSIGN(const ShapeRatioLoss plain,
+                            measure_shape_ratio_loss(level.input(), wanted));
+    SA_ASSERT_OK_AND_ASSIGN(const ShapeRatioLoss halved,
+                            measure_shape_ratio_loss(weighed, wanted));
+
+    ASSERT_EQ(weighed_delta.delta.size(), plain_delta.delta.size());
+    for (std::size_t index = 0; index < plain_delta.delta.size(); ++index)
+        EXPECT_NEAR(weighed_delta.delta[index], 0.5f * plain_delta.delta[index],
+                    K_HAND_TOLERANCE)
+            << index;
+    EXPECT_NEAR(halved.total, 0.5 * plain.total, K_HAND_TOLERANCE);
+}
+
+TEST(Small_DetectAnchorShapeRatioDelta, AWeightCountThatIsNotTheBatchIsRefused)
+{
+    const HandLevel level;
+    const std::array<float, 2> weights = {1.0f, 1.0f};
+    ShapeRatioDeltaInput input = level.input();
+    input.weights = SushiRuntime::span<const float>(weights.data(), weights.size());
+    HeadDelta delta;
+
+    SA_EXPECT_FAILURE(compute_shape_ratio_delta(input, delta), StatusCode::InvalidDescription,
+                      "image weights");
+}

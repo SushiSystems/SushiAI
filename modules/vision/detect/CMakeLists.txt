@@ -52,8 +52,12 @@ sushiai_add_module(NAME detect TIER vision
         source/suppression_criterion.cpp
         source/suppression_section.cpp
         source/top_k.cpp
+        source/weighted_box_fusion.cpp
+        source/box_merger_choice.cpp
+        source/view_rows.cpp
         source/yolox/yolox_decode.cpp
         source/yolox/yolox_head_contract.cpp
         source/yolox/yolox_task.cpp
     PUBLIC_DEPENDS config failure
+    PRIVATE_DEPENDS hash
     EXTERNAL_PUBLIC SushiRuntime::core)

@@ -71,5 +71,12 @@ namespace SushiAI
             const HeadTrainingOptions& training, const Detect::GroundTruthBatch& truth,
             NetworkSize network, HeadDelta& result) noexcept;
 
+        /**
+         * @brief Scales every value of each image's part of @p delta by that image's weight.
+         * @pre @p weights is empty, which scales nothing, or holds one weight per image.
+         */
+        void weigh_head_delta(HeadDelta& delta,
+                              SushiRuntime::span<const float> weights) noexcept;
+
     } // namespace Vision::Detect::Anchor
 } // namespace SushiAI

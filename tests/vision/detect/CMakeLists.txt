@@ -55,6 +55,9 @@ sushiai_add_test_program(OWNER vision/detect
         test_suppression_criterion.cpp
         test_suppression_section.cpp
         test_top_k.cpp
+        test_weighted_box_fusion.cpp
+        compile_box_merger.cpp
+        test_box_merger_choice.cpp
         yolox/test_yolox_decode.cpp
         yolox/test_yolox_head_contract.cpp
         yolox/test_yolox_task.cpp

@@ -31,3 +31,8 @@ A CompleteIoU head with no assignment and an objectness weight of 1 stores 26.
 
 A delta of 28 zeros reports 0 in the total, the box share, the non-box share and the stored
 cost.
+
+### AnImageWeightScalesTheSquaresOfItsImage
+
+Image weights 2 and 0 over the two-image delta give a total of 30, a non-box share of 25 and a box
+share of 5: image 0's squares twice, image 1's not at all.

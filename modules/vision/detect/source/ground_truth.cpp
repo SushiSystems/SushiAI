@@ -34,7 +34,6 @@
 #include <cstddef>
 #include <vector>
 
-#include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/vision/detect/box_format.hpp>
 
@@ -74,6 +73,7 @@ namespace SushiAI
             padded.labels.assign(images * max_boxes, 0);
             padded.boxes.assign(images * max_boxes * K_BOX_VALUES, 0.0f);
             padded.valid.assign(images * max_boxes, 0);
+            padded.weights.clear();
 
             // filled restarts at zero and counts the rows already written for each image.
             std::fill(filled.begin(), filled.end(), std::int64_t{0});
@@ -97,6 +97,13 @@ namespace SushiAI
             }
 
             return Status();
+        }
+
+        void scale_boxes(GroundTruthBatch& truth, float width_scale, float height_scale) noexcept
+        {
+            // A box is x1 y1 x2 y2, so the even values scale with the width.
+            for (std::size_t i = 0; i < truth.boxes.size(); ++i)
+                truth.boxes[i] *= i % 2 == 0 ? width_scale : height_scale;
         }
 
     } // namespace Vision::Detect

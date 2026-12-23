@@ -62,6 +62,8 @@ namespace SushiAI
             NetworkSize network;                           /**< Input size in pixels. */
             /// @brief Holds the level's assignments, as AssignmentRule::assign orders them.
             SushiRuntime::span<const TargetAssignment> assignments;
+            /// @brief Holds the `[B]` loss weight of each image; empty weighs every image 1.
+            SushiRuntime::span<const float> weights;
         };
 
         /** @brief Holds the factors that turn a level's three means into its share of the loss. */

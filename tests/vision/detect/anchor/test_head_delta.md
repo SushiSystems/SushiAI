@@ -212,3 +212,7 @@ holds 2 * (0 - objectness) and every other entry is 0. No slot is assigned.
 
 A truth row whose `valid` flag is 0 gives no assignment. The slot's objectness delta is -0.5
 and its class delta is exactly 0.
+
+### AnImageWeightScalesTheValuesOfItsImage
+
+`weigh_head_delta` with weights 2 and 0.5 over the four values of two images gives 2, 4, 1.5, 2.

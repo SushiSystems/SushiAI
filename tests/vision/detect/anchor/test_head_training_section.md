@@ -40,7 +40,7 @@ The written section has the type `K_ANCHOR_OBJECTIVE_TYPE`.
 
 The written section has the keys `type`, `match_threshold`, `ignore_threshold`, `box_loss`,
 `box_gradient`, `objectness_target`, `box_weight`, `object_weight`, `max_delta`, `class_gate`,
-`box_gain`, `class_gain`, `objectness_gain` in that order.
+`box_gain`, `class_gain`, `objectness_gain`, `sample_weight` in that order.
 
 ## WritesAFloatAsItsShortestDecimal
 
@@ -113,3 +113,7 @@ Suite `Small_DetectAnchorTrainingSectionRefused`, one row per option range. The 
 `write_head_training_section` fails with `InvalidDescription` and "objective" for an object
 weight of NaN ("object weight"), an infinite `max_delta` ("max_delta") and a `BoxLoss` of 7
 ("BoxLoss", "7").
+
+## TheWriterLeavesAnUnsetSampleWeightOut
+
+The section written from the default options has no `sample_weight` key.

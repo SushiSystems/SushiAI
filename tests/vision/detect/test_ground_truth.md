@@ -44,3 +44,8 @@ A call with two image indices but one class is refused. The message names the ex
 
 A row that names image -1 in a batch of 2 is refused as `InvalidDescription`, naming the image and
 the batch, as a row past the batch is.
+
+## ScalesTheCornersOfEveryBoxByEachAxis
+
+Suite `Small_DetectGroundTruth`. Two boxes scaled by 2 across and 0.5 down have x1 and x2 doubled
+and y1 and y2 halved.

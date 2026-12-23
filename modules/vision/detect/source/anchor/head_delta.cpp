@@ -610,5 +610,18 @@ namespace SushiAI
             return Status();
         }
 
+        void weigh_head_delta(HeadDelta& delta, SushiRuntime::span<const float> weights) noexcept
+        {
+            if (weights.empty())
+                return;
+
+            SA_FATAL_IF(delta.delta.size() % weights.size() != 0,
+                        "a delta of {} values does not split into {} images", delta.delta.size(),
+                        weights.size());
+            const std::size_t width = delta.delta.size() / weights.size();
+            for (std::size_t index = 0; index < delta.delta.size(); ++index)
+                delta.delta[index] *= weights[index / width];
+        }
+
     } // namespace Vision::Detect::Anchor
 } // namespace SushiAI

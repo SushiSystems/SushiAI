@@ -40,3 +40,16 @@ Each test file has a page beside it that says what its cases pin.
 | `yolox/test_yolox_head_contract.cpp` | [`yolox/test_yolox_head_contract.md`](yolox/test_yolox_head_contract.md) |
 | `yolox/test_yolox_task.cpp` | [`yolox/test_yolox_task.md`](yolox/test_yolox_task.md) |
 | `test_float_order.cpp` | [`test_float_order.md`](test_float_order.md) |
+| `anchor/test_anchor_size.cpp` | [`anchor/test_anchor_size.md`](anchor/test_anchor_size.md) |
+| `anchor/test_seeded_sequence.cpp` | [`anchor/test_seeded_sequence.md`](anchor/test_seeded_sequence.md) |
+| `anchor/test_shape_ratio_delta.cpp` | [`anchor/test_shape_ratio_delta.md`](anchor/test_shape_ratio_delta.md) |
+| `free/test_anchor_leaves.cpp` | [`free/test_anchor_leaves.md`](free/test_anchor_leaves.md) |
+| `free/test_assigner_config.cpp` | [`free/test_assigner_config.md`](free/test_assigner_config.md) |
+| `free/test_distribution_expectation.cpp` | [`free/test_distribution_expectation.md`](free/test_distribution_expectation.md) |
+| `free/test_distribution_targets.cpp` | [`free/test_distribution_targets.md`](free/test_distribution_targets.md) |
+| `free/test_free_task.cpp` | [`free/test_free_task.md`](free/test_free_task.md) |
+| `free/test_level_rows.cpp` | [`free/test_level_rows.md`](free/test_level_rows.md) |
+| `free/test_target_leaves.cpp` | [`free/test_target_leaves.md`](free/test_target_leaves.md) |
+| `test_box_merger_choice.cpp` | [`test_box_merger_choice.md`](test_box_merger_choice.md) |
+| `test_ground_truth.cpp` | [`test_ground_truth.md`](test_ground_truth.md) |
+| `test_weighted_box_fusion.cpp` | [`test_weighted_box_fusion.md`](test_weighted_box_fusion.md) |

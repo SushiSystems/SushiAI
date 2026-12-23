@@ -93,18 +93,23 @@ namespace SushiAI
             };
 
             /** @brief Sums the squared entries of every slot, split into box and non-box. */
-            EntrySums sum_entries(const std::vector<float>& values, std::size_t entries) noexcept
+            EntrySums sum_entries(const std::vector<float>& values, std::size_t entries,
+                                  SushiRuntime::span<const float> weights) noexcept
             {
                 EntrySums sums;
+                const std::size_t width =
+                    weights.empty() ? values.size() : values.size() / weights.size();
                 for (std::size_t first = 0; first < values.size(); first += entries)
                 {
+                    const double weight =
+                        weights.empty() ? 1.0 : static_cast<double>(weights[first / width]);
                     for (std::size_t index = 0; index < entries; ++index)
                     {
                         const double value = static_cast<double>(values[first + index]);
                         if (index < K_BOX_ENTRIES)
-                            sums.box += value * value;
+                            sums.box += weight * value * value;
                         else
-                            sums.non_box += value * value;
+                            sums.non_box += weight * value * value;
                     }
                 }
                 return sums;
@@ -114,7 +119,8 @@ namespace SushiAI
 
         HeadCost measure_head_cost(const HeadDelta& delta, const HeadShape& shape,
                                    const HeadOptions& options,
-                                   const HeadTrainingOptions& training) noexcept
+                                   const HeadTrainingOptions& training,
+                                   SushiRuntime::span<const float> weights) noexcept
         {
             SA_FATAL_IF(shape.batch < 1 || shape.height < 1 || shape.width < 1,
                         "measure_head_cost needs a positive batch and grid; got batch {}, "
@@ -143,7 +149,10 @@ namespace SushiAI
             SA_FATAL_IF(stored == nullptr, "no stored cost is defined for box loss {}",
                         static_cast<int>(training.box_loss));
 
-            const EntrySums sums = sum_entries(delta.delta, entries);
+            SA_FATAL_IF(!weights.empty() && delta.delta.size() % weights.size() != 0,
+                        "a delta of {} values does not split into {} images", delta.delta.size(),
+                        weights.size());
+            const EntrySums sums = sum_entries(delta.delta, entries, weights);
             const double batch = static_cast<double>(shape.batch);
 
             HeadCost cost;

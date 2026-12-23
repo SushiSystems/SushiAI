@@ -208,6 +208,12 @@ namespace SushiAI
                 return slot_index(plan, record) * plan.entries;
             }
 
+            /** @brief Returns the weight of @p image, 1 when @p input states none. */
+            double image_weight(const ShapeRatioDeltaInput& input, std::size_t image) noexcept
+            {
+                return input.weights.empty() ? 1.0 : static_cast<double>(input.weights[image]);
+            }
+
             /** @brief Returns the size `[B, H, W, A]` of the level's objectness targets. */
             std::size_t count_slots(const LevelPlan& plan) noexcept
             {
@@ -278,6 +284,11 @@ namespace SushiAI
                        "the shape-ratio delta needs a head of at least one image and one cell; "
                        "got {} by {} by {}",
                        input.shape.batch, input.shape.height, input.shape.width);
+            SA_FAIL_IF(!input.weights.empty() &&
+                           input.weights.size() !=
+                               static_cast<std::size_t>(input.shape.batch),
+                       StatusCode::InvalidDescription, "{} image weights were given for a "
+                       "batch of {}", input.weights.size(), input.shape.batch);
             SA_FAIL_IF(input.network.height < 1 || input.network.width < 1,
                        StatusCode::InvalidDescription,
                        "the shape-ratio delta needs a positive input size; got {} by {}",
@@ -355,10 +366,12 @@ namespace SushiAI
 
             ShapeRatioLoss loss;
             const std::size_t slots = count_slots(plan);
+            const std::size_t image_slots = slots / static_cast<std::size_t>(plan.batch);
             for (std::size_t slot = 0; slot < slots; ++slot)
             {
                 const float logit = input.head[slot * plan.entries + K_OBJECTNESS_ENTRY];
-                loss.objectness += cross_entropy(logit, targets[slot]);
+                loss.objectness += image_weight(input, slot / image_slots) *
+                                   cross_entropy(logit, targets[slot]);
             }
             loss.objectness /= static_cast<double>(slots);
 
@@ -368,7 +381,9 @@ namespace SushiAI
                 const float* slot = input.head.data() + slot_offset(plan, record);
                 const DecodedBox decoded =
                     decode(slot, plan, plan.anchors[static_cast<std::size_t>(record.slot)]);
-                loss.box += 1.0 - measure_complete_iou(decoded.box, truth_of(record));
+                const double weight =
+                    image_weight(input, static_cast<std::size_t>(record.image));
+                loss.box += weight * (1.0 - measure_complete_iou(decoded.box, truth_of(record)));
 
                 if (plan.classes < 2)
                     continue;
@@ -376,7 +391,8 @@ namespace SushiAI
                 {
                     const double wanted =
                         index == static_cast<std::size_t>(record.label) ? 1.0 : 0.0;
-                    loss.classes += cross_entropy(slot[K_FIRST_CLASS_ENTRY + index], wanted);
+                    loss.classes +=
+                        weight * cross_entropy(slot[K_FIRST_CLASS_ENTRY + index], wanted);
                 }
             }
             if (count > 0)
@@ -411,11 +427,13 @@ namespace SushiAI
             // The delta is -B times d(loss); the loss already carries a factor of B.
             const double object_scale =
                 -batch * batch * factors.objectness / static_cast<double>(slots);
+            const std::size_t image_slots = slots / static_cast<std::size_t>(plan.batch);
             for (std::size_t slot = 0; slot < slots; ++slot)
             {
                 const std::size_t at = slot * plan.entries + K_OBJECTNESS_ENTRY;
                 const double gap = logistic(input.head[at]) - static_cast<double>(targets[slot]);
-                written.delta[at] = static_cast<float>(object_scale * gap);
+                const double weight = image_weight(input, slot / image_slots);
+                written.delta[at] = static_cast<float>(object_scale * weight * gap);
             }
 
             const double count_value = static_cast<double>(count);
@@ -442,9 +460,11 @@ namespace SushiAI
                     SushiRuntime::span<const float>(truth.data(), truth.size()),
                     BoxGradient::FixedTradeOff,
                     SushiRuntime::span<float>(gradient.data(), gradient.size()));
+                const double weight =
+                    image_weight(input, static_cast<std::size_t>(record.image));
                 for (std::size_t entry = 0; entry < K_BOX_VALUES; ++entry)
                 {
-                    delta[entry] += static_cast<float>(box_scale * gradient[entry] *
+                    delta[entry] += static_cast<float>(box_scale * weight * gradient[entry] *
                                                        decoded.slope[entry]);
                 }
 
@@ -453,7 +473,8 @@ namespace SushiAI
                     const double wanted =
                         index == static_cast<std::size_t>(record.label) ? 1.0 : 0.0;
                     const double gap = logistic(slot[K_FIRST_CLASS_ENTRY + index]) - wanted;
-                    delta[K_FIRST_CLASS_ENTRY + index] += static_cast<float>(class_scale * gap);
+                    delta[K_FIRST_CLASS_ENTRY + index] +=
+                        static_cast<float>(class_scale * weight * gap);
                 }
 
                 const std::size_t index = slot_index(plan, record);

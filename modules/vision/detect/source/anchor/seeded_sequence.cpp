@@ -28,20 +28,12 @@
  */
 
 #include <SushiAI/vision/detect/anchor/seeded_sequence.hpp>
+#include <SushiAI/hash/splitmix64.hpp>
 
 namespace SushiAI::Vision::Detect::Anchor::Detail
 {
     namespace
     {
-        /** @brief Holds the step the counter advances by between two numbers. */
-        constexpr std::uint64_t K_COUNTER_STEP = 0x9E3779B97F4A7C15ull;
-
-        /** @brief Holds the multiplier of the first mixing round. */
-        constexpr std::uint64_t K_FIRST_MULTIPLIER = 0xBF58476D1CE4E5B9ull;
-
-        /** @brief Holds the multiplier of the second mixing round. */
-        constexpr std::uint64_t K_SECOND_MULTIPLIER = 0x94D049BB133111EBull;
-
         /** @brief Holds 2^-53, the spacing of the doubles next_unit returns. */
         constexpr double K_UNIT_SPACING = 1.0 / 9007199254740992.0;
     } // namespace
@@ -53,12 +45,8 @@ namespace SushiAI::Vision::Detect::Anchor::Detail
 
     std::uint64_t SeededSequence::next() noexcept
     {
-        state_ += K_COUNTER_STEP;
-
-        std::uint64_t mixed = state_;
-        mixed = (mixed ^ (mixed >> 30)) * K_FIRST_MULTIPLIER;
-        mixed = (mixed ^ (mixed >> 27)) * K_SECOND_MULTIPLIER;
-        return mixed ^ (mixed >> 31);
+        state_ += Hash::K_SPLITMIX64_INCREMENT;
+        return Hash::splitmix64_mix(state_);
     }
 
     double SeededSequence::next_unit() noexcept

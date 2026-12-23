@@ -107,6 +107,7 @@ namespace
         options.box_gain = 0.07f;
         options.class_gain = 0.3f;
         options.objectness_gain = 0.7f;
+        options.sample_weight = true;
         return options;
     }
 
@@ -144,6 +145,7 @@ namespace
         EXPECT_TRUE(same_bits(found.class_gain, wanted.class_gain)) << found.class_gain;
         EXPECT_TRUE(same_bits(found.objectness_gain, wanted.objectness_gain))
             << found.objectness_gain;
+        EXPECT_EQ(found.sample_weight, wanted.sample_weight);
     }
 
     /** @brief Expects @p options to survive the writer, JSON text, the parser and the reader. */
@@ -301,7 +303,7 @@ TEST(Small_DetectAnchorTrainingSection, WritesEveryKeyInOrder)
                                         "box_loss", "box_gradient", "objectness_target",
                                         "box_weight", "object_weight", "max_delta",
                                         "class_gate", "box_gain", "class_gain",
-                                        "objectness_gain"}));
+                                        "objectness_gain", "sample_weight"}));
 }
 
 /** @brief Tests that the writer states a float as its shortest decimal. */
@@ -490,4 +492,13 @@ TEST(Small_DetectAnchorTrainingSection, WriterRefusesTheValuesTheOptionsCheckRef
     lossless.box_loss = static_cast<BoxLoss>(7);
     SA_EXPECT_FAILURE(write_head_training_section(lossless), StatusCode::InvalidDescription,
                       "objective", "BoxLoss", "7");
+}
+
+/** @brief Tests that a section that weighs nothing does not state the key. */
+TEST(Small_DetectAnchorTrainingSection, TheWriterLeavesAnUnsetSampleWeightOut)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const Value section,
+                            write_head_training_section(HeadTrainingOptions{}));
+
+    EXPECT_FALSE(section.has("sample_weight"));
 }

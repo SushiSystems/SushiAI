@@ -33,7 +33,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/vision/detect/free/anchors.hpp>

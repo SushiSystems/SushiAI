@@ -285,6 +285,16 @@ namespace SushiAI
                  [](const HeadTrainingOptions& options, std::string_view) -> Result<Value>
                  {
                      return number_value(options.objectness_gain);
+                 }},
+                {"sample_weight",
+                 [](const Value& member, std::string_view where, HeadTrainingOptions& options)
+                 {
+                     SA_TRY_ASSIGN(options.sample_weight, member.as_bool(where));
+                     return Status();
+                 },
+                 [](const HeadTrainingOptions& options, std::string_view) -> Result<Value>
+                 {
+                     return options.sample_weight ? Value::boolean(true) : Value();
                  }}};
 
             /** @brief Returns "type" and the key of every field, in the order a section lists. */
@@ -341,6 +351,8 @@ namespace SushiAI
             for (const SectionField& field : K_FIELDS)
             {
                 SA_TRY_ASSIGN(Value value, field.write(options, field.key));
+                if (value.is_null())
+                    continue;
                 keys.emplace_back(field.key);
                 values.push_back(std::move(value));
             }

@@ -73,17 +73,6 @@ namespace SushiAI
                     names[index] = K_RULE_NAMES[index].name;
                 return Config::list_quoted(Config::KeySpan(names.data(), names.size()));
             }
-
-            /** @brief Reads the optional float @p key of @p reader into @p value. */
-            Status read_optional_float(const Config::SectionReader& reader, std::string_view key,
-                                       float& value)
-            {
-                if (!reader.has(key))
-                    return Status();
-                SA_TRY_ASSIGN(const Value* const member, reader.find(key));
-                SA_TRY_ASSIGN(value, Config::read_float32(*member, reader.member(key)));
-                return Status();
-            }
         } // namespace
 
         Result<AssignmentChoice> read_assignment_section(const Config::Value* section,
@@ -118,8 +107,8 @@ namespace SushiAI
                 return Result<AssignmentChoice>(choice);
             }
 
-            SA_TRY(read_optional_float(reader, "ratio_limit", choice.shape_ratio.ratio_limit));
-            SA_TRY(read_optional_float(reader, "neighbour_offset",
+            SA_TRY(reader.read_optional("ratio_limit", choice.shape_ratio.ratio_limit));
+            SA_TRY(reader.read_optional("neighbour_offset",
                                        choice.shape_ratio.neighbour_offset));
             SA_TRY(validate_shape_ratio_options(choice.shape_ratio));
             return Result<AssignmentChoice>(choice);

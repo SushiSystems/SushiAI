@@ -40,6 +40,7 @@ namespace
     using SushiAI::StatusCode;
     using SushiAI::Vision::Detect::GroundTruthBatch;
     using SushiAI::Vision::Detect::pad_ground_truth;
+    using SushiAI::Vision::Detect::scale_boxes;
 
     /**
      * @brief Pads a batch of two images with three rows in the first, then pads one image of one
@@ -139,4 +140,16 @@ TEST(Small_DetectGroundTruth, RefusesARowThatNamesANegativeImage)
 
     SA_EXPECT_FAILURE(pad_ground_truth({images, classes, boxes}, 2, 32.0f, 32.0f, padded),
                       StatusCode::InvalidDescription, "image -1", "batch of 2");
+}
+
+/** @brief Tests that the x values of a box scale with the width and the y values with the height. */
+TEST(Small_DetectGroundTruth, ScalesTheCornersOfEveryBoxByEachAxis)
+{
+    GroundTruthBatch truth;
+    truth.boxes = {1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f, 7.0f, 8.0f};
+
+    scale_boxes(truth, 2.0f, 0.5f);
+
+    EXPECT_EQ(truth.boxes,
+              (std::vector<float>{2.0f, 1.0f, 6.0f, 2.0f, 10.0f, 3.0f, 14.0f, 4.0f}));
 }

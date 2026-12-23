@@ -59,6 +59,7 @@ namespace
     using SushiAI::Vision::Detect::Anchor::BoxLoss;
     using SushiAI::Vision::Detect::Anchor::compute_head_delta;
     using SushiAI::Vision::Detect::Anchor::HeadDelta;
+    using SushiAI::Vision::Detect::Anchor::weigh_head_delta;
     using SushiAI::Vision::Detect::Anchor::HeadOptions;
     using SushiAI::Vision::Detect::Anchor::HeadShape;
     using SushiAI::Vision::Detect::Anchor::HeadTrainingOptions;
@@ -1418,3 +1419,14 @@ TEST_P(Small_DetectAnchorDeltaDumped, TheCompatibleFormReproducesTheDumpedDeltas
 
 INSTANTIATE_TEST_SUITE_P(Rows, Small_DetectAnchorDeltaDumped, ::testing::Values(0, 1, 2),
                          dumped_cell_name);
+
+TEST(Small_DetectAnchorDelta, AnImageWeightScalesTheValuesOfItsImage)
+{
+    HeadDelta delta;
+    delta.delta = {1.0f, 2.0f, 3.0f, 4.0f};
+    const std::array<float, 2> weights = {2.0f, 0.5f};
+
+    weigh_head_delta(delta, SushiRuntime::span<const float>(weights.data(), weights.size()));
+
+    EXPECT_EQ(delta.delta, (std::vector<float>{2.0f, 4.0f, 1.5f, 2.0f}));
+}

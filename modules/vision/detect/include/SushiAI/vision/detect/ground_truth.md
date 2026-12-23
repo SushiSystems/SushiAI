@@ -32,3 +32,9 @@ Rows of one image keep their order. The reference computes a row's slot as its i
 image's first index, which assumes rows grouped by image; this port counts per image, which gives
 the same slots for grouped rows and stays defined for ungrouped ones. Labels are `int64` here and
 float in the reference.
+
+## scale_boxes
+
+Multiplies every x of every box by the width factor and every y by the height factor, which are
+the factors an input was resized by. Pixel corners scale with the image, so a padding row stays
+zero and the valid flags keep.

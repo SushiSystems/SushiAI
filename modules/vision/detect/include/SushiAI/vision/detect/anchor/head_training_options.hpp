@@ -72,6 +72,8 @@ namespace SushiAI
             float class_gain = 0.5f;
             /// @brief Holds the base gain of the objectness mean under the shape-ratio loss.
             float objectness_gain = 1.0f;
+            /// @brief Holds whether each image's terms are scaled by its 'sample_weight'.
+            bool sample_weight = false;
         };
 
         /**

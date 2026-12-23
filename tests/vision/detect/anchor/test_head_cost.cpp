@@ -28,6 +28,7 @@
  * @author Mustafa Garip
  */
 
+#include <array>
 #include <cstdint>
 #include <vector>
 #include <gtest/gtest.h>
@@ -194,4 +195,24 @@ TEST(Small_DetectAnchorCost, ZeroDeltaReportsZeroCost)
     EXPECT_NEAR(cost.box, 0.0, K_TOLERANCE);
     EXPECT_NEAR(cost.non_box, 0.0, K_TOLERANCE);
     EXPECT_NEAR(cost.stored, 0.0, K_TOLERANCE);
+}
+
+/**
+ * @brief Tests that each image's squares are scaled by its weight before they are summed.
+ *
+ * Image 0 holds 5 box and 25 non-box; weights 2 and 0 give a total of 2 * 30 / 2 = 30.
+ */
+TEST(Small_DetectAnchorCost, AnImageWeightScalesTheSquaresOfItsImage)
+{
+    const std::array<float, 2> weights = {2.0f, 0.0f};
+    HeadTrainingOptions training;
+    training.box_loss = BoxLoss::SquaredError;
+
+    const HeadCost cost = measure_head_cost(
+        known_head(0, 0.0), known_shape(), known_options(), training,
+        SushiRuntime::span<const float>(weights.data(), weights.size()));
+
+    EXPECT_NEAR(cost.total, 30.0, K_TOLERANCE);
+    EXPECT_NEAR(cost.non_box, 25.0, K_TOLERANCE);
+    EXPECT_NEAR(cost.box, 5.0, K_TOLERANCE);
 }

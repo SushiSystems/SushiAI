@@ -14,8 +14,8 @@ with the shape written in its comment. Nothing here reaches an engine, SYCL or `
 so every unit is tested without a device.
 
 The module depends on `failure` (`Status`, `Result`, `SA_FAIL_IF`, `SA_FATAL_IF`) and on `config`
-(`Config::Value`, which `anchor/anchor_task.hpp` reads and writes). Nothing depends on
-it yet. It adds no IR operation, so nothing in it waits for a lowering. The requirements are sections 2, 4 and 7 of
+(`Config::Value`, which `anchor/anchor_task.hpp` reads and writes), and privately on `hash`, for the
+splitmix64 sequence of `anchor/seeded_sequence.hpp`. It adds no IR operation, so nothing in it waits for a lowering. The requirements are sections 2, 4 and 7 of
 `docs/agent/2026_10_07_YOLO26/SPEC.md`; the rulings that put label assignment on the host and ask
 for both validation heads are in `docs/design/PROGRAMME/README.md`.
 
@@ -35,7 +35,7 @@ operation order; the build compiles with `-ffp-contract=off`, so no multiply and
 | `iou_gradient.hpp` | `K_ASPECT_TRADE_OFF_EPS`, `BoxGradient`, `complete_iou_gradient` |
 | `top_k.hpp` | `select_top_k` |
 | `float_order.hpp` | `first_non_finite`, `ranks_above` |
-| `ground_truth.hpp` | `GroundTruthRows`, `GroundTruthBatch`, `pad_ground_truth` |
+| `ground_truth.hpp` | `GroundTruthRows`, `GroundTruthBatch`, `pad_ground_truth`, `scale_boxes` |
 | `free/assigner_config.hpp` | `AssignerConfig` and the two branch presets |
 | `free/assignment.hpp` | `Assignment` |
 | `free/assigner.hpp` | `AssignerInputs`, `TaskAlignedAssigner` |
@@ -49,6 +49,9 @@ operation order; the build compiles with `-ffp-contract=off`, so no multiply and
 | `detections_topk.hpp` | `count_top_detections`, `select_top_detections`, `keep_confident_detections` |
 | `suppression_criterion.hpp` | `K_DEFAULT_DISTANCE_EXPONENT`, `SuppressionCriterion`, `measure_suppression` |
 | `detections_nms.hpp` | `LabelMode`, `ClassMode`, `NMSConfig`, `suppress_overlaps`, `select_nms_detections` |
+| `weighted_box_fusion.hpp` | `WeightedBoxFusionOptions`, `fuse_weighted_boxes` |
+| `box_merger.hpp` | `BoxMerger` |
+| `box_merger_choice.hpp` | `make_fusion_box_merger`, `make_suppression_box_merger` |
 | `suppression_section.hpp` | `SuppressionKeys`, `SuppressionSection`, `read_suppression_section`, `write_suppression_section` |
 | `average_precision.hpp` | `K_IOU_THRESHOLDS`, `ClassMetrics`, `MetricsSummary`, `match_detections`, `integrate_precision`, `AveragePrecision` |
 | `batch_average_precision.hpp` | `add_batch` |
@@ -240,6 +243,21 @@ neither depends on the other.
 ## detections_nms.hpp
 
 [`include/SushiAI/vision/detect/detections_nms.md`](include/SushiAI/vision/detect/detections_nms.md) describes it.
+
+## weighted_box_fusion.hpp
+
+`fuse_weighted_boxes` merges the `[n, 6]` rows of several views of one image (Solovyev et al.,
+2021). Rows are visited by falling score, ties in view order. A row joins the cluster of its class
+whose box it overlaps most, above `iou_threshold` (0.55); otherwise it starts a cluster. A
+cluster's box is the score-weighted mean of its rows and its score their mean times
+`min(rows, views) / views`, so a box that only some views report loses score. With one view there
+is nothing to fuse: every row above `score_threshold` is returned, by score.
+
+## box_merger.hpp and box_merger_choice.hpp
+
+`BoxMerger` is what test-time augmentation merges views with. `make_fusion_box_merger` runs
+`fuse_weighted_boxes`; `make_suppression_box_merger` pools the views and runs `suppress_overlaps`
+within each class.
 
 ## average_precision.hpp
 

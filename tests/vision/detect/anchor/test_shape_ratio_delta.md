@@ -50,3 +50,11 @@ An activated head fails with `InvalidDescription` and "logits"; a logit head who
 "outside head 1".
 
 Every other case gives its heads the size form `SquaredSigmoid`.
+
+### AnImageWeightScalesTheLossAndTheDeltaOfItsImage
+
+On the hand level an image weight of 0.5 halves every delta value and the total loss.
+
+### AWeightCountThatIsNotTheBatchIsRefused
+
+Two weights for a batch of one fail with `InvalidDescription`, naming the image weights.

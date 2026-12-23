@@ -24,6 +24,7 @@ and the two thresholds are stated beside the others, not under a `thresholds` ob
 | `box_gain` | A finite number, 0 or more | `box_gain` |
 | `class_gain` | A finite number, 0 or more | `class_gain` |
 | `objectness_gain` | A finite number, 0 or more | `objectness_gain` |
+| `sample_weight` | A boolean; a writer leaves `false` out | `sample_weight` |
 
 ```json
 "objective": {
