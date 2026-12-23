@@ -1,5 +1,5 @@
 /**************************************************************************/
-/* test_vision_c.cpp                                                      */
+/* compile_view_scorer.cpp                                                */
 /**************************************************************************/
 /*                          This file is part of:                         */
 /*                                 SushiAI                                */
@@ -22,50 +22,20 @@
 /**************************************************************************/
 
 /**
- * @file test_vision_c.cpp
- * @brief Unit tests for the SushiAI::vision_c C ABI handshake and argument checks.
+ * @file compile_view_scorer.cpp
+ * @brief Checks at compile time that the view scorer is an interface.
  * @author Mustafa Garip
  */
 
-#include <cstring>
+#include <type_traits>
 
-#include <gtest/gtest.h>
+#include <SushiAI/vision/inference/view_scorer.hpp>
 
-#include <SushiAI/c_api/vision_c.h>
+using SushiAI::Vision::Inference::ViewScorer;
 
-TEST(Small_VisionC, ReportsMatchingAbiVersionAndDefaults)
+namespace
 {
-    EXPECT_EQ(sushiai_abi_version(), SUSHIAI_VISION_ABI_VERSION);
-
-    const sushiai_detector_options_t options = sushiai_detector_options_default();
-    EXPECT_LT(options.score_threshold, 0.0f);
-    EXPECT_LT(options.suppression_threshold, 0.0f);
-    EXPECT_EQ(options.class_agnostic_nms, -1);
-    EXPECT_EQ(options.max_detections, 0);
-}
-
-TEST(Small_VisionC, RejectsNullArgumentsWithDiagnostics)
-{
-    EXPECT_EQ(sushiai_runtime_create(SUSHIAI_DEVICE_AUTO, nullptr),
-              SUSHIAI_VISION_INVALID_ARGUMENT);
-    EXPECT_GT(std::strlen(sushiai_vision_last_error()), 0u);
-
-    sushiai_detector_t detector = nullptr;
-    EXPECT_EQ(sushiai_detector_create(nullptr, "model.json", "weights.sushi", nullptr, &detector),
-              SUSHIAI_VISION_INVALID_ARGUMENT);
-    EXPECT_EQ(detector, nullptr);
-
-    size_t count = 7;
-    EXPECT_EQ(sushiai_detector_detect(nullptr, nullptr, nullptr, 0, &count),
-              SUSHIAI_VISION_INVALID_ARGUMENT);
-    EXPECT_EQ(count, 0u);
-
-    sushiai_detector_destroy(nullptr);
-    sushiai_runtime_destroy(nullptr);
-}
-
-int main(int argc, char** argv)
-{
-    ::testing::InitGoogleTest(&argc, argv);
-    return RUN_ALL_TESTS();
-}
+    static_assert(std::is_abstract_v<ViewScorer>, "the view scorer is implemented by its kinds");
+    static_assert(std::has_virtual_destructor_v<ViewScorer>,
+                  "the view scorer is destroyed through the interface");
+} // namespace

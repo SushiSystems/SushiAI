@@ -14,6 +14,11 @@ sushiai_add_module(NAME inference TIER vision
         source/free_detection_decoder.cpp
         source/host_readback.cpp
         source/image_preprocessor.cpp
+        source/step_image_runner.cpp
+        source/step_views.cpp
+        source/test_time_augmentation.cpp
+        source/tta_config.cpp
+        source/view_transform.cpp
         source/yolox_detection_decoder.cpp
     PUBLIC_DEPENDS
         config

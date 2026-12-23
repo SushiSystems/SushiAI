@@ -33,12 +33,9 @@
 #include <string>
 #include <utility>
 
-#include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiRuntime/core/span.hpp>
 
-#include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/dtype/dtype.hpp>
-#include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/io/checkpoint.hpp>
 #include <SushiAI/nn/layer_registry.hpp>
 #include <SushiAI/nn/model_graph.hpp>
@@ -46,28 +43,21 @@
 #include <SushiAI/profile/profile.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/shape/shape.hpp>
-#include <SushiAI/train/evaluation_step.hpp>
 #include <SushiAI/train/steps.hpp>
 #include <SushiAI/vision/inference/host_readback.hpp>
 #include <SushiAI/vision/inference/image_preprocessor.hpp>
 #include <SushiAI/vision/registration/registration.hpp>
+
+#include "step_image_runner.hpp"
 
 namespace SushiAI::Vision::Inference
 {
     /** @brief Owns the model graph, weights, compiled step, preprocessor and decoder. */
     struct DetectionSession::Impl
     {
-        explicit Impl(ExecutionBackend& backend) : pool(backend.engine())
-        {
-
-        }
-
         std::optional<NN::ModelGraph> graph;
-        std::optional<Train::TracedStep> traced;
         std::optional<NN::ModelState> state;
-        Graph::TensorPool pool;
-        std::unique_ptr<Train::EvaluationStep> step;
-        SushiBLAS::Tensor host_input{};
+        std::unique_ptr<Detail::StepImageRunner> runner;
         std::optional<ImagePreprocessor> preprocessor;
         HostReadback readback;
         std::unique_ptr<DetectionDecoder> decoder;
@@ -113,9 +103,9 @@ namespace SushiAI::Vision::Inference
         SA_TRY_ASSIGN(std::unique_ptr<DetectionDecoder> decoder, decoders.create(task_type));
 
         SA_TRY_ASSIGN(std::unique_ptr<Impl> impl,
-                      Detail::guard_value(Detail::SeamPhase::Allocate, [&]()
+                      SushiAI::Detail::guard_value(SushiAI::Detail::SeamPhase::Allocate, [&]()
                       {
-                          return std::make_unique<Impl>(backend);
+                          return std::make_unique<Impl>();
                       }));
 
         SA_TRY_ASSIGN(NN::ModelGraph model_graph, NN::build_model(nodes, model_spec));
@@ -125,9 +115,8 @@ namespace SushiAI::Vision::Inference
         Train::GraphOptions graph_options;
         graph_options.dtype = model_spec.input_dtype;
         graph_options.fold_batch_norms = true;
-        SA_TRY_ASSIGN(Train::TracedStep traced,
-                      Train::build_evaluation_graph(*impl->graph, batch_shape, graph_options));
-        impl->traced.emplace(std::move(traced));
+        SA_TRY_ASSIGN(impl->runner, Detail::StepImageRunner::trace(backend, *impl->graph,
+                                                                   batch_shape, graph_options));
 
         SA_TRY_ASSIGN(NN::ModelState state, NN::ModelState::create(backend.engine(), *impl->graph));
         impl->state.emplace(std::move(state));
@@ -137,24 +126,19 @@ namespace SushiAI::Vision::Inference
             SA_TRY(IO::load_checkpoint(weights_path, *impl->state));
         }
 
-        SA_TRY(NN::apply_norm_folds(*impl->state, impl->traced->folds.folds()));
+        SA_TRY(impl->runner->apply_folds(*impl->state));
+        SA_TRY(impl->runner->compile(*impl->state));
 
-        SA_TRY_ASSIGN(impl->step, Train::EvaluationStep::make(backend, *impl->traced, *impl->state,
-                                                              impl->pool));
-        SA_TRY_ASSIGN(impl->host_input,
-                      allocate_tensor(backend.engine(), batch_shape, model_spec.input_dtype,
-                                      TensorAccess::Host));
-
-        const std::vector<NN::ModelOutputs::Entry>& published = impl->traced->outputs.all();
+        const std::vector<NN::ModelOutputs::Entry>& published = impl->runner->outputs();
         SA_TRY(decoder->bind(model_spec,
                              SushiRuntime::span<const NN::ModelOutputs::Entry>(published.data(),
                                                                                published.size()),
-                             *impl->step, 1, impl->readback));
+                             impl->runner->step(), 1, impl->readback));
 
         impl->preprocessor.emplace(std::move(preprocessor));
         impl->decoder = std::move(decoder);
 
-        return Detail::guard_value(Detail::SeamPhase::Allocate, [&]()
+        return SushiAI::Detail::guard_value(SushiAI::Detail::SeamPhase::Allocate, [&]()
         {
             return std::unique_ptr<DetectionSession>(new DetectionSession(std::move(impl)));
         });
@@ -166,13 +150,11 @@ namespace SushiAI::Vision::Inference
         Imaging::FitTransform transform;
         {
             SA_ZONE("host", "preprocess");
-            SushiRuntime::span<float> host_span(
-                impl_->host_input.data_as<float>(),
-                static_cast<std::size_t>(impl_->host_input.num_elements));
-            SA_TRY_ASSIGN(transform, impl_->preprocessor->preprocess(frame, host_span));
+            SA_TRY_ASSIGN(transform,
+                          impl_->preprocessor->preprocess(frame, impl_->runner->input()));
         }
 
-        SA_TRY(impl_->step->run(impl_->host_input));
+        SA_TRY(impl_->runner->run());
 
         {
             SA_ZONE("copy", "output");
@@ -198,7 +180,7 @@ namespace SushiAI::Vision::Inference
 
     std::size_t DetectionSession::compile_count() const noexcept
     {
-        return impl_->step->step().compile_count();
+        return impl_->runner->step().step().compile_count();
     }
 
     Imaging::ImageSize DetectionSession::input_size() const noexcept

@@ -6,6 +6,7 @@
 - 2026-12-23 — layers: Moved each `NN::make_*` layer factory to its layer's header, which a caller now includes, a breaking change (`modules/layers/nn/include/SushiAI/nn/layer_registry.hpp`).
 - 2026-12-23 — core: Read factory keys through `SectionReader`, so an unknown or absent key is refused in one wording (`modules/core/config/include/SushiAI/config/section_reader.hpp`).
 - 2026-12-23 — train: Added `Train::can_share_update`, which multi-scale training asks in place of testing for SAM (`modules/layers/train/include/SushiAI/train/batch_step_factory.hpp`).
+- 2026-12-23 — vision: Added weighted box fusion and test-time augmentation, which `sushiai inference --tta` runs for classifiers and detectors (`modules/vision/inference/include/SushiAI/vision/inference/test_time_augmentation.hpp`).
 - 2026-12-23 — vision: Added the `focal_tversky` segmentation objective, which shares the leaves of `dice` (`modules/vision/training/include/SushiAI/vision/training/focal_tversky_objective.hpp`).
 - 2026-12-23 — vision: Added `class_loss` (`varifocal`, `mal`) to the anchor-free objective, which `FreeObjective::make` now takes, a breaking change (`modules/vision/training/include/SushiAI/vision/training/free_class_loss.hpp`).
 - 2026-12-23 — vision: Added the ViT and ConvNeXt blocks and the `vit_tiny` and `convnext_tiny` model files (`modules/vision/blocks/include/SushiAI/vision/blocks/vit_block.hpp`).

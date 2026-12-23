@@ -9,6 +9,12 @@ sushiai_add_test_program(OWNER vision/inference
     SOURCES
         compile_detection_decoder.cpp
         compile_frame_view.cpp
+        compile_view_detector.cpp
+        compile_view_scorer.cpp
+        test_step_views.cpp
+        test_test_time_augmentation.cpp
+        test_tta_config.cpp
+        test_view_transform.cpp
         test_anchor_detection_decoder.cpp
         test_detection.cpp
         test_detection_decoder_registry.cpp
@@ -18,4 +24,6 @@ sushiai_add_test_program(OWNER vision/inference
         test_image_preprocessor.cpp
         test_yolox_detection_decoder.cpp
     DEPENDS
-        failure_expectations)
+        failure_expectations
+        engine_fixture
+        scratch_files)
