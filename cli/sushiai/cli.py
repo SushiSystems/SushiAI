@@ -10,15 +10,12 @@ layer in ``sushiai.services``.
 
 from __future__ import annotations
 
-from importlib.util import find_spec
 from typing import Optional
 
 import typer
 from sushicore.clean_command import register_clean_command
-from sushicore.command_surface import K_RECORDS_PANEL
+from sushicore.command_surface import register_records_commands
 from sushicore.diag_commands import register_diagnostic_commands
-from sushicore.backlog import register_backlog_commands
-from sushicore.design import register_design_commands
 from sushicore.docs_bundle import ApiSource, register_docs_commands
 from sushicore.entry import run as run_entry
 from sushicore.provision.commands import ModuleProvision, register_provision_commands
@@ -284,35 +281,13 @@ register_docs_commands(
     group_cls=_help_group,
 )
 
-register_backlog_commands(
+register_records_commands(
     app,
     program=PROFILE.program,
-    panel=K_RECORDS_PANEL,
     project_root=find_project_root,
     report=lambda line: _toolbox().console.success(line),
     group_cls=_help_group,
 )
-
-register_design_commands(
-    app,
-    program=PROFILE.program,
-    panel=K_RECORDS_PANEL,
-    project_root=find_project_root,
-    report=lambda line: _toolbox().console.success(line),
-    group_cls=_help_group,
-)
-
-if find_spec("sushicore.map") is not None:
-    from sushicore.map import register_map_command
-
-    register_map_command(
-        app,
-        program=PROFILE.program,
-        panel=K_RECORDS_PANEL,
-        project_root=find_project_root,
-        report=lambda line: _toolbox().console.success(line),
-        group_cls=_help_group,
-    )
 
 K_ALIASES.command(app, "doxygen", _docs_alias, "sa doxygen")
 
