@@ -59,6 +59,9 @@ namespace SushiAI
             using NN::Detail::read_positive_int;
             using NN::Detail::read_positive_int_or;
             using NN::Detail::read_bool_or;
+            using NN::Detail::read_count_or;
+            using NN::Detail::read_real_or;
+            using NN::Detail::read_name_or;
             using NN::Detail::read_norm_options;
             using NN::Detail::wrap_block;
         } // namespace Detail

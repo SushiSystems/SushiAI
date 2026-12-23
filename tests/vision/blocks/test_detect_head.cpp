@@ -1001,7 +1001,7 @@ TEST(Small_BlockDetectHead, TheFactoryRefusesAnEnd2EndFlagThatIsText)
     const Config::Value text_flag = attributes_of(R"({"classes": 80, "end2end": "yes"})");
 
     SA_EXPECT_FAILURE(Vision::Blocks::make_detect_node(span_of(levels), text_flag, K_CONTEXT),
-                      StatusCode::InvalidDescription, "'end2end'", "true or false");
+                      StatusCode::InvalidDescription, "'end2end'", "must be a boolean");
 }
 
 /** @brief Tests that the factory refuses a class_branch that names no style, or is a number. */

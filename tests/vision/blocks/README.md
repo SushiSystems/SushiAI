@@ -26,3 +26,13 @@ Each test file has a page beside it that says what its cases pin.
 | `test_psa_block.cpp` | [`test_psa_block.md`](test_psa_block.md) |
 | `test_segment_head.cpp` | [`test_segment_head.md`](test_segment_head.md) |
 | `test_sppf.cpp` | [`test_sppf.md`](test_sppf.md) |
+| `test_convnext_block.cpp` | [`test_convnext_block.md`](test_convnext_block.md) |
+| `test_global_response_norm.cpp` | [`test_global_response_norm.md`](test_global_response_norm.md) |
+| `test_patch_embed.cpp` | [`test_patch_embed.md`](test_patch_embed.md) |
+| `test_rotary_embedding_2d.cpp` | [`test_rotary_embedding_2d.md`](test_rotary_embedding_2d.md) |
+| `test_squeeze_excite.cpp` | [`test_squeeze_excite.md`](test_squeeze_excite.md) |
+| `test_token_attention.cpp` | [`test_token_attention.md`](test_token_attention.md) |
+| `test_token_feed_forward.cpp` | [`test_token_feed_forward.md`](test_token_feed_forward.md) |
+| `test_token_norm.cpp` | [`test_token_norm.md`](test_token_norm.md) |
+| `test_token_pool.cpp` | [`test_token_pool.md`](test_token_pool.md) |
+| `test_vit_block.cpp` | [`test_vit_block.md`](test_vit_block.md) |

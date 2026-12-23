@@ -356,7 +356,7 @@ TEST(Small_BlockBottleneck, TheFactoryRefusesANonBooleanShortcut)
 
     SA_EXPECT_FAILURE(Vision::Blocks::make_bottleneck_node(one_input(K_FEATURE_MAP), text_flag,
                                                            K_CONTEXT),
-                      StatusCode::InvalidDescription, "'shortcut'", "true or false");
+                      StatusCode::InvalidDescription, "'shortcut'", "must be a boolean");
 }
 
 /** @brief Tests that the factory refuses an input that is not one rank-3 feature map. */
@@ -437,4 +437,22 @@ TEST(Small_BlockBottleneck, WithoutAShortcutTheZeroBranchGivesZeros)
 
     SA_ASSERT_OK_AND_ASSIGN(const std::vector<double> result, evaluator.read(y));
     EXPECT_EQ(result, std::vector<double>(16, 0.0));
+}
+
+/** @brief Tests that a shortcut marks the second unit as the end of a residual branch. */
+TEST(Small_BlockBottleneck, AShortcutMarksTheSecondUnitAsTheEndOfTheBranch)
+{
+    const Bottleneck block(16, 16, 8, true, K_YOLO_NORM);
+
+    EXPECT_TRUE(block.cv2.conv.weight_init.residual_output);
+    EXPECT_TRUE(block.cv2.bn.weight_init.ends_residual_branch);
+}
+
+/** @brief Tests that a bottleneck that adds nothing marks no unit. */
+TEST(Small_BlockBottleneck, NoShortcutMarksNoUnit)
+{
+    const Bottleneck block(16, 16, 8, false, K_YOLO_NORM);
+
+    EXPECT_FALSE(block.cv2.conv.weight_init.residual_output);
+    EXPECT_FALSE(block.cv2.bn.weight_init.ends_residual_branch);
 }

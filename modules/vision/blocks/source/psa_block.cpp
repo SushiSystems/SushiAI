@@ -31,6 +31,7 @@
 
 #include <SushiAI/graph/builder.hpp>
 #include "block_attributes.hpp"
+#include "residual_branch.hpp"
 
 namespace SushiAI
 {
@@ -42,7 +43,8 @@ namespace SushiAI
                   ConvLinear(2 * channels, channels, Detail::K_POINTWISE, Detail::K_POINTWISE,
                              norm))
         {
-
+            Detail::mark_branch_end(attn.proj);
+            Detail::mark_branch_end(ffn.layer<1>());
         }
 
         Graph::ValueID PSABlock::forward(const NN::Trace& trace, Graph::ValueID x) noexcept

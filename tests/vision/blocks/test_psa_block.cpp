@@ -277,3 +277,14 @@ TEST(Small_BlockPsaBlock, BothResidualsCarryTheInputThroughOnce)
 
     EXPECT_EQ(result, expected);
 }
+
+/** @brief Tests that both residual branches end at a marked unit. */
+TEST(Small_BlockPsaBlock, BothResidualBranchesEndAtAMarkedUnit)
+{
+    PSABlock block(4, 2, K_YOLO_NORM);
+
+    EXPECT_TRUE(block.attn.proj.conv.weight_init.residual_output);
+    EXPECT_TRUE(block.attn.proj.bn.weight_init.ends_residual_branch);
+    EXPECT_TRUE(block.ffn.layer<1>().conv.weight_init.residual_output);
+    EXPECT_TRUE(block.ffn.layer<1>().bn.weight_init.ends_residual_branch);
+}

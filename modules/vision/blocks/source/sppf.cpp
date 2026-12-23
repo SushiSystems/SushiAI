@@ -36,6 +36,7 @@
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/graph/builder.hpp>
 #include "block_attributes.hpp"
+#include "residual_branch.hpp"
 
 namespace SushiAI
 {
@@ -84,7 +85,8 @@ namespace SushiAI
               pools(pool_count),
               adds_input(shortcut && in_channels == out_channels)
         {
-
+            if (adds_input)
+                Detail::mark_branch_end(cv2);
         }
 
         int64_t SPPF::kernel_size() const noexcept

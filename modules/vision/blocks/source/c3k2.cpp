@@ -77,26 +77,6 @@ namespace SushiAI
             };
 
             /**
-             * @brief Reads the name under "inner", or @p fallback when the key is absent.
-             * @return InvalidDescription when the key holds anything but a string.
-             */
-            [[nodiscard]] Result<std::string_view> read_inner_or(const Config::Value& attributes,
-                                                                 std::string_view context,
-                                                                 std::string_view fallback)
-            {
-                if (!attributes.has("inner"))
-                    return fallback;
-
-                SA_TRY_ASSIGN(const Config::Value& stated, attributes.at("inner", context));
-                SA_FAIL_IF(stated.kind() != Config::Kind::String, StatusCode::InvalidDescription,
-                           "{} 'inner' must be a string, but it is {}", context,
-                           Config::kind_name(stated.kind()));
-
-                SA_TRY_ASSIGN(const std::string& name, stated.as_string("inner"));
-                return std::string_view(name);
-            }
-
-            /**
              * @brief Reads the keys every inner kind shares, or reports the one that is wrong.
              * @param kind The inner block the caller builds; a stated "inner" must name it.
              */
@@ -107,8 +87,8 @@ namespace SushiAI
             {
                 SA_TRY(Detail::reject_unknown_keys(attributes, Detail::KeySpan(K_C3K2_KEYS),
                                                    context));
-                SA_TRY_ASSIGN(const std::string_view inner,
-                              read_inner_or(attributes, context, kind));
+                SA_TRY_ASSIGN(const std::string inner,
+                              Detail::read_name_or(attributes, "inner", context, kind));
                 SA_FAIL_IF(inner != kind, StatusCode::InvalidDescription,
                            "{} 'inner' is '{}', but this factory builds '{}'", context, inner,
                            kind);
@@ -244,8 +224,8 @@ namespace SushiAI
                                                          const Config::Value& attributes,
                                                          std::string_view context) noexcept
         {
-            SA_TRY_ASSIGN(const std::string_view inner,
-                          read_inner_or(attributes, context, K_DEFAULT_INNER));
+            SA_TRY_ASSIGN(const std::string inner,
+                          Detail::read_name_or(attributes, "inner", context, K_DEFAULT_INNER));
 
             const C3k2InnerEntry* found = find_inner(inner);
             SA_FAIL_IF(found == nullptr, StatusCode::InvalidDescription,

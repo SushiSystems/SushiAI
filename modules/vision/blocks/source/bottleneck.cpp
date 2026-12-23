@@ -33,6 +33,7 @@
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/graph/builder.hpp>
 #include "block_attributes.hpp"
+#include "residual_branch.hpp"
 
 namespace SushiAI
 {
@@ -57,7 +58,8 @@ namespace SushiAI
               cv2(hidden_channels, out_channels, kernel2, K_UNIT_STRIDE, norm),
               adds_input(shortcut && in_channels == out_channels)
         {
-
+            if (adds_input)
+                Detail::mark_branch_end(cv2);
         }
 
         Graph::ValueID Bottleneck::forward(const NN::Trace& trace, Graph::ValueID x) noexcept

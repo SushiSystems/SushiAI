@@ -34,14 +34,20 @@
 #include <functional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 #include <gtest/gtest.h>
+#include <SushiAI/dtype/dtype.hpp>
+#include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/graph/builder.hpp>
 #include <SushiAI/graph/host_evaluator.hpp>
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/nn/batch_norm2d.hpp>
 #include <SushiAI/nn/buffer.hpp>
+#include <SushiAI/nn/host_table.hpp>
 #include <SushiAI/nn/module.hpp>
+#include <SushiAI/nn/trace.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <tolerance.hpp>
 
@@ -133,6 +139,39 @@ namespace SushiAI
             const NN::StateVisitor visitor(on_parameter, on_buffer);
             NN::walk_state(module, prefix, visitor);
             return outcome;
+        }
+
+        /**
+         * @brief Returns the evaluation output of @p module over @p x of @p shape, evaluated in
+         *        double on the host with each parameter written by @p rule.
+         */
+        template<typename Module>
+        std::vector<double> evaluate_module(Module& module, const Shape& shape,
+                                            std::vector<double> x, const StateRule& rule)
+        {
+            Graph::Graph graph;
+            const Graph::GraphBuilder builder(graph);
+            const Graph::ValueID input = builder.input(shape, "x", DType::Float64);
+            NN::HostTableList tables;
+            NN::Trace trace = NN::Trace::evaluation(builder);
+            trace.collect_tables(tables);
+            const Graph::ValueID output = module.forward(trace, input);
+            const Status traced = trace.status();
+            EXPECT_TRUE(traced.is_ok()) << traced.message();
+
+            Graph::HostEvaluator evaluator(graph);
+            const Status written = write_state_by(evaluator, graph, module, "", rule);
+            EXPECT_TRUE(written.is_ok()) << written.message();
+            EXPECT_TRUE(evaluator.write(input, std::move(x)).is_ok());
+            for (const NN::HostTable& table : tables.tables())
+                EXPECT_TRUE(evaluator.write(table.leaf, table.values).is_ok());
+
+            const Status ran = evaluator.run();
+            EXPECT_TRUE(ran.is_ok()) << ran.message();
+            Result<std::vector<double>> values = evaluator.read(output);
+            EXPECT_TRUE(values.has_value()) << values.status().message();
+
+            return values.has_value() ? std::move(values.value()) : std::vector<double>();
         }
     } // namespace Test
 } // namespace SushiAI

@@ -1,0 +1,22 @@
+{
+  "format_version": 2,
+  "input": { "shape": [224, 224, 3] },
+  "layers": [
+    { "type": "patch_embed", "dim": 192, "patch": 16 },
+    { "type": "vit_block", "heads": 3, "drop_path": 0.0 },
+    { "type": "vit_block", "heads": 3, "drop_path": 0.0091 },
+    { "type": "vit_block", "heads": 3, "drop_path": 0.0182 },
+    { "type": "vit_block", "heads": 3, "drop_path": 0.0273 },
+    { "type": "vit_block", "heads": 3, "drop_path": 0.0364 },
+    { "type": "vit_block", "heads": 3, "drop_path": 0.0455 },
+    { "type": "vit_block", "heads": 3, "drop_path": 0.0545 },
+    { "type": "vit_block", "heads": 3, "drop_path": 0.0636 },
+    { "type": "vit_block", "heads": 3, "drop_path": 0.0727 },
+    { "type": "vit_block", "heads": 3, "drop_path": 0.0818 },
+    { "type": "vit_block", "heads": 3, "drop_path": 0.0909 },
+    { "type": "vit_block", "heads": 3, "drop_path": 0.1 },
+    { "type": "layernorm", "ln_epsilon": 1e-06 },
+    { "type": "token_pool" },
+    { "type": "linear", "units": 1000 }
+  ]
+}

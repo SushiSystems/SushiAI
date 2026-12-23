@@ -2,7 +2,8 @@
 
 ## Owns
 
-The model blocks of the YOLO family, each built from `nn` layers: `Conv`, a convolution with a
+The model blocks of the YOLO family, the Vision Transformer and ConvNeXt, each built from `nn`
+layers: `Conv`, a convolution with a
 batch normalisation and a SiLU; `ConvLinear`, the same without the activation; `Bottleneck`;
 `C3k`; `C3`, a `C3k` with a stated hidden width and a 1x1 then a 3x3 window in each
 bottleneck; `C3k2`, which takes a `Bottleneck`, a `C3k` or a `Bottleneck` with a `PSABlock` as
@@ -11,7 +12,10 @@ its inner block; `C2f`, a `C3k2` over bottlenecks of the full hidden width; `SPP
 attention with a feed-forward pair; `C2PSA`, which chains `PSABlock`s; `DetectHead`, the
 detection head; `SegmentHead`, the semantic segmentation head; `Focus`, the YOLOX stem that
 stacks the four pixel phases into channels and convolves; and `DecoupledHead`, the YOLOX head
-with a class tower and a box tower per level. Every block but `DetectHead` and `DecoupledHead`
+with a class tower and a box tower per level. For the ViT: `PatchEmbed`, `ViTBlock` over
+`TokenAttention`, `RotaryEmbedding2D`, `TokenFeedForward` and `TokenNorm`, and `TokenPool`. For
+ConvNeXt: `ConvNeXtBlock` with `GlobalResponseNorm`; and `SqueezeExcite`, a channel gate for any
+feature map. Every block but `DetectHead` and `DecoupledHead`
 is a `NN::TraceModule`: it traces itself into an
 `NN::Trace` and computes the shape it produces. `DetectHead` is an `NN::Node` with one input per
 feature level and four ports per level; `DecoupledHead` is one with three ports per level. Every block a model file can name has a factory that
@@ -21,6 +25,7 @@ reads. `Attention` and `PSABlock` have none.
 ## Depends on
 
 - `config`, `failure`, `shape`, `graph`, `nn` and `vision/detect` (`PUBLIC_DEPENDS`).
+- `dtype` (`PRIVATE_DEPENDS`).
 
 ## Public entry points
 
@@ -42,6 +47,16 @@ Consumers include each header by the path in the first column.
 | `<SushiAI/vision/blocks/segment_head.hpp>` | `SegmentHead`, `make_segment_head_node` |
 | `<SushiAI/vision/blocks/focus.hpp>` | `Focus`, `make_focus_node` |
 | `<SushiAI/vision/blocks/decoupled_head.hpp>` | `DecoupledTower`, `DecoupledBranches`, `DecoupledHead`, `make_decoupled_head_node` |
+| `<SushiAI/vision/blocks/patch_embed.hpp>` | `PatchEmbed`, `PatchEmbedOptions`, `make_patch_embed_node` |
+| `<SushiAI/vision/blocks/vit_block.hpp>` | `ViTBlock`, `ViTBlockOptions`, `make_vit_block_node` |
+| `<SushiAI/vision/blocks/token_attention.hpp>` | `TokenAttention`, `check_token_heads` |
+| `<SushiAI/vision/blocks/rotary_embedding_2d.hpp>` | `RotaryEmbedding2D` |
+| `<SushiAI/vision/blocks/token_feed_forward.hpp>` | `TokenFeedForward`, `TokenFeedForwardKind` |
+| `<SushiAI/vision/blocks/token_norm.hpp>` | `TokenNorm`, `TokenNormKind`, `K_TOKEN_NORM_EPSILON` |
+| `<SushiAI/vision/blocks/token_pool.hpp>` | `TokenPool`, `make_token_pool_node` |
+| `<SushiAI/vision/blocks/convnext_block.hpp>` | `ConvNeXtBlock`, `ConvNeXtBlockOptions`, `K_CONVNEXT_LAYER_SCALE`, `make_convnext_block_node` |
+| `<SushiAI/vision/blocks/global_response_norm.hpp>` | `GlobalResponseNorm`, `K_RESPONSE_NORM_EPSILON` |
+| `<SushiAI/vision/blocks/squeeze_excite.hpp>` | `SqueezeExcite`, `make_squeeze_excite_node` |
 
 Each `make_*_node` function takes the input shapes, the attributes and a context string, and
 returns `Result<std::unique_ptr<NN::Node>>`. `make_c3k2_node` reads the `inner` key and selects
@@ -66,9 +81,15 @@ that comment.
 | `make_segment_head_node` | `classes` | `hidden`, `scale`, `mode`, `bn_epsilon`, `bn_momentum` |
 | `make_focus_node` | `filters` | `kernel`, `bn_epsilon`, `bn_momentum` |
 | `make_decoupled_head_node` | `classes`, `hidden` | `bn_epsilon`, `bn_momentum` |
+| `make_patch_embed_node` | `dim`, `patch` | `registers`, `norm` |
+| `make_vit_block_node` | `heads` | `hidden`, `feed_forward`, `norm`, `qkv_bias`, `qk_norm`, `rotary`, `registers`, `grid_width`, `layer_scale`, `drop_path` |
+| `make_token_pool_node` | none | `registers` |
+| `make_convnext_block_node` | none | `hidden`, `kernel`, `norm`, `response_norm`, `layer_scale`, `drop_path` |
+| `make_squeeze_excite_node` | none | `reduction` |
 
 `registration` adds the factories of `conv`, `bottleneck`, `c3k`, `c3k2`, `c2f`, `c3`, `sppf`,
-`c2psa`, `detect`, `segment_head`, `focus` and `decoupled_head` to the node registry.
+`c2psa`, `detect`, `segment_head`, `focus`, `decoupled_head`, `patch_embed`, `vit_block`,
+`token_pool`, `convnext_block` and `squeeze_excite` to the node registry.
 
 ## Notes on the blocks
 
@@ -92,6 +113,8 @@ zero or more that is `kernel / 2` when absent, and the two norm keys.
 
 `Bottleneck` traces `cv1`, then `cv2`, then an add of its input. The add is made only when a
 shortcut is asked for and the input width equals the output width; `adds_input` tells which.
+A bottleneck that adds marks `cv2` as the end of a residual branch for the initialisers, and so
+do `SPPF` for its `cv2` and `PSABlock` for `attn.proj` and the second unit of `ffn`.
 Both windows are 3 wide unless the caller states them. `make_bottleneck_node` reads `filters`
 and `hidden`, and the optional `shortcut`, which is true when absent.
 
@@ -236,3 +259,59 @@ the order of YOLOX's state dict under "cls_convs.<l>.<j>", "reg_convs.<l>.<j>",
 the node "head" gives "head.stems.0.conv.weight" and the other names of the checkpoint. The
 class and objectness biases start from log(0.01 / 0.99), the box bias from 0. `make_decoupled_head_node` reads
 `classes` and `hidden`, and the two norm keys.
+
+### patch_embed.hpp
+
+A `patch` x `patch` convolution with stride `patch` turns [N, H, W, C] into [N, H/patch * W/patch,
+dim]; H and W are multiples of `patch`. `registers` learnable tokens stand before the patches and
+`norm` runs a normalisation over the patches when the row names one.
+
+### vit_block.hpp
+
+`x + drop_path(ls1(attn(norm1(x))))`, then `x + drop_path(ls2(mlp(norm2(x))))`. `norm` is
+`layer_norm` or `rms_norm`, `feed_forward` is `mlp` or `swiglu`, `hidden` defaults to 4 * dim for
+`mlp` and 8 * dim / 3 for `swiglu`, and `layer_scale` starts both gains. `rotary` turns queries and
+keys by each patch's row and column, so a ViT needs no position table; the registers do not turn.
+State names are `norm1.layer.weight`, `attn.qkv.weight`, `ls1.weight` and `mlp.fc1.weight`.
+
+### token_attention.hpp
+
+`qkv` projects D to 3D, `qk_norm` normalises each head of queries and keys, and each head of width
+D / heads attends by softmax(q k^T / sqrt(D / heads)). With `rotary` the head width is a multiple of
+four.
+
+### rotary_embedding_2d.hpp
+
+The first half of each head's pairs turns by the patch's row and the second half by its column,
+through `NN::rotary_grid_tables`. The grid is square unless `grid_width` states its width.
+
+### token_feed_forward.hpp
+
+`Gelu` is `fc1`, GELU, `fc2`; `SwiGlu` is an `NN::GatedFeedForward`, under `gate`, `up` and
+`down`.
+
+### token_norm.hpp
+
+A layer or an RMS normalisation of the last axis. State is under `layer` or `rms`.
+
+### token_pool.hpp
+
+The mean of the tokens after the first `registers`, as [N, D]; a ViT classifier reads it after a
+`layernorm` row and before `linear`.
+
+### convnext_block.hpp
+
+`x + drop_path(gamma(pwconv2(grn(gelu(pwconv1(norm(dwconv(x))))))))`: a `kernel` x `kernel`
+depthwise convolution with a bias, a normalisation over the channels, a `hidden` wide layer (4 * C
+by default), GELU, the optional `GlobalResponseNorm` and a layer back to C. `layer_scale` starts at
+1e-6.
+
+### global_response_norm.hpp
+
+`gain * x * n + shift + x`, where `n` is each channel's L2 norm over H and W divided by the mean of
+all channels' norms plus 1e-6. Gain and shift start at zero.
+
+### squeeze_excite.hpp
+
+The map times a sigmoid of two linear layers over its spatial mean, the first `C / reduction` wide
+(16 by default) with a ReLU.

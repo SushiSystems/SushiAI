@@ -603,3 +603,21 @@ TEST(Small_BlockSppf, TheFactoryReadsTheNarrowingActivation)
     const Graph::Node& join = graph.nodes()[first_node(graph, Ops::K_CONCAT_CHANNELS.id)];
     EXPECT_EQ(graph.node(graph.value(join.inputs[0]).producer).op, Ops::K_SILU.id);
 }
+
+/** @brief Tests that a shortcut marks the closing unit as the end of a residual branch. */
+TEST(Small_BlockSppf, AShortcutMarksTheClosingUnitAsTheEndOfTheBranch)
+{
+    const SPPF block(64, 64, 5, 3, true, SPPFNarrowing::Linear, K_YOLO_NORM);
+
+    EXPECT_TRUE(block.cv2.conv.weight_init.residual_output);
+    EXPECT_TRUE(block.cv2.bn.weight_init.ends_residual_branch);
+}
+
+/** @brief Tests that a pooling block that adds nothing marks no unit. */
+TEST(Small_BlockSppf, NoShortcutMarksNoUnit)
+{
+    const SPPF block(64, 64, 5, 3, false, SPPFNarrowing::Linear, K_YOLO_NORM);
+
+    EXPECT_FALSE(block.cv2.conv.weight_init.residual_output);
+    EXPECT_FALSE(block.cv2.bn.weight_init.ends_residual_branch);
+}

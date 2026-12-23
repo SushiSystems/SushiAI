@@ -18,6 +18,8 @@ Two programs under `source/` and one configuration folder per example.
 | [`yolov8n/`](yolov8n/README.md) | The YOLOv8n detector as a model file, with its training and evaluation files |
 | [`yolo11n/`](yolo11n/README.md) | The YOLO11n detector as a model file, with its training and evaluation files |
 | [`yolo26/`](yolo26/README.md) | The YOLO26n detector as a model file, with its training and evaluation files |
+| [`vit_tiny/`](vit_tiny/README.md) | A Vision Transformer classifier as a model file |
+| [`convnext_tiny/`](convnext_tiny/README.md) | ConvNeXt-T as a model file |
 
 The sections below hold the reasoning that the source files cite.
 

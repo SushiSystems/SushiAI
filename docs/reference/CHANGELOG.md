@@ -6,6 +6,7 @@
 - 2026-12-23 — layers: Moved each `NN::make_*` layer factory to its layer's header, which a caller now includes, a breaking change (`modules/layers/nn/include/SushiAI/nn/layer_registry.hpp`).
 - 2026-12-23 — core: Read factory keys through `SectionReader`, so an unknown or absent key is refused in one wording (`modules/core/config/include/SushiAI/config/section_reader.hpp`).
 - 2026-12-23 — train: Added `Train::can_share_update`, which multi-scale training asks in place of testing for SAM (`modules/layers/train/include/SushiAI/train/batch_step_factory.hpp`).
+- 2026-12-23 — vision: Added the ViT and ConvNeXt blocks and the `vit_tiny` and `convnext_tiny` model files (`modules/vision/blocks/include/SushiAI/vision/blocks/vit_block.hpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.27.1 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — vision: Removed `TrainingPipeline`, `TrainingMaskPipeline` and the stage accessors only they read, a breaking change (`modules/vision/imaging/include/SushiAI/vision/imaging/transform_chain.hpp`).
 - 2026-12-23 — optim: Added Schedule-Free AdamW and SGD, whose averaged weights the run validates and writes (`modules/core/optim/include/SushiAI/optim/schedule_free_adamw.hpp`).
