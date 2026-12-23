@@ -473,11 +473,12 @@ TEST_F(Small_MuonDirection, AStatedScheduleAndScaleReplaceTheDefaults)
 
     const std::size_t recorded = step(direction, slot, scalars, K_FIRST_GRADIENT, true);
 
-    // One step without Nesterov orthogonalises a multiple of the gradient.
+    // The first momentum is one minus beta of the gradient, and epsilon does not scale with it.
+    const std::vector<double> momentum =
+        MuonTest::blended(K_FIRST_GRADIENT, 1.0 - K_BETA, K_FIRST_GRADIENT, 0.0);
     const std::vector<double> orthogonal =
         MuonTest::iterated(
-            MuonTest::Matrix{2, 3,
-                             MuonTest::normalised(K_FIRST_GRADIENT, Optim::K_MUON_EPSILON)},
+            MuonTest::Matrix{2, 3, MuonTest::normalised(momentum, Optim::K_MUON_EPSILON)},
             triples)
             .values;
     const std::vector<double> expected = MuonTest::blended(
