@@ -88,7 +88,7 @@ namespace SushiAI
                 + Autograd::K_ACTIVATION_RULES.size() + Autograd::K_LOSS_RULES.size()
                 + Autograd::K_SHAPE_RULES.size() + Autograd::K_SPATIAL_RULES.size()
                 + Autograd::K_NORM_RULES.size() + Autograd::K_RANDOM_RULES.size()
-                + Autograd::K_BROADCAST_RULES.size();
+                + Autograd::K_BROADCAST_RULES.size() + Autograd::K_QUANTIZE_RULES.size();
 
             EXPECT_EQ(Autograd::K_RULES.size(), K_DOMAINS);
         }
@@ -159,7 +159,8 @@ namespace SushiAI
         INSTANTIATE_TEST_SUITE_P(
             Rows, Small_RuleTableBarrier,
             ::testing::Values(Ops::K_ZERO, Ops::K_CONSTANT, Ops::K_LESS_EQUAL,
-                              Ops::K_STOP_GRADIENT, Ops::K_ARGMAX_ROWS),
+                              Ops::K_STOP_GRADIENT, Ops::K_ARGMAX_ROWS,
+                              Ops::K_FAKE_QUANTIZE_MASK, Ops::K_FAKE_QUANTIZE_STEP),
             [](const ::testing::TestParamInfo<Ops::OpName>& info)
             {
                 return case_name(info.param.id);
@@ -172,7 +173,7 @@ namespace SushiAI
                 Ops::K_ALL.begin(), Ops::K_ALL.end(),
                 [](const Ops::OpName& entry) { return entry.blocks_gradient; });
 
-            EXPECT_EQ(barriers, 5);
+            EXPECT_EQ(barriers, 7);
         }
 
         /** @brief Tests that the activation of the row has a rule for its forward identity alone. */

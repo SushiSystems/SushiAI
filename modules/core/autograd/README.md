@@ -27,9 +27,10 @@ Each header is named by its include path under `include/`.
 | `SushiAI/autograd/tape.hpp` | `GradientTape` |
 | `SushiAI/autograd/rules/activation.hpp` | `activation_backward`, `K_ACTIVATION_RULES` |
 | `SushiAI/autograd/rules/all.hpp` | `K_RULES`, `has_rule`, `every_differentiable_op_has_a_rule`, `no_gradient_barrier_has_a_rule` |
-| `SushiAI/autograd/rules/elementwise.hpp` | `add_backward`, `sub_backward`, `mul_backward`, `scale_backward`, `exp_backward`, `accumulate_backward`, `div_backward`, `minimum_backward`, `maximum_backward`, `abs_backward`, `atan_backward`, `select_backward`, `sqrt_backward`, `log_backward`, `pow_backward`, `K_ELEMENTWISE_RULES` |
+| `SushiAI/autograd/rules/elementwise.hpp` | `add_backward`, `sub_backward`, `mul_backward`, `scale_backward`, `exp_backward`, `accumulate_backward`, `div_backward`, `minimum_backward`, `maximum_backward`, `abs_backward`, `atan_backward`, `select_backward`, `sqrt_backward`, `log_backward`, `pow_backward`, `cast_backward`, `dynamic_scale_backward`, `K_ELEMENTWISE_RULES` |
 | `SushiAI/autograd/rules/linalg.hpp` | `matmul_backward`, `bias_add_backward`, `sum_rows_backward`, `gather_rows_backward`, `scatter_add_rows_backward`, `take_along_backward`, `put_along_backward`, `causal_mask_backward`, `K_LINALG_RULES` |
 | `SushiAI/autograd/rules/broadcast.hpp` | `broadcast_add_backward`, `broadcast_sub_backward`, `broadcast_mul_backward`, `broadcast_div_backward`, `sum_along_backward`, `K_BROADCAST_RULES` |
+| `SushiAI/autograd/rules/quantize.hpp` | `fake_quantize_backward`, `K_QUANTIZE_RULES` |
 | `SushiAI/autograd/rules/loss.hpp` | `log_softmax_backward`, `nll_loss_backward`, `starts_from_implicit_seed`, `K_LOSS_RULES` |
 | `SushiAI/autograd/rules/norm.hpp` | `batchnorm2d_backward`, `channel_affine_backward`, `layer_norm_backward`, `K_NORM_RULES` |
 | `SushiAI/autograd/rules/random.hpp` | `dropout_backward`, `K_RANDOM_RULES` |
@@ -68,6 +69,12 @@ to zeros of the operand's shape through `broadcast_add`. `take_along_backward` a
 `put_along_backward` emit `put_along` and `take_along`; the index gets no gradient.
 `upsample2d_bilinear_backward` emits the bilinear gradient operation with the forward's scales.
 `K_ARGMAX_ROWS` is a gradient barrier and has no rule.
+
+`fake_quantize_backward` gives `x` the gradient `mul(dy, fake_quantize_mask(x, s, grid))`, the
+straight-through estimator, and gives `s` the sum of `mul(dy, fake_quantize_step(x, s, grid))` over
+the entries it scales, times the grid's gradient scale. The step term is `round(x/s) - x/s` where
+the grid does not clamp and the clamped bound minus the zero point where it does (Esser et al.,
+2020).
 
 ## Log-softmax and the fused cross-entropy
 

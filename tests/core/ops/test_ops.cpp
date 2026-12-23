@@ -125,6 +125,14 @@ namespace
             std::string_view("sushiai.optim.muon_momentum"),
             std::string_view("sushiai.optim.muon_normalise"),
             std::string_view("sushiai.optim.muon_apply"),
+            std::string_view("sushiai.optim.lamb_direction"),
+            std::string_view("sushiai.optim.lamb_ratio"),
+            std::string_view("sushiai.optim.lamb_apply"),
+            std::string_view("sushiai.optim.sharpness_weight"),
+            std::string_view("sushiai.optim.sharpness_scale"),
+            std::string_view("sushiai.optim.sharpness_ascent"),
+            std::string_view("sushiai.optim.schedule_free_adamw"),
+            std::string_view("sushiai.optim.schedule_free_sgd"),
             std::string_view("sushiai.optim.lion"),
             std::string_view("sushiai.optim.adopt"),
             std::string_view("sushiai.optim.agreement_mask"),
@@ -197,6 +205,9 @@ namespace
             std::string_view("sushiai.broadcast_mul"),
             std::string_view("sushiai.broadcast_div"),
             std::string_view("sushiai.sum_along"),
+            std::string_view("sushiai.fake_quantize"),
+            std::string_view("sushiai.fake_quantize_mask"),
+            std::string_view("sushiai.fake_quantize_step"),
             std::string_view("sushiai.transpose"),
         };
         return names;
@@ -228,7 +239,8 @@ namespace
             Ops::K_UPSAMPLE2D_BILINEAR, Ops::K_UPSAMPLE2D_BILINEAR_BACKWARD,
             Ops::K_TAKE_ALONG, Ops::K_PUT_ALONG, Ops::K_ARGMAX_ROWS,
             Ops::K_BROADCAST_ADD, Ops::K_BROADCAST_SUB, Ops::K_BROADCAST_MUL,
-            Ops::K_BROADCAST_DIV, Ops::K_SUM_ALONG,
+            Ops::K_BROADCAST_DIV, Ops::K_SUM_ALONG, Ops::K_FAKE_QUANTIZE,
+            Ops::K_FAKE_QUANTIZE_MASK, Ops::K_FAKE_QUANTIZE_STEP,
             Ops::K_LAYER_NORM_DEVIATION, Ops::K_LAYER_NORM_APPLY,
         };
     }
@@ -237,7 +249,7 @@ namespace
     std::vector<Ops::OpName> gradient_barriers()
     {
         return {Ops::K_ZERO, Ops::K_CONSTANT, Ops::K_LESS_EQUAL, Ops::K_STOP_GRADIENT,
-                Ops::K_ARGMAX_ROWS};
+                Ops::K_ARGMAX_ROWS, Ops::K_FAKE_QUANTIZE_MASK, Ops::K_FAKE_QUANTIZE_STEP};
     }
 
     /** @brief Lists the identities that pass a gradient or throw on one, so are no barrier. */
@@ -453,10 +465,10 @@ TEST_P(Small_OpsGradientBarrier, ABarrierIdentityIsAGradientBarrier)
 INSTANTIATE_TEST_SUITE_P(Rows, Small_OpsGradientBarrier, ::testing::ValuesIn(gradient_barriers()),
                          operation_row_name);
 
-/** @brief Tests that exactly five rows of Ops::K_ALL carry the blocks_gradient flag. */
-TEST(Small_Ops, ExactlyFiveIdentitiesBlockTheGradient)
+/** @brief Tests that exactly seven rows of Ops::K_ALL carry the blocks_gradient flag. */
+TEST(Small_Ops, ExactlySevenIdentitiesBlockTheGradient)
 {
-    // A sixth barrier fails this count until gradient_barriers() names it.
+    // An eighth barrier fails this count until gradient_barriers() names it.
     EXPECT_EQ(count_flagged_gradient_barriers(), gradient_barriers().size());
 }
 

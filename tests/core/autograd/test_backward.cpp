@@ -544,6 +544,8 @@ TEST(Small_Precision, OnlyTheProductAndWhatAGEMMFoldsIntoItNarrow)
         Ops::K_BROADCAST_MUL.id, Ops::K_BROADCAST_DIV.id, Ops::K_SUM_ALONG.id,
         // The class of a row is an index, so the argmax reads its operand as it is.
         Ops::K_ARGMAX_ROWS.id,
+        // Fake quantization rounds to a grid of the operand's own type.
+        Ops::K_FAKE_QUANTIZE.id, Ops::K_FAKE_QUANTIZE_MASK.id, Ops::K_FAKE_QUANTIZE_STEP.id,
     };
 
     for (OpID op : stays)
@@ -1772,6 +1774,8 @@ TEST(Small_Backward, EveryImplementedOperationHasARule)
     EXPECT_TRUE(Autograd::has_backward_rule(Ops::K_BROADCAST_MUL.id));
     EXPECT_TRUE(Autograd::has_backward_rule(Ops::K_BROADCAST_DIV.id));
     EXPECT_TRUE(Autograd::has_backward_rule(Ops::K_SUM_ALONG.id));
+    EXPECT_TRUE(Autograd::has_backward_rule(Ops::K_CAST.id));
+    EXPECT_TRUE(Autograd::has_backward_rule(Ops::K_DYNAMIC_SCALE.id));
 
     // A gradient barrier is stepped over by the reverse walk, so no rule is ever asked of it.
     EXPECT_FALSE(Autograd::has_backward_rule(Ops::K_ARGMAX_ROWS.id));
@@ -1790,9 +1794,6 @@ TEST(Small_Backward, EveryImplementedOperationHasARule)
     // LEAF and ZERO have no operand to hand a gradient to; see tests/core/autograd/README.md.
     EXPECT_FALSE(Autograd::has_backward_rule(Ops::K_LEAF.id));
     EXPECT_FALSE(Autograd::has_backward_rule(Ops::K_ZERO.id));
-
-    // Casts are inserted after differentiation; see tests/core/autograd/README.md.
-    EXPECT_FALSE(Autograd::has_backward_rule(Ops::K_CAST.id));
 }
 
 namespace
@@ -1836,6 +1837,9 @@ namespace
         {Ops::K_MUL.id,        "Medium_Autograd.ElementwiseMultiply"},
         {Ops::K_MUL.id,        "Medium_Autograd.ElementwiseMultiplyFromTheRight"},
         {Ops::K_SCALE.id,      "Medium_Autograd.Scale"},
+        {Ops::K_CAST.id,       "Medium_Autograd.CastPassesTheGradientBack"},
+        {Ops::K_DYNAMIC_SCALE.id, "Medium_Autograd.DynamicScaleScalesTheGradient"},
+        {Ops::K_DYNAMIC_SCALE.id, "Medium_Autograd.DynamicScaleSumsTheFactorGradient"},
         {Ops::K_EXP.id,        "Medium_Autograd.Exp"},
         {Ops::K_RELU.id,       "Medium_Autograd.ReLUAwayFromItsKink"},
         {Ops::K_GELU.id,       "Medium_Autograd.GELU"},
@@ -1905,6 +1909,8 @@ namespace
          "LeadingRank2"},
         {Ops::K_TAKE_ALONG.id, "Medium_Autograd.TakeAlongPutsItsGradientAtThePickedColumn"},
         {Ops::K_PUT_ALONG.id, "Medium_Autograd.PutAlongTakesItsGradientFromThePutColumn"},
+        {Ops::K_FAKE_QUANTIZE.id,
+         "Medium_FakeQuantizeGradient.PerTensorInsideAndOutsideTheRange"},
     };
 
     /** @brief Holds the rules that no finite-difference case names; an entry leaves when one does. */
@@ -3346,11 +3352,12 @@ TEST(Small_LossRoots, ARootWhoseProducerHasNoRuleThrowsNamingTheOperation)
 
     const ValueID x = builder.parameter(Shape{1}, "x");
     const ValueID factor = builder.input(Shape{1}, "factor");
-    SA_ASSERT_OK_AND_ASSIGN(const ValueID loss, builder.dynamic_scale(x, factor));
+    SA_ASSERT_OK_AND_ASSIGN(const ValueID loss,
+                            builder.activation_backward(Ops::K_SILU_BACKWARD.id, x, factor));
     const std::size_t forward_nodes = graph.node_count();
 
     SA_EXPECT_FAILURE(differentiate(graph, loss, {x}), StatusCode::InvalidDescription,
-                      "has no backward rule", "sushiai.dynamic_scale", "autograd/rules/");
+                      "has no backward rule", "sushiai.silu_backward", "autograd/rules/");
     EXPECT_EQ(graph.node_count(), forward_nodes);
 }
 

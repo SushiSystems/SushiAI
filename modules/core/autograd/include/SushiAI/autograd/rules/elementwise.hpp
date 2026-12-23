@@ -66,9 +66,13 @@ namespace SushiAI
         void log_backward(const GradientTape& tape) noexcept;
         /** @brief Differentiates the power: d(x^e) = dy * e * x^(e - 1). */
         void pow_backward(const GradientTape& tape) noexcept;
+        /** @brief Differentiates a type conversion: dy converted back to the operand's type. */
+        void cast_backward(const GradientTape& tape) noexcept;
+        /** @brief Differentiates scaling by a one-element value: [dy * s, sum(x * dy)]. */
+        void dynamic_scale_backward(const GradientTape& tape) noexcept;
 
         /** @brief Holds backward rule entries for elementwise operations. */
-        inline constexpr std::array<RuleEntry, 15> K_ELEMENTWISE_RULES = {{
+        inline constexpr std::array<RuleEntry, 17> K_ELEMENTWISE_RULES = {{
             {Ops::K_ADD.id,        &add_backward},
             {Ops::K_SUB.id,        &sub_backward},
             {Ops::K_MUL.id,        &mul_backward},
@@ -84,6 +88,8 @@ namespace SushiAI
             {Ops::K_SQRT.id,       &sqrt_backward},
             {Ops::K_LOG.id,        &log_backward},
             {Ops::K_POW.id,        &pow_backward},
+            {Ops::K_CAST.id,       &cast_backward},
+            {Ops::K_DYNAMIC_SCALE.id, &dynamic_scale_backward},
         }};
     }
 }

@@ -37,7 +37,7 @@
 - 2026-12-20 — optim: Moved the reader of each optimizer row, `make_adamw` and its four siblings, from the registry to its kind's own header and source; not built yet (`optimizer_registry.hpp`).
 - 2026-12-20 — device_kernels: Added the launchers of the gradient transforms, three elementwise and four that work by unit (`gradient_transform_kernels.cpp`).
 - 2026-12-20 — train: Added `ParameterBinding::layout` and `unit_axis_of`, which give a depthwise kernel's slot its channel axis as `unit_axis`; not built yet (`parameter_groups.hpp`).
-- 2026-12-20 — ops: Added the step identities `K_GRADIENT_ZERO`, `K_GRADIENT_CLAMP` and `K_GRADIENT_BLOCK_RMS`; not built yet (`ops.hpp`).
+- 2026-12-20 — ops: Added the step identities `K_GRADIENT_ZERO`, `K_GRADIENT_CLAMP` and `K_GRADIENT_BLOCK_RMS` (`ops.hpp`).
 - 2026-12-20 — optim: Added `Adopt`, the `"adopt"` optimizer row, whose first step measures the gradient and whose later steps divide by the second moment before them; not built yet (`adopt.hpp`).
 - 2026-12-20 — optim: Added `cautious` and `cautious_weight_decay` to `AdamWOptions` and to the keys of the `"adamw"` row; not built yet (`adamw.hpp`).
 - 2026-12-20 — optim: Added `AgreementMask`, which marks the elements whose momentum agrees with their gradient and divides the mask by its mean; not built yet (`agreement_mask.hpp`).

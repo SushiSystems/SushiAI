@@ -39,6 +39,18 @@ that harmless.
 
 A `[4, 3]` variable is scaled by -2.5.
 
+## CastPassesTheGradientBack
+
+A `[4, 3]` variable is converted to Float64, which it already is, so the check sees the rule alone.
+
+## DynamicScaleScalesTheGradient
+
+A `[4, 3]` variable is multiplied by a one-element leaf; the gradient is taken for the variable.
+
+## DynamicScaleSumsTheFactorGradient
+
+The variable is the one-element factor of a fixed `[4, 3]` leaf.
+
 ## Exp
 
 The gradient of `exp` over a `[4, 3]` variable.

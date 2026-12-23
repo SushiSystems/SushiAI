@@ -10,8 +10,8 @@ Tests that every domain's backward rules reach the combined table exactly once. 
 
 `modules/core/autograd/include/SushiAI/autograd/rules/all.hpp` concatenates the domains. A domain left out of the
 concatenation compiles and never differentiates. The count is the cheapest thing that notices.
-There are nine domains: elementwise, linear algebra, activation, loss, shape, spatial, norm,
-random and broadcast.
+There are ten domains: elementwise, linear algebra, activation, loss, shape, spatial, norm,
+random, broadcast and quantisation.
 
 ## NoOperationHasTwoRules
 
@@ -31,13 +31,14 @@ before it, and every one must still resolve.
 
 ## NoGradientBarrierHasARule
 
-One case per gradient barrier: ZERO, CONSTANT, LESS_EQUAL, STOP_GRADIENT and ARGMAX_ROWS. Each has
+One case per gradient barrier: ZERO, CONSTANT, LESS_EQUAL, STOP_GRADIENT, ARGMAX_ROWS,
+FAKE_QUANTIZE_MASK and FAKE_QUANTIZE_STEP. Each has
 `blocks_gradient` set, is not differentiable, and both `Autograd::has_rule` and
 `Autograd::has_backward_rule` are false for it. The comparison LESS_EQUAL is one of the rows.
 
 ## TheBarrierRowsNameEveryDeclaredBarrier
 
-`Ops::K_ALL` holds five rows with `blocks_gradient` set, so the rows above cannot pass by naming
+`Ops::K_ALL` holds seven rows with `blocks_gradient` set, so the rows above cannot pass by naming
 a different set from the one the operation table declares.
 
 ## EveryActivationRowHasARuleForItsForwardIdentityOnly

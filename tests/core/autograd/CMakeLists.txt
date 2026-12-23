@@ -22,6 +22,7 @@ sushiai_add_test_program(OWNER autograd
         rules/test_loss/test_rules.cpp
         rules/test_norm/test_gradients.cpp
         rules/test_norm/test_rules.cpp
+        rules/test_quantize.cpp
         rules/test_random.cpp
         rules/test_shape/test_gradients.cpp
         rules/test_shape/test_rules.cpp

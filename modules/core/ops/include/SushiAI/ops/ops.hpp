@@ -142,7 +142,7 @@ namespace SushiAI
         /**
          * @brief Copies a value into another element type, out of place.
          */
-        inline constexpr OpName K_CAST = op("sushiai.cast");
+        inline constexpr OpName K_CAST = differentiable_op("sushiai.cast");
 
         /**
          * @brief Matrix product of two rank-2 matrices, or of two rank-3 batches of matrices.
@@ -165,7 +165,7 @@ namespace SushiAI
         /**
          * @brief Multiplies every element by a device-resident scalar.
          */
-        inline constexpr OpName K_DYNAMIC_SCALE = op("sushiai.dynamic_scale");
+        inline constexpr OpName K_DYNAMIC_SCALE = differentiable_op("sushiai.dynamic_scale");
 
         /** @brief Elementwise natural exponential, out of place. */
         inline constexpr OpName K_EXP = differentiable_op("sushiai.exp");
@@ -328,6 +328,15 @@ namespace SushiAI
         /** @brief Sums a tensor down to a prefix or a suffix of its shape. */
         inline constexpr OpName K_SUM_ALONG = differentiable_op("sushiai.sum_along");
 
+        /** @brief Rounds a tensor onto a scaled integer grid; straight-through gradient. */
+        inline constexpr OpName K_FAKE_QUANTIZE = differentiable_op("sushiai.fake_quantize");
+        /** @brief Writes one where the grid does not clamp an entry and zero where it does. */
+        inline constexpr OpName K_FAKE_QUANTIZE_MASK =
+            gradient_barrier_op("sushiai.fake_quantize_mask");
+        /** @brief Writes each entry's part of the learned step size's gradient. */
+        inline constexpr OpName K_FAKE_QUANTIZE_STEP =
+            gradient_barrier_op("sushiai.fake_quantize_step");
+
         /** @brief Replaces the entries above the diagonal of [..., T, T] by attribute slot 0. */
         inline constexpr OpName K_CAUSAL_MASK = differentiable_op("sushiai.causal_mask");
 
@@ -362,6 +371,24 @@ namespace SushiAI
         inline constexpr OpName K_MUON_NORMALISE = step_op("sushiai.optim.muon_normalise");
         /** @brief Decays a parameter and adds an orthogonalised Muon direction to it. */
         inline constexpr OpName K_MUON_APPLY = step_op("sushiai.optim.muon_apply");
+        /** @brief Updates the moments of one LAMB slot and writes its direction. */
+        inline constexpr OpName K_LAMB_DIRECTION = step_op("sushiai.optim.lamb_direction");
+        /** @brief Writes the trust ratio of one LAMB slot. */
+        inline constexpr OpName K_LAMB_RATIO = step_op("sushiai.optim.lamb_ratio");
+        /** @brief Steps one LAMB slot along its direction. */
+        inline constexpr OpName K_LAMB_APPLY = step_op("sushiai.optim.lamb_apply");
+        /** @brief Writes |theta| g of one parameter for adaptive SAM. */
+        inline constexpr OpName K_SHARPNESS_WEIGHT = step_op("sushiai.optim.sharpness_weight");
+        /** @brief Writes SAM's rho over the norm of the ascent direction. */
+        inline constexpr OpName K_SHARPNESS_SCALE = step_op("sushiai.optim.sharpness_scale");
+        /** @brief Backs one parameter up and adds SAM's perturbation. */
+        inline constexpr OpName K_SHARPNESS_ASCENT = step_op("sushiai.optim.sharpness_ascent");
+        /** @brief One parameter's whole Schedule-Free AdamW update, fused into one kernel. */
+        inline constexpr OpName K_SCHEDULE_FREE_ADAMW_UPDATE =
+            step_op("sushiai.optim.schedule_free_adamw");
+        /** @brief One parameter's whole Schedule-Free SGD update, fused into one kernel. */
+        inline constexpr OpName K_SCHEDULE_FREE_SGD_UPDATE =
+            step_op("sushiai.optim.schedule_free_sgd");
         /** @brief One parameter's whole Lion update, fused into one kernel. */
         inline constexpr OpName K_LION_UPDATE = step_op("sushiai.optim.lion");
         /** @brief One parameter's whole ADOPT update, fused into one kernel. */
@@ -420,11 +447,15 @@ namespace SushiAI
             K_SUM_ROWS, K_GATHER_ROWS, K_SCATTER_ADD_ROWS,
             K_TAKE_ALONG, K_PUT_ALONG, K_ARGMAX_ROWS,
             K_BROADCAST_ADD, K_BROADCAST_SUB, K_BROADCAST_MUL, K_BROADCAST_DIV, K_SUM_ALONG,
+            K_FAKE_QUANTIZE, K_FAKE_QUANTIZE_MASK, K_FAKE_QUANTIZE_STEP,
             K_CAUSAL_MASK, K_LAYER_NORM, K_LAYER_NORM_BACKWARD, K_LAYER_NORM_DEVIATION,
             K_LAYER_NORM_APPLY, K_DROPOUT,
             K_ADAMW_UPDATE, K_SGD_UPDATE, K_CLIP_SCALE, K_OVERFLOW_TOTAL,
             K_STEP_RELEASE, K_EMA_UPDATE,
-            K_MUON_MOMENTUM, K_MUON_NORMALISE, K_MUON_APPLY, K_LION_UPDATE, K_ADOPT_UPDATE,
+            K_MUON_MOMENTUM, K_MUON_NORMALISE, K_MUON_APPLY, K_LAMB_DIRECTION, K_LAMB_RATIO,
+            K_LAMB_APPLY, K_SCHEDULE_FREE_ADAMW_UPDATE,
+            K_SCHEDULE_FREE_SGD_UPDATE, K_LION_UPDATE, K_ADOPT_UPDATE,
+            K_SHARPNESS_WEIGHT, K_SHARPNESS_SCALE, K_SHARPNESS_ASCENT,
             K_AGREEMENT_MASK, K_AGREEMENT_SCALE,
             K_GRADIENT_ZERO, K_GRADIENT_CLAMP, K_GRADIENT_BLOCK_RMS,
             K_GEMM_BIAS, K_GEMM_BIAS_RELU, K_GEMM_BIAS_SIGMOID, K_GEMM_BIAS_TANH, K_GEMM_BIAS_GELU,

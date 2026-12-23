@@ -79,6 +79,36 @@ namespace SushiAI
             if (tape.input_requires_grad(1)) tape.contribute_input(1, tape.builder().scale(dc, -1.0));
         }
 
+        void cast_backward(const GradientTape& tape) noexcept
+        {
+            const Graph::ValueID dy = tape.output_grad(0);
+            if (dy == Graph::K_NO_VALUE || !tape.input_requires_grad(0)) return;
+
+            const Graph::ValueID x = tape.node().inputs[0];
+            tape.contribute_input(0, tape.builder().cast(dy, tape.graph().value(x).dtype));
+        }
+
+        void dynamic_scale_backward(const GradientTape& tape) noexcept
+        {
+            const Graph::ValueID dy = tape.output_grad(0);
+            if (dy == Graph::K_NO_VALUE) return;
+
+            const Graph::GraphBuilder& builder = tape.builder();
+            const Graph::ValueID x = tape.node().inputs[0];
+            const Graph::ValueID factor = tape.node().inputs[1];
+            // Read before any emission: every emission grows the value table.
+            const std::int64_t count = tape.graph().value(x).shape.num_elements();
+            if (tape.input_requires_grad(0))
+                tape.contribute_input(0, builder.dynamic_scale(dy, factor));
+            if (tape.input_requires_grad(1))
+            {
+                const Graph::Traced products =
+                    builder.reshape(builder.mul(x, dy), Shape{1, count});
+                tape.contribute_input(
+                    1, builder.sum_along(products, Shape{1}, Graph::BroadcastSide::Leading));
+            }
+        }
+
         void mul_backward(const GradientTape& tape) noexcept
         {
             const Graph::ValueID dc = tape.output_grad(0);

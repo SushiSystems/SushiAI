@@ -70,6 +70,8 @@ namespace
         {Ops::K_SQRT, &Autograd::sqrt_backward},
         {Ops::K_LOG, &Autograd::log_backward},
         {Ops::K_POW, &Autograd::pow_backward},
+        {Ops::K_CAST, &Autograd::cast_backward},
+        {Ops::K_DYNAMIC_SCALE, &Autograd::dynamic_scale_backward},
     };
 } // namespace
 

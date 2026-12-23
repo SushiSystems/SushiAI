@@ -41,6 +41,7 @@
 #include <SushiAI/autograd/rules/norm.hpp>
 #include <SushiAI/autograd/rules/random.hpp>
 #include <SushiAI/autograd/rules/broadcast.hpp>
+#include <SushiAI/autograd/rules/quantize.hpp>
 
 namespace SushiAI
 {
@@ -60,7 +61,7 @@ namespace SushiAI
                 concat_rules(
                     concat_rules(K_SHAPE_RULES, K_SPATIAL_RULES),
                     concat_rules(K_NORM_RULES, K_RANDOM_RULES))),
-            K_BROADCAST_RULES);
+            concat_rules(K_BROADCAST_RULES, K_QUANTIZE_RULES));
 
         /** @brief Whether @p op has a rule in @ref K_RULES. */
         constexpr bool has_rule(OpID op) noexcept

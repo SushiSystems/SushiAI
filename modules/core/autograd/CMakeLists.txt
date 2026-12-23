@@ -15,6 +15,7 @@ sushiai_add_module(NAME autograd TIER core
         source/rules/linalg.cpp
         source/rules/loss.cpp
         source/rules/norm.cpp
+        source/rules/quantize.cpp
         source/rules/random.cpp
         source/rules/shape.cpp
         source/rules/spatial.cpp

@@ -91,9 +91,9 @@ K_SILU_BACKWARD, K_SOFTPLUS_BACKWARD, K_UPSAMPLE2D_BILINEAR_BACKWARD and K_ARGMA
 Runs once for each of K_ZERO, K_CONSTANT, K_LESS_EQUAL, K_STOP_GRADIENT and K_ARGMAX_ROWS.
 `Ops::is_gradient_barrier` is true.
 
-### ExactlyFiveIdentitiesBlockTheGradient
+### ExactlySevenIdentitiesBlockTheGradient
 
-Exactly five rows of `Ops::K_ALL` carry the `blocks_gradient` flag. A sixth barrier fails the count
+Exactly seven rows of `Ops::K_ALL` carry the `blocks_gradient` flag. An eighth barrier fails the count
 until the test's list of barriers names it.
 
 ### AGradientPasserIsNotAGradientBarrier

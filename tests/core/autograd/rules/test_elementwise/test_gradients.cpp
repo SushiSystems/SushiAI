@@ -204,6 +204,60 @@ TEST_F(Medium_Autograd, Scale)
     expect_gradient_matches(probe, point);
 }
 
+/** @brief Tests that a type conversion passes its gradient back in the operand's type. */
+TEST_F(Medium_Autograd, CastPassesTheGradientBack)
+{
+    GradientProbe probe(backend(), Shape{4, 3}, [](const GraphBuilder& builder, ValueID x)
+    {
+        return builder.cast(x, DType::Float64);
+    });
+
+    probe.fill_noise(probe.targets(), 133, 1.0);
+
+    std::vector<double> point(probe.size());
+    SaTest::HostNoise(134).fill(point, 1.0);
+
+    expect_gradient_matches(probe, point);
+}
+
+/** @brief Tests that a value scaled by a one-element value takes the factor's gradient. */
+TEST_F(Medium_Autograd, DynamicScaleScalesTheGradient)
+{
+    ValueID factor = Graph::K_NO_VALUE;
+    GradientProbe probe(backend(), Shape{4, 3}, [&factor](const GraphBuilder& builder, ValueID x)
+    {
+        factor = builder.input(Shape{1}, "factor", DType::Float64);
+        return builder.dynamic_scale(x, factor);
+    });
+
+    probe.fill_noise(factor, 135, 1.0);
+    probe.fill_noise(probe.targets(), 136, 1.0);
+
+    std::vector<double> point(probe.size());
+    SaTest::HostNoise(137).fill(point, 1.0);
+
+    expect_gradient_matches(probe, point);
+}
+
+/** @brief Tests that the factor's gradient sums the products of the values and dy. */
+TEST_F(Medium_Autograd, DynamicScaleSumsTheFactorGradient)
+{
+    ValueID values = Graph::K_NO_VALUE;
+    GradientProbe probe(backend(), Shape{1}, [&values](const GraphBuilder& builder, ValueID x)
+    {
+        values = builder.input(Shape{4, 3}, "values", DType::Float64);
+        return builder.dynamic_scale(values, x);
+    });
+
+    probe.fill_noise(values, 138, 1.0);
+    probe.fill_noise(probe.targets(), 139, 1.0);
+
+    std::vector<double> point(probe.size());
+    SaTest::HostNoise(140).fill(point, 1.0);
+
+    expect_gradient_matches(probe, point);
+}
+
 TEST_F(Medium_Autograd, Exp)
 {
     GradientProbe probe(backend(), Shape{4, 3}, [](const GraphBuilder& builder, ValueID x)
