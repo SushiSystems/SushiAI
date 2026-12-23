@@ -17,6 +17,7 @@
 - 2026-12-23 — nn: Added the `logit_scale` row, a trained contrastive temperature and bias (`logit_scale.hpp`).
 - 2026-12-23 — nn: Added DoRA, a LoRA pair with a trained norm per output (`dora_adapter.hpp`).
 - 2026-12-23 — nn: Added LoRA adapters that `Linear` and `Conv2d` carry inside any block (`lora_adapter.hpp`).
+- 2026-12-23 — io: Added adapter-only weight files and the merge of adapters into weights (`adapter_checkpoint.hpp`).
 - 2026-12-23 — nn: Added the `conv_transpose2d` layer (`conv_transpose2d.hpp`).
 - 2026-12-23 — nn: Added the `gated_ffn` layer, SwiGLU or GeGLU (`gated_feed_forward.hpp`).
 - 2026-12-23 — nn: Added `rotary_turn` over sequences and maps (`rotary_turn.hpp`).
@@ -26,6 +27,7 @@
 - 2026-12-23 — nn: Added the `droppath` layer, stochastic depth for residual branches (`drop_path.hpp`).
 - 2026-12-23 — nn: Added `weight_standardization` to `conv2d` (`conv2d.hpp`).
 - 2026-12-23 — nn: Added the `cosine_linear` layer, whose outputs are cosines to learned prototypes (`cosine_linear.hpp`).
+- 2026-12-23 — io: Added `.sushi` format version 3 with named annotations and `annotate_checkpoint`; versions 1 and 2 still read, older builds refuse new files (`checkpoint_format.hpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.27.0 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — distribution: Registered the replica kernel with `register_host_kernel()`, whose views the calling thread may read and write (`replica_kernel.cpp`).
 - 2026-12-23 — nn: Fixed `residual_depth` and `zero_residual_norm` doing nothing on a model with no marked residual branch; `initialize` now refuses them (B-249, `init.hpp`).
@@ -43,6 +45,7 @@
 - 2026-12-22 — nn: Added `weight_init` to `Conv2d` and `BatchNorm2d`; the residual blocks mark what ends each branch (`conv2d.hpp`, `batch_norm2d.hpp`).
 - 2026-12-22 — nn: Added `NN::Parameter::set_trainable` and `Trace::keep_frozen_statistics`; a frozen leaf asks for no gradient (`module.hpp`, `trace.hpp`).
 - 2026-12-22 — optim: Added a linear warmup of a parameter group's rate from a given update (`parameter_group.hpp`).
+- 2026-12-22 — io: Added `read_run_progress`, which reads a run checkpoint's position without loading it (`run_checkpoint.hpp`).
 - 2026-12-22 — config: Added `TrainSpec::freeze` and `freeze_batchnorm`, refused in a file older than version 7 (`train_config.hpp`).
 - 2026-12-20 — programs: Added `sushiai inspect`, which lists a model's state or prepares the run of a training file on the host and prints its fusion and its bytes without running a step; not built yet (`inspect.cpp`).
 - 2026-12-20 — programs: Added `sushiai lr-find`, which sweeps the learning rate of a training file, prints the loss at each rate and suggests one, and writes no file; not built yet (`lr_find.cpp`).
@@ -78,7 +81,7 @@
 - 2026-12-20 — programs: Added `save_on_signal` to a training file of version 7: the first SIGINT or SIGTERM ends the run behind its update, writes `checkpoint` and exits with 130; not built yet (`applications/programs/`).
 - 2026-12-20 — programs: Added `StopRequest`, which `run_epoch_loop` asks behind each update, and `SignalStopRequest`, which answers it from the two signals; not built yet (`stop_request.hpp`).
 - 2026-12-20 — config: Added `TrainSpec::save_on_signal`, refused without `checkpoint`; a version 6 file refuses the key (`train_config.hpp`).
-- 2026-12-20 — tests: Added the `Lion` and `MuSGD` rows of the bit-identical resume through a run checkpoint; not built yet (`tests/layers/io/test_run_checkpoint.cpp`).
+- 2026-12-20 — tests: Added the `Lion` and `MuSGD` rows of the bit-identical resume through a run checkpoint (`tests/layers/io/test_run_checkpoint.cpp`).
 - 2026-12-20 — fusion_ir: Skip the whole step on overflow (B-108).
 - 2026-12-20 — yolo26: Add MuSGD, learning rates per parameter group and the weight EMA (B-39).
 - 2026-12-20 — programs: Added `validation`, `early_stopping`, `checkpoint_policy` and `spike_guard` to a training file of version 7, which the trainer run serves and the detection and cluster runs refuse (`applications/programs/`).

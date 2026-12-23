@@ -7,7 +7,9 @@
 
 sushiai_add_test_program(OWNER io
     SOURCES
+        test_adapter_checkpoint.cpp
         test_checkpoint.cpp
+        test_checkpoint_annotations.cpp
         test_checkpoint_average.cpp
         test_checkpoint_format.cpp
         test_exported_model.cpp

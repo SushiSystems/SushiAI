@@ -34,6 +34,9 @@
 #include <iosfwd>
 #include <string>
 #include <string_view>
+#include <vector>
+#include <SushiRuntime/core/span.hpp>
+
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/shape/shape.hpp>
@@ -55,15 +58,19 @@ namespace SushiAI
         /**
          * @brief Holds the format version this build writes, and the newest it reads.
          *
-         * Version 2 adds the run-state section; README.md has the layout of each version.
+         * Version 2 adds the run-state section and version 3 the annotations; README.md has
+         * the layout of each version.
          */
-        inline constexpr std::uint32_t K_CHECKPOINT_VERSION = 2u;
+        inline constexpr std::uint32_t K_CHECKPOINT_VERSION = 3u;
 
         /** @brief Holds the largest count of model-state records a file may declare. */
         inline constexpr std::uint32_t K_MAX_TENSOR_COUNT = 4096u;
 
         /** @brief Holds the largest count of run-state records a file may declare. */
         inline constexpr std::uint32_t K_MAX_RUN_STATE_COUNT = 16384u;
+
+        /** @brief Holds the largest count of annotations a file may declare. */
+        inline constexpr std::uint32_t K_MAX_ANNOTATION_COUNT = 64u;
 
         /** @brief Holds the longest record name or owner name a file may declare, in bytes. */
         inline constexpr std::uint32_t K_MAX_NAME_LENGTH = 256u;
@@ -94,22 +101,36 @@ namespace SushiAI
         };
 
         /**
+         * @struct CheckpointAnnotation
+         * @brief Holds one named number that describes a model beside its state.
+         */
+        struct CheckpointAnnotation
+        {
+            /** @brief Holds the dotted name, such as "calibration.temperature". */
+            std::string name;
+
+            /** @brief Holds the value, which is finite. */
+            double value = 0.0;
+        };
+
+        /**
          * @class CheckpointWriter
-         * @brief Serializes the header, the model-state records and the run-state section.
+         * @brief Serializes the header, the annotations and both record sections.
          */
         class CheckpointWriter final
         {
             public:
                 /**
-                 * @brief Writes the file header and returns a writer for the records.
+                 * @brief Writes the header and the annotations; returns a writer for the records.
                  * @param out Where the bytes go; must outlive the writer.
                  * @param count How many model-state records will follow.
                  * @param run_state_count How many run-state records follow those; 0 for none.
-                 * @return The writer; InvalidDescription for a count above its bound;
-                 *         Unsupported on a host that is not little-endian; InvalidFile.
+                 * @return The writer; InvalidDescription for a count above its bound or an
+                 *         annotation that does not fit; Unsupported; InvalidFile.
                  */
                 [[nodiscard]] static Result<CheckpointWriter> create(
-                    std::ostream& out, std::uint32_t count, std::uint32_t run_state_count = 0) noexcept;
+                    std::ostream& out, std::uint32_t count, std::uint32_t run_state_count = 0,
+                    SushiRuntime::span<const CheckpointAnnotation> annotations = {}) noexcept;
 
                 /**
                  * @brief Opens the run-state section; every later write() is a run-state record.
@@ -208,6 +229,12 @@ namespace SushiAI
                     return version_;
                 }
 
+                /** @brief Returns the annotations of the file; none before version 3. */
+                [[nodiscard]] const std::vector<CheckpointAnnotation>& annotations() const noexcept
+                {
+                    return annotations_;
+                }
+
                 /** @brief Returns how many model-state records the file declares. */
                 [[nodiscard]] std::uint32_t count() const noexcept
                 {
@@ -261,10 +288,11 @@ namespace SushiAI
 
             private:
                 /**
-                 * @brief Stores the stream and what the header declared; reads nothing.
+                 * @brief Stores the stream and what open() has read; reads nothing.
                  */
                 CheckpointReader(std::istream& in, std::uint32_t version, std::uint32_t count,
-                                 std::uint32_t run_state_count) noexcept;
+                                 std::uint32_t run_state_count,
+                                 std::vector<CheckpointAnnotation> annotations) noexcept;
 
                 /** @brief Holds the stream the header and records come from. */
                 std::istream* in_ = nullptr;
@@ -286,6 +314,9 @@ namespace SushiAI
 
                 /** @brief Says whether begin_run_state() has succeeded. */
                 bool in_run_state_ = false;
+
+                /** @brief Holds the annotations open() read after the header. */
+                std::vector<CheckpointAnnotation> annotations_;
         };
 
     } // namespace IO

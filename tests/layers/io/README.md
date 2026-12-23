@@ -2,6 +2,10 @@
 
 The tests of the module `layers/io`, one file per header of `modules/layers/io/include/`. The suite prefix of a case gives its ctest label.
 
+## test_adapter_checkpoint.cpp
+
+Its cases are described in [test_adapter_checkpoint.md](test_adapter_checkpoint.md).
+
 ## test_checkpoint.cpp
 
 Suites: `Medium_Checkpoint`, `Small_CheckpointRefusal`.
@@ -188,7 +192,7 @@ there do not give the uninterrupted run's parameters.
 ### AFileWithoutRunStateRefusesAResume
 
 A file with model state alone is refused by `load_run_checkpoint` as `Incompatible`, and the message
-names the file, version 2, "no run state" and the `weights` entry point.
+names the file, version 3, "no run state" and the `weights` entry point.
 
 ### AFileWithoutRunStateLoadsAsWeights
 
@@ -197,7 +201,7 @@ for bit.
 
 ### AVersionOneFileRefusesAResume
 
-A file saved with model state alone and rewritten as version 1, with no run-state count, is refused
+A file saved with model state alone and rewritten as version 1, with neither count, is refused
 by `load_run_checkpoint` as `Incompatible`, naming version 1 and "no run state". That a version 1
 file reads as weights is the format's own test, `AVersionOneFileReadsAsModelStateAlone`.
 
@@ -264,6 +268,10 @@ supply", `stub.values` and "of this run".
 
 A keeper of three elements loads a file whose `stub.values` holds two: `Incompatible`, with the
 record and "this run's is [3]".
+
+## test_checkpoint_annotations.cpp
+
+Its cases are described in [test_checkpoint_annotations.md](test_checkpoint_annotations.md).
 
 ## test_checkpoint_format.cpp
 

@@ -1,8 +1,9 @@
 # tests/layers/io/test_checkpoint_format.cpp
 
-The checkpoint format's round trip, a version 1 file, the run-state section, and its refusal of each malformed byte pattern.
+The checkpoint format's round trip, the version 1 and 2 files, the annotations, the run-state
+section, and its refusal of each malformed byte pattern.
 
-Suites: `Small_CheckpointFormat`, `Small_CheckpointFormatVersion`, `Small_CheckpointFormatOwner`,
+Suites: `Small_CheckpointFormat`, `Small_CheckpointFormatVersion`, `Small_CheckpointFormatOwner`, `Small_CheckpointFormatAnnotation`,
 `Medium_CheckpointFormatDeathTest`.
 
 Tests the checkpoint format's round trip and its refusal of each malformed byte pattern.
@@ -34,8 +35,8 @@ With the magic bytes replaced by "JUNK" the read fails with `InvalidFile`, "SACP
 
 ## ARejectedVersionNamesTheVersionsRead
 
-Run once for each row of `Small_CheckpointFormatVersion`: version 3 and version 0. Each is refused
-as `InvalidFile`, naming the version and "versions 1 to 2".
+Run once for each row of `Small_CheckpointFormatVersion`: version 4 and version 0. Each is refused
+as `InvalidFile`, naming the version and "versions 1 to 3".
 
 ## RejectsACountOverTheBound
 
@@ -99,10 +100,10 @@ A writer created for 2 records writes one. `finish` is fatal with "declared 2" a
 
 After both records of the sample stream are read, a third `next` is fatal with "declared 2".
 
-## WritesTheVersionTwoHeaderByteByByte
+## WritesTheVersionThreeHeaderByteByByte
 
-The sample stream opens with the sixteen bytes 'S', 'A', 'C', 'P', then 2, 2 and 0 as
-little-endian 32-bit values. Its size is those sixteen bytes plus 60 bytes for the weight
+The sample stream opens with the twenty bytes 'S', 'A', 'C', 'P', then 3, 2, 0 and 0 as
+little-endian 32-bit values. Its size is those twenty bytes plus 60 bytes for the weight
 record and 34 for the bias record.
 
 ## AVersionOneFileReadsAsModelStateAlone
@@ -110,10 +111,30 @@ record and 34 for the bias record.
 A version 1 stream opens with `version` 1, two records and a run-state count of 0, and both
 payloads read back as written.
 
+## AVersionTwoFileReadsWithNoAnnotation
+
+A version 2 stream, the sample without its annotation count, opens with `version` 2, two records
+and no annotation, and every payload reads.
+
+## RoundTripsAnnotationsBesideTheRecords
+
+A stream with the annotations `calibration.temperature` of 1.5 and `b` of -2 reports both in order
+with their values, and its one model record is still `0.bias`.
+
+## AnnotationsThatDoNotFitAreRefused
+
+Run once for each row of `Small_CheckpointFormatAnnotation`: a name given twice, an empty name and
+an infinite value. `CheckpointWriter::create` fails each with `InvalidDescription`, naming "given
+twice", "has no name" or "not finite".
+
+## RejectsAnAnnotationCountOverTheBound
+
+With the annotation count patched to 65 the read fails with `InvalidFile`, "65" and "64".
+
 ## RoundTripsARunStateSection
 
-In the run-state stream, byte 50 opens the section with the owner length 3 and "sgd", and the
-run-state count field holds 2. The reader reports version 2, one model record and two
+In the run-state stream, byte 54 opens the section with the owner length 3 and "sgd", and the
+run-state count field holds 2. The reader reports version 3, one model record and two
 run-state records. After the model record, `begin_run_state` returns "sgd". The next records
 are `step_count`, `Int64` of [1] holding seven, and `0.bias.momentum` holding the two floats
 written. `read_count` is 1 and `run_state_read_count` is 2.

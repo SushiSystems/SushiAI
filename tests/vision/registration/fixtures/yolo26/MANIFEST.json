@@ -15,8 +15,8 @@
     {
       "name": "weights.sushi",
       "location": "fixture_folder",
-      "sha256": "14a679e95bb6e2bb0cc19290e3e068b6b564017581cc0db45095d8f207595188",
-      "size_bytes": 10399673,
+      "sha256": "9e0cdaf97ca50f11273657971bc335e400538b626ad11226a78bedf3adf99fd8",
+      "size_bytes": 10399677,
       "context": {
         "parameter_count": 2572280,
         "state_entries_written": 594,
@@ -9822,8 +9822,8 @@
     {
       "name": "input.sacp",
       "location": "fixture_folder",
-      "sha256": "9db46a9f521524388f253ed1b5aea6d117592026cd811ec16f40c4af4d667ee1",
-      "size_bytes": 4915265,
+      "sha256": "32b87010eb23181cea3a345795b34a592050251a4e612332336ae096900c3009",
+      "size_bytes": 4915269,
       "context": {
         "value_range": "uniform draws in [0, 1), not a photograph",
         "fed_to_torch_as": "image.permute(0, 3, 1, 2), shape [1, 3, 640, 640]"
@@ -9855,8 +9855,8 @@
     {
       "name": "forward.sacp",
       "location": "fixture_folder",
-      "sha256": "5660582101811f7d138071beaeecb2d230bd55113ca8dbafcdcb95d178865d5e",
-      "size_bytes": 15606290,
+      "sha256": "11fba75427220c457c41c3fdd8ba3cc725869d6021c0145c9110f3eb6276e5f9",
+      "size_bytes": 15606294,
       "context": {
         "mode": "eval",
         "batch_norm_statistics": "running_mean and running_var as written in weights.sushi",
@@ -10443,8 +10443,8 @@
     {
       "name": "loss.sacp",
       "location": "fixture_folder",
-      "sha256": "68d23f182a10f922f4635d7df3e0ef9aa6071aaecac67f7e77e202da1d9d1825",
-      "size_bytes": 11696637,
+      "sha256": "4f1861e7a9bffb28c721e651a7d7e8dc5df1625a36b91127dcea22c7d2e0b0d9",
+      "size_bytes": 11696641,
       "context": {
         "mode": "train",
         "batch_norm_statistics": "batch statistics of the one training image",
@@ -10956,8 +10956,8 @@
     {
       "name": "batchnorm.sacp",
       "location": "fixture_folder",
-      "sha256": "6e6ba35842d835f84b9d0dffef87c3f1210d53968dbc7b41294d6f6bf39d57a4",
-      "size_bytes": 415338,
+      "sha256": "9b697c3d8ad2b8a6ad1db1ee83e6313cccb540e689b961e156d52a51ebb6a76d",
+      "size_bytes": 415342,
       "context": {
         "mode": "train",
         "settings_source": "ultralytics/utils/torch_utils.py:674 (initialize_weights)",

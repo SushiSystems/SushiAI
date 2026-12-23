@@ -422,6 +422,62 @@ namespace SushiAI
             });
         }
 
+        Result<RunProgress> read_run_progress(const std::filesystem::path& path) noexcept
+        {
+            return SushiAI::Detail::guard_value(SushiAI::Detail::SeamPhase::Allocate,
+                                                [&]() -> Result<RunProgress>
+            {
+                const std::string file = path.string();
+                std::ifstream in(path, std::ios::binary);
+                SA_FAIL_IF(!in, StatusCode::FileNotFound, "could not open '{}' for reading",
+                           file);
+
+                SA_TRY_ASSIGN(CheckpointReader reader, CheckpointReader::open(in));
+                std::vector<char> payload;
+                const auto skip = [&](const TensorRecord& record) -> Status
+                {
+                    payload.resize(record.payload_bytes());
+                    return reader.read_payload(record, payload.data());
+                };
+                while (reader.read_count() < reader.count())
+                {
+                    SA_TRY_ASSIGN(const TensorRecord record, reader.next());
+                    SA_TRY(skip(record));
+                }
+
+                SA_FAIL_IF(reader.run_state_count() == 0, StatusCode::Incompatible,
+                           "'{}' holds no run state, so a run cannot resume from it", file);
+                SA_TRY_ASSIGN(const std::string owner, reader.begin_run_state());
+
+                RunProgress progress;
+                std::size_t found = 0;
+                const Subject subject{file, owner};
+                while (reader.run_state_read_count() < reader.run_state_count())
+                {
+                    SA_TRY_ASSIGN(const TensorRecord record, reader.next());
+                    const ProgressField* named = nullptr;
+                    for (const ProgressField& field : K_PROGRESS_FIELDS)
+                    {
+                        if (field.name == record.name)
+                            named = &field;
+                    }
+
+                    if (named == nullptr)
+                    {
+                        SA_TRY(skip(record));
+                        continue;
+                    }
+
+                    SA_TRY(read_progress(reader, record, progress.*(named->member), subject));
+                    ++found;
+                }
+
+                SA_FAIL_IF(found != K_PROGRESS_RECORDS, StatusCode::Incompatible,
+                           "'{}' does not supply the seed and the position of its run", file);
+                return progress;
+            });
+        }
+
         Status load_run_checkpoint(const std::filesystem::path& path, NN::ModelState& state,
                                    Optim::Optimizer& optimizer, RunProgress* progress,
                                    RunStateKeepers keepers) noexcept

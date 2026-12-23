@@ -31,6 +31,7 @@
 #include <cstdint>
 #include <cstring>
 #include <functional>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -43,6 +44,7 @@ namespace
 {
     using SushiAI::Status;
     using SushiAI::StatusCode;
+    using SushiAI::IO::CheckpointAnnotation;
     using SushiAI::IO::CheckpointReader;
     using SushiAI::IO::CheckpointWriter;
     using SushiAI::IO::TensorRecord;
@@ -52,13 +54,14 @@ namespace
     constexpr std::size_t K_OFFSET_VERSION      = 4;
     constexpr std::size_t K_OFFSET_COUNT        = 8;
     constexpr std::size_t K_OFFSET_RUN_STATE_COUNT = 12;
-    constexpr std::size_t K_OFFSET_NAME_LENGTH  = 16;
-    constexpr std::size_t K_OFFSET_DTYPE        = 28;   // after the 8-byte name
-    constexpr std::size_t K_OFFSET_RANK         = 32;
-    constexpr std::size_t K_OFFSET_FIRST_DIM    = 36;
+    constexpr std::size_t K_OFFSET_ANNOTATION_COUNT = 16;
+    constexpr std::size_t K_OFFSET_NAME_LENGTH  = 20;
+    constexpr std::size_t K_OFFSET_DTYPE        = 32;   // after the 8-byte name
+    constexpr std::size_t K_OFFSET_RANK         = 36;
+    constexpr std::size_t K_OFFSET_FIRST_DIM    = 40;
 
     // The owner length of the run state of run_state_stream(), after its one model record.
-    constexpr std::size_t K_OFFSET_RUN_STATE_OWNER_LENGTH = 50;
+    constexpr std::size_t K_OFFSET_RUN_STATE_OWNER_LENGTH = 54;
 
     const std::vector<float> K_WEIGHT{1.0f, 2.0f, 3.0f, 4.0f, 5.0f, 6.0f};
     const std::vector<float> K_BIAS{7.0f, 8.0f};
@@ -110,13 +113,37 @@ namespace
         return out.str();
     }
 
-    /** @brief The sample checkpoint as version 1 wrote it: no run-state count in the header. */
+    /** @brief The sample checkpoint as version 1 wrote it: a header of magic, version and M. */
     std::string version_one_stream()
     {
         std::string bytes = sample_stream();
-        bytes.erase(K_OFFSET_RUN_STATE_COUNT, 4);
+        bytes.erase(K_OFFSET_RUN_STATE_COUNT, 8);
         bytes[K_OFFSET_VERSION] = 1;
         return bytes;
+    }
+
+    /** @brief The sample checkpoint as version 2 wrote it: no annotation count. */
+    std::string version_two_stream()
+    {
+        std::string bytes = sample_stream();
+        bytes.erase(K_OFFSET_ANNOTATION_COUNT, 4);
+        bytes[K_OFFSET_VERSION] = 2;
+        return bytes;
+    }
+
+    /** @brief Writes one bias record beside the annotations @p annotations. */
+    Status write_annotated_stream(std::ostream& out,
+                                  const std::vector<CheckpointAnnotation>& annotations)
+    {
+        SA_TRY_ASSIGN(CheckpointWriter writer,
+                      CheckpointWriter::create(
+                          out, 1, 0,
+                          SushiRuntime::span<const CheckpointAnnotation>(annotations.data(),
+                                                                         annotations.size())));
+        SA_TRY(writer.write(TensorRecord{"0.bias", SushiAI::DType::Float32, SushiAI::Shape{2}},
+                            K_BIAS.data()));
+        writer.finish();
+        return Status();
     }
 
     /** @brief Overwrites the four little-endian bytes at @p offset. */
@@ -233,19 +260,19 @@ class Small_CheckpointFormatVersion : public ::testing::TestWithParam<VersionRow
 } // namespace
 } // namespace
 
-/** @brief Tests that a version outside 1 to 2 is refused with the versions read. */
+/** @brief Tests that a version outside 1 to 3 is refused with the versions read. */
 TEST_P(Small_CheckpointFormatVersion, ARejectedVersionNamesTheVersionsRead)
 {
     const VersionRow& row = GetParam();
     std::string bytes = sample_stream();
     patch_u32(bytes, K_OFFSET_VERSION, row.version);
     SA_EXPECT_FAILURE(read_everything(bytes), StatusCode::InvalidFile, row.message,
-                      "versions 1 to 2");
+                      "versions 1 to 3");
 }
 
 INSTANTIATE_TEST_SUITE_P(
     Rows, Small_CheckpointFormatVersion,
-    ::testing::Values(VersionRow{"Future", 3u, "version 3"},
+    ::testing::Values(VersionRow{"Future", 4u, "version 4"},
                       VersionRow{"BelowTheFirst", 0u, "version 0"}),
     [](const ::testing::TestParamInfo<VersionRow>& info) { return info.param.name; });
 
@@ -367,12 +394,13 @@ TEST(Medium_CheckpointFormatDeathTest, ReadingPastTheDeclaredCountIsAnError)
     SA_EXPECT_FATAL((void)reader.next(), "declared 2");
 }
 
-/** @brief Tests the sixteen bytes of a version 2 header and the size of the file. */
-TEST(Small_CheckpointFormat, WritesTheVersionTwoHeaderByteByByte)
+/** @brief Tests the twenty bytes of a version 3 header and the size of the file. */
+TEST(Small_CheckpointFormat, WritesTheVersionThreeHeaderByteByByte)
 {
     const std::string bytes = sample_stream();
 
-    const std::string expected_header{'S', 'A', 'C', 'P', 2, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0};
+    const std::string expected_header{'S', 'A', 'C', 'P', 3, 0, 0, 0, 2, 0, 0, 0,
+                                      0,   0,   0,   0,   0, 0, 0, 0};
     EXPECT_EQ(bytes.substr(0, K_OFFSET_NAME_LENGTH), expected_header);
 
     // A record is its name length, name, dtype, rank, extents and payload.
@@ -403,13 +431,85 @@ TEST(Small_CheckpointFormat, AVersionOneFileReadsAsModelStateAlone)
     EXPECT_EQ(bias_payload, K_BIAS);
 }
 
+/** @brief Tests that a version 2 file reads with no annotation. */
+TEST(Small_CheckpointFormat, AVersionTwoFileReadsWithNoAnnotation)
+{
+    std::istringstream in(version_two_stream());
+    SA_ASSERT_OK_AND_ASSIGN(CheckpointReader reader, CheckpointReader::open(in));
+
+    EXPECT_EQ(reader.version(), 2u);
+    EXPECT_EQ(reader.count(), 2u);
+    EXPECT_TRUE(reader.annotations().empty());
+    SA_EXPECT_OK(read_everything(version_two_stream()));
+}
+
+/** @brief Tests that annotations read back and leave the model records as they were. */
+TEST(Small_CheckpointFormat, RoundTripsAnnotationsBesideTheRecords)
+{
+    std::ostringstream out;
+    SA_EXPECT_OK(write_annotated_stream(out, {{"calibration.temperature", 1.5}, {"b", -2.0}}));
+
+    std::istringstream in(out.str());
+    SA_ASSERT_OK_AND_ASSIGN(CheckpointReader reader, CheckpointReader::open(in));
+    ASSERT_EQ(reader.annotations().size(), 2u);
+    EXPECT_EQ(reader.annotations()[0].name, "calibration.temperature");
+    EXPECT_EQ(reader.annotations()[0].value, 1.5);
+    EXPECT_EQ(reader.annotations()[1].name, "b");
+    EXPECT_EQ(reader.annotations()[1].value, -2.0);
+
+    SA_ASSERT_OK_AND_ASSIGN(const TensorRecord bias, reader.next());
+    EXPECT_EQ(bias.name, "0.bias");
+}
+
+namespace
+{
+/** @brief Holds annotations the writer refuses and the words of the refusal. */
+struct AnnotationRow
+{
+    std::string name;                               /**< The row's name. */
+    std::vector<CheckpointAnnotation> annotations;  /**< The annotations. */
+    std::string message;                            /**< What the refusal names. */
+};
+
+/** @brief Runs the annotation refusal over each set that does not fit. */
+class Small_CheckpointFormatAnnotation : public ::testing::TestWithParam<AnnotationRow>
+{
+};
+} // namespace
+
+/** @brief Tests that annotations without one finite value per name are refused. */
+TEST_P(Small_CheckpointFormatAnnotation, AnnotationsThatDoNotFitAreRefused)
+{
+    std::ostringstream out;
+    SA_EXPECT_FAILURE(write_annotated_stream(out, GetParam().annotations),
+                      StatusCode::InvalidDescription, GetParam().message);
+}
+
+INSTANTIATE_TEST_SUITE_P(
+    Rows, Small_CheckpointFormatAnnotation,
+    ::testing::Values(
+        AnnotationRow{"Twice", {{"a", 1.0}, {"a", 2.0}}, "given twice"},
+        AnnotationRow{"Unnamed", {{"", 1.0}}, "has no name"},
+        AnnotationRow{"NotFinite",
+                      {{"a", std::numeric_limits<double>::infinity()}},
+                      "not finite"}),
+    [](const ::testing::TestParamInfo<AnnotationRow>& info) { return info.param.name; });
+
+/** @brief Tests that an annotation count above the bound is refused on reading. */
+TEST(Small_CheckpointFormat, RejectsAnAnnotationCountOverTheBound)
+{
+    std::string bytes = sample_stream();
+    patch_u32(bytes, K_OFFSET_ANNOTATION_COUNT, 65u);
+    SA_EXPECT_FAILURE(read_everything(bytes), StatusCode::InvalidFile, "65", "64");
+}
+
 /** @brief Tests the bytes of the run-state section and its round trip. */
 TEST(Small_CheckpointFormat, RoundTripsARunStateSection)
 {
     const std::string bytes = run_state_stream();
 
-    // The section opens where the one model record ends: 16 + (4 + 6 + 4 + 4 + 8 + 8).
-    const std::size_t section = 50;
+    // The section opens where the one model record ends: 20 + (4 + 6 + 4 + 4 + 8 + 8).
+    const std::size_t section = 54;
     const std::string expected_owner{3, 0, 0, 0, 's', 'g', 'd'};
     EXPECT_EQ(bytes.substr(section, expected_owner.size()), expected_owner);
     const std::string expected_count{2, 0, 0, 0};
@@ -417,7 +517,7 @@ TEST(Small_CheckpointFormat, RoundTripsARunStateSection)
 
     std::istringstream in(bytes);
     SA_ASSERT_OK_AND_ASSIGN(CheckpointReader reader, CheckpointReader::open(in));
-    EXPECT_EQ(reader.version(), 2u);
+    EXPECT_EQ(reader.version(), 3u);
     ASSERT_EQ(reader.count(), 1u);
     ASSERT_EQ(reader.run_state_count(), 2u);
 

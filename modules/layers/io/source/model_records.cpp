@@ -57,14 +57,42 @@ namespace SushiAI::IO::Detail
                                                   * dtype_size(tensor.dtype));
             });
         }
+
+        /** @brief Reports whether a file of @p scope carries @p entry. */
+        [[nodiscard]] bool is_in_scope(const NN::StateEntry& entry, RecordScope scope) noexcept
+        {
+            return scope == RecordScope::Model || entry.adapter == (scope == RecordScope::Adapter);
+        }
+
+        /** @brief Returns Incompatible naming the first entry of @p scope left unsupplied. */
+        [[nodiscard]] Status check_supplied(const std::filesystem::path& path,
+                                            const NN::ModelState& state,
+                                            const std::unordered_set<std::string>& supplied,
+                                            RecordScope scope)
+        {
+            bool adapters_given = scope == RecordScope::Adapter;
+            for (const NN::StateEntry& entry : state.entries())
+                adapters_given = adapters_given || (entry.adapter && supplied.count(entry.name) > 0);
+
+            for (const NN::StateEntry& entry : state.entries())
+            {
+                const bool required = entry.adapter && scope == RecordScope::Model
+                                          ? adapters_given
+                                          : is_in_scope(entry, scope);
+                SA_FAIL_IF(required && supplied.count(entry.name) == 0, StatusCode::Incompatible,
+                           "'{}' does not supply this model's '{}'", path.string(), entry.name);
+            }
+
+            return Status();
+        }
     } // namespace
 
     Status write_tensor_record(CheckpointWriter& writer, const std::string& name,
                                const SushiBLAS::Tensor& tensor)
     {
         SA_TRY_ASSIGN(std::vector<unsigned char> bytes, host_buffer(tensor));
-        // Work submitted to the tensor's queue ends before its bytes are read.
-        if (tensor.storage)
+        // Kernels write only storage outside host memory, so only its queue holds work to wait for.
+        if (tensor.storage && tensor.storage->residency() != SushiRuntime::Residency::Host)
         {
             SA_TRY(SushiAI::Detail::guard(SushiAI::Detail::SeamPhase::Execute, [&tensor]()
             {
@@ -88,10 +116,25 @@ namespace SushiAI::IO::Detail
                               bytes.data());
     }
 
-    Status write_model_records(CheckpointWriter& writer, NN::ModelState& state)
+    std::uint32_t count_records(const NN::ModelState& state, RecordScope scope)
+    {
+        std::uint32_t count = 0;
+        for (const NN::StateEntry& entry : state.entries())
+        {
+            if (is_in_scope(entry, scope))
+                ++count;
+        }
+
+        return count;
+    }
+
+    Status write_model_records(CheckpointWriter& writer, NN::ModelState& state, RecordScope scope)
     {
         for (const NN::StateEntry& entry : state.entries())
         {
+            if (!is_in_scope(entry, scope))
+                continue;
+
             SA_TRY_ASSIGN(SushiBLAS::Tensor* tensor, state.tensor(entry.state));
             SA_TRY(write_tensor_record(writer, entry.name, *tensor));
         }
@@ -100,7 +143,8 @@ namespace SushiAI::IO::Detail
     }
 
     Status read_model_records(CheckpointReader& reader, const std::filesystem::path& path,
-                              NN::ModelState& state, SushiRuntime::span<const RenameRule> rules)
+                              NN::ModelState& state, SushiRuntime::span<const RenameRule> rules,
+                              RecordScope scope)
     {
         // The renamed names the file has supplied; a name in here is never accepted twice.
         std::unordered_set<std::string> supplied;
@@ -143,13 +187,7 @@ namespace SushiAI::IO::Detail
             SA_TRY(read_tensor_payload(reader, record, *tensor));
         }
 
-        for (const NN::StateEntry& entry : state.entries())
-        {
-            SA_FAIL_IF(supplied.count(entry.name) == 0, StatusCode::Incompatible,
-                       "'{}' does not supply this model's '{}'", path.string(), entry.name);
-        }
-
-        return Status();
+        return check_supplied(path, state, supplied, scope);
     }
 
 } // namespace SushiAI::IO::Detail

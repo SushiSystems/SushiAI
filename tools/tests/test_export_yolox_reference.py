@@ -193,7 +193,7 @@ class WriteReferenceTest(unittest.TestCase):
             )
 
         self.assertEqual([path.name for path in written], [K_REFERENCE_FILE, K_CONTEXT_FILE])
-        self.assertEqual(struct.unpack_from("<IIII", data, 0), (0x50434153, 2, 10, 0))
+        self.assertEqual(struct.unpack_from("<IIIII", data, 0), (0x50434153, 3, 10, 0, 0))
         self.assertEqual(len(described["outputs"]), 9)
         self.assertEqual(described["outputs"][0], "level0.classes")
         self.assertEqual(described["resized"], [400, 1440])

@@ -111,7 +111,7 @@ namespace
     /** @brief Holds the momentum of the SGD runs that keep a buffer. */
     constexpr double K_MOMENTUM = 0.9;
 
-    /** @brief Holds the offset of the run-state count in a version 2 header. */
+    /** @brief Holds the offset of the run-state count in a version 3 header. */
     constexpr std::size_t K_OFFSET_RUN_STATE_COUNT = 12;
 
     /** @brief Names the optimizer a run trains with. */
@@ -637,7 +637,7 @@ TEST_F(Medium_RunCheckpoint, AFileWithoutRunStateRefusesAResume)
     SA_ASSERT_OK_AND_ASSIGN(const RunPointer fresh, make_run(backend(), Kind::SGD, 22));
     SA_EXPECT_FAILURE(IO::load_run_checkpoint(file.path(), *fresh->state, *fresh->optimizer),
                       StatusCode::Incompatible, "sushiai_run_checkpoint_weights.sushi",
-                      "version 2", "no run state", "'weights'");
+                      "version 3", "no run state", "'weights'");
 }
 
 /** @brief Tests that a file with model state alone loads as weights. */
@@ -661,10 +661,10 @@ TEST_F(Medium_RunCheckpoint, AVersionOneFileRefusesAResume)
     SA_ASSERT_OK_AND_ASSIGN(const RunPointer saved, make_run(backend(), Kind::SGD, 11));
     SA_EXPECT_OK(IO::save_checkpoint(file.path(), *saved->state));
 
-    // Version 1 had no run-state count: the header was magic, version and tensor count.
+    // Version 1 held neither count: the header was magic, version and tensor count.
     std::string bytes = read_bytes(file.path());
-    ASSERT_GT(bytes.size(), K_OFFSET_RUN_STATE_COUNT + 4);
-    bytes.erase(K_OFFSET_RUN_STATE_COUNT, 4);
+    ASSERT_GT(bytes.size(), K_OFFSET_RUN_STATE_COUNT + 8);
+    bytes.erase(K_OFFSET_RUN_STATE_COUNT, 8);
     bytes[4] = 1;
     write_bytes(file.path(), bytes);
 
@@ -788,6 +788,22 @@ INSTANTIATE_TEST_SUITE_P(
     ::testing::Values(ProgressRow{"Stated", progress_of(9, 6, 2, 3), progress_of(9, 6, 2, 3)},
                       ProgressRow{"Absent", std::nullopt, progress_of(0, 0, 0, 0)}),
     [](const ::testing::TestParamInfo<ProgressRow>& info) { return info.param.name; });
+
+/** @brief Tests that the position of a run is read from its checkpoint without a load. */
+TEST_F(Medium_RunCheckpoint, ReadingTheProgressAloneReturnsTheSavedPosition)
+{
+    const SaTest::ScratchFile file("sushiai_run_checkpoint_progress_alone.sushi");
+    SA_ASSERT_OK_AND_ASSIGN(const RunPointer run, make_run(backend(), Kind::SGD, 11));
+    SA_EXPECT_OK(IO::save_run_checkpoint(file.path(), *run->state, *run->optimizer,
+                                         progress_of(9, 6, 2, 3)));
+
+    SA_ASSERT_OK_AND_ASSIGN(const IO::RunProgress read, IO::read_run_progress(file.path()));
+
+    EXPECT_EQ(read.seed, 9u);
+    EXPECT_EQ(read.step_runs, 6u);
+    EXPECT_EQ(read.epoch, 2u);
+    EXPECT_EQ(read.batch, 3u);
+}
 
 /** @brief Tests a resume in the middle of an epoch, with dropout and a shuffled order. */
 TEST_F(Medium_RunCheckpoint, AResumedRunWithDropoutAndAShuffledOrderMatchesBitForBit)

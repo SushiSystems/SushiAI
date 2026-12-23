@@ -116,7 +116,7 @@ TEST_F(Medium_UltralyticsCheckpoint, ItLeavesOutEveryStepCounter)
     EXPECT_EQ(checkpoint.skipped.size(), K_STEP_COUNTERS);
 }
 
-/** @brief Tests that the exporter's weight file is a version 2 file of model state alone. */
+/** @brief Tests that the exporter's weight file is a current file of model state alone. */
 TEST_F(Medium_UltralyticsWeightFile, TheExportedWeightFileIsVersionTwoWithNoRunState)
 {
     std::ifstream stream(fixture_weights(), std::ios::binary);

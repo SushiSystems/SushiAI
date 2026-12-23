@@ -32,6 +32,7 @@
 #include <filesystem>
 
 #include <SushiRuntime/core/span.hpp>
+#include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/io/run_progress.hpp>
 #include <SushiAI/nn/model_state.hpp>
@@ -58,6 +59,14 @@ namespace SushiAI
                                                  Optim::Optimizer& optimizer,
                                                  const RunProgress& progress = RunProgress(),
                                                  RunStateKeepers keepers = {}) noexcept;
+
+        /**
+         * @brief Reads the position a run checkpoint stands at, loading no tensor.
+         * @return The seed, the step run count, the epoch and the batch; FileNotFound,
+         *         InvalidFile, or Incompatible for a file with no run state.
+         */
+        [[nodiscard]] Result<RunProgress> read_run_progress(
+            const std::filesystem::path& path) noexcept;
 
         /**
          * @brief Loads a model state and an optimizer's run state, both strictly both ways.

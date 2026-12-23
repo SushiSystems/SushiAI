@@ -7,7 +7,9 @@
 
 sushiai_add_module(NAME io TIER layers
     SOURCES
+        source/adapter_checkpoint.cpp
         source/checkpoint.cpp
+        source/checkpoint_annotations.cpp
         source/checkpoint_average.cpp
         source/checkpoint_format.cpp
         source/committed_file.cpp

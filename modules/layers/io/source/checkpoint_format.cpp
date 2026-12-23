@@ -30,6 +30,7 @@
 #include <SushiAI/io/checkpoint_format.hpp>
 
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <istream>
 #include <ostream>
@@ -64,6 +65,14 @@ namespace SushiAI
             {
                 std::uint32_t count = 0;           /**< Holds the model-state record count. */
                 std::uint32_t run_state_count = 0; /**< Holds the run-state record count. */
+            };
+
+            /** @brief Holds what the header of a version 3 file declares after its version. */
+            struct HeaderV3
+            {
+                std::uint32_t count = 0;            /**< Holds the model-state record count. */
+                std::uint32_t run_state_count = 0;  /**< Holds the run-state record count. */
+                std::uint32_t annotation_count = 0; /**< Holds the annotation count. */
             };
 
             /**
@@ -205,6 +214,16 @@ namespace SushiAI
                 return header;
             }
 
+            /** @brief Reads what a version 3 header holds after its version. */
+            [[nodiscard]] Result<HeaderV3> read_header_v3(std::istream& in)
+            {
+                HeaderV3 header;
+                SA_TRY_ASSIGN(header.count, read_u32(in, "the tensor count"));
+                SA_TRY_ASSIGN(header.run_state_count, read_u32(in, "the run-state count"));
+                SA_TRY_ASSIGN(header.annotation_count, read_u32(in, "the annotation count"));
+                return header;
+            }
+
             /** @brief Returns a version 1 header as version 2 reads it: with no run state. */
             [[nodiscard]] HeaderV2 upgrade_header(const HeaderV1& header) noexcept
             {
@@ -214,22 +233,176 @@ namespace SushiAI
                 return upgraded;
             }
 
+            /** @brief Returns a version 2 header as version 3 reads it: with no annotation. */
+            [[nodiscard]] HeaderV3 upgrade_header(const HeaderV2& header) noexcept
+            {
+                HeaderV3 upgraded;
+                upgraded.count = header.count;
+                upgraded.run_state_count = header.run_state_count;
+                upgraded.annotation_count = 0;
+                return upgraded;
+            }
+
             /** @brief Reads the header of @p version and upgrades it to the current one. */
-            [[nodiscard]] Result<HeaderV2> read_header(std::istream& in, std::uint32_t version)
+            [[nodiscard]] Result<HeaderV3> read_header(std::istream& in, std::uint32_t version)
             {
                 if (version == K_CHECKPOINT_FIRST_VERSION)
                 {
                     SA_TRY_ASSIGN(const HeaderV1 first, read_header_v1(in));
-                    return upgrade_header(first);
+                    return upgrade_header(upgrade_header(first));
                 }
 
-                return read_header_v2(in);
+                if (version == 2u)
+                {
+                    SA_TRY_ASSIGN(const HeaderV2 second, read_header_v2(in));
+                    return upgrade_header(second);
+                }
+
+                return read_header_v3(in);
+            }
+
+            /** @brief Writes one record's header and payload once both are known to fit. */
+            [[nodiscard]] Status put_record(std::ostream& out, const TensorRecord& record,
+                                            const void* payload)
+            {
+                SA_FAIL_IF(record.name.size() > K_MAX_NAME_LENGTH, StatusCode::InvalidDescription,
+                           "'{}...' is {} bytes long; a checkpoint name may be at most {}",
+                           record.name.substr(0, 32), record.name.size(), K_MAX_NAME_LENGTH);
+                SA_FATAL_IF(record.shape.rank() > K_MAX_RANK,
+                            "'{}' is rank {}; a checkpoint tensor may be at most rank {}",
+                            record.name, record.shape.rank(), K_MAX_RANK);
+                SA_FAIL_IF(!is_known_dtype(static_cast<std::uint32_t>(record.dtype)),
+                           StatusCode::InvalidDescription,
+                           "'{}' is {}, a type this checkpoint format does not carry",
+                           record.name, dtype_name(record.dtype));
+
+                put_u32(out, static_cast<std::uint32_t>(record.name.size()));
+                out.write(record.name.data(), static_cast<std::streamsize>(record.name.size()));
+                put_u32(out, static_cast<std::uint32_t>(record.dtype));
+                put_u32(out, static_cast<std::uint32_t>(record.shape.rank()));
+                for (int32_t i = 0; i < record.shape.rank(); ++i)
+                    put_i64(out, record.shape[i]);
+
+                out.write(static_cast<const char*>(payload),
+                          static_cast<std::streamsize>(record.payload_bytes()));
+                SA_FAIL_IF(!out, StatusCode::InvalidFile,
+                           "failed writing '{}' to the checkpoint", record.name);
+
+                return Status();
+            }
+
+            /** @brief Reads one record's header, not its payload. */
+            [[nodiscard]] Result<TensorRecord> read_record(std::istream& in)
+            {
+                TensorRecord record;
+                SA_TRY_ASSIGN(record.name, read_name(in, "a checkpoint record", "a record's name"));
+
+                SA_TRY_ASSIGN(const std::uint32_t encoded_dtype,
+                              read_u32(in, "'" + record.name + "'s dtype"));
+                SA_FAIL_IF(encoded_dtype == static_cast<std::uint32_t>(DType::UInt32),
+                           StatusCode::InvalidFile,
+                           "'{}' declares dtype {}, a count type this checkpoint format does not "
+                           "carry", record.name, dtype_name(DType::UInt32));
+                SA_FAIL_IF(!is_known_dtype(encoded_dtype), StatusCode::InvalidFile,
+                           "'{}' declares dtype {}, which this build does not know",
+                           record.name, encoded_dtype);
+                record.dtype = static_cast<DType>(encoded_dtype);
+
+                SA_TRY_ASSIGN(const std::uint32_t rank,
+                              read_u32(in, "'" + record.name + "'s rank"));
+                SA_FAIL_IF(rank > static_cast<std::uint32_t>(K_MAX_RANK), StatusCode::InvalidFile,
+                           "'{}' declares rank {}; at most {} is allowed",
+                           record.name, rank, K_MAX_RANK);
+
+                // rank is at most K_MAX_RANK and every extent is positive when the Shape is built.
+                std::array<std::int64_t, static_cast<std::size_t>(K_MAX_RANK)> dims{};
+                for (std::uint32_t i = 0; i < rank; ++i)
+                {
+                    SA_TRY_ASSIGN(const std::int64_t extent,
+                                  read_i64(in, "'" + record.name + "'s extents"));
+                    SA_FAIL_IF(extent <= 0, StatusCode::InvalidFile,
+                               "'{}' declares extent {} for dimension {}; "
+                               "every extent must be positive",
+                               record.name, extent, i);
+                    dims[i] = extent;
+                }
+                record.shape = Shape(SushiRuntime::span<const int64_t>(dims.data(), rank));
+
+                return record;
+            }
+
+            /** @brief Returns the record an annotation is written as: one float64. */
+            [[nodiscard]] TensorRecord annotation_record(const std::string& name)
+            {
+                TensorRecord record;
+                record.name = name;
+                record.dtype = DType::Float64;
+                record.shape = Shape{1};
+                return record;
+            }
+
+            /** @brief Fails unless every annotation has a name of its own and a finite value. */
+            [[nodiscard]] Status check_annotations(
+                SushiRuntime::span<const CheckpointAnnotation> annotations)
+            {
+                SA_FAIL_IF(annotations.size() > K_MAX_ANNOTATION_COUNT,
+                           StatusCode::InvalidDescription,
+                           "a checkpoint may hold at most {} annotations; {} were given",
+                           K_MAX_ANNOTATION_COUNT, annotations.size());
+
+                for (std::size_t i = 0; i < annotations.size(); ++i)
+                {
+                    const CheckpointAnnotation& entry = annotations[i];
+                    SA_FAIL_IF(entry.name.empty(), StatusCode::InvalidDescription,
+                               "annotation {} of a checkpoint has no name", i);
+                    SA_FAIL_IF(!std::isfinite(entry.value), StatusCode::InvalidDescription,
+                               "the annotation '{}' is {}, which is not finite", entry.name,
+                               entry.value);
+                    for (std::size_t j = 0; j < i; ++j)
+                    {
+                        SA_FAIL_IF(annotations[j].name == entry.name,
+                                   StatusCode::InvalidDescription,
+                                   "the annotation '{}' is given twice", entry.name);
+                    }
+                }
+
+                return Status();
+            }
+
+            /** @brief Reads @p count annotations, refusing any that is not one finite float64. */
+            [[nodiscard]] Result<std::vector<CheckpointAnnotation>> read_annotations(
+                std::istream& in, std::uint32_t count)
+            {
+                std::vector<CheckpointAnnotation> annotations;
+                for (std::uint32_t i = 0; i < count; ++i)
+                {
+                    SA_TRY_ASSIGN(const TensorRecord record, read_record(in));
+                    SA_FAIL_IF(record.dtype != DType::Float64 || record.shape != Shape{1},
+                               StatusCode::InvalidFile,
+                               "the annotation '{}' is {} {}; an annotation is one float64",
+                               record.name, dtype_name(record.dtype), record.shape.to_string());
+
+                    CheckpointAnnotation entry;
+                    entry.name = record.name;
+                    in.read(reinterpret_cast<char*>(&entry.value), sizeof(entry.value));
+                    SA_FAIL_IF(!in, StatusCode::InvalidFile,
+                               "the checkpoint ended while reading the annotation '{}'",
+                               record.name);
+                    annotations.push_back(std::move(entry));
+                }
+
+                const Status fit = check_annotations(SushiRuntime::span<const CheckpointAnnotation>(
+                    annotations.data(), annotations.size()));
+                SA_FAIL_IF(!fit.is_ok(), StatusCode::InvalidFile, "{}", fit.message());
+
+                return annotations;
             }
 
         } // namespace
 
-        Result<CheckpointWriter> CheckpointWriter::create(std::ostream& out, std::uint32_t count,
-                                                          std::uint32_t run_state_count) noexcept
+        Result<CheckpointWriter> CheckpointWriter::create(
+            std::ostream& out, std::uint32_t count, std::uint32_t run_state_count,
+            SushiRuntime::span<const CheckpointAnnotation> annotations) noexcept
         {
             SA_FAIL_IF(count > K_MAX_TENSOR_COUNT, StatusCode::InvalidDescription,
                        "a checkpoint may hold at most {} tensors; {} were declared",
@@ -238,12 +411,17 @@ namespace SushiAI
                        "a checkpoint may hold at most {} run-state records; {} were declared",
                        K_MAX_RUN_STATE_COUNT, run_state_count);
             SA_TRY(check_host_byte_order());
+            SA_TRY(check_annotations(annotations));
 
             put_u32(out, K_CHECKPOINT_MAGIC);
             put_u32(out, K_CHECKPOINT_VERSION);
             put_u32(out, count);
             put_u32(out, run_state_count);
+            put_u32(out, static_cast<std::uint32_t>(annotations.size()));
             SA_FAIL_IF(!out, StatusCode::InvalidFile, "failed writing the checkpoint header");
+
+            for (const CheckpointAnnotation& entry : annotations)
+                SA_TRY(put_record(out, annotation_record(entry.name), &entry.value));
 
             return CheckpointWriter(out, count, run_state_count);
         }
@@ -287,28 +465,7 @@ namespace SushiAI
                         "('{}') was written", run_state_declared_, record.name);
             SA_FATAL_IF(payload == nullptr,
                         "'{}' was written with no payload", record.name);
-            SA_FAIL_IF(record.name.size() > K_MAX_NAME_LENGTH, StatusCode::InvalidDescription,
-                       "'{}...' is {} bytes long; a checkpoint name may be at most {}",
-                       record.name.substr(0, 32), record.name.size(), K_MAX_NAME_LENGTH);
-            SA_FATAL_IF(record.shape.rank() > K_MAX_RANK,
-                        "'{}' is rank {}; a checkpoint tensor may be at most rank {}",
-                        record.name, record.shape.rank(), K_MAX_RANK);
-            SA_FAIL_IF(!is_known_dtype(static_cast<std::uint32_t>(record.dtype)),
-                       StatusCode::InvalidDescription,
-                       "'{}' is {}, a type this checkpoint format does not carry",
-                       record.name, dtype_name(record.dtype));
-
-            put_u32(*out_, static_cast<std::uint32_t>(record.name.size()));
-            out_->write(record.name.data(), static_cast<std::streamsize>(record.name.size()));
-            put_u32(*out_, static_cast<std::uint32_t>(record.dtype));
-            put_u32(*out_, static_cast<std::uint32_t>(record.shape.rank()));
-            for (int32_t i = 0; i < record.shape.rank(); ++i)
-                put_i64(*out_, record.shape[i]);
-
-            out_->write(static_cast<const char*>(payload),
-                        static_cast<std::streamsize>(record.payload_bytes()));
-            SA_FAIL_IF(!*out_, StatusCode::InvalidFile,
-                       "failed writing '{}' to the checkpoint", record.name);
+            SA_TRY(put_record(*out_, record, payload));
 
             if (in_run_state_)
                 ++run_state_written_;
@@ -344,21 +501,29 @@ namespace SushiAI
                        "this checkpoint is version {}; this build reads versions {} to {}",
                        version, K_CHECKPOINT_FIRST_VERSION, K_CHECKPOINT_VERSION);
 
-            SA_TRY_ASSIGN(const HeaderV2 header, read_header(in, version));
+            SA_TRY_ASSIGN(const HeaderV3 header, read_header(in, version));
             SA_FAIL_IF(header.count > K_MAX_TENSOR_COUNT, StatusCode::InvalidFile,
                        "this checkpoint declares {} tensors; at most {} are allowed",
                        header.count, K_MAX_TENSOR_COUNT);
             SA_FAIL_IF(header.run_state_count > K_MAX_RUN_STATE_COUNT, StatusCode::InvalidFile,
                        "this checkpoint declares {} run-state records; at most {} are allowed",
                        header.run_state_count, K_MAX_RUN_STATE_COUNT);
+            SA_FAIL_IF(header.annotation_count > K_MAX_ANNOTATION_COUNT, StatusCode::InvalidFile,
+                       "this checkpoint declares {} annotations; at most {} are allowed",
+                       header.annotation_count, K_MAX_ANNOTATION_COUNT);
+            SA_TRY_ASSIGN(std::vector<CheckpointAnnotation> annotations,
+                          read_annotations(in, header.annotation_count));
 
-            return CheckpointReader(in, version, header.count, header.run_state_count);
+            return CheckpointReader(in, version, header.count, header.run_state_count,
+                                    std::move(annotations));
         }
 
-        CheckpointReader::CheckpointReader(std::istream& in, std::uint32_t version,
-                                           std::uint32_t count,
-                                           std::uint32_t run_state_count) noexcept
-            : in_(&in), version_(version), count_(count), run_state_count_(run_state_count)
+        CheckpointReader::CheckpointReader(
+            std::istream& in, std::uint32_t version, std::uint32_t count,
+            std::uint32_t run_state_count,
+            std::vector<CheckpointAnnotation> annotations) noexcept
+            : in_(&in), version_(version), count_(count), run_state_count_(run_state_count),
+              annotations_(std::move(annotations))
         {
         }
 
@@ -391,38 +556,7 @@ namespace SushiAI
                         "this checkpoint declared {} run-state records and a further one was "
                         "requested", run_state_count_);
 
-            TensorRecord record;
-            SA_TRY_ASSIGN(record.name, read_name(*in_, "a checkpoint record", "a record's name"));
-
-            SA_TRY_ASSIGN(const std::uint32_t encoded_dtype,
-                          read_u32(*in_, "'" + record.name + "'s dtype"));
-            SA_FAIL_IF(encoded_dtype == static_cast<std::uint32_t>(DType::UInt32),
-                       StatusCode::InvalidFile,
-                       "'{}' declares dtype {}, a count type this checkpoint format does not "
-                       "carry", record.name, dtype_name(DType::UInt32));
-            SA_FAIL_IF(!is_known_dtype(encoded_dtype), StatusCode::InvalidFile,
-                       "'{}' declares dtype {}, which this build does not know",
-                       record.name, encoded_dtype);
-            record.dtype = static_cast<DType>(encoded_dtype);
-
-            SA_TRY_ASSIGN(const std::uint32_t rank, read_u32(*in_, "'" + record.name + "'s rank"));
-            SA_FAIL_IF(rank > static_cast<std::uint32_t>(K_MAX_RANK), StatusCode::InvalidFile,
-                       "'{}' declares rank {}; at most {} is allowed",
-                       record.name, rank, K_MAX_RANK);
-
-            // rank is at most K_MAX_RANK and every extent is positive when the Shape is built.
-            std::array<std::int64_t, static_cast<std::size_t>(K_MAX_RANK)> dims{};
-            for (std::uint32_t i = 0; i < rank; ++i)
-            {
-                SA_TRY_ASSIGN(const std::int64_t extent,
-                              read_i64(*in_, "'" + record.name + "'s extents"));
-                SA_FAIL_IF(extent <= 0, StatusCode::InvalidFile,
-                           "'{}' declares extent {} for dimension {}; "
-                           "every extent must be positive",
-                           record.name, extent, i);
-                dims[i] = extent;
-            }
-            record.shape = Shape(SushiRuntime::span<const int64_t>(dims.data(), rank));
+            SA_TRY_ASSIGN(TensorRecord record, read_record(*in_));
 
             if (in_run_state_)
                 ++run_state_read_;

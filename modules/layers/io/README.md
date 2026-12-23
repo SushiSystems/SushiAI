@@ -3,14 +3,14 @@
 ## Owns
 
 The io module reads and writes model state on disk. `save_checkpoint` writes every entry of a
-`NN::ModelState`, parameters and buffers alike, in the SACP binary format. `load_checkpoint`
-reads such a file back and requires that every entry is supplied exactly once, strictly in both
-directions. `checkpoint_format.hpp` defines the format, with the magic word "SACP", format
-version 2, at most 4096 model-state records and 16384 run-state records per file, and names of
-at most 256 bytes; a reader reads versions 1 and 2 and refuses any other with the versions it
-reads. `import_weights` loads a file into a state after it rewrites each record name
-through the caller's `RenameRule`s, and it fails on a record that matches no entry, repeats, or
-differs in dtype or shape, and on an entry that no record supplies.
+`NN::ModelState`, parameters and buffers alike, in the SACP binary format. `load_checkpoint` reads such a file back and requires that every entry is supplied exactly once,
+strictly in both directions. `checkpoint_format.hpp` defines the format, with the magic word
+"SACP", format version 3, at most 4096 model-state records, 16384 run-state records and 64
+annotations per file, and names of at most 256 bytes; a reader reads versions 1 to 3 and refuses
+any other with the versions it reads. `import_weights` loads a file into a state after it
+rewrites each record name through the caller's `RenameRule`s, and it fails on a record that
+matches no entry, repeats, or differs in dtype or shape, and on an entry that no record
+supplies.
 
 `save_run_checkpoint` writes the model state and, in the run-state section of the file, what an
 `Optim::Optimizer` keeps across updates and a `RunProgress`: the seed of the run, the run count
@@ -63,15 +63,17 @@ as it is, so both return `Unsupported` on a host that is not little-endian.
 | Offset | Bytes | Field |
 | --- | --- | --- |
 | 0 | 4 | The magic: `53 41 43 50`, ASCII "SACP" |
-| 4 | 4 | `format_version`, uint32: 2 |
+| 4 | 4 | `format_version`, uint32: 3 |
 | 8 | 4 | M, the count of model-state records, uint32, at most 4096 |
 | 12 | 4 | R, the count of run-state records, uint32, at most 16384; 0 for a file with no run state |
-| 16 | | M records, in the order `NN::ModelState::entries` lists them |
+| 16 | 4 | A, the count of annotations, uint32, at most 64 |
+| 20 | | A annotation records: each a float64 of shape [1] with a name of its own |
+| After them | | M records, in the order `NN::ModelState::entries` lists them |
 | After them | 4 | Only when R is above 0: L, the length of the owner name, uint32, 1 to 256 |
 | | L | The owner name, with no terminator: the optimizer type, such as `sgd` |
 | | | R records: the optimizer's, then the four of the run's progress |
 
-A record has one layout in both sections and in both versions:
+A record has one layout in every section and version:
 
 | Bytes | Field |
 | --- | --- |
@@ -85,11 +87,20 @@ A record has one layout in both sections and in both versions:
 | Version | Shipped in | Layout |
 | --- | --- | --- |
 | 1 | Before 0.1.0, untagged | A header of 12 bytes, magic, version and M, then M records |
-| 2 | v0.1.0 | The table above: R joins the header, and the run-state section follows the model records. The four progress records joined the section before version 2 shipped, so the number did not change |
+| 2 | v0.1.0 | R joins the header, and the run-state section follows the model records. The four progress records joined the section before version 2 shipped, so the number did not change |
+| 3 | Unreleased | The table above: A joins the header, and the annotation records follow it |
 
-`CheckpointReader::open` reads either header and upgrades a version 1 header in memory to one
-with R of 0, so a version 1 file reads as model state with no run state. `CheckpointWriter`
-writes version 2 only.
+`CheckpointReader::open` reads any of the three headers and upgrades an older one in memory, one
+version at a time: a version 1 header gets R of 0, and a version 2 header A of 0. It reads the
+annotations with the header. `CheckpointWriter` writes version 3 only, so a binary that reads
+versions 1 and 2 refuses a new file.
+
+## Adapter entries
+
+A state whose model carries weight adapters holds their parameters as ordinary records, such as
+`head.lora_a`; the format has no version of its own for them. `load_checkpoint` accepts a file
+that supplies all of them or none, so base weights load into an adapted model.
+`load_adapter_checkpoint` requires all of them and `save_adapter_checkpoint` writes them alone.
 
 ## The run-state section
 
@@ -112,10 +123,13 @@ A progress record is 28 bytes and its name: 36 for `run.seed`, 41 for `run.step_
 `run.epoch` and 37 for `run.batch`, 151 bytes in all. Its payload is the count as an unsigned
 64-bit integer, low byte first, as `step_count` is written.
 
-| Reader | Version 1 file | Version 2, R of 0 | Version 2 with run state | Version 3 or above |
+| Reader | Version 1 file | Version 2 or 3, R of 0 | Version 2 or 3 with run state | Version 4 or above |
 | --- | --- | --- | --- | --- |
-| `load_checkpoint`, `import_weights` | Model state | Model state | Model state; the section is not read | `InvalidFile`, "reads versions 1 to 2" |
-| `load_run_checkpoint` | `Incompatible`: no run state | `Incompatible`: no run state | Model state and run state | `InvalidFile`, "reads versions 1 to 2" |
+| `load_checkpoint`, `import_weights` | Model state | Model state | Model state; the section is not read | `InvalidFile`, "reads versions 1 to 3" |
+| `load_run_checkpoint` | `Incompatible`: no run state | `Incompatible`: no run state | Model state and run state | `InvalidFile`, "reads versions 1 to 3" |
+
+Neither loader applies an annotation; a caller reads them with `read_checkpoint_annotations`.
+`average_checkpoints` and `save_run_checkpoint` write none.
 
 `load_run_checkpoint` refuses, with `Incompatible` and the name at fault, a section another
 optimizer type wrote, a record that neither the optimizer, a keeper nor the progress keeps, a
@@ -132,6 +146,9 @@ resumed: the load returns `Incompatible`, names `run.seed` as the record the fil
 supply, and says the file can be the `weights` a run starts from. Only a working tree between
 the two changes wrote such a file. `load_checkpoint` and `import_weights` read it as model
 state.
+
+`read_run_progress` reads the four progress records and skips every other payload, for a caller
+that must build the step a checkpoint belongs to before it loads it.
 
 `save_run_checkpoint` takes the progress as its last argument, and a caller that states none
 writes a run at its start under the seed 0. The loader requires the four records whether or not
@@ -314,10 +331,11 @@ The headers sit in `modules/layers/io/include/SushiAI/io/`.
 
 | Header | Declares |
 | --- | --- |
+| `adapter_checkpoint.hpp` | `save_adapter_checkpoint`, `load_adapter_checkpoint`, `save_base_checkpoint`, `merge_adapters` |
 | `checkpoint.hpp` | `save_checkpoint`, `load_checkpoint` (a path, or bytes in memory) |
 | `checkpoint_average.hpp` | `AverageReport`, `average_checkpoints` |
 | `checkpoint_format.hpp` | `K_CHECKPOINT_MAGIC`, `K_CHECKPOINT_FIRST_VERSION`, `K_CHECKPOINT_VERSION`, `K_MAX_TENSOR_COUNT`, `K_MAX_RUN_STATE_COUNT`, `K_MAX_NAME_LENGTH`, `TensorRecord`, `CheckpointWriter`, `CheckpointReader` |
-| `run_checkpoint.hpp` | `RunStateKeepers`, `save_run_checkpoint`, `load_run_checkpoint` |
+| `run_checkpoint.hpp` | `RunStateKeepers`, `save_run_checkpoint`, `load_run_checkpoint`, `read_run_progress` |
 | `run_progress.hpp` | `K_RUN_SEED_STATE`, `K_RUN_STEP_RUNS_STATE`, `K_RUN_EPOCH_STATE`, `K_RUN_BATCH_STATE`, `RunProgress`, `check_run_seed` |
 | `import_weights.hpp` | `RenameRule`, `renamed`, `import_weights` (a path, or bytes in memory) |
 | `memory_input.hpp` | `MemoryInput` |

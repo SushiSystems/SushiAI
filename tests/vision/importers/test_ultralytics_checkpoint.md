@@ -20,9 +20,9 @@ The 114 `num_batches_tracked` counters, one per normalisation, are listed as lef
 
 ## TheExportedWeightFileIsVersionTwoWithNoRunState
 
-`weights.sushi` opens with `IO::CheckpointReader` as format version `K_CHECKPOINT_VERSION` (2),
+`weights.sushi` opens with `IO::CheckpointReader` as format version `K_CHECKPOINT_VERSION` (3),
 with a run-state count of 0 and at least one model-state record. A file the exporter wrote before
-it wrote version 2 states version 1 and fails the case.
+it wrote version 3 states an older version and fails the case.
 
 ## BytesThatAreNoArchiveAreRefused
 

@@ -190,15 +190,16 @@ in float32. The exporter exits 1 with one line on stderr when a file cannot be r
 
 ## SACP layout as written
 
-SACP is SushiAI's checkpoint container. The exporter writes version 2 and nothing else, with
+SACP is SushiAI's checkpoint container. The exporter writes version 3 and nothing else, with
 every integer little-endian and no padding or alignment between fields.
 
 | Field | Type | Value | Taken from |
 | --- | --- | --- | --- |
 | Magic | `u32` | `0x50434153`, the bytes `SACP` | `modules/layers/io/include/SushiAI/io/checkpoint_format.hpp:47`, written at `modules/layers/io/source/checkpoint_format.cpp:129` |
-| Version | `u32` | 2 | `checkpoint_format.hpp:54`, `checkpoint_format.cpp:130` |
+| Version | `u32` | 3 | `K_CHECKPOINT_VERSION` in `checkpoint_format.hpp` |
 | Tensor count | `u32` | At most 4096 | `checkpoint_format.hpp:57`, `checkpoint_format.cpp:131` |
 | Run-state count | `u32` | 0: the files hold model state alone, so no owner name follows the records | `modules/layers/io/README.md`, section "The file, byte by byte" |
+| Annotation count | `u32` | 0: no annotation record follows the header | the same section |
 
 Then, per tensor, in order:
 
@@ -398,3 +399,20 @@ an output that differs from the expected one by more than the tolerance.
 expected file. For `silu_resize`, that file holds the output the original graph gives under
 `ReferenceEvaluator`, and `tests/vision/importers/` checks that SushiAI's forward pass of the
 imported model gives the same values.
+
+## export_decoder_reference.py
+
+Writes the reference of `tests/applications/programs/source/test_weights_import/test_decoder_reference.cpp`:
+a decoder of two blocks, `D` 16 and a window of 8, built from torch's `TransformerEncoder`
+(pre-norm, tanh GELU) with a head tied to the token table. It needs torch, numpy and
+safetensors; on the owner's machine that is the conda environment `sushiai-torch-ref`.
+
+```
+conda run -n sushiai-torch-ref python tools/reference/export_decoder_reference.py \
+    tests/applications/programs/fixtures/decoder_reference
+```
+
+It writes the weights before and after one SGD step, the two name maps the import reads, the
+block output, the greedy tokens and the loss, and a `MANIFEST.json` with each file's hash. The
+files total about 66 KB and are tracked by git. `--seed N` starts the search for a seed whose
+greedy choices are all more than 0.02 logits apart; the default 0 gives seed 1.

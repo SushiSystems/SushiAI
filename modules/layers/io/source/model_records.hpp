@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <SushiBLAS/tensor/tensor.hpp>
@@ -40,6 +41,14 @@
 
 namespace SushiAI::IO::Detail
 {
+    /** @brief Which entries of a model state a file of records carries. */
+    enum class RecordScope : std::uint8_t
+    {
+        Model,   /**< @brief Every entry; adapter entries may be left out all together. */
+        Adapter, /**< @brief The entries attached weight adapters declared. */
+        Base,    /**< @brief The entries no weight adapter declared. */
+    };
+
     /**
      * @brief Copies the elements of @p tensor to the host and writes them as record @p name.
      * @pre Every graph that writes the tensor has run; the copy waits for its queue.
@@ -56,23 +65,29 @@ namespace SushiAI::IO::Detail
     [[nodiscard]] Status read_tensor_payload(CheckpointReader& reader, const TensorRecord& record,
                                              const SushiBLAS::Tensor& tensor);
 
+    /** @brief Returns how many entries of @p state a file of @p scope carries. */
+    [[nodiscard]] std::uint32_t count_records(const NN::ModelState& state, RecordScope scope);
+
     /**
-     * @brief Writes one record per entry of @p state, in the order the state lists them.
+     * @brief Writes one record per entry of @p scope, in the order @p state lists them.
      * @pre Every graph that writes the state has run; the records wait for its queues.
      * @return Success, or the failure of CheckpointWriter::write.
      */
-    [[nodiscard]] Status write_model_records(CheckpointWriter& writer, NN::ModelState& state);
+    [[nodiscard]] Status write_model_records(CheckpointWriter& writer, NN::ModelState& state,
+                                             RecordScope scope = RecordScope::Model);
 
     /**
-     * @brief Reads every model-state record of @p reader into @p state, strictly both ways.
+     * @brief Reads every model-state record of @p reader into the entries of @p scope.
      * @param path Names the file in a message.
      * @param rules The rules applied to each record name before the lookup.
-     * @return Incompatible for a record that matches no entry, repeats, or differs in dtype
-     *         or shape, and for an entry left unsupplied; InvalidFile for a file cut short.
+     * @return Incompatible for a record that matches no entry, repeats or differs in dtype
+     *         or shape, and for an entry of @p scope left out; InvalidFile for a file cut
+     *         short.
      */
     [[nodiscard]] Status read_model_records(CheckpointReader& reader,
                                             const std::filesystem::path& path,
                                             NN::ModelState& state,
-                                            SushiRuntime::span<const RenameRule> rules);
+                                            SushiRuntime::span<const RenameRule> rules,
+                                            RecordScope scope = RecordScope::Model);
 
 } // namespace SushiAI::IO::Detail
