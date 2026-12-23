@@ -111,8 +111,7 @@ TEST(Small_SectionReader, CheckKeysNamesTheKeyAndListsWhatIsAccepted)
     SA_EXPECT_OK(SectionReader(good, K_WHERE).check_keys(keys()));
     SA_EXPECT_FAILURE(SectionReader(bad, K_WHERE).check_keys(keys()),
                       StatusCode::InvalidDescription,
-                      "schedule states the key 'gamma', which it does not have; it accepts "
-                      "'type', 'base_rate', 'steps'");
+                      "schedule does not accept 'gamma'", "'type', 'base_rate', 'steps'");
 }
 
 /** @brief Tests that an absent type key passes, and so does the same type. */
@@ -257,4 +256,82 @@ TEST(Small_SectionReader, TheStringAndArrayReadersCheckTheKind)
                       "type must be a string, but it is an array");
     SA_EXPECT_FAILURE(Config::read_array(text, "steps"), StatusCode::InvalidDescription,
                       "steps must be an array, but it is a string");
+}
+
+/** @brief Tests that an optional read keeps the value of an absent key and takes a stated one. */
+TEST(Small_SectionReader, AnOptionalReadKeepsTheValueOfAnAbsentKey)
+{
+    const Value section = section_from(R"({"steps": 4, "type": true})");
+    const SectionReader reader(section, K_WHERE);
+
+    double rate = 0.5;
+    SA_EXPECT_OK(reader.read_optional("base_rate", rate));
+    EXPECT_EQ(rate, 0.5);
+    std::int64_t steps = 0;
+    SA_EXPECT_OK(reader.read_optional("steps", steps));
+    EXPECT_EQ(steps, 4);
+    bool flag = false;
+    SA_EXPECT_OK(reader.read_optional("type", flag));
+    EXPECT_TRUE(flag);
+}
+
+/** @brief Tests that an optional read names the member it refuses. */
+TEST(Small_SectionReader, AnOptionalReadRefusesAnotherKindAndAWideNumber)
+{
+    const Value section = section_from(R"({"steps": 3000000000, "type": "step"})");
+    const SectionReader reader(section, K_WHERE);
+
+    float rate = 0.0f;
+    SA_EXPECT_FAILURE(reader.read_optional("type", rate), StatusCode::InvalidDescription,
+                      "schedule 'type'");
+    std::int32_t steps = 0;
+    SA_EXPECT_FAILURE(reader.read_optional("steps", steps), StatusCode::InvalidDescription,
+                      "schedule 'steps'", "32 bits");
+    EXPECT_EQ(steps, 0);
+}
+
+/** @brief Tests that require passes a stated key and names an absent one. */
+TEST(Small_SectionReader, RequireNamesTheAbsentKey)
+{
+    const Value section = section_from(R"({"steps": 4})");
+    const SectionReader reader(section, K_WHERE);
+
+    SA_EXPECT_OK(reader.require("steps"));
+    std::int64_t steps = 0;
+    SA_EXPECT_OK(reader.read_required("steps", steps));
+    EXPECT_EQ(steps, 4);
+    SA_EXPECT_FAILURE(reader.read_required("rounds", steps), StatusCode::InvalidDescription,
+                      "schedule has no 'rounds'");
+    SA_EXPECT_FAILURE(reader.require("type"), StatusCode::InvalidDescription,
+                      "schedule has no 'type'");
+}
+
+/** @brief Tests that a string read takes a stated name and refuses another kind. */
+TEST(Small_SectionReader, AStringReadTakesAStatedNameAndRefusesAnotherKind)
+{
+    const Value section = section_from(R"({"steps": 4, "type": "step"})");
+    const SectionReader reader(section, K_WHERE);
+
+    std::string name = "kept";
+    SA_EXPECT_OK(reader.read_optional("mode", name));
+    EXPECT_EQ(name, "kept");
+    SA_EXPECT_OK(reader.read_optional("type", name));
+    EXPECT_EQ(name, "step");
+    SA_EXPECT_FAILURE(reader.read_optional("steps", name), StatusCode::InvalidDescription,
+                      "schedule 'steps' must be a string");
+}
+
+/** @brief Tests that a count takes zero and a positive number does not. */
+TEST(Small_SectionReader, ACountTakesZeroAndAPositiveNumberDoesNot)
+{
+    const Value section = section_from(R"({"steps": 0, "rounds": -1})");
+    const SectionReader reader(section, K_WHERE);
+
+    std::int64_t steps = 7;
+    SA_EXPECT_OK(reader.read_count("steps", steps));
+    EXPECT_EQ(steps, 0);
+    SA_EXPECT_FAILURE(reader.read_positive("steps", steps), StatusCode::InvalidDescription,
+                      "schedule 'steps' must be positive");
+    SA_EXPECT_FAILURE(reader.read_count("rounds", steps), StatusCode::InvalidDescription,
+                      "schedule 'rounds' must be zero or more");
 }

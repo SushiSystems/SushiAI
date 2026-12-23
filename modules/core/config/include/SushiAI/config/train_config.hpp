@@ -60,8 +60,10 @@ namespace SushiAI
 
         /**
          * @brief The first train-file version that may carry "precision", "fusion",
-         *        "rematerialise", "parameter_groups", "grad_accum_steps", "ema" and
-         *        "averaged_weights".
+         *        "rematerialise", "parameter_groups", "grad_accum_steps", "ema",
+         *        "averaged_weights", "freeze", "freeze_batchnorm", "warmup", "adapters",
+         *        "adapter_checkpoint", "quantization", "nominal_batch_size", "initialization"
+         *        and "sam".
          */
         inline constexpr std::int64_t K_TRAIN_GRAPH_KEYS_VERSION = 7;
 
@@ -153,6 +155,17 @@ namespace SushiAI
 
             /** @brief Whether the averaged weights of "ema" are evaluated, not the trained. */
             bool use_ema = false;
+        };
+
+        /** @brief Holds the "teacher" object: the model a distillation run learns from. */
+        struct TeacherSpec
+        {
+            bool averaged = false; /**< @brief The student under the "ema" average. */
+            std::filesystem::path model;   /**< @brief A frozen teacher's model file. */
+            std::filesystem::path weights; /**< @brief A frozen teacher's weights. */
+
+            /** @brief Holds each batch role it fills and the output that fills it. */
+            std::vector<std::pair<std::string, std::string>> roles;
         };
 
         /** @brief Names whether the run's engine shares an operation among devices, and for what. */
@@ -265,8 +278,66 @@ namespace SushiAI
              */
             Value parameter_groups;
 
+            /**
+             * @brief Holds the "initialization" value of the file, null when the file has none.
+             *
+             * This module reads none of it; @c NN::read_init_policy does.
+             */
+            Value initialization;
+
+            /**
+             * @brief Holds the "multi_scale" value of the file, null when the file has none.
+             *
+             * This module reads none of it; @c Vision::Training::read_multi_scale_section does.
+             */
+            Value multi_scale;
+
+            /**
+             * @brief Holds the "freeze" value of the file, null when the file has none.
+             *
+             * This module reads none of it; @c Train::read_freeze_rules does.
+             */
+            Value freeze;
+
+            /** @brief Whether a wholly frozen batch normalisation keeps its running statistics. */
+            bool freeze_batchnorm = false;
+
+            /**
+             * @brief Holds the "adapters" value of the file, null when the file has none.
+             *
+             * This module reads none of it; @c Train::read_adapter_plan does.
+             */
+            Value adapters;
+
+            /**
+             * @brief Holds the "quantization" value of the file, null when the file has none.
+             *
+             * This module reads none of it; @c Train::read_quantization_plan does.
+             */
+            Value quantization;
+
+            /**
+             * @brief Holds the "sam" value of the file, null when the file has none.
+             *
+             * This module reads none of it; @c Optim::read_sharpness_section does.
+             */
+            Value sam;
+
+            /** @brief Holds where the adapter parameters alone are written; empty for none. */
+            std::filesystem::path adapter_checkpoint;
+
             /** @brief Holds how many batches one update reads; 1 when the file has no key. */
             std::int64_t grad_accum_steps = 1;
+
+            /**
+             * @brief Holds the "warmup" value of the file, null when the file has none.
+             *
+             * This module reads none of it; @c Train::read_warmup_section does.
+             */
+            Value warmup;
+
+            /** @brief Holds the batch size the weight decay is stated for; 0 scales nothing. */
+            std::int64_t nominal_batch_size = 0;
 
             /**
              * @brief Holds the "ema" value of the file, null when the file has none.
@@ -275,11 +346,14 @@ namespace SushiAI
              */
             Value ema;
 
-            /** @brief Where to write the weights "ema" averages; empty means write none. */
+            /** @brief Where to write the averaged weights of the run; empty means write none. */
             std::filesystem::path averaged_weights;
 
             /** @brief Holds the "validation" object of the file; nothing when it has none. */
             std::optional<ValidationSpec> validation;
+
+            /** @brief Holds the "teacher" object; nothing when the file has none. */
+            std::optional<TeacherSpec> teacher;
 
             /**
              * @brief Holds the "early_stopping" value of the file, null when it has none.

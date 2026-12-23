@@ -2,12 +2,15 @@
 
 ## Unreleased
 
+- 2026-12-23 — core: Read factory keys through `SectionReader`, so an unknown or absent key is refused in one wording (`modules/core/config/include/SushiAI/config/section_reader.hpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.27.1 with the other repositories of the stack (`cli/pyproject.toml`).
+- 2026-12-23 — config: Added `SectionReader::read_optional`, the one reader of optional members (`section_reader.hpp`).
 - 2026-12-23 — hash: Added `splitmix64_mix`, which every seeded draw now mixes through (`splitmix64.hpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.27.0 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — distribution: Registered the replica kernel with `register_host_kernel()`, whose views the calling thread may read and write (`replica_kernel.cpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.26.0 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-22 — cli: Listed `backlog`, `design` and `map` under a Records panel on the help screen (`cli/sushiai/cli.py`).
+- 2026-12-22 — config: Added `TrainSpec::freeze` and `freeze_batchnorm`, refused in a file older than version 7 (`train_config.hpp`).
 - 2026-12-20 — programs: Added `sushiai inspect`, which lists a model's state or prepares the run of a training file on the host and prints its fusion and its bytes without running a step; not built yet (`inspect.cpp`).
 - 2026-12-20 — programs: Added `sushiai lr-find`, which sweeps the learning rate of a training file, prints the loss at each rate and suggests one, and writes no file; not built yet (`lr_find.cpp`).
 - 2026-12-20 — cli: Added `sa inspect` and `sa lr-find`, which forward their arguments to `sushiai_inspect` and `sushiai_lr_find` (`cli/sushiai/cli.py`).
@@ -41,7 +44,7 @@
 - 2026-12-20 — tests: Added the Lion, ADOPT and cautious AdamW rows to the test that an overflowed step freezes every parameter; not built yet (`test_loss_scaling.cpp`).
 - 2026-12-20 — programs: Added `save_on_signal` to a training file of version 7: the first SIGINT or SIGTERM ends the run behind its update, writes `checkpoint` and exits with 130; not built yet (`applications/programs/`).
 - 2026-12-20 — programs: Added `StopRequest`, which `run_epoch_loop` asks behind each update, and `SignalStopRequest`, which answers it from the two signals; not built yet (`stop_request.hpp`).
-- 2026-12-20 — config: Added `TrainSpec::save_on_signal`, refused without `checkpoint`; a version 6 file refuses the key; not built yet (`train_config.hpp`).
+- 2026-12-20 — config: Added `TrainSpec::save_on_signal`, refused without `checkpoint`; a version 6 file refuses the key (`train_config.hpp`).
 - 2026-12-20 — tests: Added the `Lion` and `MuSGD` rows of the bit-identical resume through a run checkpoint; not built yet (`tests/layers/io/test_run_checkpoint.cpp`).
 - 2026-12-20 — fusion_ir: Skip the whole step on overflow (B-108).
 - 2026-12-20 — yolo26: Add MuSGD, learning rates per parameter group and the weight EMA (B-39).

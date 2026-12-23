@@ -126,17 +126,7 @@ namespace SushiAI
 
         Status SectionReader::check_keys(KeySpan allowed) const noexcept
         {
-            for (const std::string& key : section_->keys())
-            {
-                bool known = false;
-                for (const std::string_view candidate : allowed)
-                    known = known || candidate == key;
-
-                SA_FAIL_IF(!known, StatusCode::InvalidDescription,
-                           "{} states the key '{}', which it does not have; it accepts {}",
-                           where_, key, list_quoted(allowed));
-            }
-            return Status();
+            return section_->reject_unknown_keys(where_, allowed);
         }
 
         Status SectionReader::check_type(std::string_view key, std::string_view expected,
@@ -165,8 +155,8 @@ namespace SushiAI
 
         Result<const Value*> SectionReader::find(std::string_view key) const noexcept
         {
-            SA_FAIL_IF(!section_->has(key), StatusCode::InvalidDescription, "{} has no '{}'",
-                       where_, key);
+            SA_FAIL_IF(!section_->has(key), StatusCode::InvalidDescription,
+                       "{} has no '{}', a required key that is absent", where_, key);
             SA_TRY_ASSIGN(const Value& found, section_->at(key, where_));
             return &found;
         }
@@ -178,6 +168,114 @@ namespace SushiAI
                        "{} must be {}, but it is {}", member(key), kind_name(kind),
                        kind_name(found->kind()));
             return found;
+        }
+
+        Status SectionReader::require(std::string_view key) const noexcept
+        {
+            return find(key).status();
+        }
+
+        Status SectionReader::read_required(std::string_view key, double& value) const noexcept
+        {
+            SA_TRY(require(key));
+            return read_optional(key, value);
+        }
+
+        Status SectionReader::read_required(std::string_view key,
+                                            std::int64_t& value) const noexcept
+        {
+            SA_TRY(require(key));
+            return read_optional(key, value);
+        }
+
+        Status SectionReader::read_optional(std::string_view key,
+                                            std::string& value) const noexcept
+        {
+            if (!has(key))
+                return Status();
+
+            SA_TRY_ASSIGN(const Value* const found, find(key));
+            const std::string where = member(key);
+            SA_TRY_ASSIGN(const std::string* const stated, read_string(*found, where));
+            value = *stated;
+            return Status();
+        }
+
+        Status SectionReader::read_count(std::string_view key, std::int64_t& value) const noexcept
+        {
+            if (!has(key))
+                return Status();
+
+            SA_TRY(read_optional(key, value));
+            SA_FAIL_IF(value < 0, StatusCode::InvalidDescription,
+                       "{} must be zero or more, but it is {}", member(key), value);
+            return Status();
+        }
+
+        Status SectionReader::read_positive(std::string_view key,
+                                            std::int64_t& value) const noexcept
+        {
+            if (!has(key))
+                return Status();
+
+            SA_TRY(read_optional(key, value));
+            SA_FAIL_IF(value < 1, StatusCode::InvalidDescription,
+                       "{} must be positive, but it is {}", member(key), value);
+            return Status();
+        }
+
+        Status SectionReader::read_optional(std::string_view key, bool& value) const noexcept
+        {
+            if (!has(key))
+                return Status();
+
+            SA_TRY_ASSIGN(const Value* const found, find(key));
+            SA_TRY_ASSIGN(value, found->as_bool(member(key)));
+            return Status();
+        }
+
+        Status SectionReader::read_optional(std::string_view key, double& value) const noexcept
+        {
+            if (!has(key))
+                return Status();
+
+            SA_TRY_ASSIGN(const Value* const found, find(key));
+            SA_TRY_ASSIGN(value, read_real(*found, member(key)));
+            return Status();
+        }
+
+        Status SectionReader::read_optional(std::string_view key, float& value) const noexcept
+        {
+            if (!has(key))
+                return Status();
+
+            SA_TRY_ASSIGN(const Value* const found, find(key));
+            SA_TRY_ASSIGN(value, read_float32(*found, member(key)));
+            return Status();
+        }
+
+        Status SectionReader::read_optional(std::string_view key, std::int64_t& value) const noexcept
+        {
+            if (!has(key))
+                return Status();
+
+            SA_TRY_ASSIGN(const Value* const found, find(key));
+            SA_TRY_ASSIGN(value, read_whole(*found, member(key)));
+            return Status();
+        }
+
+        Status SectionReader::read_optional(std::string_view key,
+                                            std::int32_t& value) const noexcept
+        {
+            std::int64_t wide = value;
+            SA_TRY(read_optional(key, wide));
+
+            using Limits = std::numeric_limits<std::int32_t>;
+            SA_FAIL_IF(wide < Limits::min() || wide > Limits::max(),
+                       StatusCode::InvalidDescription, "{} is {}, which 32 bits do not hold",
+                       member(key), wide);
+            value = static_cast<std::int32_t>(wide);
+            return Status();
         }
 
     } // namespace Config

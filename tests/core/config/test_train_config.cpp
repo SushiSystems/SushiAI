@@ -974,11 +974,13 @@ TEST(Small_TrainConfig, AFileWithoutAveragedWeightsNamesNoFileForThem)
     EXPECT_TRUE(spec.averaged_weights.empty());
 }
 
-/** @brief Tests that averaged weights without an average to fill them are refused. */
-TEST(Small_TrainConfig, AveragedWeightsWithoutAnAverageAreRefused)
+/** @brief Tests that a file of averaged weights with no "ema" is read, for the run to judge. */
+TEST(Small_TrainConfig, AveragedWeightsWithoutAnEmaKeyAreLeftToTheRun)
 {
-    SA_EXPECT_FAILURE(sharing_file(7, R"(, "averaged_weights": "averaged.sushi")"),
-                      StatusCode::InvalidDescription, "'averaged_weights'", "no 'ema'");
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec,
+                            sharing_file(7, R"(, "averaged_weights": "averaged.sushi")"));
+
+    EXPECT_EQ(spec.averaged_weights.filename(), "averaged.sushi");
 }
 
 /** @brief Tests that a file without "validation" holds none. */
@@ -1157,5 +1159,44 @@ INSTANTIATE_TEST_SUITE_P(
                       GraphKeyRow{"checkpoint_policy", R"(, "checkpoint_policy": {})"},
                       GraphKeyRow{"spike_guard", R"(, "spike_guard": {})"},
                       GraphKeyRow{"metric_sinks", R"(, "metric_sinks": [])"},
-                      GraphKeyRow{"save_on_signal", R"(, "save_on_signal": false)"}),
+                      GraphKeyRow{"save_on_signal", R"(, "save_on_signal": false)"},
+                      GraphKeyRow{"initialization", R"(, "initialization": {})"}),
     [](const ::testing::TestParamInfo<GraphKeyRow>& info) { return std::string(info.param.key); });
+
+/** @brief Tests that a version 7 file carries "warmup" unread and reads its nominal batch. */
+TEST(Small_TrainConfig, AWarmupIsCarriedAndANominalBatchSizeIsRead)
+{
+    std::string text(K_REQUIRED_MEMBERS);
+    text.replace(text.find(R"("sushiai_train": 1)"), 18, R"("sushiai_train": 7)");
+
+    SA_ASSERT_OK_AND_ASSIGN(
+        const TrainSpec spec,
+        parse_text(text + R"(, "warmup": {"epochs": 3}, "nominal_batch_size": 64})", "."));
+
+    EXPECT_EQ(spec.warmup.kind(), Kind::Object);
+    EXPECT_EQ(spec.nominal_batch_size, 64);
+}
+
+/** @brief Tests that a nominal batch size of 0 is refused. */
+TEST(Small_TrainConfig, ANominalBatchSizeOfZeroIsRefused)
+{
+    std::string text(K_REQUIRED_MEMBERS);
+    text.replace(text.find(R"("sushiai_train": 1)"), 18, R"("sushiai_train": 7)");
+
+    SA_EXPECT_FAILURE(parse_text(text + R"(, "nominal_batch_size": 0})", "."),
+                      StatusCode::InvalidDescription, "'nominal_batch_size'",
+                      "must be positive");
+}
+
+/** @brief Tests that a version 7 file carries "initialization" unread. */
+TEST(Small_TrainConfig, AnInitializationSectionIsCarriedUnread)
+{
+    std::string text(K_REQUIRED_MEMBERS);
+    text.replace(text.find(R"("sushiai_train": 1)"), 18, R"("sushiai_train": 7)");
+
+    SA_ASSERT_OK_AND_ASSIGN(
+        const TrainSpec spec,
+        parse_text(text + R"(, "initialization": {"family": "xavier"}})", "."));
+
+    EXPECT_EQ(spec.initialization.kind(), Kind::Object);
+}

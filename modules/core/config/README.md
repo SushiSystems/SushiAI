@@ -105,7 +105,7 @@ the same way, in `TrainSpec::parameter_groups`; `Train::read_parameter_groups` r
 `ema` key of the same version is held unread in `TrainSpec::ema`; `Optim::read_ema_section` reads
 it. `averaged_weights`, of the same version, is the file the averaged weights of the run are
 written to: `TrainSpec::averaged_weights` holds it resolved like `checkpoint`, empty when the file
-has no key, and a file that states it without `ema` is refused.
+has no key. A run refuses it without `ema` or a schedule-free optimizer.
 
 Five more keys of version 7 describe what a run does behind an epoch. `validation` is an object
 this module reads into `TrainSpec::validation`, a `ValidationSpec`, empty when the file has no
@@ -123,10 +123,30 @@ asks the program to end the run behind the update it is in when the process is i
 to write `checkpoint` where the run stood, so a file that states it true without `checkpoint`
 is refused.
 
+`freeze`, of version 7, is held unread in `TrainSpec::freeze`; `Train::read_freeze_rules` reads
+it. `freeze_batchnorm` is a boolean read into `TrainSpec::freeze_batchnorm`, false when unstated,
+and a file that states it without `freeze` is refused. `warmup`, of version 7, is held unread in
+`TrainSpec::warmup`; `Train::read_warmup_section` reads it. `nominal_batch_size` is a positive
+whole number read into `TrainSpec::nominal_batch_size`, 0 when unstated, which scales the weight
+decay of a run by its samples per update over that number. `initialization`, of version 7, is held
+unread in `TrainSpec::initialization`; `NN::read_init_policy` reads it. `multi_scale`, of version
+7, is held unread in `TrainSpec::multi_scale`; `Vision::Training::read_multi_scale_section` reads
+it. `adapters`, of version 7, is held unread in `TrainSpec::adapters`;
+`Train::read_adapter_plan` reads it. `adapter_checkpoint` is a path resolved like `checkpoint`
+into `TrainSpec::adapter_checkpoint`, and a file that states it without `adapters` is refused.
+`quantization`, of version 7, is held unread in `TrainSpec::quantization`;
+`Train::read_quantization_plan` reads it.
+`sam`, of version 7, is held unread in `TrainSpec::sam`; `Optim::read_sharpness_section` reads it.
+
+`teacher`, of version 7, is an object read into `TrainSpec::teacher`, a `TeacherSpec`. It names
+either a frozen `model` with its `weights`, or `"averaged": true`, the model itself under its
+"ema" average, which needs `ema`. `outputs` maps each batch role to the teacher output that fills
+it; without it, the teacher's only output fills "teacher_logits".
+
 | Version | The reader | Differs from version 7 |
 | --- | --- | --- |
 | 7 | reads | The current one |
-| 6 | reads | `precision`, `fusion`, `rematerialise`, `parameter_groups`, `grad_accum_steps`, `ema`, `averaged_weights`, `validation`, `early_stopping`, `checkpoint_policy`, `spike_guard`, `metric_sinks` and `save_on_signal` are unknown keys |
+| 6 | reads | `adapters`, `adapter_checkpoint`, `initialization`, `freeze`, `freeze_batchnorm`, `warmup`, `nominal_batch_size`, `multi_scale`, `precision`, `fusion`, `rematerialise`, `parameter_groups`, `grad_accum_steps`, `ema`, `averaged_weights`, `validation`, `early_stopping`, `checkpoint_policy`, `spike_guard`, `metric_sinks`, `save_on_signal`, `teacher`, `quantization` and `sam` are unknown keys |
 | 5 and 4 | reads | `work_sharing` is an unknown key as well |
 | 3 | reads | `checkpoint_every` is an unknown key as well |
 | 2 | reads | `deterministic` is an unknown key as well |
@@ -185,17 +205,21 @@ stops the process otherwise.
 
 `section_reader.hpp` holds the reads of one object once. `SectionReader(section, where)`
 binds an object and the name a refusal gives it; `member_of` and `entry_of` build the names of
-a key and of a list entry from it.
+a key and of a list entry from it. `read_optional(key, value)` leaves a `bool`, a number or a
+whole number or a string as it was when the section does not state the key, and refuses another
+kind. `read_required` refuses an absent key, `read_count` takes zero or more and `read_positive`
+above zero.
 
 | Call | Refusal, `InvalidDescription` |
 | --- | --- |
 | `check_object()` | `<where> must be an object, but it is <kind>` |
-| `check_keys(allowed)` | `<where> states the key '<key>', which it does not have; it accepts <list>` |
+| `check_keys(allowed)` | `<where> does not accept '<key>'; it accepts <list>` |
 | `check_type(key, expected, what)` | `<where> '<key>' is '<stated>'; <what> states '<expected>'`; an absent key passes |
-| `find(key)` | `<where> has no '<key>'` |
+| `find(key)`, `require(key)` | `<where> has no '<key>', a required key that is absent` |
 | `find_of(key, kind)` | `<where> '<key>' must be <kind>, but it is <kind found>` |
 | `read_real`, `read_whole`, `read_string`, `read_array` | `<where> must be a number`, `a whole number`, `a string`, `an array`, `but it is <kind>` |
 | `read_float32` | As `read_real`, or `<where> is <value>, which float32 does not hold as a finite value` |
+| `read_count`, `read_positive` | `<where> '<key>' must be zero or more, but it is <value>`, or `must be positive` |
 
 `float32_value(x)` is the writing half of `read_float32`: it builds the real whose JSON text is
 the shortest decimal that reads back as the float32 `x`, so a `0.7f` is written `0.7` and not

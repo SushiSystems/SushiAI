@@ -112,13 +112,6 @@ namespace SushiAI
             /** @brief Lists every key an "outputs" entry may carry. */
             constexpr std::string_view K_OUTPUT_KEYS[] = {"node", "port", "name"};
 
-            /** @brief Wraps a literal key list as a span, for reject_unknown_keys. */
-            template<std::size_t N>
-            SushiRuntime::span<const std::string_view> as_span(const std::string_view (&keys)[N])
-            {
-                return SushiRuntime::span<const std::string_view>(keys, N);
-            }
-
             /** @brief Returns the text that names row @p index of @p origin in a diagnostic. */
             std::string layer_context(std::size_t index, std::string_view origin)
             {
@@ -183,11 +176,11 @@ namespace SushiAI
              */
             Result<Value> upgrade_model_v1_to_v2(const Value& root, std::string_view origin)
             {
-                SA_TRY(root.reject_unknown_keys(origin, as_span(K_FIRST_MODEL_KEYS)));
+                SA_TRY(root.reject_unknown_keys(origin, K_FIRST_MODEL_KEYS));
 
                 SA_TRY_ASSIGN(const Value& input, root.at("input", origin));
                 const std::string input_context = "'" + std::string(origin) + "'s 'input'";
-                SA_TRY(input.reject_unknown_keys(input_context, as_span(K_FIRST_INPUT_KEYS)));
+                SA_TRY(input.reject_unknown_keys(input_context, K_FIRST_INPUT_KEYS));
 
                 SA_TRY_ASSIGN(const Value& stated_features, input.at("features", input_context));
                 SA_TRY_ASSIGN(const std::int64_t features,
@@ -307,7 +300,7 @@ namespace SushiAI
                     SA_FAIL_IF(entry.kind() != Kind::Object, StatusCode::InvalidDescription,
                                "{} must be an object carrying 'shape', but it is {}",
                                entry_context, kind_name(entry.kind()));
-                    SA_TRY(entry.reject_unknown_keys(entry_context, as_span(K_NAMED_INPUT_KEYS)));
+                    SA_TRY(entry.reject_unknown_keys(entry_context, K_NAMED_INPUT_KEYS));
 
                     NamedInputSpec input;
                     input.name = name;
@@ -548,7 +541,7 @@ namespace SushiAI
                            "{} must be a row number, '{}' or an object carrying 'node', but "
                            "it is {}", context, K_INPUT_SOURCE, kind_name(entry.kind()));
 
-                SA_TRY(entry.reject_unknown_keys(context, as_span(K_SOURCE_KEYS)));
+                SA_TRY(entry.reject_unknown_keys(context, K_SOURCE_KEYS));
                 SA_TRY_ASSIGN(const Value& stated_node, entry.at("node", context));
                 SA_TRY_ASSIGN(const std::int64_t node, stated_node.as_int(context + " 'node'"));
                 SA_TRY_ASSIGN(source.node, resolve_row(node, index, context));
@@ -604,7 +597,7 @@ namespace SushiAI
                 SA_FAIL_IF(entry.kind() != Kind::Object, StatusCode::InvalidDescription,
                            "{} must be an object carrying 'node', but it is {}",
                            context, kind_name(entry.kind()));
-                SA_TRY(entry.reject_unknown_keys(context, as_span(K_OUTPUT_KEYS)));
+                SA_TRY(entry.reject_unknown_keys(context, K_OUTPUT_KEYS));
 
                 OutputSpec output;
                 SA_TRY_ASSIGN(const Value& stated_node, entry.at("node", context));
@@ -683,12 +676,12 @@ namespace SushiAI
             /** @brief Reads a version 2 model document into a @ref ModelSpec. */
             Result<ModelSpec> parse_current_model(const Value& root, std::string_view origin)
             {
-                SA_TRY(root.reject_unknown_keys(origin, as_span(K_MODEL_KEYS)));
+                SA_TRY(root.reject_unknown_keys(origin, K_MODEL_KEYS));
 
                 ModelSpec model;
                 const std::string input_context = "'" + std::string(origin) + "'s 'input'";
                 SA_TRY_ASSIGN(const Value& input, root.at("input", origin));
-                SA_TRY(input.reject_unknown_keys(input_context, as_span(K_INPUT_KEYS)));
+                SA_TRY(input.reject_unknown_keys(input_context, K_INPUT_KEYS));
                 SA_TRY_ASSIGN(model.input_shape, parse_input_shape(input, input_context));
                 SA_TRY_ASSIGN(model.input_dtype, parse_input_dtype(input, input_context));
                 SA_TRY_ASSIGN(model.input_fit, parse_input_fit(input, input_context));

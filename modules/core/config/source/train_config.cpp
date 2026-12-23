@@ -51,7 +51,9 @@ namespace SushiAI
                 "precision", "fusion", "rematerialise", "parameter_groups",
                 "grad_accum_steps", "ema", "averaged_weights",
                 "validation", "early_stopping", "checkpoint_policy", "spike_guard",
-                "metric_sinks", "save_on_signal",
+                "metric_sinks", "save_on_signal", "freeze", "freeze_batchnorm", "warmup",
+                "nominal_batch_size", "initialization", "multi_scale", "adapters",
+                "adapter_checkpoint", "teacher", "quantization", "sam",
             };
 
             /** @brief Every key the "validation" object may carry. */
@@ -108,13 +110,6 @@ namespace SushiAI
             constexpr std::string_view K_DETECTION_KEYS[] = {
                 "score_threshold", "suppression_threshold", "confidence_floor",
             };
-
-            /** @brief Wraps a literal key list as a span, for reject_unknown_keys. */
-            template<std::size_t N>
-            SushiRuntime::span<const std::string_view> as_span(const std::string_view (&keys)[N])
-            {
-                return SushiRuntime::span<const std::string_view>(keys, N);
-            }
 
             /**
              * @brief Resolves @p text against @p base path lexically.
@@ -188,6 +183,9 @@ namespace SushiAI
             /** @brief Names the keys of a data block that hold the dataset's folder. */
             constexpr std::string_view K_DATA_FOLDER_KEYS[] = {"root", "directory"};
 
+            /** @brief Names the key of the data blocks a mixture lists. */
+            constexpr std::string_view K_DATA_SOURCES_KEY = "sources";
+
             /**
              * @brief Returns @p block with each relative string folder key resolved against @p base.
              * @param base The document's directory; empty leaves every folder as stated.
@@ -202,6 +200,17 @@ namespace SushiAI
                 std::vector<Value> values = block.values();
                 for (std::size_t index = 0; index < keys.size(); ++index)
                 {
+                    // A mixture's sources are data blocks of their own.
+                    if (keys[index] == K_DATA_SOURCES_KEY && values[index].kind() == Kind::Array)
+                    {
+                        std::vector<Value> sources;
+                        for (const Value& source :
+                             values[index].as_array(keys[index]).value())
+                            sources.push_back(with_resolved_folders(source, base));
+                        values[index] = Value::array(std::move(sources));
+                        continue;
+                    }
+
                     const bool folder = std::find(std::begin(K_DATA_FOLDER_KEYS),
                                                   std::end(K_DATA_FOLDER_KEYS),
                                                   keys[index]) != std::end(K_DATA_FOLDER_KEYS);
@@ -256,7 +265,7 @@ namespace SushiAI
                 const Value& block = root.at_or("validation", absent);
                 SA_FAIL_IF(block.kind() != Kind::Object, StatusCode::InvalidDescription,
                            "{} must be an object, but it is {}", where, kind_name(block.kind()));
-                SA_TRY(block.reject_unknown_keys(where, as_span(K_VALIDATION_KEYS)));
+                SA_TRY(block.reject_unknown_keys(where, K_VALIDATION_KEYS));
 
                 ValidationSpec validation;
                 SA_TRY(read_data_block(block, where, base, validation.data));
@@ -293,6 +302,69 @@ namespace SushiAI
                                                + std::string(key) + "'"));
                 return resolve(base, text);
             }
+
+            /** @brief The keys of a "teacher" object. */
+            constexpr std::string_view K_TEACHER_KEYS[] = {"model", "weights", "averaged",
+                                                           "outputs"};
+
+            /**
+             * @brief Reads the "teacher" object of @p root, when it has one.
+             * @return Nothing for an absent key; without "outputs", the teacher's only output
+             *         fills "teacher_logits", named by an empty output.
+             */
+            Result<std::optional<TeacherSpec>> read_teacher(const Value& root,
+                                                            std::string_view origin,
+                                                            const std::filesystem::path& base)
+            {
+                if (!root.has("teacher"))
+                    return std::optional<TeacherSpec>();
+
+                const std::string where = "'" + std::string(origin) + "'s 'teacher'";
+                const Value absent;
+                const Value& block = root.at_or("teacher", absent);
+                SA_FAIL_IF(block.kind() != Kind::Object, StatusCode::InvalidDescription,
+                           "{} must be an object, but it is {}", where, kind_name(block.kind()));
+                SA_TRY(block.reject_unknown_keys(where, K_TEACHER_KEYS));
+
+                TeacherSpec teacher;
+                const Value frozen = Value::boolean(false);
+                SA_TRY_ASSIGN(teacher.averaged,
+                              block.at_or("averaged", frozen).as_bool(where + " 'averaged'"));
+                if (teacher.averaged)
+                {
+                    SA_FAIL_IF(block.has("model") || block.has("weights"),
+                               StatusCode::InvalidDescription,
+                               "{} states 'averaged', the model itself; it takes no 'model' or "
+                               "'weights'",
+                               where);
+                    SA_FAIL_IF(!root.has("ema"), StatusCode::InvalidDescription,
+                               "{} states 'averaged' but the file has no 'ema'", where);
+                }
+                else
+                {
+                    SA_TRY_ASSIGN(teacher.model, read_path(block, "model", where, base));
+                    SA_TRY_ASSIGN(teacher.weights, read_path(block, "weights", where, base));
+                }
+                if (!block.has("outputs"))
+                {
+                    teacher.roles.emplace_back("teacher_logits", std::string());
+                    return std::optional<TeacherSpec>(std::move(teacher));
+                }
+
+                const Value& outputs = block.at_or("outputs", absent);
+                SA_FAIL_IF(outputs.kind() != Kind::Object || outputs.keys().empty(),
+                           StatusCode::InvalidDescription,
+                           "{} 'outputs' maps batch roles to output names", where);
+                for (const std::string& role : outputs.keys())
+                {
+                    SA_TRY_ASSIGN(const Value& stated, outputs.at(role, where));
+                    SA_TRY_ASSIGN(const std::string& output,
+                                  stated.as_string(where + " 'outputs' '" + role + "'"));
+                    teacher.roles.emplace_back(role, output);
+                }
+
+                return std::optional<TeacherSpec>(std::move(teacher));
+            }
         }
 
         namespace
@@ -314,7 +386,7 @@ namespace SushiAI
 
                 const Value absent;
                 const Value& block = root.at_or("checkpoint_every", absent);
-                SA_TRY(block.reject_unknown_keys(origin, as_span(K_CHECKPOINT_EVERY_KEYS)));
+                SA_TRY(block.reject_unknown_keys(origin, K_CHECKPOINT_EVERY_KEYS));
                 const bool epochs = block.has("epochs");
                 const bool batches = block.has("batches");
                 SA_FAIL_IF(epochs == batches, StatusCode::InvalidDescription,
@@ -359,6 +431,165 @@ namespace SushiAI
                            spelled);
                 return *found;
             }
+
+            /** @brief Returns the keys a train file of @p version may state. */
+            [[nodiscard]] SushiRuntime::span<const std::string_view> keys_of(
+                std::int64_t version) noexcept
+            {
+                if (version < K_TRAIN_CLUSTER_VERSION)
+                    return K_TRAIN_KEYS_BEFORE_CLUSTER;
+                if (version < K_TRAIN_DETERMINISTIC_VERSION)
+                    return K_TRAIN_KEYS_BEFORE_DETERMINISTIC;
+                if (version < K_TRAIN_CHECKPOINT_EVERY_VERSION)
+                    return K_TRAIN_KEYS_BEFORE_CHECKPOINT_EVERY;
+                if (version < K_TRAIN_WORK_SHARING_VERSION)
+                    return K_TRAIN_KEYS_BEFORE_WORK_SHARING;
+                if (version < K_TRAIN_GRAPH_KEYS_VERSION)
+                    return K_TRAIN_KEYS_BEFORE_GRAPH_KEYS;
+                return K_TRAIN_KEYS;
+            }
+
+            /** @brief Names @p key of the file @p origin in a message. */
+            [[nodiscard]] std::string quoted_key(std::string_view origin, std::string_view key)
+            {
+                return "'" + std::string(origin) + "'s '" + std::string(key) + "'";
+            }
+
+            /** @brief Reads the integer @p key, @p fallback when it is absent. */
+            [[nodiscard]] Status read_whole(const Value& root, std::string_view key,
+                                            std::int64_t fallback, std::string_view origin,
+                                            std::int64_t& out) noexcept
+            {
+                const Value absent = Value::integer(fallback);
+                SA_TRY_ASSIGN(out, root.at_or(key, absent).as_int(quoted_key(origin, key)));
+                return Status();
+            }
+
+            /** @brief Reads the integer @p key, which must be positive, 1 when it is absent. */
+            [[nodiscard]] Status read_count(const Value& root, std::string_view key,
+                                            std::string_view origin, std::int64_t& out) noexcept
+            {
+                SA_TRY(read_whole(root, key, 1, origin, out));
+                SA_FAIL_IF(out <= 0, StatusCode::InvalidDescription,
+                           "'{}'s '{}' must be positive, but it is {}", origin, key, out);
+                return Status();
+            }
+
+            /** @brief Reads the boolean @p key, @p fallback when it is absent. */
+            [[nodiscard]] Status read_switch(const Value& root, std::string_view key,
+                                             bool fallback, std::string_view origin,
+                                             bool& out) noexcept
+            {
+                const Value absent = Value::boolean(fallback);
+                SA_TRY_ASSIGN(out, root.at_or(key, absent).as_bool(quoted_key(origin, key)));
+                return Status();
+            }
+
+            /** @brief Reads the path @p key into @p out when the file states it. */
+            [[nodiscard]] Status read_stated_path(const Value& root, std::string_view key,
+                                                  std::string_view origin,
+                                                  const std::filesystem::path& base,
+                                                  std::filesystem::path& out) noexcept
+            {
+                if (!root.has(key))
+                    return Status();
+
+                SA_TRY_ASSIGN(out, read_path(root, key, origin, base));
+                return Status();
+            }
+
+            /** @brief Reads the model, the objective, the optimizer, the data and the run size. */
+            [[nodiscard]] Status read_run_basics(const Value& root, std::string_view origin,
+                                                 const std::filesystem::path& base,
+                                                 TrainSpec& spec) noexcept
+            {
+                SA_TRY_ASSIGN(spec.model_path, read_path(root, "model", origin, base));
+                SA_TRY(read_typed_block(root, "objective", origin, spec.objective_type,
+                                        spec.objective_attributes));
+                SA_TRY(read_typed_block(root, "optimizer", origin, spec.optimizer_type,
+                                        spec.optimizer_attributes));
+                SA_TRY(read_data_block(root, origin, base, spec.data));
+                SA_TRY(read_count(root, "epochs", origin, spec.epochs));
+
+                // The range of the seed is checked by read_run_seed(), which returns a status.
+                return read_whole(root, "seed", 0, origin, spec.seed);
+            }
+
+            /** @brief Keeps the sections other modules read, each null when it is absent. */
+            void read_opaque_sections(const Value& root, TrainSpec& spec)
+            {
+                spec.schedule = root.at_or("schedule", Value());
+                spec.cluster = root.at_or("cluster", Value());
+
+                // core/graph reads these three.
+                spec.precision = root.at_or("precision", Value());
+                spec.fusion = root.at_or("fusion", Value());
+                spec.rematerialise = root.at_or("rematerialise", Value());
+
+                // layers/train reads the rest.
+                spec.parameter_groups = root.at_or("parameter_groups", Value());
+                spec.initialization = root.at_or("initialization", Value());
+                spec.multi_scale = root.at_or("multi_scale", Value());
+                spec.freeze = root.at_or("freeze", Value());
+                spec.ema = root.at_or("ema", Value());
+                spec.adapters = root.at_or("adapters", Value());
+                spec.quantization = root.at_or("quantization", Value());
+                spec.sam = root.at_or("sam", Value());
+                spec.warmup = root.at_or("warmup", Value());
+                spec.early_stopping = root.at_or("early_stopping", Value());
+                spec.checkpoint_policy = root.at_or("checkpoint_policy", Value());
+                spec.spike_guard = root.at_or("spike_guard", Value());
+                spec.metric_sinks = root.at_or("metric_sinks", Value());
+            }
+
+            /** @brief Reads the files a run starts from and writes, and when it writes them. */
+            [[nodiscard]] Status read_run_files(const Value& root, std::string_view origin,
+                                                const std::filesystem::path& base,
+                                                TrainSpec& spec) noexcept
+            {
+                SA_TRY(read_stated_path(root, "weights", origin, base, spec.weights));
+                SA_TRY(read_stated_path(root, "resume", origin, base, spec.resume));
+                SA_TRY_ASSIGN(spec.checkpoint_every, read_checkpoint_every(root, origin));
+                SA_TRY(read_stated_path(root, "checkpoint", origin, base, spec.checkpoint));
+
+                SA_FAIL_IF(root.has("adapter_checkpoint") && !root.has("adapters"),
+                           StatusCode::InvalidDescription,
+                           "'{}' states 'adapter_checkpoint' but no 'adapters' to write", origin);
+                SA_TRY(read_stated_path(root, "adapter_checkpoint", origin, base,
+                                        spec.adapter_checkpoint));
+                SA_TRY(read_stated_path(root, "averaged_weights", origin, base,
+                                        spec.averaged_weights));
+
+                SA_TRY(read_switch(root, "save_on_signal", false, origin, spec.save_on_signal));
+                SA_FAIL_IF(spec.save_on_signal && spec.checkpoint.empty(),
+                           StatusCode::InvalidDescription,
+                           "'{}' states 'save_on_signal' but no 'checkpoint' to write an "
+                           "interrupted run to",
+                           origin);
+                return Status();
+            }
+
+            /** @brief Reads how the steps of a run are counted and computed. */
+            [[nodiscard]] Status read_step_settings(const Value& root, std::string_view origin,
+                                                    TrainSpec& spec) noexcept
+            {
+                SA_TRY(read_switch(root, "freeze_batchnorm", false, origin,
+                                   spec.freeze_batchnorm));
+                SA_FAIL_IF(spec.freeze_batchnorm && spec.freeze.is_null(),
+                           StatusCode::InvalidDescription,
+                           "'{}' states 'freeze_batchnorm' but no 'freeze' rule to freeze a layer "
+                           "with",
+                           origin);
+                SA_TRY(read_count(root, "grad_accum_steps", origin, spec.grad_accum_steps));
+                if (root.has("nominal_batch_size"))
+                {
+                    SA_TRY(read_count(root, "nominal_batch_size", origin, spec.nominal_batch_size));
+                }
+                SA_TRY_ASSIGN(spec.work_sharing, read_work_sharing(root, origin));
+
+                // No key asks for an unordered path yet, so a true value refuses none.
+                return read_switch(root, "deterministic", true, origin, spec.deterministic);
+            }
         } // namespace
 
         const char* work_sharing_name(WorkSharing sharing) noexcept
@@ -383,137 +614,16 @@ namespace SushiAI
                        "{} file states \"work_sharing\": \"time\", and the runtime shares each "
                        "operation among the devices",
                        origin, K_TRAIN_WORK_SHARING_VERSION);
-            if (version < K_TRAIN_CLUSTER_VERSION)
-            {
-                SA_TRY(root.reject_unknown_keys(origin, as_span(K_TRAIN_KEYS_BEFORE_CLUSTER)));
-            }
-            else if (version < K_TRAIN_DETERMINISTIC_VERSION)
-            {
-                SA_TRY(root.reject_unknown_keys(origin,
-                                                as_span(K_TRAIN_KEYS_BEFORE_DETERMINISTIC)));
-            }
-            else if (version < K_TRAIN_CHECKPOINT_EVERY_VERSION)
-            {
-                SA_TRY(root.reject_unknown_keys(origin,
-                                                as_span(K_TRAIN_KEYS_BEFORE_CHECKPOINT_EVERY)));
-            }
-            else if (version < K_TRAIN_WORK_SHARING_VERSION)
-            {
-                SA_TRY(root.reject_unknown_keys(origin,
-                                                as_span(K_TRAIN_KEYS_BEFORE_WORK_SHARING)));
-            }
-            else if (version < K_TRAIN_GRAPH_KEYS_VERSION)
-            {
-                SA_TRY(root.reject_unknown_keys(origin,
-                                                as_span(K_TRAIN_KEYS_BEFORE_GRAPH_KEYS)));
-            }
-            else
-            {
-                SA_TRY(root.reject_unknown_keys(origin, as_span(K_TRAIN_KEYS)));
-            }
+            SA_TRY(root.reject_unknown_keys(origin, keys_of(version)));
 
             TrainSpec spec;
             spec.base = base;
-            const std::string origin_text(origin);
-
-            SA_TRY_ASSIGN(spec.model_path, read_path(root, "model", origin, base));
-
-            SA_TRY(read_typed_block(root, "objective", origin,
-                                    spec.objective_type, spec.objective_attributes));
-            SA_TRY(read_typed_block(root, "optimizer", origin,
-                                    spec.optimizer_type, spec.optimizer_attributes));
-            SA_TRY(read_data_block(root, origin, base, spec.data));
-
-            // The section stays opaque here; an absent key leaves the null value.
-            spec.schedule = root.at_or("schedule", Value());
-
-            const Value one = Value::integer(1);
-            SA_TRY_ASSIGN(spec.epochs,
-                          root.at_or("epochs", one).as_int("'" + origin_text + "'s 'epochs'"));
-            SA_FAIL_IF(spec.epochs <= 0, StatusCode::InvalidDescription,
-                       "'{}'s 'epochs' must be positive, but it is {}", origin, spec.epochs);
-
-            // The range of the seed is checked by read_run_seed(), which returns a status.
-            const Value zero = Value::integer(0);
-            SA_TRY_ASSIGN(spec.seed,
-                          root.at_or("seed", zero).as_int("'" + origin_text + "'s 'seed'"));
-
-            // Starting weights are optional; a run without them initialises the model.
-            if (root.has("weights"))
-            {
-                SA_TRY_ASSIGN(spec.weights, read_path(root, "weights", origin, base));
-            }
-
-            // A resumed run takes its model state and its run state from one checkpoint.
-            if (root.has("resume"))
-            {
-                SA_TRY_ASSIGN(spec.resume, read_path(root, "resume", origin, base));
-            }
-
-            SA_TRY_ASSIGN(spec.checkpoint_every, read_checkpoint_every(root, origin));
-
-            // Checkpoint path is optional; training can run without writing snapshots.
-            if (root.has("checkpoint"))
-            {
-                SA_TRY_ASSIGN(spec.checkpoint, read_path(root, "checkpoint", origin, base));
-            }
-
-            // The section stays opaque here, as "schedule" does; an absent key leaves null.
-            spec.cluster = root.at_or("cluster", Value());
-
-            SA_TRY_ASSIGN(spec.work_sharing, read_work_sharing(root, origin));
-
-            // The three stay opaque here, as "schedule" does; core/graph reads each of them.
-            spec.precision = root.at_or("precision", Value());
-            spec.fusion = root.at_or("fusion", Value());
-            spec.rematerialise = root.at_or("rematerialise", Value());
-
-            // The rules stay opaque here as well; layers/train reads them.
-            spec.parameter_groups = root.at_or("parameter_groups", Value());
-            spec.ema = root.at_or("ema", Value());
-
-            // The file of the averaged weights needs the average that fills it.
-            if (root.has("averaged_weights"))
-            {
-                SA_FAIL_IF(!root.has("ema"), StatusCode::InvalidDescription,
-                           "'{}' states 'averaged_weights' but no 'ema' to average the weights "
-                           "with",
-                           origin);
-                SA_TRY_ASSIGN(spec.averaged_weights,
-                              read_path(root, "averaged_weights", origin, base));
-            }
-
-            SA_TRY_ASSIGN(spec.grad_accum_steps,
-                          root.at_or("grad_accum_steps", one)
-                              .as_int("'" + origin_text + "'s 'grad_accum_steps'"));
-            SA_FAIL_IF(spec.grad_accum_steps <= 0, StatusCode::InvalidDescription,
-                       "'{}'s 'grad_accum_steps' must be positive, but it is {}", origin,
-                       spec.grad_accum_steps);
-
+            SA_TRY(read_run_basics(root, origin, base, spec));
+            read_opaque_sections(root, spec);
+            SA_TRY(read_run_files(root, origin, base, spec));
+            SA_TRY(read_step_settings(root, origin, spec));
             SA_TRY_ASSIGN(spec.validation, read_validation(root, origin, base));
-
-            // The four stay opaque here as well; layers/train reads each of them.
-            spec.early_stopping = root.at_or("early_stopping", Value());
-            spec.checkpoint_policy = root.at_or("checkpoint_policy", Value());
-            spec.spike_guard = root.at_or("spike_guard", Value());
-            spec.metric_sinks = root.at_or("metric_sinks", Value());
-
-            // An interrupted run is written to the checkpoint, so the key needs the file.
-            const Value unsaved = Value::boolean(false);
-            SA_TRY_ASSIGN(spec.save_on_signal,
-                          root.at_or("save_on_signal", unsaved)
-                              .as_bool("'" + origin_text + "'s 'save_on_signal'"));
-            SA_FAIL_IF(spec.save_on_signal && spec.checkpoint.empty(),
-                       StatusCode::InvalidDescription,
-                       "'{}' states 'save_on_signal' but no 'checkpoint' to write an "
-                       "interrupted run to",
-                       origin);
-
-            // No key asks for an unordered path yet, so a true value refuses none.
-            const Value ordered = Value::boolean(true);
-            SA_TRY_ASSIGN(spec.deterministic,
-                          root.at_or("deterministic", ordered)
-                              .as_bool("'" + origin_text + "'s 'deterministic'"));
+            SA_TRY_ASSIGN(spec.teacher, read_teacher(root, origin, base));
 
             return spec;
         }
@@ -550,7 +660,7 @@ namespace SushiAI
                                     const std::filesystem::path& base) noexcept
         {
             SA_TRY(require_version(root, "sushiai_data", K_DATA_VERSION, origin));
-            SA_TRY(root.reject_unknown_keys(origin, as_span(K_DATA_KEYS)));
+            SA_TRY(root.reject_unknown_keys(origin, K_DATA_KEYS));
 
             DataSpec data;
             SA_TRY(read_data_block(root, origin, base, data));
@@ -594,7 +704,7 @@ namespace SushiAI
 
                 const Value absent;
                 const Value& block = root.at_or("detection", absent);
-                SA_TRY(block.reject_unknown_keys(origin, as_span(K_DETECTION_KEYS)));
+                SA_TRY(block.reject_unknown_keys(origin, K_DETECTION_KEYS));
                 SA_TRY(read_threshold(block, "score_threshold", origin, 0.0, 1.0, false,
                                       settings.score_threshold));
                 SA_TRY(read_threshold(block, "suppression_threshold", origin, 0.0, 1.0, true,
@@ -615,7 +725,7 @@ namespace SushiAI
                                                  const std::filesystem::path& base) noexcept
         {
             SA_TRY(require_version(root, "sushiai_data", K_DATA_VERSION, origin));
-            SA_TRY(root.reject_unknown_keys(origin, as_span(K_DATA_DOCUMENT_KEYS)));
+            SA_TRY(root.reject_unknown_keys(origin, K_DATA_DOCUMENT_KEYS));
 
             DataDocument document;
             SA_TRY(read_data_block(root, origin, base, document.data));

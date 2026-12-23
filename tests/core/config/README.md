@@ -332,8 +332,7 @@ must be an object, but it is a string".
 ### CheckKeysNamesTheKeyAndListsWhatIsAccepted
 
 `check_keys` is ok for a section with `steps` and `type`. For a section with `gamma` it fails
-with "schedule states the key 'gamma', which it does not have; it accepts 'type', 'base_rate',
-'steps'".
+with "schedule does not accept 'gamma'" and the accepted keys "'type', 'base_rate', 'steps'".
 
 ### CheckTypeAcceptsAnAbsentKeyAndTheSameType
 
@@ -582,10 +581,11 @@ A file that states `checkpoint` as `out/model.sushi` and `averaged_weights` as
 `out/averaged.sushi` reads an `averaged_weights` named `averaged.sushi` in the folder of the
 checkpoint: both are resolved against the same folder.
 
-### AFileWithoutAveragedWeightsNamesNoFileForThem, AveragedWeightsWithoutAnAverageAreRefused
+### AFileWithoutAveragedWeightsNamesNoFileForThem, AveragedWeightsWithoutAnEmaKeyAreLeftToTheRun
 
-A file with `ema` and no `averaged_weights` holds an empty path. `averaged_weights` without `ema`
-returns `InvalidDescription` naming `'averaged_weights'` and "no 'ema'".
+A file with `ema` and no `averaged_weights` holds an empty path. `averaged_weights` without `ema` is
+read and its path held: a schedule-free optimizer averages the weights itself, so only the run can
+refuse the key.
 
 ### AFileWithoutValidationHoldsNone, AValidationObjectReadsItsDataBlockAndItsDefaults
 

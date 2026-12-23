@@ -144,6 +144,55 @@ namespace SushiAI
                  */
                 [[nodiscard]] Result<const Value*> find_of(std::string_view key, Kind kind) const noexcept;
 
+                /** @brief Returns InvalidDescription naming @p key when it is absent. */
+                [[nodiscard]] Status require(std::string_view key) const noexcept;
+
+                /** @brief Reads the number @p key, which the section must state. */
+                [[nodiscard]] Status read_required(std::string_view key,
+                                                   double& value) const noexcept;
+
+                /** @brief Reads the whole number @p key, which the section must state. */
+                [[nodiscard]] Status read_required(std::string_view key,
+                                                   std::int64_t& value) const noexcept;
+
+                /** @brief Reads the string @p key into @p value, unchanged when absent. */
+                [[nodiscard]] Status read_optional(std::string_view key,
+                                                   std::string& value) const noexcept;
+
+                /**
+                 * @brief Reads the whole number @p key into @p value, unchanged when absent.
+                 * @return InvalidDescription for a number below zero and for another kind.
+                 */
+                [[nodiscard]] Status read_count(std::string_view key,
+                                                std::int64_t& value) const noexcept;
+
+                /**
+                 * @brief Reads the whole number @p key into @p value, unchanged when absent.
+                 * @return InvalidDescription for a number below one and for another kind.
+                 */
+                [[nodiscard]] Status read_positive(std::string_view key,
+                                                   std::int64_t& value) const noexcept;
+
+                /** @brief Reads the boolean @p key into @p value, unchanged when absent. */
+                [[nodiscard]] Status read_optional(std::string_view key,
+                                                   bool& value) const noexcept;
+
+                /** @brief Reads the number @p key into @p value, unchanged when absent. */
+                [[nodiscard]] Status read_optional(std::string_view key,
+                                                   double& value) const noexcept;
+
+                /** @brief Reads the number float32 holds @p key into @p value, unchanged when absent. */
+                [[nodiscard]] Status read_optional(std::string_view key,
+                                                   float& value) const noexcept;
+
+                /** @brief Reads the 32-bit whole number @p key into @p value, unchanged when absent. */
+                [[nodiscard]] Status read_optional(std::string_view key,
+                                                   std::int32_t& value) const noexcept;
+
+                /** @brief Reads the whole number @p key into @p value, unchanged when absent. */
+                [[nodiscard]] Status read_optional(std::string_view key,
+                                                   std::int64_t& value) const noexcept;
+
             private:
                 /// @brief The section read.
                 const Value* section_ = nullptr;
