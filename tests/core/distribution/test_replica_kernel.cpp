@@ -419,6 +419,20 @@ TEST_F(Medium_ReplicaKernel, OneMicroBatchReturnsTheSingleMachineResultsBitForBi
 }
 
 /**
+ * @brief Tests that the kernel is registered as one that runs on the calling thread, where it
+ *        copies out of and into its views.
+ */
+TEST_F(Medium_ReplicaKernel, RegressionTheKernelIsRegisteredAsAHostKernel)
+{
+    const std::unique_ptr<ReplicaKernel> kernel = make_dropout_kernel();
+    const SushiRuntime::sushi_ptr<Distributed::KernelRegistry> registry =
+        SushiRuntime::make_sushi<Distributed::KernelRegistry>();
+    kernel->register_with(*registry);
+
+    EXPECT_NE(registry->find_host(kernel->operation()), nullptr);
+}
+
+/**
  * @brief Tests that two micro-batches of two rows return the mean the single-machine step
  *        over four rows computes, within float32 tolerance, since the sum over rows is split.
  */

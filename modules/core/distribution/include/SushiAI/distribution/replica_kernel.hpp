@@ -108,7 +108,7 @@ namespace SushiAI
                 [[nodiscard]] const SushiBLAS::PackLayout& result_layout() const noexcept;
 
                 /**
-                 * @brief Registers the kernel under operation() in @p registry.
+                 * @brief Registers the kernel under operation() in @p registry, as a host kernel.
                  * @pre This object outlives @p registry's use of the kernel, and @p registry is
                  *      not sealed.
                  */

@@ -15,7 +15,7 @@ The test sources of `modules/core/distribution` kept in this folder. The suite p
 | `test_in_memory_replica_serve_observer.cpp` | Tests that InMemoryReplicaServeObserver keeps the promise of ReplicaServeObserver. |
 | `test_parameter_publish.cpp` | Tests ParameterPublish: the first copy, the gather of each replay and its refusals. |
 | `test_replica_draws.cpp` | Tests that a replica's seed takes the run's seed, the replica and the run index. |
-| `test_replica_kernel.cpp` | Tests that one replica served on InProcessFabric returns a single-machine step's results. |
+| `test_replica_kernel.cpp` | Tests that one replica served on InProcessFabric returns a single-machine step's results, and that its kernel is registered as a host kernel. |
 | `test_replica_model.cpp` | Tests what a ReplicaModelFactory is called with, and what its model must hold. |
 | `test_replica_plan.cpp` | Tests that ReplicaPlan splits a batch into rows, micro-batches and weights. |
 | `test_replica_position.cpp` | Tests ReplicaPosition: the position of a step and its read from a pack's bytes. |

@@ -350,18 +350,16 @@ namespace
                                SushiRuntime::OperationID operation,
                                const SushiBLAS::PackLayout& layout)
     {
-        kernels.register_kernel(operation,
-                                [layout](sycl::queue&,
-                                         SushiRuntime::span<const Distributed::BufferView>,
-                                         SushiRuntime::span<const Distributed::BufferView> outputs,
-                                         const SushiRuntime::NodeOptions& options) -> sycl::event
+        kernels.register_host_kernel(
+            operation, [layout](SushiRuntime::span<const Distributed::BufferView>,
+                                SushiRuntime::span<const Distributed::BufferView> outputs,
+                                const SushiRuntime::NodeOptions& options)
         {
             const ReplicaTask task = ReplicaTask::decode(options.parameters).value();
             const std::vector<SushiBLAS::BoundPack> bound = SushiBLAS::bind_views(
                 outputs, SushiRuntime::span<const SushiBLAS::PackLayout>(&layout, 1));
             for (std::size_t entry = 0; entry < layout.entries().size(); ++entry)
                 write_values(bound.front().tensor(entry), task.replica_index);
-            return sycl::event{};
         });
     }
     /** @brief Expects each replay of @p first to equal the same replay of @p second byte for byte. */

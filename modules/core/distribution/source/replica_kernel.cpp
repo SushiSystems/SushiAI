@@ -99,19 +99,16 @@ namespace SushiAI
 
         void ReplicaKernel::register_with(SushiRuntime::Distributed::KernelRegistry& registry)
         {
-            registry.register_kernel(
+            registry.register_host_kernel(
                 operation_,
-                [this](sycl::queue&,
-                       SushiRuntime::span<const SushiRuntime::Distributed::BufferView> inputs,
+                [this](SushiRuntime::span<const SushiRuntime::Distributed::BufferView> inputs,
                        SushiRuntime::span<const SushiRuntime::Distributed::BufferView> outputs,
-                       const SushiRuntime::NodeOptions& options) -> sycl::event
+                       const SushiRuntime::NodeOptions& options)
             {
                 // The registry's contract reports a failed task by a throw.
                 const Status served = serve(inputs, outputs, options);
                 if (!served.is_ok())
                     throw std::runtime_error(std::string(served.message()));
-
-                return sycl::event{};
             });
         }
 

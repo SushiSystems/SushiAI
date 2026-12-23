@@ -304,7 +304,8 @@ packs and the model's tensors through `copy_from_host` and `copy_to_host` of
 `SushiAI/allocation/host_copy.hpp`, which hold for every residency. The model's tensors are device
 memory. A `TensorPack` is pinned `Residency::Host` memory of the device its tensors live on, so
 the host addresses its bytes and `Cluster::share()`, which refuses memory the host cannot
-address, accepts it; its gather and scatter are queue copies. SushiRuntime borrows every view a
-worker's dispatch hands a kernel as `Residency::Shared`. The transport reads a pack while kernels
-run, which managed memory does not allow on CUDA on Windows. The position tensor of `GradientExchange` is allocated
+address, accepts it; its gather and scatter are queue copies. `ReplicaKernel` registers with
+`register_host_kernel()`, because `serve()` copies out of and into its views on the calling thread; a
+kernel of `register_kernel()` may touch them only in work it submits to its queue. The transport
+reads a pack while kernels run, which managed memory does not allow on CUDA on Windows. The position tensor of `GradientExchange` is allocated
 `TensorAccess::Host`, and `before_replay()` writes it in place.

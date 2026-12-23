@@ -175,7 +175,7 @@ namespace SushiAI
                 if (entry.size_bytes == 0)
                     continue;
 
-                // A bound pack is host memory: SushiRuntime borrows every view as Shared.
+                // A bound pack is memory the host may touch: the replica kernel is a host kernel.
                 const SushiBLAS::PackSpan source = parameters.tensor(index);
                 const SushiBLAS::Tensor& target = targets[index];
                 SA_TRY(SA_ANNOTATE(copy_from_host(target, 0, target.num_elements,
