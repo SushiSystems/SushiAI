@@ -153,7 +153,7 @@ namespace SushiAI
             const std::size_t replicas = plan.replica_count();
             Parts parts;
             parts.run = run;
-            const std::int64_t position_extent[1] = {3};
+            const std::int64_t position_extent[1] = {4};
             SA_TRY_ASSIGN(parts.position,
                           allocate_tensor(backend.engine(),
                                           SushiRuntime::span<const std::int64_t>(position_extent,
@@ -167,7 +167,7 @@ namespace SushiAI
             {
                 const SushiBLAS::PackLayout position_layout = SushiBLAS::PackLayout::of(
                     SushiRuntime::span<const SushiBLAS::Tensor>(&parts.position, 1));
-                // ReplicaPosition::read() takes the three words from the pack's first bytes.
+                // ReplicaPosition::read() takes the four words from the pack's first bytes.
                 SA_FATAL_IF(position_layout.entries().front().offset_bytes != 0,
                             "GradientExchange: the position pack starts its words at byte {}",
                             position_layout.entries().front().offset_bytes);
@@ -250,6 +250,7 @@ namespace SushiAI
             words[0] = static_cast<std::int64_t>(position.epoch);
             words[1] = static_cast<std::int64_t>(position.batch_index);
             words[2] = static_cast<std::int64_t>(position.step);
+            words[3] = static_cast<std::int64_t>(run_epochs_);
             ++next_step_;
         }
 

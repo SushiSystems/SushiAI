@@ -137,6 +137,12 @@ namespace SushiAI
                     next_step_ = step;
                 }
 
+                /** @brief Sets the epochs the run ends after, which every position states. */
+                void set_run_epochs(std::uint64_t epochs) noexcept
+                {
+                    run_epochs_ = epochs;
+                }
+
             private:
                 /** @brief Holds what make() built; the constructor moves it in. */
                 struct Parts;
@@ -192,6 +198,9 @@ namespace SushiAI
 
                 /// @brief The step the next replay serves.
                 std::uint64_t next_step_ = 0;
+
+                /// @brief Holds the epochs the run ends after; 0 when unknown.
+                std::uint64_t run_epochs_ = 0;
         };
 
     } // namespace Distribution

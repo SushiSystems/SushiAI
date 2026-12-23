@@ -69,13 +69,14 @@ namespace SushiAI
                        view.size_bytes, K_REPLICA_POSITION_BYTES);
 
             // Every machine of a cluster is little-endian; pack_layout.cpp refuses any other.
-            std::uint64_t words[3] = {0, 0, 0};
+            std::uint64_t words[4] = {0, 0, 0, 0};
             std::memcpy(words, view.data, K_REPLICA_POSITION_BYTES);
 
             ReplicaPosition position;
             position.epoch = words[0];
             position.batch_index = words[1];
             position.step = words[2];
+            position.run_epochs = words[3];
             return position;
         }
 

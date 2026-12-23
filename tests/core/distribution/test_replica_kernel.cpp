@@ -173,14 +173,14 @@ namespace
 
         SushiBLAS::Engine engine(master_runtime);
         const SushiBLAS::Tensor position_words =
-            allocate_tensor(engine, Shape{3}, DType::Int64).value();
+            allocate_tensor(engine, Shape{4}, DType::Int64).value();
         SushiBLAS::TensorPack position(
             master_runtime,
             SushiBLAS::PackLayout::of(
                 SushiRuntime::span<const SushiBLAS::Tensor>(&position_words, 1)),
             K_DEVICE);
         binding.share(position);
-        const std::uint64_t named[3] = {0, batch_index, batch_index};
+        const std::uint64_t named[4] = {0, batch_index, batch_index, 1};
         std::memcpy(position.data(), named, K_REPLICA_POSITION_BYTES);
 
         std::size_t element = 0;
@@ -367,7 +367,8 @@ namespace
                                       1.0f);
         std::vector<unsigned char> results(kernel.result_layout().size_bytes());
         const ReplicaPosition position = ReplicaPosition::at_step(step, 1);
-        const std::uint64_t words[3] = {position.epoch, position.batch_index, position.step};
+        const std::uint64_t words[4] = {position.epoch, position.batch_index, position.step,
+                                        position.run_epochs};
         const Distributed::BufferView inputs[2] = {
             {parameters.data(), parameters.size() * sizeof(float)},
             {const_cast<std::uint64_t*>(words), sizeof(words)}};

@@ -57,6 +57,9 @@ namespace SushiAI
             /** @brief The batch of the epoch, counted from 0. */
             std::uint64_t batch_index = 0;
 
+            /** @brief The epochs the run ends after; 0 when unknown. */
+            std::uint64_t run_epochs = 0;
+
             /** @brief The micro-batch of the replica's rows, counted from 0. */
             std::uint64_t micro_batch_index = 0;
 

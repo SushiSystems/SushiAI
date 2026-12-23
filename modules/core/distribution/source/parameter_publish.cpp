@@ -34,7 +34,6 @@
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/allocation/host_copy.hpp>
 #include <SushiAI/dtype/dtype.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include "storage_device.hpp"
 

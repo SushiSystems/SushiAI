@@ -35,7 +35,7 @@
 #include <gtest/gtest.h>
 #include <SushiRuntime/distributed/buffer_view.hpp>
 #include <SushiAI/distribution/replica_position.hpp>
-#include <SushiAI/failure_expectations/status_expectations.hpp>
+#include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <support/test_names.hpp>
 
 using SushiAI::StatusCode;
@@ -106,16 +106,17 @@ TEST(Small_ReplicaPosition, TheDrawIndexCountsTheMicroBatchesOfEveryEarlierStep)
     EXPECT_EQ(ReplicaPosition::at_step(0, 5).draw_index(1, 0), 0u);
 }
 
-/** @brief Tests that read() takes the epoch, the batch and the step from the first three words. */
-TEST(Small_ReplicaPosition, ReadTakesTheFirstThreeWords)
+/** @brief Tests that read() takes the four words of a position from the first bytes. */
+TEST(Small_ReplicaPosition, ReadTakesTheFirstFourWords)
 {
-    std::uint64_t words[4] = {7, 41, 123, 99};
+    std::uint64_t words[5] = {7, 41, 123, 9, 99};
     const SushiRuntime::Distributed::BufferView view{words, sizeof(words)};
 
     SA_ASSERT_OK_AND_ASSIGN(const ReplicaPosition position, ReplicaPosition::read(view));
     EXPECT_EQ(position.epoch, 7u);
     EXPECT_EQ(position.batch_index, 41u);
     EXPECT_EQ(position.step, 123u);
+    EXPECT_EQ(position.run_epochs, 9u);
 }
 
 /** @brief Tests that read() refuses a view with no memory or too few bytes, naming the fault. */

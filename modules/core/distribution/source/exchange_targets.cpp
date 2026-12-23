@@ -30,7 +30,6 @@
 #include <SushiAI/distribution/exchange_targets.hpp>
 
 #include <cstddef>
-#include <SushiAI/failure/check.hpp>
 
 namespace SushiAI
 {

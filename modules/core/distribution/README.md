@@ -229,10 +229,12 @@ it raises the pack's version and the replica tasks of the next replay pull the n
 
 ## ReplicaPosition
 
-`ReplicaPosition` holds the epoch and the batch index of a replay. `at_step()` maps a step count
-and the batches per epoch to a position, and `read()` reads one from the first
-`K_REPLICA_POSITION_BYTES` of a `BufferView`, refusing a view with no memory or a smaller one
-as `InvalidDescription`.
+`ReplicaPosition` holds the epoch, batch index, step and run length of a replay, as four 64-bit
+words. `at_step()` maps a step count and the batches per epoch to a position of unknown run length;
+`GradientExchange::set_run_epochs` states the length the master writes, so a replica's data closes
+the stages near the end of the run as one machine does. `read()` reads a position from the first
+`K_REPLICA_POSITION_BYTES` of a `BufferView`, refusing a view with no memory or a smaller one as
+`InvalidDescription`.
 
 ## ReplicaStep
 

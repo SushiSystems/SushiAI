@@ -35,7 +35,6 @@
 #include <SushiBLAS/cluster/bound_pack.hpp>
 #include <SushiBLAS/cluster/remote_task.hpp>
 #include <SushiAI/distribution/replica_position.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/seam/seam.hpp>
 
 namespace SushiAI
@@ -186,6 +185,7 @@ namespace SushiAI
                 ReplicaRows rows;
                 rows.epoch = position.epoch;
                 rows.batch_index = position.batch_index;
+                rows.run_epochs = position.run_epochs;
                 rows.micro_batch_index = index;
                 rows.rows = plan_.micro_batch(replica, position.batch_index, index);
                 rows.draw_index = position.draw_index(micro_batches, index);

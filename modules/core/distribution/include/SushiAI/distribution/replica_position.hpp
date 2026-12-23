@@ -23,7 +23,7 @@
 
 /**
  * @file replica_position.hpp
- * @brief Declares ReplicaPosition, the step, epoch and batch a replica node reads from a pack.
+ * @brief Declares ReplicaPosition, what a replica node reads of its step from a pack.
  * @author Mustafa Garip
  * @see modules/core/distribution/README.md
  */
@@ -39,15 +39,15 @@ namespace SushiAI
 {
     namespace Distribution
     {
-        /** @brief Holds the bytes of a position pack: three 64-bit words, little-endian. */
-        inline constexpr std::size_t K_REPLICA_POSITION_BYTES = 3 * sizeof(std::uint64_t);
+        /** @brief Holds the bytes of a position pack: four 64-bit words, little-endian. */
+        inline constexpr std::size_t K_REPLICA_POSITION_BYTES = 4 * sizeof(std::uint64_t);
 
         /**
          * @brief Names the batch a replica node of a compiled step serves on one replay.
          *
          * A node's parameters are fixed when it is recorded, so a node replayed every step
-         * reads its step, epoch and batch from a position pack the master rewrites before each
-         * replay. Every seeded draw of the replica follows from the position, so a replica
+         * reads its step, epoch, batch and run length from a position pack the master rewrites
+         * before each replay. Every seeded draw of the replica follows from the position, so a replica
          * started at any step draws what an uninterrupted run draws there.
          */
         struct ReplicaPosition
@@ -61,6 +61,9 @@ namespace SushiAI
             /** @brief The step of the run, counted from 0 across epochs. */
             std::uint64_t step = 0;
 
+            /** @brief The epochs the run ends after, counted from its first; 0 when unknown. */
+            std::uint64_t run_epochs = 0;
+
             /**
              * @brief Returns the run index of micro-batch @p micro_batch of a replica that runs
              *        @p micro_batches a step: step × micro_batches + micro_batch.
@@ -70,7 +73,8 @@ namespace SushiAI
                                                    std::uint64_t micro_batch) const noexcept;
 
             /**
-             * @brief Returns the position of the step counted @p step from the first.
+             * @brief Returns the position of the step counted @p step from the first, of a run
+             *        of unknown length.
              * @pre @p batches_per_epoch is at least 1.
              */
             [[nodiscard]] static ReplicaPosition at_step(std::uint64_t step,
