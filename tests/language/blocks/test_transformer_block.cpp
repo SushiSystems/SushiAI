@@ -29,7 +29,9 @@
  */
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -40,6 +42,7 @@
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/graph/builder.hpp>
+#include <SushiAI/graph/host_evaluator.hpp>
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/language/blocks/transformer_block.hpp>
 #include <SushiAI/nn/layer_norm.hpp>
@@ -47,6 +50,8 @@
 #include <SushiAI/nn/module_node.hpp>
 #include <SushiAI/nn/node.hpp>
 #include <SushiAI/nn/trace.hpp>
+#include <support/padded_text_comparison.hpp>
+#include "blocks_test_support.hpp"
 
 using namespace SushiAI;
 using Language::Blocks::AttentionMask;
@@ -92,6 +97,106 @@ namespace
             }));
     }
 
+    /** @brief Holds the positions of the sequence the numeric case reads. */
+    constexpr int64_t K_POSITIONS = 3;
+
+    /** @brief Holds the operations a value of the numeric case sums, an upper bound. */
+    constexpr std::size_t K_REFERENCE_OPERATIONS = 2048;
+
+    /** @brief Holds the values written into each parameter of a block, by its name. */
+    using Weights = std::map<std::string, std::vector<double>>;
+
+    /** @brief Writes eighths() into every parameter of @p block and returns what it wrote. */
+    Weights write_named_state(Graph::HostEvaluator& evaluator, const Graph::Graph& graph,
+                              TransformerBlock& block)
+    {
+        Weights written;
+        int64_t offset = 0;
+        const auto on_parameter = [&](const std::string& name, NN::Parameter& parameter)
+        {
+            written[name] = SushiAI::Test::eighths(parameter.shape().num_elements(), offset++);
+            SA_EXPECT_OK(evaluator.write(parameter.id_in(graph), written[name]));
+        };
+        const auto on_buffer = [](const std::string&, NN::Buffer&)
+        {
+        };
+        const NN::StateVisitor visitor(on_parameter, on_buffer);
+        NN::walk_state(block, "", visitor);
+        return written;
+    }
+
+    /**
+     * @brief Returns each row of @p rows shifted to mean 0, scaled to variance 1 and mapped by
+     *        the weight and bias of a layer norm.
+     */
+    std::vector<double> layer_norm_on_host(const std::vector<double>& rows,
+                                           const std::vector<double>& weight,
+                                           const std::vector<double>& bias)
+    {
+        const std::size_t width = weight.size();
+        std::vector<double> result(rows.size());
+        for (std::size_t start = 0; start < rows.size(); start += width)
+        {
+            double mean = 0.0;
+            for (std::size_t i = 0; i < width; ++i)
+                mean += rows[start + i] / static_cast<double>(width);
+
+            double variance = 0.0;
+            for (std::size_t i = 0; i < width; ++i)
+                variance += (rows[start + i] - mean) * (rows[start + i] - mean)
+                          / static_cast<double>(width);
+
+            const double scale = 1.0 / std::sqrt(variance + NN::K_LAYER_NORM_EPSILON);
+            for (std::size_t i = 0; i < width; ++i)
+                result[start + i] = (rows[start + i] - mean) * scale * weight[i] + bias[i];
+        }
+
+        return result;
+    }
+
+    /** @brief Returns the tanh approximation of GELU at every element of @p values. */
+    std::vector<double> gelu_on_host(std::vector<double> values)
+    {
+        const double root = std::sqrt(2.0 / std::acos(-1.0));
+        for (double& x : values)
+            x = 0.5 * x * (1.0 + std::tanh(root * (x + 0.044715 * x * x * x)));
+
+        return values;
+    }
+
+    /** @brief Returns @p left and @p right added element by element. */
+    std::vector<double> sum_on_host(std::vector<double> left, const std::vector<double>& right)
+    {
+        for (std::size_t i = 0; i < left.size(); ++i)
+            left[i] += right[i];
+
+        return left;
+    }
+
+    /**
+     * @brief Returns the output of an unmasked block over the rows of @p x: the rows plus the
+     *        attention of their norm, then that plus the feed-forward of its norm.
+     */
+    std::vector<double> block_on_host(const std::vector<double>& x, const Weights& weights)
+    {
+        const SushiAI::Test::AttentionState attention{
+            weights.at("attn.qkv.weight"), weights.at("attn.qkv.bias"),
+            weights.at("attn.proj.weight"), weights.at("attn.proj.bias")};
+        const std::vector<double> attended = sum_on_host(
+            x, SushiAI::Test::attention_on_host(
+                   layer_norm_on_host(x, weights.at("norm1.weight"), weights.at("norm1.bias")),
+                   std::size_t{K_HEADS}, attention));
+
+        const std::size_t length = attended.size() / std::size_t{K_DIM};
+        const std::vector<double> widened = SushiAI::Test::linear_on_host(
+            layer_norm_on_host(attended, weights.at("norm2.weight"), weights.at("norm2.bias")),
+            length, weights.at("ff.expand.weight"), weights.at("ff.expand.bias"));
+        return sum_on_host(
+            attended, SushiAI::Test::linear_on_host(gelu_on_host(widened), length,
+                                                    weights.at("ff.project.weight"),
+                                                    weights.at("ff.project.bias")));
+    }
+
     /** @brief Holds one factory row the factory refuses and two words of its message. */
     struct FactoryRow
     {
@@ -113,6 +218,26 @@ namespace
         return info.param.name;
     }
 } // namespace
+
+/** @brief Tests that the forward pass of one block equals the reference computed on the host. */
+TEST(Small_BlockTransformerBlock, ItsForwardPassEqualsTheHostReference)
+{
+    Graph::Graph graph;
+    const Graph::GraphBuilder builder(graph);
+    const Graph::ValueID x = builder.input(Shape{1, K_POSITIONS, K_DIM}, "x");
+    TransformerBlock block = make_block(AttentionMask::None);
+    const Graph::ValueID y = block.forward(Trace::evaluation(builder), x);
+    const std::vector<double> rows = SushiAI::Test::eighths(K_POSITIONS * K_DIM, 4);
+    Graph::HostEvaluator run(graph);
+    SA_EXPECT_OK(run.write(x, rows));
+    const Weights weights = write_named_state(run, graph, block);
+
+    SA_EXPECT_OK(run.run());
+
+    SA_ASSERT_OK_AND_ASSIGN(const std::vector<double> got, run.read(y));
+    SushiAI::Test::expect_close<double>(got, block_on_host(rows, weights),
+                                        K_REFERENCE_OPERATIONS, 1.0);
+}
 
 /** @brief Tests that a trace keeps the shape and adds each normalised branch to what it read. */
 TEST(Small_BlockTransformerBlock, ATraceAddsANormalisedAttentionThenANormalisedFeedForward)
@@ -352,4 +477,14 @@ TEST(Small_BlockTransformerBlock, RotaryPositionsOverAnOddHeadWidthAreRefused)
         Language::Blocks::make_transformer_block_node(NN::ShapeSpan(&odd, 1), rotary,
                                                       "layer 3"),
         StatusCode::InvalidDescription, "layer 3", "rotary positions", "3 channels");
+}
+
+/** @brief Tests that the two projections into the residual stream are marked, and qkv is not. */
+TEST(Small_BlockTransformerBlock, TheTwoResidualProjectionsAreMarked)
+{
+    const TransformerBlock block = make_block();
+
+    EXPECT_TRUE(block.attn.proj.weight_init.residual_output);
+    EXPECT_TRUE(block.ff.project.weight_init.residual_output);
+    EXPECT_FALSE(block.attn.qkv.weight_init.residual_output);
 }

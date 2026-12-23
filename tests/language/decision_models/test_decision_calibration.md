@@ -31,7 +31,7 @@ A temperature of 0 is outside `[K_MIN_TEMPERATURE, K_MAX_TEMPERATURE]` and is re
 Eight choices and eight yes-or-no rows, each answered at a logit of 6 and right in 6 of 8. The
 likelihood is greatest where the confidence is 3/4, so the fitted temperature of each head is above 1
 and the expected calibration error of each is lower at the fitted temperature than at 1. This is a
-metamorphic check; the fit itself is pinned in `tests/language/training/test_temperature_scaling.md`.
+metamorphic check; the fit itself is pinned in `tests/layers/train/test_calibration.md`.
 
 ## ASplitWithNoYesNoRowIsRefused
 

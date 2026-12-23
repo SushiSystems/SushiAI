@@ -33,13 +33,14 @@
 #include <cstdint>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/nn/rotary_turn.hpp>
 
 namespace SushiAI
 {
     namespace Language::Blocks
     {
         /** @brief Holds the base of the rotary frequencies: pair i turns base^(-i / pairs). */
-        inline constexpr double K_ROTARY_BASE = 10000.0;
+        inline constexpr double K_ROTARY_BASE = NN::K_ROTARY_BASE;
 
         /**
          * @brief Returns position * K_ROTARY_BASE^(-pair / pairs), the angle in radians that

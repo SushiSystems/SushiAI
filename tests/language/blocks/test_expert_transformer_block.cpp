@@ -384,3 +384,12 @@ TEST(Small_BlockExpertTransformerBlock, ARotaryExpertRowOverAnOddHeadWidthIsRefu
                       StatusCode::InvalidDescription, "layer 3", "rotary positions",
                       "1 channels");
 }
+
+/** @brief Tests that the two projections into the residual stream are marked. */
+TEST(Small_BlockExpertTransformerBlock, TheTwoResidualProjectionsAreMarked)
+{
+    const ExpertTransformerBlock block = make_block();
+
+    EXPECT_TRUE(block.attn.proj.weight_init.residual_output);
+    EXPECT_TRUE(block.ff.project.weight_init.residual_output);
+}

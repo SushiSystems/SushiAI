@@ -30,7 +30,6 @@
 #include <SushiAI/language/generation/in_memory_window_logits.hpp>
 
 #include <algorithm>
-#include <SushiAI/failure/check.hpp>
 
 namespace SushiAI::Language::Generation
 {

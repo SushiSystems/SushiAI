@@ -29,7 +29,6 @@
 
 #include <SushiAI/language/blocks/position_embedding.hpp>
 
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/graph/builder.hpp>

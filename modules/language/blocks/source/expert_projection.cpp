@@ -31,7 +31,6 @@
 
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/shape/shape.hpp>
-#include <SushiAI/failure/status.hpp>
 
 namespace SushiAI
 {
@@ -53,8 +52,8 @@ namespace SushiAI
             // The fans are those of one expert, so each starts as a FeedForward does.
             SA_TRY_ASSIGN(const Graph::ValueID w,
                           weight.declare(builder, Shape{dim, experts * hidden},
-                                         NN::ParameterRole::Weight, hidden, dim, "weight",
-                                         dtype));
+                                         NN::ParameterRole::Weight, weight_init, hidden, dim,
+                                         "weight", dtype));
             SA_TRY_ASSIGN(const Graph::ValueID b,
                           bias.declare(builder, Shape{experts, dim}, NN::ParameterRole::Bias,
                                        hidden, dim, "bias", dtype));

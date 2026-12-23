@@ -33,7 +33,6 @@
 #include <vector>
 
 #include <SushiAI/config/train_config.hpp>
-#include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/optim/optimizer_registry.hpp>
 #include <SushiAI/optim/sgd.hpp>
 #include <SushiAI/seam/seam.hpp>
@@ -124,7 +123,7 @@ namespace SushiAI::Language::DecisionModels
 
         SA_TRY_ASSIGN(run->built_, Train::build_training_graph(model, *run->objective_,
                                                                batch_shape, graph_options));
-        SA_TRY(Train::match_roles(run->built_.leaves.required(), dataset));
+        SA_TRY(Train::match_roles(run->built_.leaves, dataset));
 
         if (state == nullptr)
         {

@@ -52,6 +52,9 @@ namespace SushiAI
             /** @brief Holds the number of experts. */
             int64_t experts = 0;
 
+            /** @brief The fill of the weight; fan-scaled unless a block states another. */
+            NN::ParameterInit weight_init = NN::ParameterInit::fan_scaled();
+
             /** @brief Holds [dim, experts * hidden]; expert e owns columns e * hidden onward. */
             NN::Parameter weight{};
 

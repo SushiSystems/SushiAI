@@ -23,32 +23,18 @@
 
 /**
  * @file calibration_error.hpp
- * @brief Declares the expected calibration error of a set of logits.
+ * @brief Names the calibration error of layers/train for language callers.
  * @author Mustafa Garip
  */
 
 #pragma once
 
-#include <cstdint>
-
-#include <SushiRuntime/core/span.hpp>
-
-#include <SushiAI/failure/result.hpp>
+#include <SushiAI/train/calibration.hpp>
 
 namespace SushiAI::Language::Training
 {
-    /** @brief Counts the equal-width confidence bins of the expected calibration error. */
-    inline constexpr std::int64_t K_CALIBRATION_BINS = 15;
-
-    /**
-     * @brief Returns the expected calibration error of softmax(logits / T) against the labels.
-     * @param logits [rows, classes] row-major, every value finite.
-     * @param labels One class index per row, each in [0, classes).
-     * @param temperature Finite and positive; 1 leaves the logits as they are.
-     * @return A value in [0, 1]; InvalidDescription for what mean_negative_log_likelihood() refuses.
-     * @see modules/language/training/README.md, section "Calibration", for the bins.
-     */
-    [[nodiscard]] Result<double> expected_calibration_error(
-        SushiRuntime::span<const float> logits, SushiRuntime::span<const std::int32_t> labels,
-        std::int64_t classes, double temperature = 1.0) noexcept;
+    /** @brief Names Train::K_CALIBRATION_BINS, which new code calls instead. */
+    using SushiAI::Train::K_CALIBRATION_BINS;
+    /** @brief Names Train::expected_calibration_error, which new code calls instead. */
+    using SushiAI::Train::expected_calibration_error;
 } // namespace SushiAI::Language::Training

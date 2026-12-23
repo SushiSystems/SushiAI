@@ -32,6 +32,7 @@
 - 2026-12-23 — nn: Added the `conv_transpose2d` layer (`conv_transpose2d.hpp`).
 - 2026-12-23 — nn: Added the `gated_ffn` layer, SwiGLU or GeGLU (`gated_feed_forward.hpp`).
 - 2026-12-23 — nn: Added `rotary_turn` over sequences and maps (`rotary_turn.hpp`).
+- 2026-12-23 — language: Moved the rotary pair turn into `nn`, so vision can turn maps (`rotary_embedding.cpp`).
 - 2026-12-23 — nn: Added the `rmsnorm` layer (`rms_norm.hpp`).
 - 2026-12-23 — nn: Added the `groupnorm` layer, independent of the batch size (`group_norm.hpp`).
 - 2026-12-23 — nn: Added the `layerscale` layer (`layer_scale.hpp`).

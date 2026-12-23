@@ -159,78 +159,6 @@ namespace
         return names;
     }
 
-    /** @brief Returns @p count rows of @p rows mapped through the linear layer weight and bias. */
-    std::vector<double> linear_on_host(const std::vector<double>& rows, std::size_t count,
-                                       const std::vector<double>& weight,
-                                       const std::vector<double>& bias)
-    {
-        const std::size_t out = bias.size();
-        const std::size_t in = weight.size() / out;
-        std::vector<double> result(count * out);
-        for (std::size_t row = 0; row < count; ++row)
-        {
-            for (std::size_t column = 0; column < out; ++column)
-            {
-                double sum = bias[column];
-                for (std::size_t i = 0; i < in; ++i)
-                    sum += rows[row * in + i] * weight[column * in + i];
-
-                result[row * out + column] = sum;
-            }
-        }
-
-        return result;
-    }
-
-    /**
-     * @brief Returns the output of an unmasked attention of K_HEADS heads over the K_POSITIONS rows
-     *        of @p x, with the state write_state() gives: scores scaled by one over the square
-     *        root of the head width, softmax over the positions, the values mixed, then proj.
-     */
-    std::vector<double> attention_on_host(const std::vector<double>& x)
-    {
-        const std::size_t dim = static_cast<std::size_t>(K_DIM);
-        const std::size_t length = static_cast<std::size_t>(K_POSITIONS);
-        const std::size_t head_dim = dim / static_cast<std::size_t>(K_HEADS);
-        const double scale = 1.0 / std::sqrt(static_cast<double>(head_dim));
-        const std::vector<double> mixed = linear_on_host(
-            x, length, SaTest::eighths(3 * K_DIM * K_DIM, 0), SaTest::eighths(3 * K_DIM, 1));
-
-        std::vector<double> joined(length * dim);
-        for (std::size_t head = 0; head < static_cast<std::size_t>(K_HEADS); ++head)
-        {
-            const std::size_t offset = head * head_dim;
-            for (std::size_t row = 0; row < length; ++row)
-            {
-                std::vector<double> weights(length);
-                double total = 0.0;
-                for (std::size_t other = 0; other < length; ++other)
-                {
-                    double score = 0.0;
-                    for (std::size_t i = 0; i < head_dim; ++i)
-                        score += mixed[row * 3 * dim + offset + i]
-                               * mixed[other * 3 * dim + dim + offset + i];
-
-                    weights[other] = std::exp(score * scale);
-                    total += weights[other];
-                }
-
-                for (std::size_t i = 0; i < head_dim; ++i)
-                {
-                    double sum = 0.0;
-                    for (std::size_t other = 0; other < length; ++other)
-                        sum += weights[other] / total
-                             * mixed[other * 3 * dim + 2 * dim + offset + i];
-
-                    joined[row * dim + offset + i] = sum;
-                }
-            }
-        }
-
-        return linear_on_host(joined, length, SaTest::eighths(K_DIM * K_DIM, 2),
-                              SaTest::eighths(K_DIM, 3));
-    }
-
     /** @brief Names a row by its name field. */
     template<typename Row>
     std::string row_name(const ::testing::TestParamInfo<Row>& info)
@@ -368,7 +296,12 @@ TEST(Small_BlockCausalSelfAttention, TheScoresOfEachHeadAreScaledByTheRootOfItsW
     SA_EXPECT_OK(run.run());
 
     SA_ASSERT_OK_AND_ASSIGN(const std::vector<double> got, run.read(y));
-    SaTest::expect_close<double>(got, attention_on_host(rows), K_REFERENCE_OPERATIONS, 1.0);
+    const SaTest::AttentionState state{
+        SaTest::eighths(3 * K_DIM * K_DIM, 0), SaTest::eighths(3 * K_DIM, 1),
+        SaTest::eighths(K_DIM * K_DIM, 2), SaTest::eighths(K_DIM, 3)};
+    SaTest::expect_close<double>(got,
+                                 SaTest::attention_on_host(rows, std::size_t{K_HEADS}, state),
+                                 K_REFERENCE_OPERATIONS, 1.0);
 }
 
 /** @brief Tests that a block without a mask adds no CAUSAL_MASK node. */

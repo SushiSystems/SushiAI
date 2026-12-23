@@ -43,6 +43,7 @@
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
+#include <SushiAI/train/batch_fed.hpp>
 #include <SushiAI/train/metrics.hpp>
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/objective_context.hpp>
@@ -78,7 +79,7 @@ namespace SushiAI::Language::Training
      *
      * It declares no leaf and reads no role of a batch.
      */
-    class ExpertBalanceObjective final : public Train::Objective
+    class ExpertBalanceObjective final : public Train::Objective, public Train::BatchFed
     {
         public:
             /**
@@ -109,9 +110,6 @@ namespace SushiAI::Language::Training
             [[nodiscard]] Status feed(const Data::Batch& batch,
                                       const Train::ObjectiveLeaves& leaves,
                                       Graph::TensorPool& pool) const override;
-
-            /** @brief Returns true: no step of its own computes a target. */
-            [[nodiscard]] bool is_fed_by_batch() const noexcept override { return true; }
 
             /**
              * @brief Appends K_EXPERT_USAGE_MIN_METRIC and K_EXPERT_USAGE_MAX_METRIC, the

@@ -29,7 +29,6 @@
 
 #include <SushiAI/language/generation/position_feed.hpp>
 
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/language/generation/ring_position_feed.hpp>
 #include "step_leaf.hpp"

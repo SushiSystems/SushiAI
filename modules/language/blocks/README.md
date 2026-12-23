@@ -340,7 +340,8 @@ approximation `nn` has. A trace adds 11 nodes, four of them leaves.
 ### transformer_block.hpp
 
 `TransformerBlock` traces `x + attn(norm1(x))`, then that sum plus `ff(norm2(sum))`. Its state is
-listed under "norm1", "attn", "norm2" and "ff". The mask and the positions of the attention
+listed under "norm1", "attn", "norm2" and "ff". The constructor marks `attn.proj` and `ff.project`
+as projections into the residual stream. The mask and the positions of the attention
 are constructor arguments, so the same block serves a decoder and an encoder, over a learned
 table or with rotary positions. A child that refuses stops the
 trace, and the block returns its input.
@@ -427,7 +428,8 @@ or in SushiBLAS, and the gather has no defined result for an index outside its t
 ### expert_transformer_block.hpp
 
 `ExpertTransformerBlock` traces `x + attn(norm1(x))`, then that sum plus the mixture over
-`norm2` of it, and hands on the usage and the balance of its `ff`. Its state is listed under
+`norm2` of it, and hands on the usage and the balance of its `ff`. It marks `attn.proj` and
+`ff.project` as `TransformerBlock` does. Its state is listed under
 "norm1", "attn", "norm2" and "ff", and under "ff" as "router", "expand" and "project". The two
 branches share `add_normalised_branch` of `source/normalised_branch.hpp` with
 `TransformerBlock`. A causal trace of two heads adds 84 nodes where a `TransformerBlock` adds

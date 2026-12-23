@@ -35,13 +35,12 @@
 #include <utility>
 #include <vector>
 #include <SushiRuntime/core/span.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/graph/builder.hpp>
-#include <SushiAI/graph/traced.hpp>
 #include <SushiAI/language/blocks/incremental.hpp>
 #include <SushiAI/language/blocks/rotary_positions.hpp>
+#include <SushiAI/nn/rotary_turn.hpp>
 #include "sequence.hpp"
 #include "slice.hpp"
 
@@ -57,124 +56,16 @@ namespace SushiAI
             /** @brief Holds the channels that turn together. */
             constexpr int64_t K_PAIR = 2;
 
-            /** @brief Holds the factor that gives the sine of the opposite angle. */
-            constexpr double K_NEGATED = -1.0;
-
-            /** @brief Holds the [rows, pairs] cosines and sines the rows of a trace turn by. */
-            struct Angles
-            {
-                Graph::ValueID cosine = Graph::K_NO_VALUE; /**< @brief cos of each angle. */
-                Graph::ValueID sine = Graph::K_NO_VALUE;   /**< @brief sin of each angle. */
-            };
-
-            /** @brief Holds the extents of the value a trace turns. */
-            struct Extents
-            {
-                int64_t batch = 0;  /**< @brief N, the number of sequences. */
-                int64_t rows = 0;   /**< @brief The positions the value holds. */
-                int64_t width = 0;  /**< @brief The channels of a position. */
-                int64_t groups = 0; /**< @brief The parts of the width that turn alike. */
-            };
-
             /** @brief Returns the element type of the host tables that serve @p dtype. */
             [[nodiscard]] constexpr DType table_type(DType dtype) noexcept
             {
                 return dtype == DType::Float64 ? DType::Float64 : DType::Float32;
             }
 
-            /**
-             * @brief Returns @p value, converted when its element type is not @p dtype.
-             * @return The value, or the failure @p value holds or the cast returns.
-             */
-            [[nodiscard]] Graph::Traced as_type(const Graph::GraphBuilder& builder,
-                                                const Graph::Traced& value, DType dtype)
-            {
-                SA_TRY_ASSIGN(const Graph::ValueID id, value);
-                if (builder.graph().value(id).dtype == dtype)
-                    return id;
-
-                return builder.cast(id, dtype);
-            }
-
-            /**
-             * @brief Joins @p first and @p second, one after the other, once per group, and
-             *        returns the [rows * width] vector that weighs every channel of a row.
-             * @param first The [1, rows, 1, pairs] weights of the first half of a group.
-             * @param second The weights of its second half, shaped alike.
-             * @return The vector, or the refusal of an emitter.
-             */
-            [[nodiscard]] Graph::Traced spread(const Graph::GraphBuilder& builder,
-                                               Graph::ValueID first, Graph::ValueID second,
-                                               const Extents& e)
-            {
-                std::vector<Graph::ValueID> halves;
-                halves.reserve(static_cast<std::size_t>(K_PAIR * e.groups));
-                for (int64_t group = 0; group < e.groups; ++group)
-                {
-                    halves.push_back(first);
-                    halves.push_back(second);
-                }
-
-                const Graph::Traced joined = builder.concat_channels(
-                    SushiRuntime::span<const Graph::ValueID>(halves.data(), halves.size()));
-
-                return builder.reshape(joined, Shape{e.rows * e.width});
-            }
-
-            /**
-             * @brief Turns every pair of @p x: x * cos + swapped(x) * (-sin, sin), where
-             *        swapped() exchanges the two halves of each group.
-             * @param x A [batch, rows, width] value.
-             * @return The value turned, shaped as @p x is, or the refusal of an emitter.
-             */
-            [[nodiscard]] Result<Graph::ValueID> turn(const Graph::GraphBuilder& builder,
-                                                      Graph::ValueID x, const Angles& angles,
-                                                      const Extents& e)
-            {
-                const int64_t group = e.width / e.groups;
-                const int64_t pairs = group / K_PAIR;
-                const int64_t flat = e.rows * e.width;
-
-                // By value: every emission below grows the value table.
-                const DType dtype = builder.graph().value(x).dtype;
-                const Shape by_row{1, e.rows, 1, pairs};
-                SA_TRY_ASSIGN(const Graph::ValueID cosine,
-                              as_type(builder, builder.reshape(angles.cosine, by_row), dtype));
-                SA_TRY_ASSIGN(const Graph::ValueID sine,
-                              as_type(builder, builder.reshape(angles.sine, by_row), dtype));
-
-                const Graph::Traced kept_weight = spread(builder, cosine, cosine, e);
-                SA_TRY_ASSIGN(const Graph::ValueID negated_sine, builder.scale(sine, K_NEGATED));
-                const Graph::Traced crossed_weight = spread(builder, negated_sine, sine, e);
-                const Graph::ValueID no_shift = builder.zeros(Shape{flat}, dtype);
-
-                // The channel emitters read rank 4, so a group stands as the channel axis.
-                SA_TRY_ASSIGN(const Graph::ValueID grouped,
-                              builder.reshape(x, Shape{e.batch, e.rows, e.groups, group}));
-                SA_TRY_ASSIGN(const Graph::ValueID second_half,
-                              builder.slice_channels(grouped, pairs, pairs));
-                SA_TRY_ASSIGN(const Graph::ValueID first_half,
-                              builder.slice_channels(grouped, 0, pairs));
-                const Graph::ValueID halves[] = {second_half, first_half};
-                const Graph::Traced swapped = builder.concat_channels(
-                    SushiRuntime::span<const Graph::ValueID>(halves, K_PAIR));
-
-                // A weight per position and channel is a weight per channel of [N, 1, 1, T * C].
-                const Shape by_sequence{e.batch, 1, 1, flat};
-                const Graph::Traced kept = builder.channel_affine(
-                    builder.reshape(x, by_sequence), kept_weight, no_shift);
-                const Graph::Traced crossed = builder.channel_affine(
-                    builder.reshape(swapped, by_sequence), crossed_weight, no_shift);
-                SA_TRY_ASSIGN(const Graph::ValueID turned,
-                              builder.reshape(builder.add(kept, crossed),
-                                              Shape{e.batch, e.rows, e.width}));
-
-                return turned;
-            }
-
             /** @brief Declares the cosines and the sines of positions 0 to rows - 1. */
-            [[nodiscard]] Result<Angles> declare_tables(const NN::Trace& trace, int64_t rows,
-                                                        int64_t pairs, DType dtype)
+            [[nodiscard]] Result<NN::RotaryAngles> declare_tables(const NN::Trace& trace,
+                                                                  int64_t rows, int64_t pairs,
+                                                                  DType dtype)
             {
                 const std::size_t count = static_cast<std::size_t>(rows * pairs);
                 std::vector<double> cosines(count);
@@ -191,7 +82,7 @@ namespace SushiAI
                     }
                 }
 
-                Angles angles;
+                NN::RotaryAngles angles;
                 SA_TRY_ASSIGN(angles.cosine,
                               trace.host_table(Shape{rows, pairs}, K_ROTARY_COSINE_LEAF, dtype,
                                                std::move(cosines)));
@@ -215,11 +106,10 @@ namespace SushiAI
                 // By value: a declaration below grows the value table.
                 const DType dtype = builder.graph().value(x).dtype;
                 const int64_t pairs = block.width / block.groups / K_PAIR;
-                SA_TRY_ASSIGN(const Angles angles,
+                SA_TRY_ASSIGN(const NN::RotaryAngles angles,
                               declare_tables(trace, sequence[1], pairs, table_type(dtype)));
 
-                const Extents extents{sequence[0], sequence[1], block.width, block.groups};
-                return turn(builder, x, angles, extents);
+                return NN::emit_rotary_turn(builder, x, angles, block.groups);
             }
 
             /** @brief Traces the turn of one fed position, or returns what does not fit. */
@@ -235,12 +125,11 @@ namespace SushiAI
                 // By value: a declaration below grows the value table.
                 const DType dtype = builder.graph().value(x).dtype;
                 const Shape row{1, block.width / block.groups / K_PAIR};
-                Angles angles;
+                NN::RotaryAngles angles;
                 SA_TRY_ASSIGN(angles.cosine, trace.feed(K_ROTARY_COSINE_LEAF, row, dtype));
                 SA_TRY_ASSIGN(angles.sine, trace.feed(K_ROTARY_SINE_LEAF, row, dtype));
 
-                const Extents extents{1, 1, block.width, block.groups};
-                return turn(builder, x, angles, extents);
+                return NN::emit_rotary_turn(builder, x, angles, block.groups);
             }
         } // namespace
 

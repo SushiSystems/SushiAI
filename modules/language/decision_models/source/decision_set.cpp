@@ -34,6 +34,7 @@
 #include <utility>
 
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/hash/splitmix64.hpp>
 #include <SushiAI/seam/seam.hpp>
 
 namespace SushiAI::Language::DecisionModels
@@ -55,9 +56,6 @@ namespace SushiAI::Language::DecisionModels
         /** @brief Counts the types of a record; the types take turns along the set. */
         constexpr std::int64_t K_TYPES = 3;
 
-        /** @brief Holds the splitmix64 increment. */
-        constexpr std::uint64_t K_STREAM_STEP = 0x9E3779B97F4A7C15ull;
-
         /** @brief Draws the integers of a seeded stream. */
         class SeededStream
         {
@@ -78,11 +76,8 @@ namespace SushiAI::Language::DecisionModels
                 /** @brief Returns the next 64 bits of the splitmix64 sequence. */
                 [[nodiscard]] std::uint64_t next() noexcept
                 {
-                    state_ += K_STREAM_STEP;
-                    std::uint64_t z = state_;
-                    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ull;
-                    z = (z ^ (z >> 27)) * 0x94D049BB133111EBull;
-                    return z ^ (z >> 31);
+                    state_ += Hash::K_SPLITMIX64_INCREMENT;
+                    return Hash::splitmix64_mix(state_);
                 }
 
                 /// @brief Holds the splitmix64 state.

@@ -87,6 +87,8 @@ namespace SushiAI
                                                        AttentionPositions positions) noexcept
             : attn(feed_forward.dim, heads, mask, positions), ff(std::move(feed_forward))
         {
+            attn.proj.weight_init = NN::ParameterInit::residual_projection();
+            ff.project.weight_init = NN::ParameterInit::residual_projection();
             norm1.dim = ff.dim;
             norm1.epsilon = epsilon;
             norm2.dim = ff.dim;

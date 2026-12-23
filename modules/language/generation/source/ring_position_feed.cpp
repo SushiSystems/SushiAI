@@ -31,7 +31,6 @@
 
 #include <utility>
 #include <SushiBLAS/tensor/tensor.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/shape/shape.hpp>

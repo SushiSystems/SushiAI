@@ -99,10 +99,10 @@ namespace SushiAI::Language::Generation::Detail
     [[nodiscard]] inline Result<double> read_number_or(const Config::SectionReader& reader,
                                                        std::string_view key, double fallback)
     {
-        if (!reader.has(key))
-            return fallback;
+        double value = fallback;
+        SA_TRY(reader.read_optional(key, value));
 
-        return read_number(reader, key);
+        return value;
     }
 
     /**
@@ -112,13 +112,10 @@ namespace SushiAI::Language::Generation::Detail
     [[nodiscard]] inline Result<bool> read_flag_or(const Config::SectionReader& reader,
                                                    std::string_view key, bool fallback)
     {
-        if (!reader.has(key))
-            return fallback;
+        bool value = fallback;
+        SA_TRY(reader.read_optional(key, value));
 
-        SA_TRY_ASSIGN(const Config::Value* const member,
-                      reader.find_of(key, Config::Kind::Bool));
-
-        return member->as_bool(key);
+        return value;
     }
 
 } // namespace SushiAI::Language::Generation::Detail

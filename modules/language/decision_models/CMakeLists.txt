@@ -17,6 +17,6 @@ sushiai_add_module(NAME decision_models TIER language INTERNAL
         source/decision_set.cpp
     PUBLIC_DEPENDS config data execution failure nn train
         language/datasets language/text
-    PRIVATE_DEPENDS dtype graph optim seam shape
-        language/blocks language/training
+    PRIVATE_DEPENDS dtype graph hash optim seam shape
+        language/blocks
     EXTERNAL_PUBLIC SushiRuntime::core)

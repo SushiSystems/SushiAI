@@ -41,6 +41,7 @@
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
+#include <SushiAI/train/batch_fed.hpp>
 #include <SushiAI/train/metrics.hpp>
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/objective_context.hpp>
@@ -63,7 +64,7 @@ namespace SushiAI::Language::Training
      * The loss reads one log-probability per position through K_TAKE_ALONG, so its target
      * leaf holds the N * T labels as int32 and no one-hot row.
      */
-    class NextTokenObjective final : public Train::Objective
+    class NextTokenObjective final : public Train::Objective, public Train::BatchFed
     {
         public:
             /**
@@ -103,9 +104,6 @@ namespace SushiAI::Language::Training
             [[nodiscard]] Status feed(const Data::Batch& batch,
                                       const Train::ObjectiveLeaves& leaves,
                                       Graph::TensorPool& pool) const override;
-
-            /** @brief Returns true: a batch alone fills the leaves. */
-            [[nodiscard]] bool is_fed_by_batch() const noexcept override { return true; }
 
             /** @brief Appends "perplexity", the exponential of the loss of the step. */
             [[nodiscard]] Status measure(const Train::StepView& step,

@@ -35,6 +35,7 @@
 #include <vector>
 
 #include <SushiAI/data/target.hpp>
+#include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/language/blocks/decision_heads.hpp>
 #include <SushiAI/language/datasets/decision_dataset.hpp>
 #include <SushiAI/seam/seam.hpp>

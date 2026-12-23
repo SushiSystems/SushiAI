@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -87,6 +88,89 @@ namespace SushiAI
             const NN::StateVisitor visitor(on_parameter, on_buffer);
             NN::walk_state(module, "", visitor);
             return outcome;
+        }
+
+        /** @brief Returns @p count rows of @p rows mapped through the linear weight and bias. */
+        inline std::vector<double> linear_on_host(const std::vector<double>& rows,
+                                                  std::size_t count,
+                                                  const std::vector<double>& weight,
+                                                  const std::vector<double>& bias)
+        {
+            const std::size_t out = bias.size();
+            const std::size_t in = weight.size() / out;
+            std::vector<double> result(count * out);
+            for (std::size_t row = 0; row < count; ++row)
+            {
+                for (std::size_t column = 0; column < out; ++column)
+                {
+                    double sum = bias[column];
+                    for (std::size_t i = 0; i < in; ++i)
+                        sum += rows[row * in + i] * weight[column * in + i];
+
+                    result[row * out + column] = sum;
+                }
+            }
+
+            return result;
+        }
+
+        /** @brief Holds the state of one attention, as its two linear layers name it. */
+        struct AttentionState
+        {
+            std::vector<double> qkv_weight;  /**< [3 D, D]. */
+            std::vector<double> qkv_bias;    /**< [3 D]. */
+            std::vector<double> proj_weight; /**< [D, D]. */
+            std::vector<double> proj_bias;   /**< [D]. */
+        };
+
+        /**
+         * @brief Returns the output of an unmasked attention of @p heads heads over the rows of
+         *        @p x: scores scaled by one over the square root of the head width, softmax over
+         *        the positions, the values mixed, then proj.
+         */
+        inline std::vector<double> attention_on_host(const std::vector<double>& x,
+                                                     std::size_t heads,
+                                                     const AttentionState& state)
+        {
+            const std::size_t dim = state.proj_bias.size();
+            const std::size_t length = x.size() / dim;
+            const std::size_t head_dim = dim / heads;
+            const double scale = 1.0 / std::sqrt(static_cast<double>(head_dim));
+            const std::vector<double> mixed =
+                linear_on_host(x, length, state.qkv_weight, state.qkv_bias);
+
+            std::vector<double> joined(length * dim);
+            for (std::size_t head = 0; head < heads; ++head)
+            {
+                const std::size_t offset = head * head_dim;
+                for (std::size_t row = 0; row < length; ++row)
+                {
+                    std::vector<double> weights(length);
+                    double total = 0.0;
+                    for (std::size_t other = 0; other < length; ++other)
+                    {
+                        double score = 0.0;
+                        for (std::size_t i = 0; i < head_dim; ++i)
+                            score += mixed[row * 3 * dim + offset + i]
+                                   * mixed[other * 3 * dim + dim + offset + i];
+
+                        weights[other] = std::exp(score * scale);
+                        total += weights[other];
+                    }
+
+                    for (std::size_t i = 0; i < head_dim; ++i)
+                    {
+                        double sum = 0.0;
+                        for (std::size_t other = 0; other < length; ++other)
+                            sum += weights[other] / total
+                                 * mixed[other * 3 * dim + 2 * dim + offset + i];
+
+                        joined[row * dim + offset + i] = sum;
+                    }
+                }
+            }
+
+            return linear_on_host(joined, length, state.proj_weight, state.proj_bias);
         }
 
         /** @brief Returns row @p row of @p width elements of the row-major @p values. */

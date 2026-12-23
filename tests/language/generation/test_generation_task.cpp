@@ -89,7 +89,7 @@ namespace
              "'seed'", ""},
             {R"({"type": "next_token_generation", "vocabulary": "v", "window": 8,
                  "prompt": "hi"})",
-             "'prompt'", "does not have"},
+             "'prompt'", "does not accept"},
             {R"({"type": "next_token_generation", "vocabulary": "v", "window": 8,
                  "sampler": {"type": "beam"}})",
              "the task section 'sampler'", "'beam'"}};

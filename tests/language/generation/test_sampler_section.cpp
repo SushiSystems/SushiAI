@@ -94,7 +94,7 @@ namespace
     /** @brief Returns the sections with a key the type does not read or a value out of range. */
     std::vector<RefusalCase> unread_cases()
     {
-        return {{R"({"type": "greedy", "temperature": 0.5})", "'temperature'", "does not have"},
+        return {{R"({"type": "greedy", "temperature": 0.5})", "'temperature'", "does not accept"},
                 {R"({"type": "temperature", "k": 3})", "'k'", ""},
                 {R"({"type": "top_k", "k": 0})", "keep 0 tokens", ""},
                 {R"({"type": "top_k", "k": "many"})", "'k'", "whole number"},

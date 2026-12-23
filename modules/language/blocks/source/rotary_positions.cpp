@@ -40,8 +40,7 @@ namespace SushiAI
         double rotary_angle(std::int64_t position, std::int64_t pair,
                             std::int64_t pairs) noexcept
         {
-            const double exponent = -static_cast<double>(pair) / static_cast<double>(pairs);
-            return static_cast<double>(position) * std::pow(K_ROTARY_BASE, exponent);
+            return NN::rotary_angle(position, pair, pairs);
         }
 
         Status check_rotary_row_spans(std::size_t cosines, std::size_t sines) noexcept

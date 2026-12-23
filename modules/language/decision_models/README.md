@@ -12,8 +12,8 @@ their place in the model file. The module holds no model and no objective of its
 ## Depends on
 
 `config`, `data`, `execution`, `failure`, `graph`, `nn`, `optim`, `shape` and `train` of the lower
-tiers, and `language/blocks` (the names of the three output ports), `language/datasets`,
-`language/text` and `language/training` of its own. `dtype` and `seam` are private. The rows a model
+tiers, and `language/blocks` (the names of the three output ports), `language/datasets` and
+`language/text` of its own. `dtype`, `hash` and `seam` are private. The rows a model
 file names come from the registry the caller hands the session; the test builds it with
 `language/registration`.
 
@@ -94,7 +94,7 @@ refuses the model file naming the row.
 ## Calibration
 
 `fit_decision_calibration` fits one temperature for each classifying head with `fit_temperature`
-of `language/training`, on the rows of its own type: the choice head on its `[rows, K]` logits, and
+of `train/calibration.hpp`, on the rows of its own type: the choice head on its `[rows, K]` logits, and
 the yes-or-no head on the two-class rows `{0, z}` for the logit `z` of a yes, whose softmax is
 `sigmoid(z / T)`. The number head has none.
 

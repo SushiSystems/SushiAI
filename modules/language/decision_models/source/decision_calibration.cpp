@@ -38,7 +38,7 @@
 #include <SushiRuntime/core/span.hpp>
 
 #include <SushiAI/config/value.hpp>
-#include <SushiAI/language/training/temperature_scaling.hpp>
+#include <SushiAI/train/calibration.hpp>
 #include <SushiAI/seam/seam.hpp>
 
 namespace SushiAI::Language::DecisionModels
@@ -62,11 +62,11 @@ namespace SushiAI::Language::DecisionModels
         [[nodiscard]] Status check_temperature(double temperature, std::string_view key) noexcept
         {
             SA_FAIL_IF(!std::isfinite(temperature)
-                           || temperature < Training::K_MIN_TEMPERATURE
-                           || temperature > Training::K_MAX_TEMPERATURE,
+                           || temperature < Train::K_MIN_TEMPERATURE
+                           || temperature > Train::K_MAX_TEMPERATURE,
                        StatusCode::InvalidDescription,
                        "the temperature '{}' is {}, which is outside [{}, {}]", key, temperature,
-                       Training::K_MIN_TEMPERATURE, Training::K_MAX_TEMPERATURE);
+                       Train::K_MIN_TEMPERATURE, Train::K_MAX_TEMPERATURE);
 
             return Status();
         }
@@ -74,7 +74,7 @@ namespace SushiAI::Language::DecisionModels
         /** @brief Fits the temperature of one head over @p rows. */
         [[nodiscard]] Result<double> fit_head(const LogitRows& rows) noexcept
         {
-            return Training::fit_temperature(
+            return Train::fit_temperature(
                 SushiRuntime::span<const float>(rows.logits.data(), rows.logits.size()),
                 SushiRuntime::span<const std::int32_t>(rows.labels.data(), rows.labels.size()),
                 rows.classes);

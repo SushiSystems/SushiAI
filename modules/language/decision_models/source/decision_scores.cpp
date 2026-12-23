@@ -35,7 +35,7 @@
 #include <SushiRuntime/core/span.hpp>
 
 #include <SushiAI/failure/status.hpp>
-#include <SushiAI/language/training/calibration_error.hpp>
+#include <SushiAI/train/calibration.hpp>
 
 namespace SushiAI::Language::DecisionModels
 {
@@ -65,7 +65,7 @@ namespace SushiAI::Language::DecisionModels
         /** @brief Returns the expected calibration error of @p rows at @p temperature. */
         [[nodiscard]] Result<double> ece_of(const LogitRows& rows, double temperature) noexcept
         {
-            return Training::expected_calibration_error(
+            return Train::expected_calibration_error(
                 SushiRuntime::span<const float>(rows.logits.data(), rows.logits.size()),
                 SushiRuntime::span<const std::int32_t>(rows.labels.data(), rows.labels.size()),
                 rows.classes, temperature);

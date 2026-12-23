@@ -627,6 +627,13 @@ Tests `Language::Blocks::TransformerBlock` in
 factory `make_transformer_block_node`. Every block has a width of 8, two heads and a
 feed-forward of hidden width 16, and is causal unless the case says otherwise.
 
+### ItsForwardPassEqualsTheHostReference
+
+A block without a mask over [1, 3, 8], with `eighths` written into each parameter, on
+`Graph::HostEvaluator`. The reference is computed on the host from the same values: the rows plus
+the attention of their layer norm, then that plus the feed-forward of its layer norm, with the tanh
+GELU. The causal mask is held by `test_causal_self_attention.cpp`.
+
 ### ATraceAddsANormalisedAttentionThenANormalisedFeedForward
 
 A trace keeps the shape and adds each normalised branch to what it read.

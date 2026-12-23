@@ -95,6 +95,7 @@ namespace SushiAI
             using NN::Detail::K_LAYER_NORM_EPSILON_KEY;
             using NN::Detail::KeySpan;
             using NN::Detail::read_bool_or;
+            using NN::Detail::read_count_or;
             using NN::Detail::read_layer_norm_epsilon;
             using NN::Detail::read_positive_int;
             using NN::Detail::read_positive_int_or;
@@ -117,31 +118,6 @@ namespace SushiAI
                            context, inputs[0].to_string());
 
                 return inputs[0];
-            }
-
-            /**
-             * @brief Reads the whole number under @p key, or @p fallback when the key is absent.
-             * @return InvalidDescription when the key holds anything but a whole number of
-             *         zero or more.
-             */
-            [[nodiscard]] inline Result<int64_t> read_count_or(const Config::Value& attributes,
-                                                               std::string_view key,
-                                                               std::string_view context,
-                                                               int64_t fallback)
-            {
-                if (!attributes.has(key))
-                    return fallback;
-
-                SA_TRY_ASSIGN(const Config::Value& value, attributes.at(key, context));
-                SA_FAIL_IF(value.kind() != Config::Kind::Int, StatusCode::InvalidDescription,
-                           "{} '{}' must be a whole number, but it is {}", context, key,
-                           Config::kind_name(value.kind()));
-
-                SA_TRY_ASSIGN(const int64_t number, value.as_int(key));
-                SA_FAIL_IF(number < 0, StatusCode::InvalidDescription,
-                           "{} '{}' must be zero or more, but it is {}", context, key, number);
-
-                return number;
             }
 
         } // namespace Detail

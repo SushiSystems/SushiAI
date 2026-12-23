@@ -33,7 +33,6 @@
 #include <string>
 #include <utility>
 #include <SushiAI/dtype/dtype.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/train/steps.hpp>
 
