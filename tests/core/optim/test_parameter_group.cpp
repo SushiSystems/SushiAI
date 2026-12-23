@@ -68,6 +68,30 @@ namespace
         return group;
     }
 
+    /** @brief Returns a group that changes nothing but its warmup_initial_lr. */
+    ParameterGroup starting_at(double rate)
+    {
+        ParameterGroup group;
+        group.warmup_initial_lr = rate;
+        return group;
+    }
+
+    /** @brief Returns a group that changes nothing but its warmup_momentum. */
+    ParameterGroup ramping_from(double momentum)
+    {
+        ParameterGroup group;
+        group.warmup_momentum = momentum;
+        return group;
+    }
+
+    /** @brief Returns a group that changes nothing but its decay_scale. */
+    ParameterGroup decay_scaled(double scale)
+    {
+        ParameterGroup group;
+        group.decay_scale = scale;
+        return group;
+    }
+
     /** @brief Runs one refused group per row. */
     class Small_ParameterGroupRefusal : public testing::TestWithParam<RefusedRow> {};
 } // namespace
@@ -109,7 +133,10 @@ INSTANTIATE_TEST_SUITE_P(
                    "lr_scale"},
         RefusedRow{"ANegativeDecay", decayed(-0.25), "weight_decay of -0.25"},
         RefusedRow{"ADecayThatIsNoNumber", decayed(std::numeric_limits<double>::quiet_NaN()),
-                   "weight_decay"}),
+                   "weight_decay"},
+        RefusedRow{"ANegativeStartRate", starting_at(-1.0), "warmup_initial_lr of -1"},
+        RefusedRow{"AStartMomentumOfOne", ramping_from(1.0), "warmup_momentum of 1"},
+        RefusedRow{"ANegativeDecayScale", decay_scaled(-2.0), "decay_scale of -2"}),
     [](const testing::TestParamInfo<RefusedRow>& info) { return std::string(info.param.name); });
 
 /** @brief Tests that an empty list resolves to one group that changes nothing. */
@@ -133,6 +160,20 @@ TEST(Small_ParameterGroup, AListResolvesToItselfInOrder)
     ASSERT_EQ(groups.size(), 2u);
     EXPECT_EQ(groups[0].lr_scale, 0.5);
     EXPECT_EQ(groups[1].lr_scale, 0.25);
+}
+
+/** @brief Tests that a warmup raises the rate linearly from its first update to 1. */
+TEST(Small_ParameterGroup, AWarmupRisesLinearlyFromItsFirstUpdateToOne)
+{
+    ParameterGroup group;
+    group.warmup_from_step = 10;
+    group.warmup_steps = 4;
+
+    EXPECT_EQ(SushiAI::Optim::warmup_factor(group, 9), 0.0);
+    EXPECT_EQ(SushiAI::Optim::warmup_factor(group, 10), 0.25);
+    EXPECT_EQ(SushiAI::Optim::warmup_factor(group, 11), 0.5);
+    EXPECT_EQ(SushiAI::Optim::warmup_factor(group, 13), 1.0);
+    EXPECT_EQ(SushiAI::Optim::warmup_factor(group, 100), 1.0);
 }
 
 /** @brief Tests that a list with a refused group is refused by the index of that group. */

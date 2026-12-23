@@ -37,7 +37,7 @@ A schedule with the base rate 0.0006 and the final rate 0.00006 goes through
 
 The reader fails with `InvalidDescription` for the type `cosine` ("schedule 'type'",
 "'cosine'", "the inverse_sqrt schedule states 'inverse_sqrt'"), the key `total_iterations`
-("schedule states the key 'total_iterations'", "'warmup_iterations'"), a `warmup_iterations`
+("schedule does not accept 'total_iterations'", "'warmup_iterations'"), a `warmup_iterations`
 of 1.5 ("schedule 'warmup_iterations'", "whole number"), a section without
 `warmup_iterations` ("schedule: ", "warm-up of 0 iterations") and an array in place of the
 section ("schedule must be an object").

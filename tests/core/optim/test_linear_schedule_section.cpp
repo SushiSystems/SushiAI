@@ -147,7 +147,7 @@ TEST(Small_LinearScheduleSection, TheReaderRefusesAndNamesTheKey)
                       StatusCode::InvalidDescription, "schedule 'type'", "'cosine'",
                       "the linear schedule states 'linear'");
     SA_EXPECT_FAILURE(read_linear_schedule_section(section_from(R"({"steps": [1]})")),
-                      StatusCode::InvalidDescription, "schedule states the key 'steps'",
+                      StatusCode::InvalidDescription, "schedule does not accept 'steps'",
                       "'total_iterations'");
     SA_EXPECT_FAILURE(
         read_linear_schedule_section(section_from(R"({"total_iterations": 1.5})")),

@@ -72,6 +72,8 @@ namespace SushiAI
             std::string_view context,
             std::vector<ParameterGroup> groups);
 
+        class CompositeEvaluationWeights;
+
         /**
          * @class CompositeOptimizer
          * @brief Updates every slot through the one part that holds it, in one step.
@@ -82,6 +84,8 @@ namespace SushiAI
         class CompositeOptimizer final : public Optimizer
         {
             public:
+                ~CompositeOptimizer() override;
+
                 /**
                  * @brief Makes one optimizer of @p parts, which between them hold every slot.
                  * @param parameters Every slot, in the order of the model.
@@ -97,6 +101,9 @@ namespace SushiAI
 
                 /** @brief Returns whether the update of every part is replay invariant. */
                 bool is_replay_invariant() const noexcept override;
+
+                /** @brief Returns whether every part takes a momentum warmup. */
+                [[nodiscard]] bool takes_momentum_warmup() const noexcept override;
 
                 /**
                  * @brief Returns the name of this composition.
@@ -122,12 +129,25 @@ namespace SushiAI
                  */
                 [[nodiscard]] const Optimizer& part(std::size_t index) const noexcept;
 
+                /** @brief Returns the evaluation weights of the parts that keep their own. */
+                [[nodiscard]] EvaluationWeights* evaluation_weights() noexcept override;
+
             protected:
                 /** @brief Sets every part to its own rate times @p rate. */
                 void store_learning_rate(double rate) noexcept override;
 
                 /** @brief Appends the state tensors of every part, in part order. */
                 void append_state_tensors(std::vector<StateTensor>& tensors) override;
+
+                /** @brief Appends the host scalars of every part, each behind "part<i>.". */
+                void append_state_scalars(std::vector<StateScalar>& scalars) const override;
+
+                /** @brief Gives each part the scalars behind its prefix, with the prefix off. */
+                void restore_state_scalars(
+                    SushiRuntime::span<const StateScalar> scalars) noexcept override;
+
+                /** @brief Lets every part take up what it prepared for the applied step. */
+                void commit_step() noexcept override;
 
                 /**
                  * @brief Records the update of every part onto @p recorder, in part order.
@@ -159,6 +179,9 @@ namespace SushiAI
 
                 /** @brief The rate each part was made with, in part order. */
                 std::vector<double> base_rates_;
+
+                /** @brief The evaluation weights of the parts, or null when no part has any. */
+                std::unique_ptr<CompositeEvaluationWeights> evaluation_;
 
                 /** @brief What type_name() returns. */
                 std::string signature_;

@@ -39,10 +39,13 @@
 #include <SushiAI/optim/adamw.hpp>
 #include <SushiAI/optim/adopt.hpp>
 #include <SushiAI/optim/composite_optimizer.hpp>
+#include <SushiAI/optim/lamb.hpp>
 #include <SushiAI/optim/lion.hpp>
 #include <SushiAI/optim/muon.hpp>
 #include <SushiAI/optim/musgd.hpp>
 #include <SushiAI/optim/optimizer.hpp>
+#include <SushiAI/optim/schedule_free_adamw.hpp>
+#include <SushiAI/optim/schedule_free_sgd.hpp>
 #include <SushiAI/optim/sgd.hpp>
 
 namespace SushiAI
@@ -92,13 +95,16 @@ namespace SushiAI
             std::vector<ParameterGroup> groups = {}) noexcept;
 
         /** @brief Every optimizer a configuration file may name. */
-        inline constexpr std::array<OptimizerEntry, 7> K_OPTIMIZER_REGISTRY = {
+        inline constexpr std::array<OptimizerEntry, 10> K_OPTIMIZER_REGISTRY = {
             OptimizerEntry{K_ADAMW_TYPE,     &make_adamw},
             OptimizerEntry{K_ADOPT_TYPE,     &make_adopt},
             OptimizerEntry{K_COMPOSITE_TYPE, &make_composite_of_rows},
+            OptimizerEntry{K_LAMB_TYPE,      &make_lamb},
             OptimizerEntry{K_LION_TYPE,      &make_lion},
             OptimizerEntry{K_MUON_TYPE,      &make_muon},
             OptimizerEntry{K_MUSGD_TYPE,     &make_musgd},
+            OptimizerEntry{K_SCHEDULE_FREE_ADAMW_TYPE, &make_schedule_free_adamw},
+            OptimizerEntry{K_SCHEDULE_FREE_SGD_TYPE,   &make_schedule_free_sgd},
             OptimizerEntry{K_SGD_TYPE,       &make_sgd},
         };
 

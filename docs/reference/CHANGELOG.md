@@ -4,6 +4,8 @@
 
 - 2026-12-23 — core: Read factory keys through `SectionReader`, so an unknown or absent key is refused in one wording (`modules/core/config/include/SushiAI/config/section_reader.hpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.27.1 with the other repositories of the stack (`cli/pyproject.toml`).
+- 2026-12-23 — optim: Added Schedule-Free AdamW and SGD, whose averaged weights the run validates and writes (`modules/core/optim/include/SushiAI/optim/schedule_free_adamw.hpp`).
+- 2026-12-23 — optim: Added the LAMB optimizer as the `"lamb"` registry row, with a clamped weight norm in its trust ratio (`modules/core/optim/include/SushiAI/optim/lamb.hpp`).
 - 2026-12-23 — config: Added `SectionReader::read_optional`, the one reader of optional members (`section_reader.hpp`).
 - 2026-12-23 — data: Moved the audit's role rules into `TargetDescription::valid_role` and `is_counted` (`target.hpp`).
 - 2026-12-23 — hash: Added `splitmix64_mix`, which every seeded draw now mixes through (`splitmix64.hpp`).
@@ -17,6 +19,10 @@
 - 2026-12-22 — data: Added `BatchTransform`, MixUp, CutMix, their switch, the `batch_transforms` key, `soft_labels` and `begin_run` (`batch_transform.hpp`).
 - 2026-12-22 — data: Added weighted, repeat-factor and repeated samplers and the `mixture` dataset type (`index_sampler.hpp`).
 - 2026-12-22 — data: Added `audit_dataset`, `find_shared_files`, a dataset row's file auditor and `TargetDescription::ignored_class` (`dataset_audit.hpp`).
+- 2026-12-22 — optim: Added `GradientReduction`, which `GradientAccumulator::make` and `HeadDeltaRule::gradient_reduction` take, to release the mean or the sum of a run of batches (`gradient_reduction.hpp`).
+- 2026-12-22 — optim: Added a warmup start rate and a decay scale to a parameter group, `warmup_initial_lr` and `decay_scale` (`parameter_group.hpp`).
+- 2026-12-22 — optim: Added `warmup_momentum` to a parameter group and `Optimizer::takes_momentum_warmup` (`optimizer.hpp`).
+- 2026-12-22 — optim: Added a linear warmup of a parameter group's rate from a given update (`parameter_group.hpp`).
 - 2026-12-22 — config: Added `TrainSpec::freeze` and `freeze_batchnorm`, refused in a file older than version 7 (`train_config.hpp`).
 - 2026-12-20 — programs: Added `sushiai inspect`, which lists a model's state or prepares the run of a training file on the host and prints its fusion and its bytes without running a step; not built yet (`inspect.cpp`).
 - 2026-12-20 — programs: Added `sushiai lr-find`, which sweeps the learning rate of a training file, prints the loss at each rate and suggests one, and writes no file; not built yet (`lr_find.cpp`).
@@ -26,29 +32,29 @@
 - 2026-12-20 — train: Added `TrainerSweepStep`, which runs one update of a `Trainer` at the rate a sweep gives it, over as many batches as the trainer accumulates; not built yet (`trainer_sweep_step.hpp`).
 - 2026-12-20 — train: Added `RateSweepOptions`, `LossSmoother` and `suggest_rate`, the rates, the smoothed loss and the suggestion of a range test; not built yet (`rate_sweep.hpp`, `loss_curve.hpp`).
 - 2026-12-20 — train: Added `TensorSnapshot` and `RunStateSnapshot`, which copy tensors and the run state of a keeper to host memory and write them back; not built yet (`tensor_snapshot.hpp`).
-- 2026-12-20 — optim: Added `CompositeOptimizer`, the `"composite"` optimizer row, which gives each slot to one of several optimizers and records them as one update; not built yet (`composite_optimizer.hpp`).
-- 2026-12-20 — optim: Added `Muon`, the `"muon"` optimizer row, which steps a matrix along its orthogonalised momentum with a decoupled weight decay; not built yet (`muon.hpp`).
-- 2026-12-20 — optim: Added `K_ORTHOGONALIZER_REGISTRY` with the rounds of Polar Express and of the static Newton-Schulz triple, which `NewtonSchulz::make` now takes as a list; not built yet (`orthogonalizer.hpp`).
-- 2026-12-20 — optim: Added `SlotRule` and `route_slots`, which give a slot to the first rule whose name patterns and minimum rank take it; not built yet (`slot_router.hpp`).
-- 2026-12-20 — optim: Moved the name patterns of the group rules from `layers/train` to `core/optim`, where `matches_name_pattern` and its two siblings are in the namespace `Optim`; not built yet (`name_pattern.hpp`).
-- 2026-12-20 — optim: Added `Optimizer::attach_part`, after which a part reads the step count, loss scale, overflow flag and clip factor of the optimizer that holds it; not built yet (`optimizer.hpp`).
-- 2026-12-20 — optim: Added `MuonDirectionOptions`, with which a `MuonDirection` takes the rounds and the scale of its caller, and `MuonStep::decay_factor`; not built yet (`muon_direction.hpp`).
+- 2026-12-20 — optim: Added `CompositeOptimizer`, the `"composite"` optimizer row, which gives each slot to one of several optimizers and records them as one update (`composite_optimizer.hpp`).
+- 2026-12-20 — optim: Added `Muon`, the `"muon"` optimizer row, which steps a matrix along its orthogonalised momentum with a decoupled weight decay (`muon.hpp`).
+- 2026-12-20 — optim: Added `K_ORTHOGONALIZER_REGISTRY` with the rounds of Polar Express and of the static Newton-Schulz triple, which `NewtonSchulz::make` now takes as a list (`orthogonalizer.hpp`).
+- 2026-12-20 — optim: Added `SlotRule` and `route_slots`, which give a slot to the first rule whose name patterns and minimum rank take it (`slot_router.hpp`).
+- 2026-12-20 — optim: Moved the name patterns of the group rules from `layers/train` to `core/optim`, where `matches_name_pattern` and its two siblings are in the namespace `Optim` (`name_pattern.hpp`).
+- 2026-12-20 — optim: Added `Optimizer::attach_part`, after which a part reads the step count, loss scale, overflow flag and clip factor of the optimizer that holds it (`optimizer.hpp`).
+- 2026-12-20 — optim: Added `MuonDirectionOptions`, with which a `MuonDirection` takes the rounds and the scale of its caller, and `MuonStep::decay_factor` (`muon_direction.hpp`).
 - 2026-12-20 — device_kernels: Changed `record_muon_apply` to multiply the parameter by `MuonScalar::K_DECAY_FACTOR` first, which makes the Muon tuple seven scalars (`optim_kernels.hpp`).
-- 2026-12-20 — optim: Added `GradientTransform` and `GradientTransformChain`, which an `Optimizer` records between its overflow screens and its update through `add_gradient_transform`; not built yet (`gradient_transform_chain.hpp`).
-- 2026-12-20 — optim: Added the transforms `ZeroNonFinite`, `ClipByValue`, `ClipByBlockRMS` and `AdaptiveGradientClip`, one header each; not built yet (`modules/core/optim/`).
-- 2026-12-20 — optim: Added `GradientCentralization`, which takes the mean of each unit off the gradient of a weight of two or more axes; not built yet (`gradient_centralization.hpp`).
-- 2026-12-20 — optim: Added the `gradient_transforms` key to every optimizer row, an ordered list read through `K_GRADIENT_TRANSFORM_REGISTRY`; not built yet (`gradient_transform_registry.hpp`).
-- 2026-12-20 — optim: Changed `enable_gradient_clip` to append a `ClipByGlobalNorm` to the chain; a second call is refused where it replaced the clip before; not built yet (`optimizer.hpp`).
-- 2026-12-20 — optim: Moved `ParameterSlot` and `validate_slots` to a header of their own and added `ParameterSlot::unit_axis`, which `unit_layout_of` reads; not built yet (`parameter_slot.hpp`).
-- 2026-12-20 — optim: Moved the reader of each optimizer row, `make_adamw` and its four siblings, from the registry to its kind's own header and source; not built yet (`optimizer_registry.hpp`).
+- 2026-12-20 — optim: Added `GradientTransform` and `GradientTransformChain`, which an `Optimizer` records between its overflow screens and its update through `add_gradient_transform` (`gradient_transform_chain.hpp`).
+- 2026-12-20 — optim: Added the transforms `ZeroNonFinite`, `ClipByValue`, `ClipByBlockRMS` and `AdaptiveGradientClip`, one header each (`modules/core/optim/`).
+- 2026-12-20 — optim: Added `GradientCentralization`, which takes the mean of each unit off the gradient of a weight of two or more axes (`gradient_centralization.hpp`).
+- 2026-12-20 — optim: Added the `gradient_transforms` key to every optimizer row, an ordered list read through `K_GRADIENT_TRANSFORM_REGISTRY` (`gradient_transform_registry.hpp`).
+- 2026-12-20 — optim: Changed `enable_gradient_clip` to append a `ClipByGlobalNorm` to the chain; a second call is refused where it replaced the clip before (`optimizer.hpp`).
+- 2026-12-20 — optim: Moved `ParameterSlot` and `validate_slots` to a header of their own and added `ParameterSlot::unit_axis`, which `unit_layout_of` reads (`parameter_slot.hpp`).
+- 2026-12-20 — optim: Moved the reader of each optimizer row, `make_adamw` and its four siblings, from the registry to its kind's own header and source (`optimizer_registry.hpp`).
 - 2026-12-20 — device_kernels: Added the launchers of the gradient transforms, three elementwise and four that work by unit (`gradient_transform_kernels.cpp`).
 - 2026-12-20 — train: Added `ParameterBinding::layout` and `unit_axis_of`, which give a depthwise kernel's slot its channel axis as `unit_axis`; not built yet (`parameter_groups.hpp`).
 - 2026-12-20 — ops: Added the step identities `K_GRADIENT_ZERO`, `K_GRADIENT_CLAMP` and `K_GRADIENT_BLOCK_RMS` (`ops.hpp`).
-- 2026-12-20 — optim: Added `Adopt`, the `"adopt"` optimizer row, whose first step measures the gradient and whose later steps divide by the second moment before them; not built yet (`adopt.hpp`).
-- 2026-12-20 — optim: Added `cautious` and `cautious_weight_decay` to `AdamWOptions` and to the keys of the `"adamw"` row; not built yet (`adamw.hpp`).
-- 2026-12-20 — optim: Added `AgreementMask`, which marks the elements whose momentum agrees with their gradient and divides the mask by its mean; not built yet (`agreement_mask.hpp`).
+- 2026-12-20 — optim: Added `Adopt`, the `"adopt"` optimizer row, whose first step measures the gradient and whose later steps divide by the second moment before them (`adopt.hpp`).
+- 2026-12-20 — optim: Added `cautious` and `cautious_weight_decay` to `AdamWOptions` and to the keys of the `"adamw"` row (`adamw.hpp`).
+- 2026-12-20 — optim: Added `AgreementMask`, which marks the elements whose momentum agrees with their gradient and divides the mask by its mean (`agreement_mask.hpp`).
 - 2026-12-20 — device_kernels: Added `record_adopt_fused_slot`, `record_adamw_cautious_slot`, `record_agreement_mask` and `record_agreement_scale` (`optim_kernels.hpp`).
-- 2026-12-20 — tests: Added the Lion, ADOPT and cautious AdamW rows to the test that an overflowed step freezes every parameter; not built yet (`test_loss_scaling.cpp`).
+- 2026-12-20 — tests: Added the Lion, ADOPT and cautious AdamW rows to the test that an overflowed step freezes every parameter (`test_loss_scaling.cpp`).
 - 2026-12-20 — programs: Added `save_on_signal` to a training file of version 7: the first SIGINT or SIGTERM ends the run behind its update, writes `checkpoint` and exits with 130; not built yet (`applications/programs/`).
 - 2026-12-20 — programs: Added `StopRequest`, which `run_epoch_loop` asks behind each update, and `SignalStopRequest`, which answers it from the two signals; not built yet (`stop_request.hpp`).
 - 2026-12-20 — config: Added `TrainSpec::save_on_signal`, refused without `checkpoint`; a version 6 file refuses the key (`train_config.hpp`).

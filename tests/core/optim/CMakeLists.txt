@@ -9,6 +9,7 @@ sushiai_add_test_program(OWNER optim
     SOURCES
         compile_gradient_transform.cpp
         compile_step_scalars.cpp
+        compile_gradient_reduction.cpp
         test_adaptive_gradient_clip.cpp
         test_adamw.cpp
         test_adopt.cpp
@@ -32,7 +33,10 @@ sushiai_add_test_program(OWNER optim
         test_inverse_sqrt_schedule_section.cpp
         test_linear_schedule.cpp
         test_linear_schedule_section.cpp
+        test_lamb.cpp
         test_lion.cpp
+        test_schedule_free_adamw.cpp
+        test_schedule_free_sgd.cpp
         test_loss_scale_section.cpp
         test_loss_scaler.cpp
         test_muon.cpp
@@ -54,6 +58,8 @@ sushiai_add_test_program(OWNER optim
         test_run_state.cpp
         test_run_state_keeper.cpp
         test_sgd.cpp
+        test_sharpness_perturbation.cpp
+        test_sharpness_section.cpp
         test_slot_router.cpp
         test_step_scalars.cpp
         test_unit_layout.cpp

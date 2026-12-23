@@ -57,6 +57,8 @@ namespace SushiAI
 
     namespace Optim
     {
+        class EvaluationWeights;
+
         /**
          * @enum UpdateKernel
          * @brief How an optimizer spells its per-parameter update on the device.
@@ -192,6 +194,22 @@ namespace SushiAI
                 const std::vector<ParameterGroup>& groups() const noexcept { return groups_; }
 
                 /**
+                 * @brief Returns the weights to evaluate the model with, when the update keeps
+                 *        its own beside the trained ones.
+                 * @return Null, for an optimizer whose trained weights are the model's.
+                 */
+                [[nodiscard]] virtual EvaluationWeights* evaluation_weights() noexcept
+                {
+                    return nullptr;
+                }
+
+                /** @brief Returns whether the update reads a momentum a warmup can ramp. */
+                [[nodiscard]] virtual bool takes_momentum_warmup() const noexcept
+                {
+                    return false;
+                }
+
+                /**
                  * @brief Attaches a gradient loss scaler to this optimizer.
                  * @param scaler Loss scaler to attach, or nullptr to detach.
                  * @return Success, or an InvalidDescription status if the scaler cannot be
@@ -283,6 +301,13 @@ namespace SushiAI
                                                         double fallback) const noexcept;
 
                 /**
+                 * @brief Returns the momentum the next update of group @p group applies.
+                 * @param target The optimizer's own momentum, reached once a warmup ends.
+                 */
+                [[nodiscard]] double group_momentum(std::size_t group,
+                                                    double target) const noexcept;
+
+                /**
                  * @brief Returns whether the update of @p slot applies weight decay.
                  * @param decay_all The optimizer's option that decays every slot.
                  */
@@ -310,6 +335,30 @@ namespace SushiAI
                  * @brief Writes current step scalars into device memory before execution.
                  */
                 virtual void write_step_scalars() = 0;
+
+                /** @brief Takes up what write_step_scalars() prepared, once a step applied. */
+                virtual void commit_step() noexcept
+                {
+                }
+
+                /**
+                 * @brief Appends the host scalars this optimizer keeps beside the step count.
+                 *
+                 * May throw when the list cannot grow; run_state() is the only caller and
+                 * guards it.
+                 */
+                virtual void append_state_scalars(std::vector<StateScalar>&) const
+                {
+                }
+
+                /**
+                 * @brief Restores what append_state_scalars() lists.
+                 * @param scalars Holds every listed name with its kind, already checked.
+                 */
+                virtual void restore_state_scalars(
+                    SushiRuntime::span<const StateScalar>) noexcept
+                {
+                }
 
                 /** @brief Stores a step size set_learning_rate() has checked. */
                 virtual void store_learning_rate(double rate) noexcept = 0;
@@ -381,6 +430,27 @@ namespace SushiAI
                  * @pre attach_part(part) has returned success.
                  */
                 void append_part_state(Optimizer& part, std::vector<StateTensor>& tensors);
+
+                /**
+                 * @brief Lets @p part take up what it prepared for the step that applied.
+                 * @pre attach_part(part) has returned success.
+                 */
+                void commit_part(Optimizer& part) noexcept;
+
+                /**
+                 * @brief Appends the host scalars of @p part; may throw as
+                 *        append_state_scalars() does.
+                 * @pre attach_part(part) has returned success.
+                 */
+                void append_part_scalars(const Optimizer& part,
+                                         std::vector<StateScalar>& scalars) const;
+
+                /**
+                 * @brief Restores the host scalars of @p part, as restore_state_scalars() does.
+                 * @pre attach_part(part) has returned success.
+                 */
+                void restore_part_scalars(
+                    Optimizer& part, SushiRuntime::span<const StateScalar> scalars) noexcept;
 
             private:
                 ExecutionBackend* backend_;

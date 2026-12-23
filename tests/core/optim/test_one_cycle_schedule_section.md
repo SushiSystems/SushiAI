@@ -41,7 +41,7 @@ read back equal to the ones written.
 
 The reader fails with `InvalidDescription` for the type `cosine` ("schedule 'type'",
 "'cosine'", "the one_cycle schedule states 'one_cycle'"), the key `warmup_iterations`
-("schedule states the key 'warmup_iterations'", "'pct_start'"), a `total_iterations` of 1.5
+("schedule does not accept 'warmup_iterations'", "'pct_start'"), a `total_iterations` of 1.5
 ("schedule 'total_iterations'", "whole number"), a `pct_start` of 1.5 ("schedule: ",
 "pct_start of 1.5"), a section without `total_iterations` ("schedule: ", "cycle of 0
 iterations") and an array in place of the section ("schedule must be an object").

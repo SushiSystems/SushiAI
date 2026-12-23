@@ -40,6 +40,7 @@
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/device_kernels/optim_kernels.hpp>
+#include <SushiAI/execution/execution.hpp>
 #include <SushiAI/execution/execution_backend.hpp>
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/ops/ops.hpp>
@@ -50,6 +51,7 @@
 #include <SushiAI/optim/gradient_transform_registry.hpp>
 
 #include "attribute_reader.hpp"
+#include "record_initial_values.hpp"
 
 namespace SushiAI
 {
@@ -119,6 +121,17 @@ namespace SushiAI
                 return Status();
             }));
 
+            // Invariant: every momentum starts at zero; a thawed slot takes no first-step copy.
+            if (has_momentum)
+            {
+                SA_TRY(record_initial_values(backend,
+                                             [&](auto& fill, SushiBLAS::TaskRecorder&)
+                {
+                    for (State& entry : state)
+                        fill(entry.buffer, 0.0);
+                }));
+            }
+
             return Detail::guard_value(Detail::SeamPhase::Allocate, [&]()
             {
                 return std::unique_ptr<SGD>(new SGD(backend, std::move(parameters),
@@ -178,7 +191,6 @@ namespace SushiAI
                         "constructed without one.");
 
             std::array<float, Scalar::K_COUNT> values{};
-            values[Scalar::K_MOMENTUM] = static_cast<float>(options_.momentum);
             values[Scalar::K_RETAINED] = static_cast<float>(1.0 - options_.dampening);
             values[Scalar::K_FIRST_STEP] = step_count() == 0 ? 1.0f : 0.0f;
             values[Scalar::K_NESTEROV] = options_.nesterov ? 1.0f : 0.0f;
@@ -186,9 +198,11 @@ namespace SushiAI
             // Write inverse loss scale factor for exact gradient descaling.
             values[Scalar::K_INVERSE_LOSS_SCALE] = inverse_loss_scale();
 
-            // A group changes the step size and the decay of its tuple and nothing else.
+            // A group changes the step size, decay and momentum of its tuple and nothing else.
             for (std::size_t group = 0; group < groups().size(); ++group)
             {
+                values[Scalar::K_MOMENTUM] =
+                    static_cast<float>(group_momentum(group, options_.momentum));
                 values[Scalar::K_NEG_LEARNING_RATE] =
                     -static_cast<float>(group_learning_rate(group));
                 values[Scalar::K_WEIGHT_DECAY] =
@@ -309,22 +323,17 @@ namespace SushiAI
                 K_DECAY_ALL_KEY, K_GRADIENT_TRANSFORMS_KEY, K_CLIP_NORM_KEY,
             };
 
-            SA_TRY(attributes.reject_unknown_keys(context, as_span(keys)));
+            SA_TRY(attributes.reject_unknown_keys(context, keys));
 
             const std::string prefix(context);
             SGDOptions options;
-            SA_TRY_ASSIGN(options.learning_rate,
-                          read_real_or(attributes, "learning_rate", prefix, options.learning_rate));
-            SA_TRY_ASSIGN(options.momentum,
-                          read_real_or(attributes, "momentum", prefix, options.momentum));
-            SA_TRY_ASSIGN(options.dampening,
-                          read_real_or(attributes, "dampening", prefix, options.dampening));
-            SA_TRY_ASSIGN(options.weight_decay,
-                          read_real_or(attributes, "weight_decay", prefix, options.weight_decay));
-            SA_TRY_ASSIGN(options.nesterov,
-                          read_bool_or(attributes, "nesterov", prefix, options.nesterov));
-            SA_TRY_ASSIGN(options.decay_all,
-                          read_bool_or(attributes, K_DECAY_ALL_KEY, prefix, options.decay_all));
+            const Config::SectionReader reader(attributes, prefix);
+            SA_TRY(reader.read_optional("learning_rate", options.learning_rate));
+            SA_TRY(reader.read_optional("momentum", options.momentum));
+            SA_TRY(reader.read_optional("dampening", options.dampening));
+            SA_TRY(reader.read_optional("weight_decay", options.weight_decay));
+            SA_TRY(reader.read_optional("nesterov", options.nesterov));
+            SA_TRY(reader.read_optional(K_DECAY_ALL_KEY, options.decay_all));
             SA_TRY(check_learning_rate(prefix, options.learning_rate));
 
             SA_TRY_ASSIGN(std::unique_ptr<SGD> made,

@@ -36,7 +36,6 @@
 #include <SushiLog/text/text_format.hpp>
 #include <SushiRuntime/core/span.hpp>
 
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/optim/parameter_slot.hpp>

@@ -152,6 +152,12 @@ namespace SushiAI
                 /** @brief Returns true: every scalar of the update is read at replay. */
                 bool is_replay_invariant() const noexcept override { return true; }
 
+                /** @brief Returns true: every direction keeps a momentum. */
+                [[nodiscard]] bool takes_momentum_warmup() const noexcept override
+                {
+                    return true;
+                }
+
                 /** @brief Returns @ref K_MUON_TYPE. */
                 [[nodiscard]] std::string_view type_name() const noexcept override
                 {

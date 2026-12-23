@@ -37,6 +37,22 @@ namespace SushiAI
 {
     namespace Optim
     {
+        double warmup_factor(const ParameterGroup& group, std::uint64_t step) noexcept
+        {
+            if (group.warmup_steps == 0)
+                return 1.0;
+
+            if (step < group.warmup_from_step)
+                return 0.0;
+
+            // The first update of the warmup already moves, by one warmup_steps-th.
+            const std::uint64_t done = step - group.warmup_from_step + 1;
+            if (done >= group.warmup_steps)
+                return 1.0;
+
+            return static_cast<double>(done) / static_cast<double>(group.warmup_steps);
+        }
+
         Status check_parameter_group(const ParameterGroup& group, std::size_t index) noexcept
         {
             // Each comparison is false for a NaN, which is refused with the negative values.
@@ -50,6 +66,23 @@ namespace SushiAI
                        "Parameter group {} has a weight_decay of {}, which is negative or not "
                        "finite",
                        index, group.weight_decay);
+            SA_FAIL_IF(!(group.warmup_initial_lr >= 0.0)
+                           || !std::isfinite(group.warmup_initial_lr),
+                       StatusCode::InvalidDescription,
+                       "Parameter group {} has a warmup_initial_lr of {}, which is negative "
+                       "or not finite",
+                       index, group.warmup_initial_lr);
+            SA_FAIL_IF(group.warmup_momentum
+                           && !(*group.warmup_momentum >= 0.0 && *group.warmup_momentum < 1.0),
+                       StatusCode::InvalidDescription,
+                       "Parameter group {} has a warmup_momentum of {}, which lies outside "
+                       "[0, 1)",
+                       index, group.warmup_momentum.value_or(0.0));
+            SA_FAIL_IF(!(group.decay_scale >= 0.0) || !std::isfinite(group.decay_scale),
+                       StatusCode::InvalidDescription,
+                       "Parameter group {} has a decay_scale of {}, which is negative or not "
+                       "finite",
+                       index, group.decay_scale);
             return Status();
         }
 

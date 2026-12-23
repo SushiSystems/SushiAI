@@ -41,7 +41,7 @@ and a final rate of 0.
 
 The reader fails with `InvalidDescription` for the type `cosine` ("schedule 'type'",
 "'cosine'", "the cosine_restarts schedule states 'cosine_restarts'"), the key
-`total_iterations` ("schedule states the key 'total_iterations'",
+`total_iterations` ("schedule does not accept 'total_iterations'",
 "'first_cycle_iterations'"), a `cycle_multiplier` of 1.5 ("schedule 'cycle_multiplier'",
 "whole number"), a section without `first_cycle_iterations` ("schedule: ", "first cycle of 0
 iterations") and an array in place of the section ("schedule must be an object").

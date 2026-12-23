@@ -158,7 +158,7 @@ TEST(Small_CosineRestartsScheduleSection, TheReaderRefusesAndNamesTheKey)
         "the cosine_restarts schedule states 'cosine_restarts'");
     SA_EXPECT_FAILURE(
         read_cosine_restarts_schedule_section(section_from(R"({"total_iterations": 9})")),
-        StatusCode::InvalidDescription, "schedule states the key 'total_iterations'",
+        StatusCode::InvalidDescription, "schedule does not accept 'total_iterations'",
         "'first_cycle_iterations'");
     SA_EXPECT_FAILURE(
         read_cosine_restarts_schedule_section(section_from(R"({"cycle_multiplier": 1.5})")),

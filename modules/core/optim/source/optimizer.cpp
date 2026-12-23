@@ -87,12 +87,31 @@ namespace SushiAI
 
         double Optimizer::group_learning_rate(std::size_t group) const noexcept
         {
-            return learning_rate() * groups_[group].lr_scale;
+            const ParameterGroup& held = groups_[group];
+            const double target = learning_rate() * held.lr_scale;
+            const double progress = warmup_factor(held, step_count());
+
+            // A finished warmup returns the target bit for bit.
+            if (progress >= 1.0)
+                return target;
+
+            return held.warmup_initial_lr + (target - held.warmup_initial_lr) * progress;
         }
 
         double Optimizer::group_weight_decay(std::size_t group, double fallback) const noexcept
         {
-            return groups_[group].override_decay ? groups_[group].weight_decay : fallback;
+            const ParameterGroup& held = groups_[group];
+            return (held.override_decay ? held.weight_decay : fallback) * held.decay_scale;
+        }
+
+        double Optimizer::group_momentum(std::size_t group, double target) const noexcept
+        {
+            const ParameterGroup& held = groups_[group];
+            const double progress = warmup_factor(held, step_count());
+            if (!held.warmup_momentum || progress >= 1.0)
+                return target;
+
+            return *held.warmup_momentum + (target - *held.warmup_momentum) * progress;
         }
 
         bool Optimizer::slot_decays(const ParameterSlot& slot, bool decay_all) const noexcept
@@ -159,6 +178,8 @@ namespace SushiAI
                                     scaler_->state().consecutive_good_steps()});
                 }
 
+                append_state_scalars(state.scalars);
+
                 return Status();
             }));
 
@@ -186,6 +207,7 @@ namespace SushiAI
             }
 
             step_ = std::get<std::uint64_t>(find_scalar(scalars, K_STEP_COUNT_STATE)->value);
+            restore_state_scalars(scalars);
             return Status();
         }
 
@@ -340,6 +362,23 @@ namespace SushiAI
             part.append_state_tensors(tensors);
         }
 
+        void Optimizer::commit_part(Optimizer& part) noexcept
+        {
+            part.commit_step();
+        }
+
+        void Optimizer::append_part_scalars(const Optimizer& part,
+                                            std::vector<StateScalar>& scalars) const
+        {
+            part.append_state_scalars(scalars);
+        }
+
+        void Optimizer::restore_part_scalars(
+            Optimizer& part, SushiRuntime::span<const StateScalar> scalars) noexcept
+        {
+            part.restore_state_scalars(scalars);
+        }
+
         void Optimizer::before_replay()
         {
             if (scaler_ != nullptr) scaler_->before_replay();
@@ -357,6 +396,7 @@ namespace SushiAI
                 if (scaler_->last_step_skipped()) return;
             }
 
+            commit_step();
             advance();
         }
 

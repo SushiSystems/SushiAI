@@ -143,7 +143,7 @@ TEST(Small_InverseSqrtScheduleSection, TheReaderRefusesAndNamesTheKey)
                       "the inverse_sqrt schedule states 'inverse_sqrt'");
     SA_EXPECT_FAILURE(
         read_inverse_sqrt_schedule_section(section_from(R"({"total_iterations": 9})")),
-        StatusCode::InvalidDescription, "schedule states the key 'total_iterations'",
+        StatusCode::InvalidDescription, "schedule does not accept 'total_iterations'",
         "'warmup_iterations'");
     SA_EXPECT_FAILURE(
         read_inverse_sqrt_schedule_section(section_from(R"({"warmup_iterations": 1.5})")),

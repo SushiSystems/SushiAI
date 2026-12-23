@@ -37,7 +37,6 @@
 #include <utility>
 #include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/elementwise/elementwise.hpp>
-#include <SushiBLAS/random/random.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/device_kernels/optim_kernels.hpp>
@@ -50,6 +49,7 @@
 #include <SushiAI/optim/gradient_transform_registry.hpp>
 
 #include "attribute_reader.hpp"
+#include "record_initial_values.hpp"
 
 namespace SushiAI
 {
@@ -139,19 +139,15 @@ namespace SushiAI
             }));
 
             // Invariant: Moments and constant buffers are initialized eagerly before first step.
-            SA_TRY(Detail::record_and_run(backend, [&](SushiBLAS::TaskRecorder& recorder)
+            SA_TRY(record_initial_values(backend, [&](auto& fill, SushiBLAS::TaskRecorder&)
             {
-                SushiBLAS::RandomOps random(recorder, engine.rng());
                 for (State& entry : state)
                 {
-                    random.constant(entry.first, 0.0);
-                    random.constant(entry.second, 0.0);
+                    fill(entry.first, 0.0);
+                    fill(entry.second, 0.0);
                     if (separate)
-                    {
-                        random.constant(entry.ones, 1.0);
-                    }
+                        fill(entry.ones, 1.0);
                 }
-                return Status();
             }));
 
             // The masks exist only for an update that reads them.
@@ -198,13 +194,10 @@ namespace SushiAI
         void AdamW::write_step_scalars()
         {
             const double t = static_cast<double>(step_count() + 1);
-            const double bias_correction1 = 1.0 - std::pow(options_.beta1, t);
             const double bias_correction2 = 1.0 - std::pow(options_.beta2, t);
 
             // Invariant: Floats match separate path precision for bit-identical comparison.
             std::array<float, Scalar::K_COUNT> values{};
-            values[Scalar::K_BETA1] = static_cast<float>(options_.beta1);
-            values[Scalar::K_ONE_MINUS_BETA1] = static_cast<float>(1.0 - options_.beta1);
             values[Scalar::K_BETA2] = static_cast<float>(options_.beta2);
             values[Scalar::K_ONE_MINUS_BETA2] = static_cast<float>(1.0 - options_.beta2);
             values[Scalar::K_INVERSE_BC2] = static_cast<float>(1.0 / bias_correction2);
@@ -213,11 +206,15 @@ namespace SushiAI
             // Invariant: Inverse loss scale is an exact power of two or unit identity.
             values[Scalar::K_INVERSE_LOSS_SCALE] = inverse_loss_scale();
 
-            // A group changes the step size and the decay of its tuple and nothing else.
+            // A group changes the step size, decay and beta1 of its tuple and nothing else.
             for (std::size_t group = 0; group < groups().size(); ++group)
             {
+                const double beta1 = group_momentum(group, options_.beta1);
+                const double bias_correction1 = 1.0 - std::pow(beta1, t);
                 const double rate = group_learning_rate(group);
                 const double decay = group_weight_decay(group, options_.weight_decay);
+                values[Scalar::K_BETA1] = static_cast<float>(beta1);
+                values[Scalar::K_ONE_MINUS_BETA1] = static_cast<float>(1.0 - beta1);
                 values[Scalar::K_DECAY_FACTOR] = static_cast<float>(1.0 - rate * decay);
                 values[Scalar::K_STEP_SIZE] = static_cast<float>(-rate / bias_correction1);
 
@@ -390,27 +387,19 @@ namespace SushiAI
                 K_DECAY_ALL_KEY, K_GRADIENT_TRANSFORMS_KEY, K_CLIP_NORM_KEY,
             };
 
-            SA_TRY(attributes.reject_unknown_keys(context, as_span(keys)));
+            SA_TRY(attributes.reject_unknown_keys(context, keys));
 
             const std::string prefix(context);
             AdamWOptions options;
-            SA_TRY_ASSIGN(options.learning_rate,
-                          read_real_or(attributes, "learning_rate", prefix, options.learning_rate));
-            SA_TRY_ASSIGN(options.beta1,
-                          read_real_or(attributes, "beta1", prefix, options.beta1));
-            SA_TRY_ASSIGN(options.beta2,
-                          read_real_or(attributes, "beta2", prefix, options.beta2));
-            SA_TRY_ASSIGN(options.eps,
-                          read_real_or(attributes, "eps", prefix, options.eps));
-            SA_TRY_ASSIGN(options.weight_decay,
-                          read_real_or(attributes, "weight_decay", prefix, options.weight_decay));
-            SA_TRY_ASSIGN(options.decay_all,
-                          read_bool_or(attributes, K_DECAY_ALL_KEY, prefix, options.decay_all));
-            SA_TRY_ASSIGN(options.cautious,
-                          read_bool_or(attributes, "cautious", prefix, options.cautious));
-            SA_TRY_ASSIGN(options.cautious_weight_decay,
-                          read_bool_or(attributes, "cautious_weight_decay", prefix,
-                                       options.cautious_weight_decay));
+            const Config::SectionReader reader(attributes, prefix);
+            SA_TRY(reader.read_optional("learning_rate", options.learning_rate));
+            SA_TRY(reader.read_optional("beta1", options.beta1));
+            SA_TRY(reader.read_optional("beta2", options.beta2));
+            SA_TRY(reader.read_optional("eps", options.eps));
+            SA_TRY(reader.read_optional("weight_decay", options.weight_decay));
+            SA_TRY(reader.read_optional(K_DECAY_ALL_KEY, options.decay_all));
+            SA_TRY(reader.read_optional("cautious", options.cautious));
+            SA_TRY(reader.read_optional("cautious_weight_decay", options.cautious_weight_decay));
             SA_TRY(check_learning_rate(prefix, options.learning_rate));
 
             SA_TRY_ASSIGN(std::unique_ptr<AdamW> made,

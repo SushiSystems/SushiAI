@@ -30,6 +30,8 @@
 #include <SushiAI/optim/composite_optimizer.hpp>
 
 #include <cstdint>
+#include <memory>
+#include <string>
 #include <utility>
 
 #include <SushiRuntime/core/span.hpp>
@@ -41,6 +43,7 @@
 #include <SushiAI/seam/seam.hpp>
 
 #include "attribute_reader.hpp"
+#include "composite_evaluation_weights.hpp"
 
 namespace SushiAI
 {
@@ -237,7 +240,7 @@ namespace SushiAI
                     K_PART_OPTIMIZER_KEY,
                 };
 
-                SA_TRY(entry.reject_unknown_keys(where, as_span(keys)));
+                SA_TRY(entry.reject_unknown_keys(where, keys));
 
                 PartSection part;
                 SA_TRY_ASSIGN(part.rule, read_slot_rule(entry, where));
@@ -296,6 +299,11 @@ namespace SushiAI
                 }
 
                 return slots;
+            }
+            /** @brief Returns what names the host scalars of part @p index in a run state. */
+            [[nodiscard]] std::string part_scalar_prefix(std::size_t index)
+            {
+                return "part" + std::to_string(index) + ".";
             }
         } // namespace
 
@@ -361,7 +369,65 @@ namespace SushiAI
                 SA_TRY(attach_part(*part));
             }
 
-            return Status();
+            return Detail::guard(Detail::SeamPhase::Allocate, [&]()
+            {
+                std::vector<EvaluationWeights*> kept;
+                for (const std::unique_ptr<Optimizer>& part : parts_)
+                {
+                    if (EvaluationWeights* const weights = part->evaluation_weights())
+                        kept.push_back(weights);
+                }
+
+                if (!kept.empty())
+                    evaluation_ = std::make_unique<CompositeEvaluationWeights>(std::move(kept));
+                return Status();
+            });
+        }
+
+        CompositeOptimizer::~CompositeOptimizer() = default;
+
+        EvaluationWeights* CompositeOptimizer::evaluation_weights() noexcept
+        {
+            return evaluation_.get();
+        }
+
+        void CompositeOptimizer::append_state_scalars(std::vector<StateScalar>& scalars) const
+        {
+            for (std::size_t index = 0; index < parts_.size(); ++index)
+            {
+                std::vector<StateScalar> own;
+                append_part_scalars(*parts_[index], own);
+                for (StateScalar& scalar : own)
+                {
+                    scalar.name = part_scalar_prefix(index) + scalar.name;
+                    scalars.push_back(std::move(scalar));
+                }
+            }
+        }
+
+        void CompositeOptimizer::restore_state_scalars(
+            SushiRuntime::span<const StateScalar> scalars) noexcept
+        {
+            for (std::size_t index = 0; index < parts_.size(); ++index)
+            {
+                const std::string prefix = part_scalar_prefix(index);
+                std::vector<StateScalar> own;
+                for (const StateScalar& scalar : scalars)
+                {
+                    if (scalar.name.compare(0, prefix.size(), prefix) == 0)
+                        own.push_back(
+                            StateScalar{scalar.name.substr(prefix.size()), scalar.value});
+                }
+
+                restore_part_scalars(*parts_[index], SushiRuntime::span<const StateScalar>(
+                                                         own.data(), own.size()));
+            }
+        }
+
+        void CompositeOptimizer::commit_step() noexcept
+        {
+            for (const std::unique_ptr<Optimizer>& part : parts_)
+                commit_part(*part);
         }
 
         bool CompositeOptimizer::is_replay_invariant() const noexcept
@@ -369,6 +435,17 @@ namespace SushiAI
             for (const std::unique_ptr<Optimizer>& part : parts_)
             {
                 if (!part->is_replay_invariant())
+                    return false;
+            }
+
+            return true;
+        }
+
+        bool CompositeOptimizer::takes_momentum_warmup() const noexcept
+        {
+            for (const std::unique_ptr<Optimizer>& part : parts_)
+            {
+                if (!part->takes_momentum_warmup())
                     return false;
             }
 
@@ -425,11 +502,12 @@ namespace SushiAI
                 K_PARTS_KEY, "learning_rate", K_GRADIENT_TRANSFORMS_KEY, K_CLIP_NORM_KEY,
             };
 
-            SA_TRY(attributes.reject_unknown_keys(context, as_span(keys)));
+            SA_TRY(attributes.reject_unknown_keys(context, keys));
 
             const std::string prefix(context);
-            SA_TRY_ASSIGN(const double factor,
-                          read_real_or(attributes, "learning_rate", prefix, 1.0));
+            double factor = 1.0;
+            SA_TRY(Config::SectionReader(attributes, prefix).read_optional("learning_rate",
+                                                                           factor));
             SA_TRY(check_learning_rate(prefix, factor));
 
             std::vector<std::unique_ptr<Optimizer>> parts;

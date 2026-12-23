@@ -32,19 +32,18 @@
 #include <array>
 #include <string>
 #include <utility>
-#include <SushiBLAS/random/random.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/device_kernels/optim_kernels.hpp>
 #include <SushiAI/execution/execution.hpp>
 #include <SushiAI/execution/execution_backend.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/ops/ops.hpp>
 #include <SushiAI/optim/run_state.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/optim/gradient_transform_registry.hpp>
 
 #include "attribute_reader.hpp"
+#include "record_initial_values.hpp"
 
 namespace SushiAI
 {
@@ -99,12 +98,10 @@ namespace SushiAI
                 return Status();
             }));
             // Invariant: every momentum starts at zero, before the first step.
-            SA_TRY(Detail::record_and_run(backend, [&](SushiBLAS::TaskRecorder& recorder)
+            SA_TRY(record_initial_values(backend, [&](auto& fill, SushiBLAS::TaskRecorder&)
             {
-                SushiBLAS::RandomOps random(recorder, engine.rng());
                 for (SushiBLAS::Tensor& buffer : momentum)
-                    random.constant(buffer, 0.0);
-                return Status();
+                    fill(buffer, 0.0);
             }));
             return Detail::guard_value(Detail::SeamPhase::Allocate, [&]()
             {
@@ -134,16 +131,17 @@ namespace SushiAI
         void Lion::write_step_scalars()
         {
             std::array<float, Scalar::K_COUNT> values{};
-            values[Scalar::K_BETA1] = static_cast<float>(options_.beta1);
-            values[Scalar::K_ONE_MINUS_BETA1] = static_cast<float>(1.0 - options_.beta1);
             values[Scalar::K_BETA2] = static_cast<float>(options_.beta2);
             values[Scalar::K_ONE_MINUS_BETA2] = static_cast<float>(1.0 - options_.beta2);
             values[Scalar::K_INVERSE_LOSS_SCALE] = inverse_loss_scale();
-            // A group changes the step size and the decay of its tuple and nothing else.
+            // A group changes the step size, decay and beta1 of its tuple and nothing else.
             for (std::size_t group = 0; group < groups().size(); ++group)
             {
+                const double beta1 = group_momentum(group, options_.beta1);
                 const double rate = group_learning_rate(group);
                 const double decay = group_weight_decay(group, options_.weight_decay);
+                values[Scalar::K_BETA1] = static_cast<float>(beta1);
+                values[Scalar::K_ONE_MINUS_BETA1] = static_cast<float>(1.0 - beta1);
                 values[Scalar::K_DECAY_FACTOR] = static_cast<float>(1.0 - rate * decay);
                 values[Scalar::K_NEG_LEARNING_RATE] = -static_cast<float>(rate);
                 scalars_.write_at(group * Scalar::K_COUNT,
@@ -180,20 +178,16 @@ namespace SushiAI
                 K_DECAY_ALL_KEY, K_GRADIENT_TRANSFORMS_KEY, K_CLIP_NORM_KEY,
             };
 
-            SA_TRY(attributes.reject_unknown_keys(context, as_span(keys)));
+            SA_TRY(attributes.reject_unknown_keys(context, keys));
 
             const std::string prefix(context);
             LionOptions options;
-            SA_TRY_ASSIGN(options.learning_rate,
-                          read_real_or(attributes, "learning_rate", prefix, options.learning_rate));
-            SA_TRY_ASSIGN(options.beta1,
-                          read_real_or(attributes, "beta1", prefix, options.beta1));
-            SA_TRY_ASSIGN(options.beta2,
-                          read_real_or(attributes, "beta2", prefix, options.beta2));
-            SA_TRY_ASSIGN(options.weight_decay,
-                          read_real_or(attributes, "weight_decay", prefix, options.weight_decay));
-            SA_TRY_ASSIGN(options.decay_all,
-                          read_bool_or(attributes, K_DECAY_ALL_KEY, prefix, options.decay_all));
+            const Config::SectionReader reader(attributes, prefix);
+            SA_TRY(reader.read_optional("learning_rate", options.learning_rate));
+            SA_TRY(reader.read_optional("beta1", options.beta1));
+            SA_TRY(reader.read_optional("beta2", options.beta2));
+            SA_TRY(reader.read_optional("weight_decay", options.weight_decay));
+            SA_TRY(reader.read_optional(K_DECAY_ALL_KEY, options.decay_all));
             SA_TRY(check_learning_rate(prefix, options.learning_rate));
 
             SA_TRY_ASSIGN(std::unique_ptr<Lion> made,

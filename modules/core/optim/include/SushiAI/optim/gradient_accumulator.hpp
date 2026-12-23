@@ -38,6 +38,7 @@
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/graph/step_recorder.hpp>
 #include <SushiAI/graph/step_recording.hpp>
+#include <SushiAI/optim/gradient_reduction.hpp>
 #include <SushiAI/optim/optimizer.hpp>
 #include <SushiAI/optim/step_scalars.hpp>
 
@@ -49,7 +50,7 @@ namespace SushiAI
     {
         /**
          * @class GradientAccumulator
-         * @brief Sums the gradients of several replays and releases their mean for one update.
+         * @brief Sums the gradients of several replays and releases them for one update.
          */
         class GradientAccumulator final
         {
@@ -58,12 +59,14 @@ namespace SushiAI
                  * @brief Allocates one zeroed sum per slot of @p slots.
                  * @param backend Runs the fill of the sums.
                  * @param slots The slots whose gradients are summed; at least one.
+                 * @param reduction What a release makes of the sums.
                  * @return The accumulator; InvalidDescription for no slot or for slots that
                  *         validate_slots() refuses; or the failure of an allocation or the fill.
                  */
                 [[nodiscard]] static Result<std::unique_ptr<GradientAccumulator>> make(
                     ExecutionBackend& backend,
-                    SushiRuntime::span<const ParameterSlot> slots) noexcept;
+                    SushiRuntime::span<const ParameterSlot> slots,
+                    GradientReduction reduction = GradientReduction::Mean) noexcept;
 
                 GradientAccumulator(const GradientAccumulator&) = delete;
                 GradientAccumulator& operator=(const GradientAccumulator&) = delete;
@@ -78,7 +81,15 @@ namespace SushiAI
                 [[nodiscard]] Graph::StepRecorder& summing() noexcept { return summing_; }
 
                 /**
-                 * @brief Returns the recorder that writes each mean over its gradient and
+                 * @brief Returns another summing recorder, for a second step that writes the
+                 *        same gradients; its replays count with those of summing().
+                 * @return The recorder, or the allocation's failure; this object outlives it.
+                 */
+                [[nodiscard]] Result<std::unique_ptr<Graph::StepRecorder>> make_summing()
+                    noexcept;
+
+                /**
+                 * @brief Returns the recorder that writes each reduced sum over its gradient and
                  *        zeroes the sum.
                  * @pre One step records it, ahead of the work that reads the gradients, and
                  *      pending() is positive at each of its replays.
@@ -115,6 +126,8 @@ namespace SushiAI
                     private:
                         /// @brief The accumulator this recorder belongs to; never null.
                         GradientAccumulator* owner_;
+                        /// @brief Whether a step has recorded this recorder.
+                        bool recorded_ = false;
                 };
 
                 /** @brief Records the release ahead of an update and resets the count. */
@@ -131,7 +144,7 @@ namespace SushiAI
                         [[nodiscard]] Result<std::size_t> record_into_step(
                             const Graph::StepRecording& recording) override;
 
-                        /** @brief Writes 1 / pending() where the release tasks read it. */
+                        /** @brief Writes the factor of the reduction where the tasks read it. */
                         void before_replay() override;
 
                         /** @brief Sets the count of summed replays back to zero. */
@@ -145,22 +158,23 @@ namespace SushiAI
                 /**
                  * @brief Takes the gradients, their zeroed sums and the buffer of the factor.
                  * @param sums One tensor per gradient, of its shape and element type.
-                 * @param reciprocal One float the release tasks read at every replay.
+                 * @param factor One float the release tasks read at every replay.
+                 * @param reduction What the factor of a release is.
                  */
                 GradientAccumulator(std::vector<SushiBLAS::Tensor> gradients,
                                     std::vector<SushiBLAS::Tensor> sums,
-                                    StepScalars reciprocal) noexcept;
+                                    StepScalars factor, GradientReduction reduction) noexcept;
 
                 /// @brief The gradients the replays write, in slot order.
                 std::vector<SushiBLAS::Tensor> gradients_;
                 /// @brief The running sum of each gradient, zero after a release.
                 std::vector<SushiBLAS::Tensor> sums_;
-                /// @brief Holds 1 / pending_, written before each release.
-                StepScalars reciprocal_;
+                /// @brief Holds 1 / pending_ for a mean or 1 for a sum, written before a release.
+                StepScalars factor_;
+                /// @brief What a release makes of the sums.
+                GradientReduction reduction_;
                 /// @brief The replays summed since the last release.
                 std::size_t pending_ = 0;
-                /// @brief Whether a step has recorded summing_.
-                bool is_summing_recorded_ = false;
                 /// @brief Whether a step has recorded releasing_.
                 bool is_releasing_recorded_ = false;
                 /// @brief The recorder of the sums.

@@ -14,6 +14,7 @@ sushiai_add_module(NAME optim TIER core
         source/clip_by_block_rms.cpp
         source/clip_by_global_norm.cpp
         source/clip_by_value.cpp
+        source/composite_evaluation_weights.cpp
         source/composite_optimizer.cpp
         source/cosine_restarts_schedule.cpp
         source/cosine_restarts_schedule_section.cpp
@@ -28,6 +29,7 @@ sushiai_add_module(NAME optim TIER core
         source/inverse_sqrt_schedule_section.cpp
         source/linear_schedule.cpp
         source/linear_schedule_section.cpp
+        source/lamb.cpp
         source/lion.cpp
         source/loss_scale_section.cpp
         source/loss_scaler.cpp
@@ -46,7 +48,12 @@ sushiai_add_module(NAME optim TIER core
         source/rate_schedule_section.cpp
         source/run_schedule.cpp
         source/run_state.cpp
+        source/schedule_free_adamw.cpp
+        source/schedule_free_average.cpp
+        source/schedule_free_sgd.cpp
         source/sgd.cpp
+        source/sharpness_perturbation.cpp
+        source/sharpness_section.cpp
         source/slot_router.cpp
         source/step_scalars.cpp
         source/step_schedule.cpp

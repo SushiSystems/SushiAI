@@ -28,6 +28,7 @@
  * @author Mustafa Garip
  */
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -84,6 +85,40 @@ namespace
      * Every factor is a power of two, so the product is exact in float32: 2 * (1 - 0.5 * 0.5).
      */
     constexpr double K_DECAYED = K_START * (1.0 - K_RATE * K_DECAY);
+
+    /** @brief Holds what one update applies. */
+    struct UpdateRow
+    {
+        double rate;     /**< The step size. */
+        double momentum; /**< The momentum. */
+    };
+
+    /**
+     * @brief The rate and momentum of six updates warming over four: the rate from 0.25 to
+     *        K_RATE, the momentum from 0 to 0.5.
+     */
+    constexpr std::array<UpdateRow, 6> K_UPDATE_TABLE = {{
+        {0.3125, 0.125},
+        {0.375, 0.25},
+        {0.4375, 0.375},
+        {K_RATE, 0.5},
+        {K_RATE, 0.5},
+        {K_RATE, 0.5},
+    }};
+
+    /** @brief Returns K_START after SGD took @p rows over a gradient of one and @p decay. */
+    double weight_behind(const std::array<UpdateRow, 6>& rows, double decay) noexcept
+    {
+        double weight = K_START;
+        double buffer = 0.0;
+        for (const UpdateRow& row : rows)
+        {
+            buffer = row.momentum * buffer + 1.0 + decay * weight;
+            weight -= row.rate * buffer;
+        }
+
+        return weight;
+    }
 
     /** @brief Holds the values of the two parameters after one update. */
     struct Updated
@@ -515,6 +550,99 @@ TEST_P(Small_OptimizerGroups, ARateSetLaterIsScaledByTheGroup)
 
     EXPECT_EQ(after.weight, each(K_START * (1.0 - 0.25 * K_DECAY)));
     EXPECT_EQ(after.bias, each(K_START * (1.0 - (0.25 * 0.5) * K_DECAY)));
+}
+
+/** @brief Tests that a warming group steps from its initial rate towards its own. */
+TEST_P(Small_OptimizerGroups, AWarmupStartsItsSlotsAtTheirInitialRate)
+{
+    Optim::ParameterGroup warming;
+    warming.warmup_steps = 4;
+    warming.warmup_initial_lr = 0.25;
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::Optimizer> optimizer,
+                            make_grouped(warming));
+
+    const Updated after = updated_by_one_step(*optimizer);
+
+    // The first of four updates has come a quarter of the way from 0.25 to K_RATE.
+    EXPECT_EQ(after.weight, each(K_DECAYED));
+    EXPECT_EQ(after.bias, each(K_START * (1.0 - 0.3125 * K_DECAY)));
+}
+
+/** @brief Tests that a group's decay scale multiplies the decay of its slots. */
+TEST_P(Small_OptimizerGroups, ADecayScaleMultipliesTheDecayOfItsSlots)
+{
+    Optim::ParameterGroup doubled;
+    doubled.decay_scale = 2.0;
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::Optimizer> optimizer,
+                            make_grouped(doubled));
+
+    const Updated after = updated_by_one_step(*optimizer);
+
+    EXPECT_EQ(after.weight, each(K_DECAYED));
+    EXPECT_EQ(after.bias, each(K_START * (1.0 - K_RATE * K_DECAY * 2.0)));
+}
+
+/** @brief Tests that a warming momentum starts at its own value and ramps to the optimizer's. */
+TEST_F(Small_ParameterDecay, AMomentumWarmupRampsTheMomentumOfSgd)
+{
+    Optim::SGDOptions options = sgd_options(Optim::UpdateKernel::Fused);
+    options.weight_decay = 0.0;
+    options.momentum = 0.5;
+    Optim::ParameterGroup warming;
+    warming.warmup_steps = 4;
+    warming.warmup_initial_lr = K_RATE;
+    warming.warmup_momentum = 0.0;
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::SGD> optimizer,
+                            Optim::SGD::make(backend, make_slots(), options, {warming}));
+    SushiBLAS::Tensor gradient = optimizer->parameters()[0].gradient;
+    SaTest::write_tensor(gradient, each(1.0));
+
+    ASSERT_TRUE(optimizer->step().is_ok());
+    ASSERT_TRUE(optimizer->step().is_ok());
+
+    // The first step takes the gradient as it is; the second has momentum 0.25 of 0.5.
+    const SushiBLAS::Tensor weight = optimizer->parameters()[0].parameter;
+    EXPECT_EQ(SaTest::read_tensor(weight), each(K_START - K_RATE * (1.0 + 1.25)));
+}
+
+/**
+ * @brief Tests that the rate, momentum and decay of every update, during a warmup of 4 updates
+ *        and after it, move the weight as a host table of the three says.
+ */
+TEST_F(Small_ParameterDecay, TheRateMomentumAndDecayOfEveryUpdateFollowTheHostTable)
+{
+    Optim::SGDOptions options = sgd_options(Optim::UpdateKernel::Fused);
+    options.momentum = 0.5;
+    Optim::ParameterGroup warming;
+    warming.warmup_steps = 4;
+    warming.warmup_initial_lr = 0.25;
+    warming.warmup_momentum = 0.0;
+    warming.decay_scale = 0.5;
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::SGD> optimizer,
+                            Optim::SGD::make(backend, make_slots(), options, {warming}));
+    SushiBLAS::Tensor gradient = optimizer->parameters()[0].gradient;
+    SaTest::write_tensor(gradient, each(1.0));
+
+    for (std::size_t step = 0; step < K_UPDATE_TABLE.size(); ++step)
+        ASSERT_TRUE(optimizer->step().is_ok()) << "step " << step;
+
+    const double expected = weight_behind(K_UPDATE_TABLE, K_DECAY * 0.5);
+    const std::vector<double> weight =
+        SaTest::read_tensor(optimizer->parameters()[0].parameter);
+    EXPECT_NEAR(weight[0], expected, 1e-5);
+}
+
+/** @brief Tests that an optimizer with no momentum refuses a warmup of it. */
+TEST_F(Small_ParameterDecay, AMomentumWarmupOfSgdWithoutMomentumIsRefused)
+{
+    std::vector<Optim::ParameterGroup> groups(1);
+    groups[0].warmup_momentum = 0.8;
+
+    SA_EXPECT_FAILURE(
+        Optim::make_optimizer(backend, Optim::K_SGD_TYPE, make_slots(),
+                              SushiAI::Test::require_value(Config::parse_json("{}", "<test>")),
+                              "optimizer", std::move(groups)),
+        StatusCode::InvalidDescription, "'sgd'", "no momentum");
 }
 
 /** @brief Tests that a group the check refuses refuses the optimizer. */

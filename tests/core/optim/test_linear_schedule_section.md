@@ -36,7 +36,7 @@ A schedule with the base rate 0.0006 and the final rate 0.00006 goes through
 ## TheReaderRefusesAndNamesTheKey
 
 The reader fails with `InvalidDescription` for the type `cosine` ("schedule 'type'",
-"'cosine'", "the linear schedule states 'linear'"), the key `steps` ("schedule states the key
+"'cosine'", "the linear schedule states 'linear'"), the key `steps` ("schedule does not accept
 'steps'", "'total_iterations'"), a `total_iterations` of 1.5 ("schedule 'total_iterations'",
 "whole number"), a final rate above the base rate ("schedule: ", "above the base rate") and an
 array in place of the section ("schedule must be an object").

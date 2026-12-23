@@ -127,6 +127,12 @@ namespace SushiAI
                     return options_.kernel == UpdateKernel::Fused;
                 }
 
+                /** @brief Returns true: beta1 is the momentum a warmup ramps. */
+                [[nodiscard]] bool takes_momentum_warmup() const noexcept override
+                {
+                    return true;
+                }
+
                 /** @brief Returns @ref K_ADAMW_TYPE. */
                 [[nodiscard]] std::string_view type_name() const noexcept override
                 {

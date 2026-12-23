@@ -76,6 +76,33 @@ With `decays` false on group 1 and `decay_all` on the optimizer, one step leaves
 With an `lr_scale` of 0.5 on group 1 and `set_learning_rate(0.25)` before the step, the weight is
 1.75 and the bias 1.875, which is 2 * (1 - 0.125 * 0.5).
 
+## AWarmupStartsItsSlotsAtTheirInitialRate
+
+A group warming over 4 updates from 0.25 steps its first update at
+`0.25 + (0.5 - 0.25) / 4 = 0.3125`, exact in float32, so its slot keeps `2 (1 - 0.3125 * 0.5)`.
+The group beside it, which changes nothing, steps at 0.5.
+
+## ADecayScaleMultipliesTheDecayOfItsSlots
+
+A `decay_scale` of 2 decays the slot by `0.5 * 2`, so it keeps `2 (1 - 0.5)`.
+
+## TheRateMomentumAndDecayOfEveryUpdateFollowTheHostTable
+
+SGD with a group that warms over 4 updates, its rate from 0.25 to 0.5 and its momentum from 0 to
+0.5, and a decay scale of 0.5, takes 6 updates of a gradient of ones. The weight equals the one a
+host loop reaches from the table of rates and momenta, within 1e-5.
+
+## AMomentumWarmupRampsTheMomentumOfSgd
+
+SGD with momentum 0.5 over a warmup of 4 updates from momentum 0, the rate held at 0.5, and a
+gradient of ones. The first step takes the gradient into the buffer; the second has a momentum of
+`0.5 * 2 / 4 = 0.25`, so the buffer is 1.25 and the weight moves by `0.5 * (1 + 1.25)` in all.
+
+## AMomentumWarmupOfSgdWithoutMomentumIsRefused
+
+`make_optimizer` with a `warmup_momentum` and SGD's default momentum of 0 returns
+`InvalidDescription` naming `'sgd'`: there is no momentum to ramp.
+
 ## ARefusedGroupRefusesTheOptimizer
 
 A group 1 with an `lr_scale` of -1 makes the factory of the row return `InvalidDescription` naming

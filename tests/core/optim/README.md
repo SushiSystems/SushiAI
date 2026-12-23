@@ -114,7 +114,7 @@ and a final rate of 0.
 ### TheReaderRefusesAndNamesTheKey
 
 The reader fails with `InvalidDescription` for the type `step` ("schedule 'type'", "'step'",
-"the cosine schedule states 'cosine'"), the key `steps` ("schedule states the key 'steps'",
+"the cosine schedule states 'cosine'"), the key `steps` ("schedule does not accept 'steps'",
 "'total_iterations'"), a `total_iterations` of 1.5 ("schedule 'total_iterations'", "whole
 number"), a final rate above the base rate ("schedule: ", "above the base rate") and an array
 in place of the section ("schedule must be an object").
@@ -151,8 +151,8 @@ the number 7 in place of the section with "schedule must be an object".
 
 ### AKeyOfAnotherTypeIsRefused
 
-`steps` in a cosine section fails with "states the key 'steps'", and `final_rate` in a step
-section with "states the key 'final_rate'".
+`steps` in a cosine section fails with "does not accept 'steps'", and `final_rate` in a step
+section with "does not accept 'final_rate'".
 
 ### TheRateIsThatOfTheCurveRead
 

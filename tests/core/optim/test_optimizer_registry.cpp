@@ -45,11 +45,14 @@
 #include <SushiAI/optim/adopt.hpp>
 #include <SushiAI/optim/gradient_transform.hpp>
 #include <SushiAI/optim/gradient_transform_chain.hpp>
+#include <SushiAI/optim/lamb.hpp>
 #include <SushiAI/optim/lion.hpp>
 #include <SushiAI/optim/muon.hpp>
 #include <SushiAI/optim/musgd.hpp>
 #include <SushiAI/optim/optimizer.hpp>
 #include <SushiAI/optim/optimizer_registry.hpp>
+#include <SushiAI/optim/schedule_free_adamw.hpp>
+#include <SushiAI/optim/schedule_free_sgd.hpp>
 #include <SushiAI/optim/sgd.hpp>
 
 using namespace SushiAI;
@@ -216,6 +219,72 @@ TEST_F(Small_OptimizerRegistryKeys, AnAdoptRefusesAnUnknownKey)
                       StatusCode::InvalidDescription, "momentum");
 }
 
+/** @brief Tests that the keys of a "lamb" optimizer reach its options. */
+TEST_F(Small_OptimizerRegistryKeys, TheKeysOfALambReachItsOptions)
+{
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<Optim::Optimizer> optimizer,
+        Optim::make_lamb(backend, make_slots(),
+                         attributes_from(R"({"beta1": 0.5, "beta2": 0.25, "eps": 0.0625,
+                                             "weight_decay": 0.125, "weight_norm_floor": 0.5,
+                                             "weight_norm_ceiling": 8.0, "decay_all": true})"),
+                         "optimizer"));
+
+    const Optim::Lamb* const lamb = dynamic_cast<const Optim::Lamb*>(optimizer.get());
+    ASSERT_NE(lamb, nullptr);
+    EXPECT_EQ(lamb->options().beta1, 0.5);
+    EXPECT_EQ(lamb->options().beta2, 0.25);
+    EXPECT_EQ(lamb->options().eps, 0.0625);
+    EXPECT_EQ(lamb->options().weight_decay, 0.125);
+    EXPECT_EQ(lamb->options().weight_norm_floor, 0.5);
+    EXPECT_EQ(lamb->options().weight_norm_ceiling, 8.0);
+    EXPECT_TRUE(lamb->options().decay_all);
+}
+
+/** @brief Tests that a "lamb" optimizer refuses a key it does not know. */
+TEST_F(Small_OptimizerRegistryKeys, ALambRefusesAnUnknownKey)
+{
+    SA_EXPECT_FAILURE(Optim::make_lamb(backend, make_slots(),
+                                       attributes_from(R"({"momentum": 0.9})"), "optimizer"),
+                      StatusCode::InvalidDescription, "momentum");
+}
+
+/** @brief Tests that the keys of the schedule-free optimizers reach their options. */
+TEST_F(Small_OptimizerRegistryKeys, TheKeysOfTheScheduleFreeOptimizersReachTheirOptions)
+{
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<Optim::Optimizer> adamw,
+        Optim::make_schedule_free_adamw(
+            backend, make_slots(),
+            attributes_from(R"({"beta1": 0.5, "beta2": 0.25, "eps": 0.0625,
+                                "weight_decay": 0.125, "decay_all": true})"),
+            "optimizer"));
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<Optim::Optimizer> sgd,
+        Optim::make_schedule_free_sgd(
+            backend, make_slots(), attributes_from(R"({"momentum": 0.5})"), "optimizer"));
+
+    const auto* const averaged = dynamic_cast<const Optim::ScheduleFreeAdamW*>(adamw.get());
+    const auto* const plain = dynamic_cast<const Optim::ScheduleFreeSGD*>(sgd.get());
+    ASSERT_NE(averaged, nullptr);
+    ASSERT_NE(plain, nullptr);
+    EXPECT_EQ(averaged->options().beta1, 0.5);
+    EXPECT_EQ(averaged->options().beta2, 0.25);
+    EXPECT_EQ(averaged->options().eps, 0.0625);
+    EXPECT_EQ(averaged->options().weight_decay, 0.125);
+    EXPECT_TRUE(averaged->options().decay_all);
+    EXPECT_EQ(plain->options().momentum, 0.5);
+}
+
+/** @brief Tests that a "schedule_free_adamw" optimizer refuses a key it does not know. */
+TEST_F(Small_OptimizerRegistryKeys, AScheduleFreeAdamWRefusesAnUnknownKey)
+{
+    SA_EXPECT_FAILURE(
+        Optim::make_schedule_free_adamw(backend, make_slots(),
+                                        attributes_from(R"({"momentum": 0.9})"), "optimizer"),
+        StatusCode::InvalidDescription, "momentum");
+}
+
 /** @brief Tests that the keys of a "lion" optimizer reach its options. */
 TEST_F(Small_OptimizerRegistryKeys, TheKeysOfALionReachItsOptions)
 {
@@ -339,5 +408,5 @@ TEST_F(Small_OptimizerRegistryKeys, AMuonRefusesNoRound)
 {
     SA_EXPECT_FAILURE(Optim::make_muon(backend, make_slots(),
                                        attributes_from(R"({"ns_steps": 0})"), "optimizer"),
-                      StatusCode::InvalidDescription, "optimizer 'ns_steps'", "at least 1");
+                      StatusCode::InvalidDescription, "optimizer 'ns_steps'", "must be positive");
 }

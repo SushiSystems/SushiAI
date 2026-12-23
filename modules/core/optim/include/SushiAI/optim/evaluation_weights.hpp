@@ -56,6 +56,9 @@ namespace SushiAI
                 [[nodiscard]] virtual Status enter_evaluation(
                     ExecutionBackend& backend) noexcept = 0;
 
+                /** @brief Returns whether the tensors hold the evaluation weights at present. */
+                [[nodiscard]] virtual bool is_exchanged() const noexcept = 0;
+
                 /**
                  * @brief Writes the trained weights back into the tensors.
                  * @return InvalidDescription when nothing was entered, or a run's failure.
@@ -66,7 +69,8 @@ namespace SushiAI
 
         /**
          * @brief Runs @p work while the tensors of a model hold its evaluation weights.
-         * @param weights Null runs @p work over the trained weights.
+         * @param weights Null runs @p work over the trained weights; weights the tensors
+         *        already hold run @p work alone, so a call nests inside another.
          * @tparam Work Callable as Status().
          * @return The failure of the entry; else the failure of @p work, which does not keep
          *         the trained weights from being written back; else the failure of the exit.
@@ -75,7 +79,7 @@ namespace SushiAI
         [[nodiscard]] Status with_evaluation_weights(EvaluationWeights* weights,
                                                      ExecutionBackend& backend, Work&& work)
         {
-            if (weights == nullptr)
+            if (weights == nullptr || weights->is_exchanged())
                 return std::forward<Work>(work)();
 
             SA_TRY(weights->enter_evaluation(backend));

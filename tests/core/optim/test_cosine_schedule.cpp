@@ -202,7 +202,7 @@ TEST(Small_CosineSchedule, TheReaderRefusesAndNamesTheKey)
                       StatusCode::InvalidDescription, "schedule 'type'", "'step'",
                       "the cosine schedule states 'cosine'");
     SA_EXPECT_FAILURE(read_cosine_schedule_section(section_from(R"({"steps": [1]})")),
-                      StatusCode::InvalidDescription, "schedule states the key 'steps'",
+                      StatusCode::InvalidDescription, "schedule does not accept 'steps'",
                       "'total_iterations'");
     SA_EXPECT_FAILURE(
         read_cosine_schedule_section(section_from(R"({"total_iterations": 1.5})")),

@@ -62,6 +62,24 @@ true returns an `Adopt` whose options hold those five values.
 
 `make_adopt` with the key `momentum` fails with `InvalidDescription` and "momentum".
 
+## TheKeysOfALambReachItsOptions
+
+`make_lamb` with `beta1`, `beta2`, `eps`, `weight_decay`, `weight_norm_floor`,
+`weight_norm_ceiling` and `decay_all` returns a `Lamb` whose options hold those values.
+
+## ALambRefusesAnUnknownKey
+
+`make_lamb` with the key `momentum` fails with `InvalidDescription` and "momentum".
+
+## TheKeysOfTheScheduleFreeOptimizersReachTheirOptions
+
+`make_schedule_free_adamw` with its five keys and `make_schedule_free_sgd` with `momentum` return
+optimizers whose options hold those values.
+
+## AScheduleFreeAdamWRefusesAnUnknownKey
+
+`make_schedule_free_adamw` with the key `momentum` fails with `InvalidDescription` and "momentum".
+
 ## TheKeysOfALionReachItsOptions
 
 `make_lion` with `beta1` 0.5, `beta2` 0.25, `weight_decay` 0.125 and `decay_all` true returns a
@@ -107,5 +125,5 @@ Muon scale 'unit'" and both rows, "'aspect'" and "'rms'".
 
 ## AMuonRefusesNoRound
 
-`make_muon` with `ns_steps` 0 fails with `InvalidDescription`, "optimizer 'ns_steps'" and "at
-least 1".
+`make_muon` with `ns_steps` 0 fails with `InvalidDescription`, "optimizer 'ns_steps'" and
+"must be positive".

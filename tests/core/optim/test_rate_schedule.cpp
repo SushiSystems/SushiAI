@@ -125,10 +125,10 @@ TEST(Small_RateSchedule, AKeyOfAnotherTypeIsRefused)
 {
     SA_EXPECT_FAILURE(
         read_rate_schedule_section(section_from(R"({"type": "cosine", "steps": [1]})")),
-        StatusCode::InvalidDescription, "states the key 'steps'");
+        StatusCode::InvalidDescription, "does not accept 'steps'");
     SA_EXPECT_FAILURE(
         read_rate_schedule_section(section_from(R"({"type": "step", "final_rate": 0.1})")),
-        StatusCode::InvalidDescription, "states the key 'final_rate'");
+        StatusCode::InvalidDescription, "does not accept 'final_rate'");
 }
 
 /** @brief Tests that the rate and the base rate of a schedule are those of its curve. */

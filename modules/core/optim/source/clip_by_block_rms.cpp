@@ -41,7 +41,6 @@
 #include <SushiRuntime/core/span.hpp>
 
 #include <SushiAI/device_kernels/optim_kernels.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/ops/ops.hpp>
 #include <SushiAI/optim/clip_by_value.hpp>
@@ -141,7 +140,7 @@ namespace SushiAI
             SushiBLAS::Engine& engine, SushiRuntime::span<const ParameterSlot> slots,
             const Config::Value& attributes, std::string_view context) noexcept
         {
-            SA_TRY(attributes.reject_unknown_keys(context, as_span(K_KEYS)));
+            SA_TRY(attributes.reject_unknown_keys(context, K_KEYS));
             SA_TRY_ASSIGN(const double threshold,
                           read_stated_real(attributes, K_THRESHOLD_KEY, context));
 

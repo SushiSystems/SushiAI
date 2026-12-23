@@ -80,12 +80,14 @@ namespace
         return slots;
     }
 
-    /** @brief Returns an accumulator over @p slots. */
+    /** @brief Returns an accumulator over @p slots with the release @p reduction states. */
     std::unique_ptr<Optim::GradientAccumulator> make_accumulator(
-        ExecutionBackend& backend, const std::vector<Optim::ParameterSlot>& slots)
+        ExecutionBackend& backend, const std::vector<Optim::ParameterSlot>& slots,
+        Optim::GradientReduction reduction = Optim::GradientReduction::Mean)
     {
         return SaTest::require_value(Optim::GradientAccumulator::make(
-            backend, SushiRuntime::span<const Optim::ParameterSlot>(slots.data(), slots.size())));
+            backend, SushiRuntime::span<const Optim::ParameterSlot>(slots.data(), slots.size()),
+            reduction));
     }
 
     /** @brief Holds an accumulator and the two steps that record its sums and its release. */
@@ -105,11 +107,12 @@ namespace
         protected:
             /** @brief Returns the two steps of an accumulator over @p gradients. */
             std::unique_ptr<AccumulatorSteps> compile(
-                const std::vector<std::vector<double>>& gradients)
+                const std::vector<std::vector<double>>& gradients,
+                Optim::GradientReduction reduction = Optim::GradientReduction::Mean)
             {
                 auto steps = std::make_unique<AccumulatorSteps>();
                 steps->slots = make_slots(backend(), gradients);
-                steps->accumulator = make_accumulator(backend(), steps->slots);
+                steps->accumulator = make_accumulator(backend(), steps->slots, reduction);
                 steps->pool = std::make_unique<Graph::TensorPool>(*engine);
                 steps->sum = SaTest::require_value(Graph::CompiledStep::compile(
                     backend(), steps->empty, *steps->pool, &steps->accumulator->summing()));
@@ -145,6 +148,21 @@ TEST_F(Medium_GradientAccumulator, TwoReplaysReleaseTheirMean)
     SA_EXPECT_OK(steps->release->run());
 
     EXPECT_THAT(SaTest::read_tensor(gradient), ::testing::ElementsAre(3.0, 2.0, 0.0));
+}
+
+/** @brief Tests that a sum reduction releases the gradients of the replays added up. */
+TEST_F(Medium_GradientAccumulator, ASumReductionReleasesTheGradientsAddedUp)
+{
+    const std::unique_ptr<AccumulatorSteps> steps =
+        compile({{2.0, 4.0, 6.0}}, Optim::GradientReduction::Sum);
+    const SushiBLAS::Tensor gradient = steps->slots.front().gradient;
+
+    SA_EXPECT_OK(steps->sum->run());
+    SaTest::write_tensor(gradient, std::vector<double>{4.0, 0.0, -6.0});
+    SA_EXPECT_OK(steps->sum->run());
+    SA_EXPECT_OK(steps->release->run());
+
+    EXPECT_THAT(SaTest::read_tensor(gradient), ::testing::ElementsAre(6.0, 4.0, 0.0));
 }
 
 /** @brief Tests that one replay releases its own gradient unchanged. */

@@ -33,7 +33,6 @@
 #include <utility>
 #include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/engine/engine.hpp>
-#include <SushiBLAS/random/random.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/device_kernels/optim_kernels.hpp>
 #include <SushiAI/execution/execution.hpp>
@@ -41,6 +40,8 @@
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/ops/ops.hpp>
 #include <SushiAI/seam/seam.hpp>
+
+#include "record_initial_values.hpp"
 
 namespace SushiAI
 {
@@ -79,7 +80,8 @@ namespace SushiAI
         } // namespace
 
         Result<std::unique_ptr<GradientAccumulator>> GradientAccumulator::make(
-            ExecutionBackend& backend, SushiRuntime::span<const ParameterSlot> slots) noexcept
+            ExecutionBackend& backend, SushiRuntime::span<const ParameterSlot> slots,
+            GradientReduction reduction) noexcept
         {
             SA_FAIL_IF(slots.empty(), StatusCode::InvalidDescription,
                        "A gradient accumulator needs at least one parameter to sum the "
@@ -90,41 +92,49 @@ namespace SushiAI
             std::vector<SushiBLAS::Tensor> gradients;
             std::vector<SushiBLAS::Tensor> sums;
             SA_TRY(allocate_sums(engine, slots, gradients, sums));
-            SA_TRY_ASSIGN(StepScalars reciprocal, StepScalars::make(engine, 1));
+            SA_TRY_ASSIGN(StepScalars factor, StepScalars::make(engine, 1));
 
             // A sum starts at zero, so the first replay after a release writes its gradient.
-            SA_TRY(Detail::record_and_run(backend, [&](SushiBLAS::TaskRecorder& recorder)
+            SA_TRY(record_initial_values(backend, [&](auto& fill, SushiBLAS::TaskRecorder&)
             {
-                SushiBLAS::RandomOps random(recorder, engine.rng());
                 for (SushiBLAS::Tensor& sum : sums)
-                    random.constant(sum, 0.0);
-                return Status();
+                    fill(sum, 0.0);
             }));
 
             return Detail::guard_value(Detail::SeamPhase::Allocate, [&]()
             {
                 return std::unique_ptr<GradientAccumulator>(new GradientAccumulator(
-                    std::move(gradients), std::move(sums), std::move(reciprocal)));
+                    std::move(gradients), std::move(sums), std::move(factor), reduction));
             });
         }
 
         GradientAccumulator::GradientAccumulator(std::vector<SushiBLAS::Tensor> gradients,
                                                  std::vector<SushiBLAS::Tensor> sums,
-                                                 StepScalars reciprocal) noexcept
+                                                 StepScalars factor,
+                                                 GradientReduction reduction) noexcept
             : gradients_(std::move(gradients)), sums_(std::move(sums)),
-              reciprocal_(std::move(reciprocal)), summing_(*this), releasing_(*this)
+              factor_(std::move(factor)), reduction_(reduction), summing_(*this),
+              releasing_(*this)
         {
 
+        }
+
+        Result<std::unique_ptr<Graph::StepRecorder>> GradientAccumulator::make_summing() noexcept
+        {
+            return Detail::guard_value(Detail::SeamPhase::Allocate, [this]()
+            {
+                return std::unique_ptr<Graph::StepRecorder>(new Summing(*this));
+            });
         }
 
         Result<std::size_t> GradientAccumulator::Summing::record_into_step(
             const Graph::StepRecording& recording)
         {
             GradientAccumulator& owner = *owner_;
-            SA_FATAL_IF(owner.is_summing_recorded_,
-                        "The sums of this gradient accumulator are already recorded into a "
-                        "step; a second step would count each replay twice");
-            owner.is_summing_recorded_ = true;
+            SA_FATAL_IF(recorded_,
+                        "This summing recorder is already recorded into a step; a second step "
+                        "needs a recorder of make_summing()");
+            recorded_ = true;
 
             return Detail::guard_value(Detail::SeamPhase::Record, [&]()
             {
@@ -154,11 +164,11 @@ namespace SushiAI
             return Detail::guard_value(Detail::SeamPhase::Record, [&]()
             {
                 // The kernel reads the factor at execution, so a replay sees the last write.
-                const float* const reciprocal = owner.reciprocal_.device_pointer();
+                const float* const factor = owner.factor_.device_pointer();
                 SushiBLAS::TaskRecorder& recorder = recording.tasks();
                 for (std::size_t i = 0; i < owner.gradients_.size(); ++i)
                     DeviceKernels::record_release_mean(recorder, owner.gradients_[i],
-                                                       owner.sums_[i], reciprocal,
+                                                       owner.sums_[i], factor,
                                                        K_RELEASE_TASK, Ops::K_STEP_RELEASE.id);
                 return owner.gradients_.size();
             });
@@ -167,11 +177,13 @@ namespace SushiAI
         void GradientAccumulator::Releasing::before_replay()
         {
             SA_FATAL_IF(owner_->pending_ == 0,
-                        "A gradient accumulator releases the mean of the replays it has "
-                        "summed, and none has run since the last release");
+                        "A gradient accumulator releases the replays it has summed, and none "
+                        "has run since the last release");
 
-            const float reciprocal = 1.0f / static_cast<float>(owner_->pending_);
-            owner_->reciprocal_.write(SushiRuntime::span<const float>(&reciprocal, 1));
+            const float factor = owner_->reduction_ == GradientReduction::Sum
+                                     ? 1.0f
+                                     : 1.0f / static_cast<float>(owner_->pending_);
+            owner_->factor_.write(SushiRuntime::span<const float>(&factor, 1));
         }
 
         void GradientAccumulator::Releasing::after_replay()

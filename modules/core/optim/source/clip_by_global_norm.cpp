@@ -38,7 +38,6 @@
 #include <SushiLog/text/text_format.hpp>
 
 #include <SushiAI/dtype/dtype.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/seam/seam.hpp>
 
@@ -117,7 +116,7 @@ namespace SushiAI
             SushiBLAS::Engine& engine, SushiRuntime::span<const ParameterSlot> slots,
             const Config::Value& attributes, std::string_view context) noexcept
         {
-            SA_TRY(attributes.reject_unknown_keys(context, as_span(K_KEYS)));
+            SA_TRY(attributes.reject_unknown_keys(context, K_KEYS));
             SA_TRY_ASSIGN(const double max_norm,
                           read_stated_real(attributes, K_MAX_NORM_KEY, context));
 

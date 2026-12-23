@@ -18,6 +18,10 @@ work of a case.
 
 The call succeeds and the trace is "enter;work;leave;".
 
+## NestedWorkEntersOnce
+
+Work run inside another entry of the same weights runs between one entry and one exit.
+
 ## NoWeightsRunTheWorkAlone
 
 A null pointer in place of the weights succeeds with the trace "work;".

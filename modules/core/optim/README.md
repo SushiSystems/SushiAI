@@ -5,9 +5,11 @@
 The optimizers and the state they keep across a training step. `Optimizer` is the abstract base.
 It holds the `ParameterSlot`s of a model and is a `Graph::StepRecorder`, so it records its
 update into a step. Its implementations are `SGD`, with momentum, `AdamW`, with decoupled weight
-decay, `Adopt`, which divides a gradient by the second moment before it, `Lion`, which steps by
+decay, `Adopt`, which divides a gradient by the second moment before it, `Lamb`, which scales
+AdamW's direction to the norm of each weight, `Lion`, which steps by
 the sign of an interpolated momentum, `Muon`, which steps a matrix along its orthogonalised
-momentum, `MuSGD`, which adds that direction to SGD on every matrix, and `CompositeOptimizer`,
+momentum, `MuSGD`, which adds that direction to SGD on every matrix, `ScheduleFreeAdamW` and
+`ScheduleFreeSGD`, which average their iterates, and `CompositeOptimizer`,
 which gives each slot to one of several optimizers and records them as one update.
 `AgreementMask` keeps the mask of AdamW's cautious step. `MuonDirection` records the
 orthogonalised direction for one parameter, `NewtonSchulz` the iteration that orthogonalises it,
@@ -23,7 +25,7 @@ optimizer records, and `ZeroNonFinite`, `ClipByValue`, `ClipByBlockRMS`,
 `AdaptiveGradientClip`, `GradientCentralization` and `ClipByGlobalNorm` its six transforms;
 `K_GRADIENT_TRANSFORM_REGISTRY` maps the type a training file names to the reader of one.
 `GradientAccumulator` sums the gradients of several
-replays and releases their mean for one update. `WeightEMA` keeps a running average of the
+replays and releases their mean or their sum for one update. `WeightEMA` keeps a running average of the
 tensors a step updates, and `read_ema_section` reads its options from a training file.
 `RunStateKeeper` is the interface of what a run saves, which an `Optimizer` and a `WeightEMA`
 implement. `UpdateGate` is the interface of what skips an update, and `EvaluationWeights` the
@@ -59,6 +61,7 @@ Each header is named by its include path under `include/`.
 | `SushiAI/optim/cosine_schedule.hpp` | `CosineSchedule`, `validate_cosine_schedule` |
 | `SushiAI/optim/cosine_schedule_section.hpp` | `K_COSINE_SCHEDULE_TYPE`, `read_cosine_schedule_section`, `write_cosine_schedule_section`, `make_rate_schedule`, `make_cosine_schedule` |
 | `SushiAI/optim/gradient_accumulator.hpp` | `GradientAccumulator` |
+| `SushiAI/optim/gradient_reduction.hpp` | `GradientReduction` |
 | `SushiAI/optim/gradient_centralization.hpp` | `K_GRADIENT_CENTRALIZATION_TYPE`, `GradientCentralization`, `make_gradient_centralization` |
 | `SushiAI/optim/gradient_clip.hpp` | `check_clip_norm`, `check_clip_kernel`, `GradientClip` |
 | `SushiAI/optim/gradient_transform.hpp` | `GradientTransform` |
@@ -71,6 +74,11 @@ Each header is named by its include path under `include/`.
 | `SushiAI/optim/weight_ema_section.hpp` | `K_EMA_SECTION`, `read_ema_section` |
 | `SushiAI/optim/inverse_sqrt_schedule.hpp` | `InverseSqrtSchedule`, `validate_inverse_sqrt_schedule` |
 | `SushiAI/optim/inverse_sqrt_schedule_section.hpp` | `K_INVERSE_SQRT_SCHEDULE_TYPE`, `read_inverse_sqrt_schedule_section`, `write_inverse_sqrt_schedule_section`, `make_rate_schedule`, `make_inverse_sqrt_schedule` |
+| `SushiAI/optim/lamb.hpp` | `K_LAMB_TYPE`, `LambOptions`, `check_lamb_options`, `Lamb`, `make_lamb` |
+| `SushiAI/optim/schedule_free_adamw.hpp` | `K_SCHEDULE_FREE_ADAMW_TYPE`, `ScheduleFreeAdamWOptions`, `check_schedule_free_adamw_options`, `ScheduleFreeAdamW`, `make_schedule_free_adamw` |
+| `SushiAI/optim/schedule_free_sgd.hpp` | `K_SCHEDULE_FREE_SGD_TYPE`, `ScheduleFreeSGDOptions`, `check_schedule_free_sgd_options`, `ScheduleFreeSGD`, `make_schedule_free_sgd` |
+| `SushiAI/optim/sharpness_perturbation.hpp` | `SharpnessOptions`, `check_sharpness_options`, `SharpnessPerturbation` |
+| `SushiAI/optim/sharpness_section.hpp` | `K_SHARPNESS_SECTION`, `read_sharpness_section` |
 | `SushiAI/optim/lion.hpp` | `K_LION_TYPE`, `LionOptions`, `check_lion_options`, `Lion`, `make_lion` |
 | `SushiAI/optim/adopt.hpp` | `K_ADOPT_TYPE`, `AdoptOptions`, `check_adopt_options`, `adopt_clip_bound`, `Adopt`, `make_adopt` |
 | `SushiAI/optim/agreement_mask.hpp` | `K_AGREEMENT_FLOOR`, `K_AGREEMENT_TASKS`, `AgreementOperands`, `AgreementMask` |
@@ -110,7 +118,9 @@ Each header is named by its include path under `include/`.
 `Optimizer::run_state()` lists what an optimizer keeps across updates and its options do not
 state, so that a run can be saved and resumed. `type_name()` is the name a training file gives
 the type: `K_SGD_TYPE`, "sgd", `K_ADAMW_TYPE`, "adamw", `K_ADOPT_TYPE`, "adopt",
-`K_LION_TYPE`, "lion", `K_MUON_TYPE`, "muon", or `K_MUSGD_TYPE`, "musgd". A
+`K_LAMB_TYPE`, "lamb", `K_LION_TYPE`, "lion", `K_MUON_TYPE`, "muon", `K_MUSGD_TYPE`, "musgd",
+`K_SCHEDULE_FREE_ADAMW_TYPE`, "schedule_free_adamw", or `K_SCHEDULE_FREE_SGD_TYPE`,
+"schedule_free_sgd". A
 `CompositeOptimizer` names itself by its parts, as "An optimizer made of parts" says, and lists
 the tensors of every part under the names the part gives them.
 
@@ -119,9 +129,11 @@ the tensors of every part under the names the part gives them.
 | `step_count` | Scalar, a count | Every optimizer |
 | `loss_scale` | Scalar, a real | An optimizer with a loss scaler attached |
 | `loss_scale.good_steps` | Scalar, a count | An optimizer with a loss scaler attached |
+| `schedule_free.weight_sum`, `schedule_free.rate_maximum` | Scalar, a real | A schedule-free optimizer; behind `part<i>.` in a composite |
+| `<parameter>.schedule_free_offset` | Tensor | A schedule-free optimizer |
 | `<parameter>.momentum` | Tensor | `SGD` made with a momentum above 0, `Lion`, `Muon`, `MuSGD` |
 | `<parameter>.muon_momentum` | Tensor | `MuSGD`, for a matrix slot |
-| `<parameter>.first_moment`, `<parameter>.second_moment` | Tensor | `AdamW`, `Adopt` |
+| `<parameter>.first_moment`, `<parameter>.second_moment` | Tensor | `AdamW`, `Adopt`, `Lamb`; `ScheduleFreeAdamW` keeps the second alone |
 
 `<parameter>` is `ParameterSlot::name`, and the tensors come in slot order. A listed tensor
 shares the optimizer's storage, so writing its elements restores it. The scratch tensors of
@@ -329,10 +341,63 @@ Neither section is the default of the other, so no file trains at a rate it does
 
 `ParameterSlot::decays` says whether weight decay applies to a parameter. A slot built by hand
 decays; `Train::bind_parameters` sets the flag from the parameter's role. Both kernels of `SGD`
-and of `AdamW`, the kernels of `Lion` and `Adopt` and the SGD half of `MuSGD` skip the decay of
+and of `AdamW`, the kernels of `Lamb`, `Lion` and `Adopt` and the SGD half of `MuSGD` skip the decay of
 a slot that does not take it. The option `decay_all`, false by
 default, decays every slot; a training file states it as `optimizer.decay_all`.
 `tests/core/optim/test_optimizer.cpp` covers both optimizers, both kernels and the key.
+
+## LAMB
+
+`Lamb` keeps AdamW's two moments per slot. A step writes the direction
+`u = mhat / (sqrt(vhat) + eps) + wd theta`, takes the Euclidean norm of the weights and of `u`,
+and moves `theta <- theta - lr r u`, where the trust ratio `r` is
+`clamp(||theta||, weight_norm_floor, weight_norm_ceiling) / ||u||`, or 1 when either norm is 0.
+A slot that takes no decay keeps `u` without the decay term and a ratio of 1. A slot with a ratio
+records five tasks (`Ops::K_LAMB_DIRECTION`, two `nrm2` reductions, `Ops::K_LAMB_RATIO`,
+`Ops::K_LAMB_APPLY`) and one without records two, so a loss scaler's overflow flag holds both the
+moments and the parameter.
+
+`LambOptions` defaults to a rate of 1e-3, `beta1` 0.9, `beta2` 0.999, `eps` 1e-6, no decay and no
+ceiling, and `check_lamb_options` refuses a coefficient outside [0, 1), an `eps` of 0 or less and a
+ceiling under the floor. A training file names it `"type": "lamb"` with the keys `learning_rate`,
+`beta1`, `beta2`, `eps`, `weight_decay`, `weight_norm_floor`, `weight_norm_ceiling`, `decay_all`,
+`gradient_transforms` and `clip_norm`. `tests/core/optim/test_lamb.cpp` compares it with a
+reference in double precision.
+
+## Schedule-Free AdamW and SGD
+
+A schedule-free optimizer (Defazio et al., 2024) trains the iterate y and averages the iterate z
+of the plain step into x, so a run needs no decaying rate. Both optimizers keep y in the
+parameters and `d = z - y` beside them. A step computes the direction `u`, AdamW's
+`g / (sqrt(v / (1 - beta2^t)) + eps)` or SGD's `g`, plus `wd y` on a slot that decays, and then
+`y <- y + c d - lr (1 - beta (1 - c)) u` and `d <- (1 - c) (d - lr beta u)` in one fused kernel
+(`Ops::K_SCHEDULE_FREE_ADAMW_UPDATE`, `Ops::K_SCHEDULE_FREE_SGD_UPDATE`). `beta` is `beta1` or
+the momentum. The weight `c` is `r^2 / sum r^2`, r the largest rate set so far, as the reference
+implementation has it; the optimizer's rate is used, so a group's `lr_scale` leaves `c` as it is.
+
+`x = y - d (1 - beta) / beta` is what the model is evaluated with: `evaluation_weights()` returns
+it, and entering exchanges it into the parameters through one buffer per slot, made at the first
+entry, so that leaving puts y back bit for bit. A run validates with it and writes it to
+`averaged_weights`. The run checkpoint holds y and `d`, so a run resumes on the same bits. The
+running statistics of a batch normalisation are those of y and are not recomputed for x.
+
+`ScheduleFreeAdamWOptions` defaults to a rate of 0.0025, `beta1` 0.9, `beta2` 0.999, `eps` 1e-8;
+`ScheduleFreeSGDOptions` to a rate of 1 and a momentum of 0.9. The momentum lies in (0, 1) and no
+warmup ramps it. The training file keys are `learning_rate`, `beta1`, `beta2`, `eps` or
+`momentum`, `weight_decay`, `decay_all`, `gradient_transforms` and `clip_norm`.
+`tests/core/optim/test_schedule_free_adamw.cpp` and `test_schedule_free_sgd.cpp` compare them
+with the paper's y and z in double precision.
+
+## SAM's perturbation
+
+`SharpnessPerturbation` records the two halves of sharpness-aware minimisation (Foret et al.,
+2021) into the two passes of `Train::SamStep`. Behind the first backward pass `ascent()` takes the
+norm of each gradient, folds them into `rho / (||g|| + eps)` (`Ops::K_SHARPNESS_SCALE`), keeps
+each weight and adds `scale * g` to it (`Ops::K_SHARPNESS_ASCENT`); with `adaptive` (Kwon et al.,
+2021) the direction is `|theta| g` (`Ops::K_SHARPNESS_WEIGHT`) and each element moves by
+`scale * theta^2 g`. A non-finite norm moves nothing. `restore()` copies the kept weights back
+ahead of the second pass's update, bit for bit. The training file's
+`"sam": {"rho": 0.05, "adaptive": false}` is read by `read_sharpness_section`; `rho` must be above 0.
 
 ## Lion
 
@@ -498,12 +563,19 @@ one holds a single group that changes nothing, so `Optimizer::groups()` is never
 | Field | Default | Effect on the slots of the group |
 | --- | --- | --- |
 | `lr_scale` | 1 | The step size is `learning_rate() * lr_scale`; 0 freezes the group |
+| `warmup_from_step`, `warmup_steps` | 0, 0 | With `warmup_steps` above 0, the step size is `warmup_initial_lr` before update `warmup_from_step` and moves linearly to the group's rate over `warmup_steps` updates (`warmup_factor`) |
+| `warmup_initial_lr` | 0 | The absolute step size the warmup starts from |
+| `warmup_momentum` | none | While set, the momentum, `beta1` of AdamW, ADOPT, LAMB and Lion, climbs from it to the optimizer's over the same updates |
 | `override_decay`, `weight_decay` | false, 0 | While `override_decay` is set, `weight_decay` replaces the optimizer's own |
+| `decay_scale` | 1 | Multiplies whichever weight decay applies |
 | `decays` | true | False decays no slot of the group, whatever `ParameterSlot::decays` says |
 
 A slot decays when the optimizer's `decay_all` is set, or when both its own `decays` and its
-group's are. `check_parameter_group` refuses a scale or a decay that is negative or not finite,
-and `check_slot_groups` refuses a slot whose `group_id` names no group; both run in `make` before
+group's are. `check_parameter_group` refuses a negative or non-finite `lr_scale`, `weight_decay`,
+`warmup_initial_lr` or `decay_scale` and a `warmup_momentum` outside [0, 1).
+`Optimizer::takes_momentum_warmup` says whether an optimizer reads a momentum: every one here
+does except the schedule-free ones, SGD only with a positive momentum, and `make_optimizer` refuses a `warmup_momentum` for one
+that does not. `check_slot_groups` refuses a slot whose `group_id` names no group; both run in `make` before
 anything is allocated.
 
 The scalar buffer of an optimizer holds one tuple per group, in group order: nine floats for
@@ -613,9 +685,12 @@ the slot's gradient. The accumulator has two recorders, and each goes into a ste
 | Recorder | Records, per gradient | Around a replay |
 | --- | --- | --- |
 | `summing()` | `sum += gradient`, an `axpy` of `SushiBLAS::BLASOps` | counts the replay in `pending()` afterwards |
-| `releasing()` | `gradient = sum * (1 / pending())`, then `sum = 0`, as `sushiai.optim.step_release` | writes the factor before, sets `pending()` to 0 afterwards |
+| `releasing()` | `gradient = sum * factor`, then `sum = 0`, as `sushiai.optim.step_release` | writes the factor before, sets `pending()` to 0 afterwards |
 
-The release writes the mean over the gradient tensor itself, so an optimizer, a clip and a loss
+`make` takes a `GradientReduction`: `Mean`, the default, makes the factor `1 / pending()`, for a loss
+that averages over its batch, and `Sum` makes it 1, for a loss that grows with its batch, so the
+update reads what one batch of `pending()` times the images would have given. The release writes the
+result over the gradient tensor itself, so an optimizer, a clip and a loss
 scaler recorded behind it read the gradients of their slots as they do in any step. The factor
 lives in a one-element `StepScalars`, which the release kernel reads at every replay: a release
 over three replays and one over four run the same compiled task. A release with nothing summed
@@ -623,7 +698,7 @@ stops the process, and so does a second step that records either recorder. The r
 one task of the two with an identity of its own, `Ops::K_STEP_RELEASE`, declared with
 `Ops::step_op`.
 `Train::MicroBatchStep` places the two recorders;
-`tests/core/optim/test_gradient_accumulator.cpp` covers the sums, the mean and the count.
+`tests/core/optim/test_gradient_accumulator.cpp` covers the sums, both reductions and the count.
 
 ## A running average of the weights
 

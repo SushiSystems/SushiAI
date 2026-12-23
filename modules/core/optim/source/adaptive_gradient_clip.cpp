@@ -40,7 +40,6 @@
 #include <SushiRuntime/core/span.hpp>
 
 #include <SushiAI/device_kernels/optim_kernels.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/optim/clip_by_value.hpp>
 #include <SushiAI/seam/seam.hpp>
@@ -191,13 +190,13 @@ namespace SushiAI
             SushiBLAS::Engine& engine, SushiRuntime::span<const ParameterSlot> slots,
             const Config::Value& attributes, std::string_view context) noexcept
         {
-            SA_TRY(attributes.reject_unknown_keys(context, as_span(K_KEYS)));
+            SA_TRY(attributes.reject_unknown_keys(context, K_KEYS));
 
             AdaptiveGradientClipOptions options;
             SA_TRY_ASSIGN(options.clipping,
                           read_stated_real(attributes, K_CLIPPING_KEY, context));
-            SA_TRY_ASSIGN(options.eps,
-                          read_real_or(attributes, K_EPS_KEY, context, options.eps));
+            const Config::SectionReader reader(attributes, context);
+            SA_TRY(reader.read_optional(K_EPS_KEY, options.eps));
 
             Result<std::unique_ptr<AdaptiveGradientClip>> made =
                 AdaptiveGradientClip::make(engine, slots, options);

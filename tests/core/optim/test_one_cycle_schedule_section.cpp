@@ -157,7 +157,7 @@ TEST(Small_OneCycleScheduleSection, TheReaderRefusesAndNamesTheKey)
                       "the one_cycle schedule states 'one_cycle'");
     SA_EXPECT_FAILURE(
         read_one_cycle_schedule_section(section_from(R"({"warmup_iterations": 3})")),
-        StatusCode::InvalidDescription, "schedule states the key 'warmup_iterations'",
+        StatusCode::InvalidDescription, "schedule does not accept 'warmup_iterations'",
         "'pct_start'");
     SA_EXPECT_FAILURE(
         read_one_cycle_schedule_section(section_from(R"({"total_iterations": 1.5})")),

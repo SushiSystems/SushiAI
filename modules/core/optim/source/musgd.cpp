@@ -34,19 +34,18 @@
 #include <cstdint>
 #include <string>
 #include <utility>
-#include <SushiBLAS/random/random.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/device_kernels/optim_kernels.hpp>
 #include <SushiAI/execution/execution.hpp>
 #include <SushiAI/execution/execution_backend.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/ops/ops.hpp>
 #include <SushiAI/optim/run_state.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/optim/gradient_transform_registry.hpp>
 
 #include "attribute_reader.hpp"
+#include "record_initial_values.hpp"
 
 namespace SushiAI
 {
@@ -132,16 +131,15 @@ namespace SushiAI
                           StepScalars::make(engine,
                                             first_muon_tuple + matrix_count * K_MUON_SCALAR_COUNT));
             // Invariant: every buffer starts at zero, so the first step needs no special case.
-            SA_TRY(Detail::record_and_run(backend, [&](SushiBLAS::TaskRecorder& recorder)
+            SA_TRY(record_initial_values(backend,
+                                         [&](auto& fill, SushiBLAS::TaskRecorder& recorder)
             {
-                SushiBLAS::RandomOps random(recorder, engine.rng());
                 for (State& entry : state)
                 {
-                    random.constant(entry.buffer, 0.0);
+                    fill(entry.buffer, 0.0);
                     if (entry.direction.has_value())
                         entry.direction->record_reset(recorder, engine);
                 }
-                return Status();
             }));
             return Detail::guard_value(Detail::SeamPhase::Allocate, [&]()
             {
@@ -178,11 +176,9 @@ namespace SushiAI
 
         void MuSGD::write_step_scalars()
         {
-            const float momentum = static_cast<float>(options_.momentum);
             const float nesterov = options_.nesterov ? 1.0f : 0.0f;
 
             std::array<float, SGDTuple::K_COUNT> sgd{};
-            sgd[SGDTuple::K_MOMENTUM] = momentum;
             sgd[SGDTuple::K_RETAINED] = 1.0f;
             sgd[SGDTuple::K_FIRST_STEP] = 0.0f;
             sgd[SGDTuple::K_NESTEROV] = nesterov;
@@ -190,6 +186,8 @@ namespace SushiAI
             for (std::size_t group = 0; group < groups().size(); ++group)
             {
                 const double rate = group_learning_rate(group);
+                sgd[SGDTuple::K_MOMENTUM] =
+                    static_cast<float>(group_momentum(group, options_.momentum));
                 sgd[SGDTuple::K_WEIGHT_DECAY] =
                     static_cast<float>(group_weight_decay(group, options_.weight_decay));
                 // The tuple of a matrix slot comes first, the tuple of any other slot second.
@@ -203,13 +201,13 @@ namespace SushiAI
             }
 
             MuonStep step;
-            step.momentum = options_.momentum;
             step.nesterov = options_.nesterov;
             step.inverse_loss_scale = inverse_loss_scale();
             for (std::size_t i = 0; i < state_.size(); ++i)
             {
                 if (!state_[i].direction.has_value())
                     continue;
+                step.momentum = group_momentum(slots()[i].group_id, options_.momentum);
                 step.rate = group_learning_rate(slots()[i].group_id) * options_.muon_weight;
                 state_[i].direction->write_scalars(scalars_, state_[i].muon_offset, step);
             }
@@ -258,24 +256,18 @@ namespace SushiAI
                 K_DECAY_ALL_KEY, K_GRADIENT_TRANSFORMS_KEY, K_CLIP_NORM_KEY,
             };
 
-            SA_TRY(attributes.reject_unknown_keys(context, as_span(keys)));
+            SA_TRY(attributes.reject_unknown_keys(context, keys));
 
             const std::string prefix(context);
             MuSGDOptions options;
-            SA_TRY_ASSIGN(options.learning_rate,
-                          read_real_or(attributes, "learning_rate", prefix, options.learning_rate));
-            SA_TRY_ASSIGN(options.momentum,
-                          read_real_or(attributes, "momentum", prefix, options.momentum));
-            SA_TRY_ASSIGN(options.weight_decay,
-                          read_real_or(attributes, "weight_decay", prefix, options.weight_decay));
-            SA_TRY_ASSIGN(options.nesterov,
-                          read_bool_or(attributes, "nesterov", prefix, options.nesterov));
-            SA_TRY_ASSIGN(options.muon_weight,
-                          read_real_or(attributes, "muon", prefix, options.muon_weight));
-            SA_TRY_ASSIGN(options.sgd_weight,
-                          read_real_or(attributes, "sgd", prefix, options.sgd_weight));
-            SA_TRY_ASSIGN(options.decay_all,
-                          read_bool_or(attributes, K_DECAY_ALL_KEY, prefix, options.decay_all));
+            const Config::SectionReader reader(attributes, prefix);
+            SA_TRY(reader.read_optional("learning_rate", options.learning_rate));
+            SA_TRY(reader.read_optional("momentum", options.momentum));
+            SA_TRY(reader.read_optional("weight_decay", options.weight_decay));
+            SA_TRY(reader.read_optional("nesterov", options.nesterov));
+            SA_TRY(reader.read_optional("muon", options.muon_weight));
+            SA_TRY(reader.read_optional("sgd", options.sgd_weight));
+            SA_TRY(reader.read_optional(K_DECAY_ALL_KEY, options.decay_all));
             SA_TRY(check_learning_rate(prefix, options.learning_rate));
 
             SA_TRY_ASSIGN(std::unique_ptr<MuSGD> made,

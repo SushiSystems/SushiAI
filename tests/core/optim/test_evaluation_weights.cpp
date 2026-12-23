@@ -65,17 +65,25 @@ namespace
             {
             }
 
+            /** @brief Returns whether enter_evaluation() ran and leave_evaluation() did not. */
+            [[nodiscard]] bool is_exchanged() const noexcept override { return exchanged_; }
+
             /** @brief Appends "enter;" and fails when told to. */
             [[nodiscard]] Status enter_evaluation(ExecutionBackend&) noexcept override
             {
                 trace_->append("enter;");
-                return fails_entry_ ? refusal("entry refused") : Status();
+                if (fails_entry_)
+                    return refusal("entry refused");
+
+                exchanged_ = true;
+                return Status();
             }
 
             /** @brief Appends "leave;" and fails when told to. */
             [[nodiscard]] Status leave_evaluation(ExecutionBackend&) noexcept override
             {
                 trace_->append("leave;");
+                exchanged_ = false;
                 return fails_exit_ ? refusal("exit refused") : Status();
             }
 
@@ -86,6 +94,8 @@ namespace
             bool fails_entry_;
             /// @brief Whether leave_evaluation() fails.
             bool fails_exit_;
+            /// @brief Whether the last successful entry has not been left.
+            bool exchanged_ = false;
     };
 
     /** @brief Provides a host backend and the trace the calls append to. */
@@ -115,6 +125,19 @@ TEST_F(Small_EvaluationWeights, TheWorkRunsBetweenTheEntryAndTheExit)
     TracingWeights weights(trace, false, false);
 
     SA_EXPECT_OK(Optim::with_evaluation_weights(&weights, backend, tracing_work(false)));
+
+    EXPECT_EQ(trace, "enter;work;leave;");
+}
+
+/** @brief Tests that work nested inside an entry neither enters nor leaves again. */
+TEST_F(Small_EvaluationWeights, NestedWorkEntersOnce)
+{
+    TracingWeights weights(trace, false, false);
+
+    SA_EXPECT_OK(Optim::with_evaluation_weights(&weights, backend, [&]() -> Status
+    {
+        return Optim::with_evaluation_weights(&weights, backend, tracing_work(false));
+    }));
 
     EXPECT_EQ(trace, "enter;work;leave;");
 }

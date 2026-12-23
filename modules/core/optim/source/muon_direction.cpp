@@ -41,7 +41,6 @@
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/device_kernels/optim_kernels.hpp>
 #include <SushiAI/dtype/dtype.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/ops/ops.hpp>
 #include <SushiAI/seam/seam.hpp>

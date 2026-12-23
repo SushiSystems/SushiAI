@@ -41,12 +41,12 @@
 #include <SushiAI/config/section_reader.hpp>
 #include <SushiAI/execution/execution.hpp>
 #include <SushiAI/execution/execution_backend.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/optim/gradient_transform_registry.hpp>
 #include <SushiAI/optim/run_state.hpp>
 #include <SushiAI/seam/seam.hpp>
 
 #include "attribute_reader.hpp"
+#include "record_initial_values.hpp"
 
 namespace SushiAI
 {
@@ -62,49 +62,6 @@ namespace SushiAI
 
             /** @brief Names the key that states what scales the direction. */
             constexpr std::string_view K_SCALE_KEY = "scale";
-
-            /**
-             * @brief Reads the optional name @p key of @p attributes.
-             * @param prefix What to call the object in a diagnostic.
-             * @return The name, @p fallback for an absent key, or InvalidDescription for no
-             *         string.
-             */
-            [[nodiscard]] Result<std::string> read_name_or(const Config::Value& attributes,
-                                                           std::string_view key,
-                                                           std::string_view prefix,
-                                                           std::string_view fallback)
-            {
-                if (!attributes.has(key))
-                    return std::string(fallback);
-
-                SA_TRY_ASSIGN(const Config::Value& stated, attributes.at(key, prefix));
-                SA_TRY_ASSIGN(const std::string& name,
-                              stated.as_string(Config::member_of(prefix, key)));
-
-                return std::string(name);
-            }
-
-            /**
-             * @brief Reads how many rounds @p attributes states.
-             * @param prefix What to call the object in a diagnostic.
-             * @return The count, @p fallback for an absent key, or InvalidDescription for a
-             *         value that is no integer or is below 1.
-             */
-            [[nodiscard]] Result<std::size_t> read_rounds_or(const Config::Value& attributes,
-                                                             std::string_view prefix,
-                                                             std::size_t fallback)
-            {
-                if (!attributes.has(K_ROUNDS_KEY))
-                    return fallback;
-
-                const std::string where = Config::member_of(prefix, K_ROUNDS_KEY);
-                SA_TRY_ASSIGN(const Config::Value& stated, attributes.at(K_ROUNDS_KEY, prefix));
-                SA_TRY_ASSIGN(const std::int64_t rounds, stated.as_int(where));
-                SA_FAIL_IF(rounds < 1, StatusCode::InvalidDescription,
-                           "{} must be at least 1, but it is {}", where, rounds);
-
-                return static_cast<std::size_t>(rounds);
-            }
         } // namespace
 
         Status check_muon_options(const MuonOptions& options) noexcept
@@ -190,12 +147,11 @@ namespace SushiAI
                                                         * K_MUON_SCALAR_COUNT));
 
             // Invariant: every momentum starts at zero, so the first step needs no special case.
-            SA_TRY(Detail::record_and_run(backend, [&](SushiBLAS::TaskRecorder& recorder)
+            SA_TRY(record_initial_values(backend,
+                                         [&](auto&, SushiBLAS::TaskRecorder& recorder)
             {
                 for (MuonDirection& direction : directions)
                     direction.record_reset(recorder, engine);
-
-                return Status();
             }));
 
             return Detail::guard_value(Detail::SeamPhase::Allocate, [&]()
@@ -231,7 +187,6 @@ namespace SushiAI
         void Muon::write_step_scalars()
         {
             MuonStep step;
-            step.momentum = options_.momentum;
             step.nesterov = options_.nesterov;
             step.inverse_loss_scale = inverse_loss_scale();
 
@@ -240,6 +195,7 @@ namespace SushiAI
                 const ParameterSlot& slot = slots()[i];
                 const double decay = group_weight_decay(slot.group_id, options_.weight_decay);
 
+                step.momentum = group_momentum(slot.group_id, options_.momentum);
                 step.rate = group_learning_rate(slot.group_id);
                 step.decay_factor =
                     slot_decays(slot, options_.decay_all) ? 1.0 - step.rate * decay : 1.0;
@@ -281,34 +237,31 @@ namespace SushiAI
                 K_DECAY_ALL_KEY, K_GRADIENT_TRANSFORMS_KEY, K_CLIP_NORM_KEY,
             };
 
-            SA_TRY(attributes.reject_unknown_keys(context, as_span(keys)));
+            SA_TRY(attributes.reject_unknown_keys(context, keys));
 
             const std::string prefix(context);
             MuonOptions options;
-            SA_TRY_ASSIGN(options.learning_rate,
-                          read_real_or(attributes, "learning_rate", prefix, options.learning_rate));
-            SA_TRY_ASSIGN(options.momentum,
-                          read_real_or(attributes, "momentum", prefix, options.momentum));
-            SA_TRY_ASSIGN(options.nesterov,
-                          read_bool_or(attributes, "nesterov", prefix, options.nesterov));
-            SA_TRY_ASSIGN(options.weight_decay,
-                          read_real_or(attributes, "weight_decay", prefix, options.weight_decay));
-            SA_TRY_ASSIGN(options.decay_all,
-                          read_bool_or(attributes, K_DECAY_ALL_KEY, prefix, options.decay_all));
-            SA_TRY_ASSIGN(options.rounds, read_rounds_or(attributes, prefix, options.rounds));
+            const Config::SectionReader reader(attributes, prefix);
+            SA_TRY(reader.read_optional("learning_rate", options.learning_rate));
+            SA_TRY(reader.read_optional("momentum", options.momentum));
+            SA_TRY(reader.read_optional("nesterov", options.nesterov));
+            SA_TRY(reader.read_optional("weight_decay", options.weight_decay));
+            SA_TRY(reader.read_optional(K_DECAY_ALL_KEY, options.decay_all));
+            std::int64_t rounds = static_cast<std::int64_t>(options.rounds);
+            SA_TRY(reader.read_positive(K_ROUNDS_KEY, rounds));
+            options.rounds = static_cast<std::size_t>(rounds);
             SA_TRY(check_learning_rate(prefix, options.learning_rate));
 
-            SA_TRY_ASSIGN(const std::string orthogonalizer,
-                          read_name_or(attributes, K_ORTHOGONALIZER_KEY, prefix,
-                                       options.orthogonalizer));
+            std::string orthogonalizer(options.orthogonalizer);
+            SA_TRY(reader.read_optional(K_ORTHOGONALIZER_KEY, orthogonalizer));
             const Result<const OrthogonalizerEntry&> rounds_of =
                 Config::find_entry(K_ORTHOGONALIZER_REGISTRY, orthogonalizer, "orthogonalizer");
             SA_TRY(SA_ANNOTATE(rounds_of.status(), "{}",
                                Config::member_of(prefix, K_ORTHOGONALIZER_KEY)));
             options.orthogonalizer = rounds_of.value().type;
 
-            SA_TRY_ASSIGN(const std::string scale,
-                          read_name_or(attributes, K_SCALE_KEY, prefix, K_MUON_ASPECT_SCALE));
+            std::string scale(K_MUON_ASPECT_SCALE);
+            SA_TRY(reader.read_optional(K_SCALE_KEY, scale));
             const Result<const MuonScaleEntry&> scaled_by =
                 Config::find_entry(K_MUON_SCALE_REGISTRY, scale, "Muon scale");
             SA_TRY(SA_ANNOTATE(scaled_by.status(), "{}", Config::member_of(prefix, K_SCALE_KEY)));

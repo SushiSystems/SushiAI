@@ -34,7 +34,6 @@
 
 #include <SushiLog/text/text_format.hpp>
 
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/status.hpp>
 
 namespace SushiAI

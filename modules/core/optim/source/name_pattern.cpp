@@ -30,7 +30,6 @@
 #include <SushiAI/optim/name_pattern.hpp>
 
 #include <cstddef>
-#include <SushiAI/failure/check.hpp>
 
 namespace SushiAI
 {

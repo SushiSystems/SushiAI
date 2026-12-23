@@ -161,7 +161,7 @@ TEST(Small_WSDScheduleSection, TheReaderRefusesAndNamesTheKey)
                       "the wsd schedule states 'wsd'");
     SA_EXPECT_FAILURE(read_wsd_schedule_section(section_from(R"({"total_iterations": 9})")),
                       StatusCode::InvalidDescription,
-                      "schedule states the key 'total_iterations'", "'decay_iterations'");
+                      "schedule does not accept 'total_iterations'", "'decay_iterations'");
     SA_EXPECT_FAILURE(read_wsd_schedule_section(section_from(R"({"stable_iterations": 1.5})")),
                       StatusCode::InvalidDescription, "schedule 'stable_iterations'",
                       "whole number");

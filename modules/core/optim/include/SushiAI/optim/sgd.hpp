@@ -113,6 +113,12 @@ namespace SushiAI
                     return options_.kernel == UpdateKernel::Fused;
                 }
 
+                /** @brief Returns whether a momentum buffer exists to ramp. */
+                [[nodiscard]] bool takes_momentum_warmup() const noexcept override
+                {
+                    return has_momentum_;
+                }
+
                 /** @brief Returns @ref K_SGD_TYPE. */
                 [[nodiscard]] std::string_view type_name() const noexcept override
                 {

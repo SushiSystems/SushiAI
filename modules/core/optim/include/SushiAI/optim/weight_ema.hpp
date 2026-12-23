@@ -186,7 +186,7 @@ namespace SushiAI
                 [[nodiscard]] Status leave_evaluation(ExecutionBackend& backend) noexcept override;
 
                 /** @brief Returns whether the followed tensors hold the averages at present. */
-                [[nodiscard]] bool is_exchanged() const noexcept { return is_exchanged_; }
+                [[nodiscard]] bool is_exchanged() const noexcept override { return is_exchanged_; }
 
                 /** @brief Returns how many updates the average has followed. */
                 [[nodiscard]] std::uint64_t followed() const noexcept { return followed_; }

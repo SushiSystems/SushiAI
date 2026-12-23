@@ -47,8 +47,21 @@ namespace SushiAI
         {
             SA_TRY_ASSIGN(const OptimizerEntry& entry,
                           Config::find_entry(K_OPTIMIZER_REGISTRY, type, "optimizer type"));
-            return entry.make(backend, std::move(parameters), attributes, context,
-                              std::move(groups));
+            SA_TRY_ASSIGN(std::unique_ptr<Optimizer> made,
+                          entry.make(backend, std::move(parameters), attributes, context,
+                                     std::move(groups)));
+
+            for (const ParameterGroup& group : made->groups())
+            {
+                SA_FAIL_IF(group.warmup_momentum && !made->takes_momentum_warmup(),
+                           StatusCode::InvalidDescription,
+                           "{}: the '{}' optimizer holds no momentum, so it takes no warmup "
+                           "of it; remove 'momentum' from 'warmup' or state a positive "
+                           "momentum",
+                           context, type);
+            }
+
+            return std::move(made);
         }
 
         Result<std::unique_ptr<Optimizer>> make_composite_of_rows(

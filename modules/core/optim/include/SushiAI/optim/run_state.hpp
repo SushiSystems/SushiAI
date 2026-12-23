@@ -63,6 +63,17 @@ namespace SushiAI
         /** @brief Holds what follows a parameter's name in the name of its second moment. */
         inline constexpr std::string_view K_SECOND_MOMENT_ROLE = ".second_moment";
 
+        /** @brief Names the tensor of a Schedule-Free optimizer's z - y, behind a slot name. */
+        inline constexpr std::string_view K_SCHEDULE_FREE_OFFSET_ROLE = ".schedule_free_offset";
+
+        /** @brief Names the summed averaging weights of a Schedule-Free optimizer. */
+        inline constexpr std::string_view K_SCHEDULE_FREE_WEIGHT_SUM_STATE =
+            "schedule_free.weight_sum";
+
+        /** @brief Names the largest rate a Schedule-Free optimizer has stepped with. */
+        inline constexpr std::string_view K_SCHEDULE_FREE_RATE_MAXIMUM_STATE =
+            "schedule_free.rate_maximum";
+
         /**
          * @struct StateTensor
          * @brief Holds one state tensor of an optimizer under its name.

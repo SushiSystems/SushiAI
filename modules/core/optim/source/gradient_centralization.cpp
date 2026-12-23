@@ -38,7 +38,6 @@
 #include <SushiLog/text/text_format.hpp>
 
 #include <SushiAI/device_kernels/optim_kernels.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/seam/seam.hpp>
 

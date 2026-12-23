@@ -150,7 +150,7 @@ INSTANTIATE_TEST_SUITE_P(
     Values, Small_LossScaleSectionRefusal,
     testing::Values(
         RefusedRow{"AString", R"("dynamic")", "must be a boolean or an object"},
-        RefusedRow{"AnUnknownKey", R"({"scale": 8})", "the key 'scale'"},
+        RefusedRow{"AnUnknownKey", R"({"scale": 8})", "does not accept 'scale'"},
         RefusedRow{"AnInitialThatIsNoNumber", R"({"initial": "high"})",
                    "'initial' must be a number"},
         RefusedRow{"AFractionalInterval", R"({"growth_interval": 2.5})",
