@@ -363,3 +363,15 @@ a height of 1 holding its samples.
 Two rows. A 16385 by 1 and a 1 by 16385 gray file fail with `Unsupported`, the size ("1x16385"
 and "16385x1") and "16384".
 
+## test_jpeg_compression_transform.cpp
+
+Suite: `Small_JpegCompressionTransform`. Tests the in-memory JPEG round trip of the codec stage,
+`modules/vision/codecs/include/SushiAI/vision/codecs/jpeg_compression_transform.hpp`.
+
+### AFlatImageStaysNearlyFlat
+
+A 16 by 16 image of level 128 in three channels stays within 2 levels of 128 after the round trip.
+
+### AnEmptyQualityRangeIsRefused
+
+A minimum quality of 90 above a maximum of 50 is refused with `InvalidDescription`.

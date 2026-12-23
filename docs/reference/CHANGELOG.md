@@ -61,6 +61,7 @@
 - 2026-12-22 — cli: Listed `backlog`, `design` and `map` under a Records panel on the help screen (`cli/sushiai/cli.py`).
 - 2026-12-22 — imaging: Added pixel, spatial and partner transforms and `TransformChain`; `TrainingPipeline` runs on it (`transform_chain.hpp`).
 - 2026-12-22 — imaging: Added geometric, occlusion, colour, blur, noise, tone and CLAHE transforms (`modules/vision/imaging/`).
+- 2026-12-22 — codecs: Added `JpegCompressionTransform`, and `seam` as a private dependency of codecs (`jpeg_compression_transform.hpp`).
 - 2026-12-22 — imaging: Added `mosaic9`, detection MixUp, RandAugment, TrivialAugmentWide, AugMix and a one-of stage (`magnitude_policy_transform.hpp`).
 - 2026-12-22 — data: Added `BatchTransform`, MixUp, CutMix, their switch, the `batch_transforms` key, `soft_labels` and `begin_run` (`batch_transform.hpp`).
 - 2026-12-22 — data: Added weighted, repeat-factor and repeated samplers and the `mixture` dataset type (`index_sampler.hpp`).

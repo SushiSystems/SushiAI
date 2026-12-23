@@ -26,8 +26,10 @@ sushiai_add_module(NAME codecs TIER vision
     SOURCES
         source/decode_image.cpp
         source/image_format.cpp
+        source/jpeg_compression_transform.cpp
         source/jpeg_decoder.cpp
         source/png_decoder.cpp
     PUBLIC_DEPENDS failure vision/imaging
+    PRIVATE_DEPENDS seam
     EXTERNAL_PRIVATE_LINKS JPEG::JPEG PNG::PNG SushiLog::text
     EXTERNAL_PUBLIC SushiRuntime::core)

@@ -29,6 +29,7 @@ no libjpeg call ends the process.
 | `<SushiAI/vision/codecs/jpeg_decoder.hpp>` | `decode_jpeg` |
 | `<SushiAI/vision/codecs/png_decoder.hpp>` | `decode_png` |
 | `<SushiAI/vision/codecs/decode_image.hpp>` | `decode_image`, `load_image` |
+| `<SushiAI/vision/codecs/jpeg_compression_transform.hpp>` | `JpegCompressionSettings`, `JpegCompressionTransform`, an in-memory JPEG round trip as a pixel stage |
 
 `DecodeOptions` has a header of its own, with no source, so that the two decoders take it without
 including the dispatcher.

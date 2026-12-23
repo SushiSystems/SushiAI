@@ -13,6 +13,7 @@ sushiai_add_test_program(OWNER vision/codecs
         compile_decode_options.cpp
         test_decode_image.cpp
         test_image_format.cpp
+        test_jpeg_compression_transform.cpp
         test_jpeg_decoder.cpp
         test_png_decoder.cpp
     DEPENDS
