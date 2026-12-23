@@ -30,7 +30,8 @@
 #include <SushiAI/train/parameter_group_assigner.hpp>
 
 #include <utility>
-#include <SushiAI/failure/check.hpp>
+#include <vector>
+#include <SushiAI/seam/seam.hpp>
 
 namespace SushiAI
 {
@@ -64,9 +65,24 @@ namespace SushiAI
             SushiRuntime::span<const ParameterBinding> bindings,
             SushiRuntime::span<Optim::ParameterSlot> slots) noexcept
         {
+            // A frozen parameter has a binding and no slot, so the assigner sees the others.
+            std::vector<ParameterBinding> trained;
+            SA_TRY(SushiAI::Detail::guard(SushiAI::Detail::SeamPhase::Allocate,
+                                          [&trained, bindings]() -> Status
+            {
+                for (const ParameterBinding& binding : bindings)
+                {
+                    if (binding.trainable)
+                        trained.push_back(binding);
+                }
+
+                return Status();
+            }));
+            bindings = SushiRuntime::span<const ParameterBinding>(trained.data(), trained.size());
+
             SA_FAIL_IF(slots.size() != bindings.size(), StatusCode::InvalidDescription,
-                       "{} slot(s) cannot take the groups of {} parameter(s)", slots.size(),
-                       bindings.size());
+                       "{} slot(s) cannot take the groups of {} trainable parameter(s)",
+                       slots.size(), bindings.size());
 
             SA_TRY_ASSIGN(GroupAssignment assignment, assigner.assign(bindings));
             SA_TRY(check_group_assignment(assignment, bindings.size()));

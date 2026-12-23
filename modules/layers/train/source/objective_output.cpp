@@ -29,8 +29,8 @@
 
 #include <SushiAI/train/objective_output.hpp>
 
+#include <algorithm>
 #include <cstddef>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/seam/seam.hpp>
 
@@ -38,6 +38,34 @@ namespace SushiAI
 {
     namespace Train
     {
+        namespace
+        {
+            /** @brief Returns the refusal of @p key, listing every key that is read. */
+            [[nodiscard]] Status refuse_key(std::string_view key, std::string_view context,
+                                            SushiRuntime::span<const std::string_view> own_keys)
+                noexcept
+            {
+                SA_TRY_ASSIGN(const std::string listed,
+                              SushiAI::Detail::guard_value(SushiAI::Detail::SeamPhase::Allocate,
+                                                           [&]()
+                {
+                    std::string keys;
+                    for (const std::string_view own : own_keys)
+                        keys.append("'").append(own).append("', ");
+
+                    keys.append("'").append(K_OUTPUT_KEY).append("', '")
+                        .append(K_TYPE_MASK_KEY).append("', '").append(K_TARGET_KEY)
+                        .append("' and '").append(K_SAMPLE_WEIGHT_KEY).append("'");
+                    return keys;
+                }));
+
+                SA_FAIL_IF(true, StatusCode::InvalidDescription,
+                           "{} states the key '{}', but the only keys it reads are {}", context,
+                           key, listed);
+                return Status();
+            }
+        } // namespace
+
         Result<ObjectiveOutput> ObjectiveOutput::named(std::string_view name) noexcept
         {
             SA_FAIL_IF(name.empty(), StatusCode::InvalidDescription,
@@ -150,26 +178,31 @@ namespace SushiAI
 
         bool is_selection_key(std::string_view key) noexcept
         {
-            return key == K_OUTPUT_KEY || key == K_TYPE_MASK_KEY || key == K_TARGET_KEY;
+            return key == K_OUTPUT_KEY || key == K_TYPE_MASK_KEY || key == K_TARGET_KEY ||
+                   key == K_SAMPLE_WEIGHT_KEY;
         }
 
         Result<ObjectiveSelection> read_selection(const Config::Value& attributes,
                                                   std::string_view context,
                                                   std::string_view own_key) noexcept
         {
+            return read_selection_with_keys(
+                attributes, context,
+                SushiRuntime::span<const std::string_view>(&own_key, own_key.empty() ? 0 : 1));
+        }
+
+        Result<ObjectiveSelection> read_selection_with_keys(
+            const Config::Value& attributes, std::string_view context,
+            SushiRuntime::span<const std::string_view> own_keys) noexcept
+        {
             for (const std::string& key : attributes.keys())
             {
-                if (is_selection_key(key) || (!own_key.empty() && key == own_key))
+                const bool is_own =
+                    std::find(own_keys.begin(), own_keys.end(), key) != own_keys.end();
+                if (is_selection_key(key) || is_own)
                     continue;
 
-                SA_FAIL_IF(own_key.empty(), StatusCode::InvalidDescription,
-                           "{} states the key '{}', but the only keys it reads are '{}', '{}' "
-                           "and '{}'",
-                           context, key, K_OUTPUT_KEY, K_TYPE_MASK_KEY, K_TARGET_KEY);
-                SA_FAIL_IF(!own_key.empty(), StatusCode::InvalidDescription,
-                           "{} states the key '{}', but the only keys it reads are '{}', '{}', "
-                           "'{}' and '{}'",
-                           context, key, own_key, K_OUTPUT_KEY, K_TYPE_MASK_KEY, K_TARGET_KEY);
+                return refuse_key(key, context, own_keys);
             }
 
             ObjectiveSelection selection;

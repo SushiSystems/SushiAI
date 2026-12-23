@@ -11,10 +11,12 @@ a batch of 4 over 3 classes with the input sample [6] and one output `output` of
 
 `FindRow` holds a type asked of the registry and whether it holds a row for it.
 
-## TheLayersTierAddsItsFiveObjectivesInOrder
+## TheLayersTierAddsItsObjectivesInOrder
 
-After `register_objectives` the registry holds five rows in the order `cross_entropy`,
-`binary_cross_entropy`, `multi_label`, `mean_squared_error`, `sum`.
+After `register_objectives` the registry holds eighteen rows in the order `cross_entropy`,
+`binary_cross_entropy`, `multi_label`, `mean_squared_error`, `soft_bce`, `focal`, `varifocal`,
+`logit_adjusted_ce`, `symmetric_ce`, `generalized_ce`, `cosine_margin`, `ohem`, `sum`,
+`scheduled_sum`, `augmix_jsd`, `infonce`, `siglip`, `distillation`.
 
 ## FindReturnsAHeldTypeAndNullForAnother
 
@@ -23,7 +25,7 @@ After `register_objectives` the registry holds five rows in the order `cross_ent
 ## ATypeIsHeldOnce
 
 A second `add` of the held `cross_entropy` row fails with `InvalidDescription`,
-`'cross_entropy'` and "already registered", and the registry still holds five rows.
+`'cross_entropy'` and "already registered", and the registry still holds eighteen rows.
 
 ## ARowWithoutATypeStopsTheProcess
 
@@ -42,9 +44,9 @@ no factory.
 
 ## TheFailureOfAFactoryIsReturned
 
-`make_objective` for `cross_entropy` with the key `label_smoothing` and the label "the objective"
-returns the failure of the real factory: `InvalidDescription`, "the objective" and
-`'label_smoothing'`.
+`make_objective` for `cross_entropy` with the key `gamma`, which it does not read, and the label
+"the objective" returns the failure of the real factory: `InvalidDescription`, "the objective"
+and `'gamma'`.
 
 ## TheFactoryReceivesTheRegistryItWasCalledWith
 

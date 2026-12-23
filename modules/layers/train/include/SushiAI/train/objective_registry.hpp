@@ -43,6 +43,9 @@ namespace SushiAI
 {
     namespace Train
     {
+        /** @brief Names the key of an objective section that states its type. */
+        inline constexpr std::string_view K_OBJECTIVE_TYPE_KEY = "type";
+
         /**
          * @brief Builds one objective from its configuration attributes.
          * @param given What the factory may read of the run besides its own section.
@@ -94,10 +97,9 @@ namespace SushiAI
         };
 
         /**
-         * @brief Adds the "cross_entropy", "binary_cross_entropy", "multi_label",
-         *        "mean_squared_error" and "sum" rows to @p registry.
+         * @brief Adds every objective type this tier ships to @p registry.
          * @param registry The registry the rows join.
-         * @return Success, or InvalidDescription when one of the five types is already held.
+         * @return Success, or InvalidDescription when one of the types is already held.
          */
         [[nodiscard]] Status register_objectives(ObjectiveRegistry& registry) noexcept;
 
@@ -114,6 +116,16 @@ namespace SushiAI
             std::string_view type,
             const ObjectiveContext& given,
             const Config::Value& attributes,
+            std::string_view context) noexcept;
+
+        /**
+         * @brief Builds the objective @p section describes: its "type" and that type's keys.
+         * @param given Its registry holds the row of the stated type.
+         * @return The objective, InvalidDescription for a context with no registry or a
+         *         section without a string "type", or what make_objective() returns.
+         */
+        [[nodiscard]] Result<std::unique_ptr<Objective>> make_described_objective(
+            const ObjectiveContext& given, const Config::Value& section,
             std::string_view context) noexcept;
 
     } // namespace Train

@@ -31,6 +31,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
+#include <vector>
 #include <gtest/gtest.h>
 #include <SushiAI/config/value.hpp>
 #include <SushiAI/failure/result.hpp>
@@ -91,17 +93,20 @@ namespace
     };
 } // namespace
 
-/** @brief Tests that the layers tier registers its five objectives and no domain's. */
-TEST(Small_ObjectiveRegistry, TheLayersTierAddsItsFiveObjectivesInOrder)
+/** @brief Tests that the layers tier registers its objectives in order and no domain's. */
+TEST(Small_ObjectiveRegistry, TheLayersTierAddsItsObjectivesInOrder)
 {
     const ObjectiveRegistry registry = layers_registry();
+    const std::vector<std::string_view> expected = {
+        "cross_entropy", "binary_cross_entropy", "multi_label", "mean_squared_error",
+        "soft_bce",      "focal",                "varifocal",   "logit_adjusted_ce",
+        "symmetric_ce",  "generalized_ce",       "cosine_margin", "ohem",
+        "sum",           "scheduled_sum",        "augmix_jsd",  "infonce",
+        "siglip",        "distillation"};
 
-    ASSERT_EQ(registry.rows().size(), 5u);
-    EXPECT_EQ(registry.rows()[0].type, "cross_entropy");
-    EXPECT_EQ(registry.rows()[1].type, "binary_cross_entropy");
-    EXPECT_EQ(registry.rows()[2].type, "multi_label");
-    EXPECT_EQ(registry.rows()[3].type, "mean_squared_error");
-    EXPECT_EQ(registry.rows()[4].type, "sum");
+    ASSERT_EQ(registry.rows().size(), expected.size());
+    for (std::size_t row = 0; row < expected.size(); ++row)
+        EXPECT_EQ(registry.rows()[row].type, expected[row]) << "row " << row;
 }
 
 /** @brief Tests that find returns the row of a held type and null for another. */
@@ -126,7 +131,7 @@ TEST(Small_ObjectiveRegistry, ATypeIsHeldOnce)
 
     SA_EXPECT_FAILURE(registry.add(ObjectiveEntry{"cross_entropy", &Train::make_cross_entropy}),
                       StatusCode::InvalidDescription, "'cross_entropy'", "already registered");
-    EXPECT_EQ(registry.rows().size(), 5u);
+    EXPECT_EQ(registry.rows().size(), 18u);
 }
 
 /** @brief Tests that a row with an empty type stops the process. */
@@ -163,11 +168,11 @@ TEST(Small_ObjectiveRegistry, TheFailureOfAFactoryIsReturned)
 {
     const ObjectiveRegistry registry = layers_registry();
     const Config::Value stray =
-        require_value(Config::parse_json(R"({"label_smoothing": 0.1})", "<test>"));
+        require_value(Config::parse_json(R"({"gamma": 2.0})", "<test>"));
 
     SA_EXPECT_FAILURE(
         Train::make_objective(registry, "cross_entropy", make_context(), stray, "the objective"),
-        StatusCode::InvalidDescription, "the objective", "'label_smoothing'");
+        StatusCode::InvalidDescription, "the objective", "'gamma'");
 }
 
 /**

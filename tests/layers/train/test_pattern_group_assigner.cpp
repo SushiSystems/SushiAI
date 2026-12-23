@@ -57,6 +57,7 @@ namespace
     using SushiAI::Train::ParameterBinding;
     using SushiAI::Train::ParameterGroupAssigner;
     using SushiAI::Train::PatternGroupAssigner;
+    using SushiAI::Train::without_warmup_starts;
 
     /** @brief Holds a backbone of two parameters and a head of two. */
     const std::vector<ParameterBinding> K_MODEL{
@@ -246,3 +247,40 @@ INSTANTIATE_TEST_SUITE_P(
                    "Parameter group rule 0", "lr_scale"},
         RefusedRow{"AnEmptyMatch", R"([{"match": ""}])", "Parameter group rule 0", "empty"}),
     [](const testing::TestParamInfo<RefusedRow>& info) { return std::string(info.param.name); });
+
+/** @brief Tests that the start rate a rule states reaches its group. */
+TEST(Small_PatternGroupSection, AStatedStartRateReachesTheGroupOfItsRule)
+{
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<ParameterGroupAssigner> assigner,
+        make_pattern_assigner(
+            groups_section(R"([{"match": "*.bias", "warmup_initial_lr": 0.125}])"),
+            "parameter_groups"));
+
+    SA_ASSERT_OK_AND_ASSIGN(const GroupAssignment assignment,
+                            assigner->assign(span_of(K_MODEL)));
+    EXPECT_EQ(assignment.groups[1].warmup_initial_lr, 0.125);
+    EXPECT_EQ(assignment.groups[K_UNMATCHED_GROUP].warmup_initial_lr, 0.0);
+}
+
+/** @brief Tests that rules taken for a run that ramps nothing lose their start rates alone. */
+TEST(Small_PatternGroupSection, RulesWithoutWarmupStartsKeepTheirOtherKeys)
+{
+    const SushiAI::Config::Value stripped = without_warmup_starts(
+        groups_section(R"([{"match": "*", "lr_scale": 2, "warmup_initial_lr": 0.1}])"));
+
+    SA_ASSERT_OK_AND_ASSIGN(const std::vector<SushiAI::Config::Value>& rules,
+                            stripped.as_array("parameter_groups"));
+    ASSERT_EQ(rules.size(), 1u);
+    EXPECT_TRUE(rules.front().has("lr_scale"));
+    EXPECT_FALSE(rules.front().has("warmup_initial_lr"));
+}
+
+/** @brief Tests that a section of another form than an array of rules is returned as it is. */
+TEST(Small_PatternGroupSection, ASectionThatIsNoArrayKeepsItsMembers)
+{
+    const SushiAI::Config::Value stripped =
+        without_warmup_starts(groups_section(R"({"type": "llrd", "decay": 0.75})"));
+
+    EXPECT_TRUE(stripped.has("decay"));
+}

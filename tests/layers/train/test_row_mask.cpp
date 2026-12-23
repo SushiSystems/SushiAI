@@ -47,10 +47,16 @@
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
+#include <SushiAI/graph/builder.hpp>
+#include <SushiAI/graph/host_evaluator.hpp>
+#include <SushiAI/graph/ir.hpp>
+#include <SushiAI/graph/tensor_pool.hpp>
+#include <SushiAI/nn/model_outputs.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/tensor_values/tensor_values.hpp>
 #include <SushiAI/train/binary_cross_entropy_objective.hpp>
 #include <SushiAI/train/decision_threshold.hpp>
+#include <SushiAI/train/loss_trace.hpp>
 #include <SushiAI/train/mean_squared_error_objective.hpp>
 #include <SushiAI/train/metrics.hpp>
 #include <SushiAI/train/multi_label_objective.hpp>
@@ -332,4 +338,61 @@ TEST_F(Small_MaskedMetrics, MeanAbsoluteErrorOfABatchThatKeepsNoRowIsZero)
 
     ASSERT_NE(metrics.find("mean_absolute_error"), nullptr);
     EXPECT_EQ(metrics.find("mean_absolute_error")->value, 0.0);
+}
+
+/**
+ * @brief Tests that the loss scales each row by its sample weight.
+ *
+ * A model output of 0 makes row i of targets t_i contribute the mean of t_i squared. The rows'
+ * means are 1, 4, 9 and 16; under weights 2, 0, 1 and 1 over 4 rows the loss is
+ * (2 + 0 + 9 + 16) / 4.
+ */
+TEST_F(Small_MaskedMetrics, TheLossScalesEachRowByItsSampleWeight)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const Config::Value attributes,
+                            Config::parse_json(R"({"sample_weight": true})", "<test>"));
+    SA_ASSERT_OK_AND_ASSIGN(const Train::ObjectiveSelection selection,
+                            Train::read_selection(attributes, "objective"));
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<Train::MeanSquaredErrorObjective> objective,
+        Train::MeanSquaredErrorObjective::make(K_BATCH, K_WIDTH, DType::Float32, selection));
+    Graph::Graph graph;
+    const Graph::GraphBuilder builder(graph);
+    Train::ObjectiveLeaves leaves;
+    objective->declare(builder, leaves);
+    const Graph::ValueID predicted = builder.input(Shape{K_BATCH, K_WIDTH}, "predicted");
+    NN::ModelOutputs outputs;
+    SA_EXPECT_OK(outputs.add("output", predicted));
+    SA_ASSERT_OK_AND_ASSIGN(const Train::LossTrace trace,
+                            objective->loss(builder, graph, outputs, leaves));
+
+    Data::Batch batch;
+    SA_EXPECT_OK(add_role(batch, Data::K_ROLE_VALUES, Shape{K_BATCH, K_WIDTH},
+                          {1, 1, 2, 2, 3, 3, 4, 4}));
+    SA_EXPECT_OK(add_role(batch, Data::K_ROLE_SAMPLE_WEIGHT, Shape{K_BATCH}, {2, 0, 1, 1}));
+    Graph::TensorPool pool(backend.engine());
+    std::vector<Graph::ValueID> fed;
+    for (const std::string_view name : {std::string_view("targets"),
+                                        Train::K_TYPE_MASK_WEIGHTS_LEAF})
+    {
+        const Graph::ValueID id = leaves.at(name);
+        SA_ASSERT_OK_AND_ASSIGN(
+            SushiBLAS::Tensor tensor,
+            tensor_of(graph.value(id).shape,
+                      std::vector<double>(
+                          static_cast<std::size_t>(graph.value(id).shape.num_elements()))));
+        SA_EXPECT_OK(pool.bind(id, tensor));
+        fed.push_back(id);
+    }
+    SA_EXPECT_OK(objective->feed(batch, leaves, pool));
+
+    Graph::HostEvaluator evaluator(graph);
+    SA_EXPECT_OK(evaluator.write(predicted, std::vector<double>(K_BATCH * K_WIDTH, 0.0)));
+    for (const Graph::ValueID id : fed)
+        SA_EXPECT_OK(evaluator.write(id, SaTest::read_tensor(pool.tensor(id))));
+    SA_EXPECT_OK(evaluator.run());
+
+    SA_ASSERT_OK_AND_ASSIGN(const std::vector<double> loss, evaluator.read(trace.loss()));
+    ASSERT_EQ(loss.size(), 1u);
+    EXPECT_NEAR(loss[0], 27.0 / 4.0, 1e-5);
 }

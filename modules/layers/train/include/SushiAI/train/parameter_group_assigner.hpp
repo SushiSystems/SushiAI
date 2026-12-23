@@ -79,7 +79,7 @@ namespace SushiAI
         };
 
         /**
-         * @brief Writes the group of each binding into the slot bound from it.
+         * @brief Writes the group of each trainable binding into the slot bound from it.
          * @param slots The slots of @p bindings, in their order, as bind_parameters() returns.
          * @return The groups to build the optimizer of @p slots with, or the failure of the
          *         assigner or of check_group_assignment(); a failure leaves the slots alone.

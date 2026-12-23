@@ -36,8 +36,8 @@
 
 #include <SushiRuntime/core/span.hpp>
 
-/** @brief Holds what the calibration tests of the language training module share. */
-namespace SushiAI::Language::Training::Support
+/** @brief Holds what the calibration tests of the train module share. */
+namespace SushiAI::Train::Support
 {
     /** @brief Holds the classes of every set below. */
     inline constexpr std::int64_t K_CLASSES = 2;
@@ -96,4 +96,4 @@ namespace SushiAI::Language::Training::Support
 
         return set;
     }
-} // namespace SushiAI::Language::Training::Support
+} // namespace SushiAI::Train::Support

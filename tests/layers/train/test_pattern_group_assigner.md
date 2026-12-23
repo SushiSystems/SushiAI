@@ -75,3 +75,15 @@ object, a value that is no array, an entry without `match`, a `match` that is no
 key, an `lr_scale` that is no number and a `decays` that is no boolean are refused by the name of
 the entry or member. A negative `lr_scale` and an empty `match` are refused as "Parameter group
 rule 0".
+
+## AStatedStartRateReachesTheGroupOfItsRule
+
+A rule's `warmup_initial_lr` is read into its group and leaves the unmatched group at 0.
+
+## RulesWithoutWarmupStartsKeepTheirOtherKeys
+
+`without_warmup_starts` takes `warmup_initial_lr` out of a rule and leaves `lr_scale`.
+
+## ASectionThatIsNoArrayKeepsItsMembers
+
+An `llrd` object is returned with its members.

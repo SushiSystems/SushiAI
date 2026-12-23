@@ -135,10 +135,10 @@ takes the same count, so the two values differ by at most 42.
 `make_cross_entropy` for a batch of 4 and 3 classes gives an objective named "cross_entropy"
 whose `targets` leaf has the shape [4, 3].
 
-## CrossEntropyTakesNoKeysAtAll
+## CrossEntropyRefusesAKeyItDoesNotRead
 
-Cross-entropy has no hyperparameters, so a key written onto it is an error and not a line whose
-author believed it did something.
+A `gamma` on cross entropy, which reads `label_smoothing` and `class_weights` alone, is an error
+and not a line whose author believed it did something.
 
 ## CrossEntropyNeedsTheClassCountOfTheData
 
@@ -206,3 +206,13 @@ The key `huber` fails with "objective" and "'huber'".
 ## TheMultiLabelFactoryRefusesAStrayKey
 
 The key `weights` fails with "objective", "'weights'" and the key it knows, "'threshold'".
+
+## LabelSmoothingAndClassWeightsShapeTheLoss
+
+With smoothing 0.3 over three classes each row trains against 0.8 on its label and 0.1
+elsewhere, and the class weights 2, 1 and 0.5 scale those terms. The loss equals the value
+computed here and its gradient passes `check_full_jacobian`. Suite: `Medium_CrossEntropyObjective`.
+
+## LabelSmoothingIsBelowOne
+
+The factory takes `label_smoothing` 0.1 and refuses 1. Suite: `Small_CrossEntropySection`.

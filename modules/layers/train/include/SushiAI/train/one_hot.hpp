@@ -47,5 +47,14 @@ namespace SushiAI
         [[nodiscard]] Status fill_one_hot(const SushiBLAS::Tensor& labels,
                                           SushiBLAS::Tensor& one_hot) noexcept;
 
+        /**
+         * @brief Copies the [N, C] float32 class weights of @p soft into @p targets.
+         * @param targets An [N, C] float32 or float64 tensor.
+         * @return Success, Incompatible (@p targets unchanged) for a wrong shape or element
+         *         type, or the failure of the copy.
+         */
+        [[nodiscard]] Status fill_soft_labels(const SushiBLAS::Tensor& soft,
+                                              SushiBLAS::Tensor& targets) noexcept;
+
     } // namespace Train
 } // namespace SushiAI

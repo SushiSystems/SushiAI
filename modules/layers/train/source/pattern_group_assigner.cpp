@@ -33,7 +33,6 @@
 #include <iterator>
 #include <utility>
 #include <SushiAI/config/section_reader.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/optim/name_pattern.hpp>
 #include <SushiAI/seam/seam.hpp>
 
@@ -55,9 +54,13 @@ namespace SushiAI
             /** @brief Names the member that states whether a rule's group decays. */
             constexpr std::string_view K_DECAYS_KEY = "decays";
 
+            /** @brief Names the member that states the rate a warmup starts a rule's group at. */
+            constexpr std::string_view K_WARMUP_INITIAL_LR_KEY = "warmup_initial_lr";
+
             /** @brief Lists the keys an entry of the array may carry. */
             constexpr std::string_view K_KEYS[] = {
                 K_MATCH_KEY, K_LR_SCALE_KEY, K_WEIGHT_DECAY_KEY, K_DECAYS_KEY,
+                K_WARMUP_INITIAL_LR_KEY,
             };
 
             /** @brief Reads one entry of the array, named @p where; an allocation throw escapes. */
@@ -88,6 +91,15 @@ namespace SushiAI
                     SA_TRY_ASSIGN(rule.group.weight_decay,
                                   Config::read_real(*member, reader.member(K_WEIGHT_DECAY_KEY)));
                     rule.group.override_decay = true;
+                }
+
+                if (reader.has(K_WARMUP_INITIAL_LR_KEY))
+                {
+                    SA_TRY_ASSIGN(const Config::Value* const member,
+                                  reader.find(K_WARMUP_INITIAL_LR_KEY));
+                    SA_TRY_ASSIGN(rule.group.warmup_initial_lr,
+                                  Config::read_real(*member,
+                                                    reader.member(K_WARMUP_INITIAL_LR_KEY)));
                 }
 
                 if (reader.has(K_DECAYS_KEY))
@@ -198,6 +210,20 @@ namespace SushiAI
         SushiRuntime::span<const GroupRule> PatternGroupAssigner::rules() const noexcept
         {
             return SushiRuntime::span<const GroupRule>(rules_.data(), rules_.size());
+        }
+
+        Config::Value without_warmup_starts(const Config::Value& section) noexcept
+        {
+            const auto rules = section.as_array("parameter_groups");
+            if (!rules.has_value())
+                return section;
+
+            std::vector<Config::Value> kept;
+            kept.reserve(rules.value().size());
+            for (const Config::Value& rule : rules.value())
+                kept.push_back(rule.without(K_WARMUP_INITIAL_LR_KEY));
+
+            return Config::Value::array(std::move(kept));
         }
 
         Result<std::unique_ptr<ParameterGroupAssigner>> make_pattern_assigner(

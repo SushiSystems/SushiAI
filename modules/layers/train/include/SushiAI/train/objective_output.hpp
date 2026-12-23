@@ -32,6 +32,7 @@
 #include <string>
 #include <string_view>
 #include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiRuntime/core/span.hpp>
 #include <SushiAI/config/value.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/graph/ir.hpp>
@@ -174,8 +175,8 @@ namespace SushiAI
         };
 
         /**
-         * @brief Returns true for K_OUTPUT_KEY, K_TYPE_MASK_KEY and K_TARGET_KEY, the keys
-         *        read_selection() reads.
+         * @brief Returns true for K_OUTPUT_KEY, K_TYPE_MASK_KEY, K_TARGET_KEY and
+         *        K_SAMPLE_WEIGHT_KEY, the keys read_selection() reads.
          */
         [[nodiscard]] bool is_selection_key(std::string_view key) noexcept;
 
@@ -184,11 +185,20 @@ namespace SushiAI
          * @param context What to call the objective in a diagnostic.
          * @param own_key The one key the objective reads itself, e.g. "threshold"; empty for none.
          * @return The selection, or InvalidDescription for a key that is neither a selection
-         *         key nor @p own_key, or for what the readers of the three keys refuse.
+         *         key nor @p own_key, or for what the readers of the four keys refuse.
          */
         [[nodiscard]] Result<ObjectiveSelection> read_selection(
             const Config::Value& attributes, std::string_view context,
             std::string_view own_key = {}) noexcept;
+
+        /**
+         * @brief Reads the selection keys as read_selection() does, for an objective that reads
+         *        several keys of its own.
+         * @param own_keys The keys the objective reads itself; empty for none.
+         */
+        [[nodiscard]] Result<ObjectiveSelection> read_selection_with_keys(
+            const Config::Value& attributes, std::string_view context,
+            SushiRuntime::span<const std::string_view> own_keys) noexcept;
 
     } // namespace Train
 } // namespace SushiAI

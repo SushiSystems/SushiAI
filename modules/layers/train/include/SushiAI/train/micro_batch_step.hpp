@@ -31,6 +31,7 @@
 #pragma once
 
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -43,9 +44,10 @@
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/optim/gradient_accumulator.hpp>
 #include <SushiAI/optim/optimizer.hpp>
-#include <SushiAI/train/batch_step.hpp>
 #include <SushiAI/train/buffer_update_recorder.hpp>
+#include <SushiAI/train/staged_batch_step.hpp>
 #include <SushiAI/train/training_step.hpp>
+#include <SushiAI/train/update_plan.hpp>
 
 namespace SushiAI
 {
@@ -57,6 +59,8 @@ namespace SushiAI
          */
         struct MicroBatchStepOptions
         {
+            /** @brief States whether an update applies the mean or the sum of the batches. */
+            Optim::GradientReduction reduction = Optim::GradientReduction::Mean;
             /** @brief Selects the fusions of both plans; null takes every one. */
             const Graph::FusionSelector* fusion_selector = nullptr;
             /** @brief Cuts the plan of a batch around work the host does; empty for none. */
@@ -65,21 +69,28 @@ namespace SushiAI
             Graph::StepRecorder* before_update = nullptr;
             /** @brief Recorded into the plan of the update behind the optimizer; may be null. */
             Graph::StepRecorder* after_update = nullptr;
+            /**
+             * @brief The update plan this step sums into, shared with steps of other input
+             *        sizes. Null compiles one from reduction, before_update and after_update;
+             *        a given plan leaves before_update and after_update null.
+             */
+            std::shared_ptr<UpdatePlan> update{};
         };
 
         /**
          * @class MicroBatchStep
-         * @brief Owns two compiled plans: one sums the gradients of a batch, the other applies
-         *        one update from the mean of the batches summed.
+         * @brief Owns the compiled plan that sums the gradients of a batch, and holds the
+         *        UpdatePlan that applies one update from the batches summed.
          */
-        class MicroBatchStep final : public BatchStep
+        class MicroBatchStep final : public StagedBatchStep
         {
             public:
                 /**
                  * @brief Compiles @p graph without an update, and the update as a plan of its own.
                  * @param backend Must outlive the step, as must @p pool and @p optimizer.
                  * @return The step; InvalidDescription for an optimizer that is not replay
-                 *         invariant or one with no parameter; or what TrainingStep::make() or a
+                 *         invariant or one with no parameter, or a shared plan given with a
+                 *         before_update or an after_update; or what TrainingStep::make() or a
                  *         compilation refuses.
                  */
                 [[nodiscard]] static Result<std::unique_ptr<MicroBatchStep>> make(
@@ -110,8 +121,15 @@ namespace SushiAI
                     return batch_->run(std::forward<HostWork>(host_work));
                 }
 
+                /** @brief Replays as run(host_work) does. */
+                [[nodiscard]] Status run_staged(
+                    const std::function<Status()>& host_work) noexcept override
+                {
+                    return batch_->run_staged(host_work);
+                }
+
                 /**
-                 * @brief Applies one update from the mean of the batches run since the last.
+                 * @brief Applies one update from the batches run since the last.
                  * @return Success, InvalidDescription when no batch has run since the last
                  *         update, or the failure of the replay.
                  */
@@ -120,13 +138,19 @@ namespace SushiAI
                 /** @brief Returns how many batches have run since the last update. */
                 [[nodiscard]] std::size_t pending() const noexcept override
                 {
-                    return accumulator_->pending();
+                    return update_->pending();
                 }
 
                 /** @brief Returns the plan of one batch, which holds the graph and no update. */
                 [[nodiscard]] const Graph::CompiledStep& step() const noexcept override
                 {
                     return batch_->step();
+                }
+
+                /** @brief Returns the plan of a batch before the host stage, or null. */
+                [[nodiscard]] const Graph::CompiledStep* lead() const noexcept override
+                {
+                    return batch_->lead();
                 }
 
                 /**
@@ -148,29 +172,29 @@ namespace SushiAI
                 /** @brief Returns the plan that applies the update. */
                 [[nodiscard]] const Graph::CompiledStep& update_step() const noexcept
                 {
-                    return *update_;
+                    return update_->step();
                 }
 
             private:
                 /**
-                 * @brief Stores the accumulator and the recorder that feeds the loss scale.
+                 * @brief Stores the update plan and the recorders of a batch.
                  * @param scale_feed Writes the loss scale before a batch; never null.
+                 * @param summing Adds a batch's gradients to the sums of @p update.
                  */
-                MicroBatchStep(std::unique_ptr<Optim::GradientAccumulator> accumulator,
-                               std::unique_ptr<Graph::StepRecorder> scale_feed) noexcept;
+                MicroBatchStep(std::shared_ptr<UpdatePlan> update,
+                               std::unique_ptr<Graph::StepRecorder> scale_feed,
+                               std::unique_ptr<Graph::StepRecorder> summing) noexcept;
 
-                /// @brief Sums the gradients of the batches and releases their mean.
-                std::unique_ptr<Optim::GradientAccumulator> accumulator_;
+                /// @brief The plan of the update, declared first so it dies last.
+                std::shared_ptr<UpdatePlan> update_;
                 /// @brief Writes the loss scale the backward pass of a batch reads.
                 std::unique_ptr<Graph::StepRecorder> scale_feed_;
+                /// @brief Adds the gradients of a batch to the sums of update_.
+                std::unique_ptr<Graph::StepRecorder> summing_;
                 /// @brief The trailing work of a batch: the loss scale, then the sums.
                 Graph::StepRecorderList batch_recorders_;
-                /// @brief The work of an update: release, before_update, optimizer, after_update.
-                Graph::StepRecorderList update_recorders_;
-                /// @brief The step of one batch; dies after update_.
+                /// @brief The step of one batch, declared last so it dies first.
                 std::unique_ptr<TrainingStep> batch_;
-                /// @brief The plan of the update, declared last so it dies first.
-                std::unique_ptr<Graph::CompiledStep> update_;
         };
     } // namespace Train
 } // namespace SushiAI

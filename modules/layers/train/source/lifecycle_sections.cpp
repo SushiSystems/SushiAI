@@ -77,42 +77,6 @@ namespace SushiAI
                 return base / spelled;
             }
 
-            /** @brief Reads the whole number @p key of the section into @p value, if stated. */
-            [[nodiscard]] Status read_optional_whole(const Config::SectionReader& reader,
-                                                     std::string_view key, std::int64_t& value)
-            {
-                if (!reader.has(key))
-                    return Status();
-
-                SA_TRY_ASSIGN(const Config::Value* const member, reader.find(key));
-                SA_TRY_ASSIGN(value, Config::read_whole(*member, reader.member(key)));
-                return Status();
-            }
-
-            /** @brief Reads the real number @p key of the section into @p value, if stated. */
-            [[nodiscard]] Status read_optional_real(const Config::SectionReader& reader,
-                                                    std::string_view key, double& value)
-            {
-                if (!reader.has(key))
-                    return Status();
-
-                SA_TRY_ASSIGN(const Config::Value* const member, reader.find(key));
-                SA_TRY_ASSIGN(value, Config::read_real(*member, reader.member(key)));
-                return Status();
-            }
-
-            /** @brief Reads the boolean @p key of the section into @p value, if stated. */
-            [[nodiscard]] Status read_optional_bool(const Config::SectionReader& reader,
-                                                    std::string_view key, bool& value)
-            {
-                if (!reader.has(key))
-                    return Status();
-
-                SA_TRY_ASSIGN(const Config::Value* const member, reader.find(key));
-                SA_TRY_ASSIGN(value, member->as_bool(reader.member(key)));
-                return Status();
-            }
-
             /** @brief Returns the string the section states under @p key. */
             [[nodiscard]] Result<std::string> read_text(const Config::SectionReader& reader,
                                                         std::string_view key)
@@ -183,8 +147,8 @@ namespace SushiAI
                 EarlyStoppingSection read;
                 SA_TRY_ASSIGN(read.watched,
                               read_watched(reader, has_validation, read.options.goal));
-                SA_TRY(read_optional_whole(reader, "patience", read.options.patience));
-                SA_TRY(read_optional_real(reader, "min_delta", read.options.min_delta));
+                SA_TRY(reader.read_optional("patience", read.options.patience));
+                SA_TRY(reader.read_optional("min_delta", read.options.min_delta));
 
                 return std::optional<EarlyStoppingSection>(std::move(read));
             }
@@ -204,9 +168,9 @@ namespace SushiAI
                 read.options.directory = resolve(base, directory);
                 SA_TRY_ASSIGN(read.watched,
                               read_watched(reader, has_validation, read.options.goal));
-                SA_TRY(read_optional_bool(reader, "save_last", read.options.save_last));
-                SA_TRY(read_optional_bool(reader, "save_best", read.options.save_best));
-                SA_TRY(read_optional_whole(reader, "keep_top_k", read.options.keep_top_k));
+                SA_TRY(reader.read_optional("save_last", read.options.save_last));
+                SA_TRY(reader.read_optional("save_best", read.options.save_best));
+                SA_TRY(reader.read_optional("keep_top_k", read.options.keep_top_k));
 
                 return std::optional<CheckpointPolicySection>(std::move(read));
             }
@@ -221,10 +185,10 @@ namespace SushiAI
                                                          std::size(K_SPIKE_GUARD_KEYS))));
 
                 SpikeGuardOptions options;
-                SA_TRY(read_optional_real(reader, "sigma_threshold", options.sigma_threshold));
-                SA_TRY(read_optional_real(reader, "decay", options.decay));
-                SA_TRY(read_optional_whole(reader, "warmup_steps", options.warmup_steps));
-                SA_TRY(read_optional_whole(reader, "max_consecutive", options.max_consecutive));
+                SA_TRY(reader.read_optional("sigma_threshold", options.sigma_threshold));
+                SA_TRY(reader.read_optional("decay", options.decay));
+                SA_TRY(reader.read_optional("warmup_steps", options.warmup_steps));
+                SA_TRY(reader.read_optional("max_consecutive", options.max_consecutive));
 
                 return std::optional<SpikeGuardOptions>(options);
             }

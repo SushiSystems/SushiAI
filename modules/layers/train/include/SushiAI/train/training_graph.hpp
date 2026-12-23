@@ -84,6 +84,9 @@ namespace SushiAI
 
             /** @brief How the layer lays the parameter's elements out. */
             NN::StateLayout layout = NN::StateLayout::Plain;
+
+            /** @brief Whether the step updates the parameter; a frozen one takes no slot. */
+            bool trainable = true;
         };
 
         /**

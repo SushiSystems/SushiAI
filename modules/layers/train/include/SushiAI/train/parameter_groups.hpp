@@ -48,6 +48,18 @@ namespace SushiAI
         }
 
         /**
+         * @brief Returns the factor on the weight decay of a run whose update reads
+         *        @p samples_per_update samples, stated for @p nominal_batch_size of them.
+         * @pre @p nominal_batch_size is positive.
+         */
+        [[nodiscard]] constexpr double nominal_decay_scale(
+            std::int64_t samples_per_update, std::int64_t nominal_batch_size) noexcept
+        {
+            return static_cast<double>(samples_per_update)
+                / static_cast<double>(nominal_batch_size);
+        }
+
+        /**
          * @brief Returns the axis of a parameter's layer shape that counts its output units.
          * @param rank The rank of the layer shape.
          * @return The last axis for a depthwise kernel, whose shape is [kh, kw, C], and the

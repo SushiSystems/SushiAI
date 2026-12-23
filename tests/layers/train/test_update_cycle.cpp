@@ -134,7 +134,7 @@ TEST(Small_UpdateCycle, APositiveCountPassesTheCheck)
 }
 
 /** @brief Tests that a cycle of no batch stops the process. */
-TEST(Small_UpdateCycleFatal, ACycleOfNoBatchIsFatal)
+TEST(Medium_UpdateCycleFatal, ACycleOfNoBatchIsFatal)
 {
     SA_EXPECT_FATAL(UpdateCycle(0), "at least one batch");
 }

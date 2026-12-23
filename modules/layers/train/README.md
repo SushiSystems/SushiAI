@@ -10,8 +10,10 @@ traces a model in training mode, appends the loss of an `Objective` and differen
 interface of a loss, of the fill of its target leaves and of its metrics. `loss` returns a
 `Result<Graph::ValueID>`: an objective that cannot read the model's outputs refuses with a
 status, and a refusal of the builder reaches `add_loss` in `steps.cpp` as the same status. This tier implements
-it four times: `CrossEntropyObjective`, `BinaryCrossEntropyObjective`, `MultiLabelObjective`
-and `MeanSquaredErrorObjective`. `SumObjective` is the composite: it owns other objectives and
+it as `CrossEntropyObjective`, `BinaryCrossEntropyObjective`, `MultiLabelObjective`,
+`MeanSquaredErrorObjective`, `AugMixJsdObjective`, `OhemObjective` and `ClassLossObjective`, which
+seven classification losses plug into ([`source/class_losses.md`](source/class_losses.md)).
+`SumObjective` is the composite: it owns other objectives and
 adds their weighted losses. An `ObjectiveRegistry` holds the types a training file may
 name. An objective declares its graph leaves and the
 batch roles it reads in `ObjectiveLeaves`. Declaring a role twice and reading a role that was
@@ -28,9 +30,9 @@ and returns a `RunReport`. `fit` reads every batch into one `Data::Batch` throug
 `Data::Dataset::read` and returns the failure of a read as its own. `fit` begins at epoch
 index 0 and batch 0 on every call; a caller that resumes a run drives `run_step` itself.
 
-`MicroBatchStep` compiles the same graph without an update and the update as a plan of its
-own, so one update reads the mean gradient of several batches; `TrainerOptions::accumulation_steps`
-above 1 makes a `Trainer` run on it.
+`MicroBatchStep` compiles the same graph without an update and the update as a plan of its own, so
+one update reads the mean or the sum of the gradients of several batches; `make_batch_step` picks it
+above one batch per update, as `TrainerOptions::accumulation_steps` asks a `Trainer` to.
 
 A `ParameterGroupAssigner` sorts the parameters of a model into the groups an optimizer steps
 them by. This tier implements it four times, by role, by name pattern, by block depth and by
@@ -78,36 +80,48 @@ place of `TrainingStepOptions`, and compiles two plans over the one graph and th
 | Plan | Holds | Runs |
 | --- | --- | --- |
 | `step()`, the plan of a `TrainingStep` made with `OptimizerPlacement::Deferred` | every node of the graph, the write of the loss scale, the sums of `Optim::GradientAccumulator`, the buffer updates | `run()`, once per batch |
-| `update_step()`, a `Graph::CompiledStep` over no node | the release of the mean, `before_update`, the optimizer with its screens and its clip, `after_update` | `update()`, once per update |
+| `update_step()`, a `Graph::CompiledStep` over no node | the release of the sums, `before_update`, the optimizer with its screens and its clip, `after_update` | `update()`, once per update |
 
-`update()` divides by the batches run since the last update, `pending()`, so an update over the
-two batches an epoch leaves over is their mean and no partial sum is carried into the next
-epoch. It returns `InvalidDescription` when no batch has run. The optimizer reads the gradient
-tensors of its slots in the update plan as it does in a `TrainingStep`: a parameter group, a
-clip norm and a loss scaler behave the same in both. The loss scale of the optimizer's scaler is
+`MicroBatchStepOptions::reduction` states what the release makes of the sums. `Mean`, the default,
+divides by the batches run since the last update, `pending()`, so an update over the two batches an
+epoch leaves over is their mean. `Sum` adds them, for a loss that scales with its batch, so N micro
+batches of B read the gradient one batch of N times B would. Either way no partial sum is carried
+into the next epoch. It returns `InvalidDescription` when no batch has run. The optimizer reads the
+gradient tensors of its slots in the update plan as it does in a `TrainingStep`: a parameter group,
+a clip norm and a loss scaler behave the same in both. The loss scale of the optimizer's scaler is
 written before every batch, so a scale that changed at an update scales the batches after it.
 Running statistics blend once per batch, as they do in a step that updates in every run. `make`
 refuses an optimizer whose update is not replay invariant. `MicroBatchStepOptions` holds no
-placement: the update is always a plan of its own.
-A host stage in the options splits the plan of a batch as it splits a `TrainingStep`, and
-`run(host_work)` runs the work between the two parts.
+placement: the update is always a plan of its own. A host stage in the options splits the plan of a
+batch as it splits a `TrainingStep`, and `run(host_work)` runs the work between the two parts.
+
+The update is an `UpdatePlan`: the sums, `before_update`, the optimizer and `after_update`, compiled
+over no node. `MicroBatchStepOptions::update` hands a step a plan another step already made, so
+several steps, one per input size, sum into one update; such a step records nothing into the update
+itself and `make` refuses it with `before_update` or `after_update`. A step given a plan takes the
+micro-batch path at one batch per update too, and its caller applies the update behind each batch.
 
 `OptimizerPlacement::Deferred` is the placement behind the plan of a batch: a `TrainingStep`
 made with it records no update and steps no optimizer, and refuses `after_update`.
 
-`BatchStep` is the interface both steps implement: `run()` replays one batch, `update()` applies
-the update of the batches that wait, `pending()` counts them, `step()` returns the plan that
-holds the graph, `restore_run_count` sets its run count and `optimizer_is_in_plan()` says whether
-that plan holds the update. A `TrainingStep` applies its update in `run()`, so its `pending()` is
-0 and its `update()` returns `InvalidDescription`.
+Both steps are `StagedBatchStep`s. A `BatchStep` has `run()` to replay one batch, `update()` and
+`pending()` for the batches that wait, `step()` for the plan of the graph, `restore_run_count` and
+`optimizer_is_in_plan()`. A `StagedBatchStep` adds `run_staged(work)`, which does host work at the
+host stage, and `lead()`, the plan before it. A `TrainingStep` applies its update in `run()`, so its
+`pending()` is 0 and its `update()` returns `InvalidDescription`.
 
-A `Trainer` owns one `BatchStep`: a `TrainingStep` for `TrainerOptions::accumulation_steps` of 1
-and a `MicroBatchStep` above it, which `Trainer::make` refuses beside a placement other than
-`InPlan`. With several batches per update, `run_step` runs one batch and applies no update,
+`make_batch_step` returns a `TrainingStep` for `BatchStepOptions::batches_per_update` of 1 and a
+`MicroBatchStep` above it, which it refuses beside a placement other than `InPlan`, and 0 batches.
+A `Trainer` holds what it returns as a `BatchStep`, the two detection steps of `vision/training` as
+a `StagedBatchStep`. With several batches per update, `run_step` runs one batch and applies no update,
 `apply_update()` applies the update of the batches run since the last one, and
 `pending_batches()` counts them. `step()` and `restore_run_count` refer to the plan of a batch,
 whose replays draw the random numbers of the graph; the plan of the update draws none, and its
 run count starts at 0 in a resumed run.
+
+`BatchStepOptions::sharpness`, set by `TrainerOptions::sharpness`, makes the step a `SamStep`: one
+plan perturbs the weights from the gradient at theta, and a second restores them and updates from
+the gradient at theta plus epsilon. It refuses more than one batch per update.
 
 `UpdateCycle` counts the batches of an update. `opens_update()` is true before the first batch
 of one, where a loop sets the rate, and `closes_update(ends_epoch)` is true behind the batch that
@@ -188,6 +202,12 @@ never swept.
 For a composite optimizer the rate swept is its common factor, as `set_learning_rate` defines it
 there, and each part keeps its own rate times that factor.
 
+## Calibration
+
+[`source/calibration.md`](source/calibration.md) says what `train/calibration.hpp` computes:
+the temperature fit, the negative log-likelihood, the Brier score and the expected calibration
+error.
+
 ## Depends on
 
 From `CMakeLists.txt`: `PUBLIC_DEPENDS config data dtype failure graph nn optim seam shape` and
@@ -236,7 +256,15 @@ The headers sit in `modules/layers/train/include/SushiAI/train/`.
 
 | Header | Declares |
 | --- | --- |
-| `objective.hpp` | `ObjectiveLeaves`, `find_leaf_tensor`, `Objective`, `CrossEntropyObjective`, `make_cross_entropy` |
+| `objective.hpp`, `batch_fed.hpp` | `BatchFed`, `ObjectiveLeaves`, `find_leaf_tensor`, `Objective`, `CrossEntropyObjective`, `make_cross_entropy`, `K_LABEL_SMOOTHING_KEY` |
+| `class_loss_objective.hpp`, `class_loss_factories.hpp` | `ClassLossObjective`, `ClassLossParts`, `make_soft_bce`, `make_focal`, `make_varifocal`, `make_logit_adjusted_ce`, `make_symmetric_ce`, `make_generalized_ce` |
+| `class_terms.hpp` | `ClassTerms` and its factories: logistic, sigmoid and softmax focal, varifocal, softmax, symmetric and generalised cross entropy |
+| `class_targets.hpp`, `single_label_targets.hpp` | `ClassTargets`, `SingleLabelTargets`, `make_single_label_targets`, `make_multi_label_targets`, `make_quality_targets` |
+| `class_vector.hpp` | `ClassVector`, `read_class_weights`, `read_class_values`, `K_CLASS_WEIGHTS_KEY` |
+| `margin_terms.hpp` | `make_additive_margin_terms`, `make_angular_margin_terms` |
+| `row_loss_source.hpp`, `hard_mining.hpp`, `ohem_objective.hpp` | `RowLossSource`, `RowLosses`, `emit_hardest_mean`, `OhemObjective`, `make_ohem`, `K_OHEM_TYPE` |
+| `term_weights.hpp`, `scheduled_term_weights.hpp`, `scheduled_sum_factory.hpp` | `TermWeights`, `make_fixed_term_weights`, `WeightRamp`, `ScheduledTermWeights`, `make_scheduled_sum`, `K_SCHEDULED_SUM_TYPE` |
+| `objective_epoch.hpp` | `begin_objective_epoch` |
 | `in_memory_objective.hpp` | `InMemoryObjective` |
 | `metrics.hpp` | `Metric`, `Metrics`, `K_METRIC_CAPACITY`, `K_ACCURACY_METRIC`, `K_PRECISION_METRIC`, `K_RECALL_METRIC`, `K_F1_METRIC`, `K_MEAN_ABSOLUTE_ERROR_METRIC`, `describe_metric_value` |
 | `step_view.hpp` | `StepOutput`, `StepView`, `only_output` |
@@ -246,35 +274,57 @@ The headers sit in `modules/layers/train/include/SushiAI/train/`.
 | `binary_cross_entropy_objective.hpp` | `BinaryCrossEntropyObjective`, `make_binary_cross_entropy`, `K_BINARY_CROSS_ENTROPY_TYPE` |
 | `multi_label_objective.hpp` | `MultiLabelObjective`, `make_multi_label`, `K_MULTI_LABEL_TYPE` |
 | `mean_squared_error_objective.hpp` | `MeanSquaredErrorObjective`, `make_mean_squared_error`, `K_MEAN_SQUARED_ERROR_TYPE` |
+| `augmix_jsd_objective.hpp` | `AugMixJsdObjective`, `make_augmix_jsd`, `K_AUGMIX_JSD_TYPE` |
+| `contrastive_objective.hpp` | `ContrastiveObjective`, `make_info_nce`, `make_sig_lip` |
+| `distillation_objective.hpp` | `DistillationObjective`, `Divergence`, `make_distillation` |
+| `teacher.hpp`, `evaluation_teacher.hpp`, `averaged_teacher.hpp` | `Teacher`, `EvaluationTeacher`, `AveragedTeacher` |
+| `teacher_dataset.hpp` | `TeacherDataset` |
+| `channel_group.hpp`, `channel_importance.hpp` | `ChannelGroup`, `find_channel_groups`, `magnitude_scores`, `add_taylor_scores` |
+| `structured_pruner.hpp`, `pruned_state.hpp` | `keep_channels`, `narrow_model`, `copy_kept_state` |
+| `cubic_sparsity.hpp` | `stage_sparsity` |
+| `value_histogram.hpp`, `quantization_plan.hpp`, `quantization_calibrator.hpp` | `ValueHistogram`, `read_quantization_plan`, `attach_quantization`, `check_quantization_fitted`, `QuantizationCalibrator` |
+| `contrastive_logits.hpp` | `ContrastiveLogits`, `ContrastiveSources`, `ContrastivePairing` |
+| `pair_losses.hpp` | `PairLoss`, `emit_info_nce`, `emit_sig_lip` |
+| `role_match.hpp` | `match_roles` |
 | `dense_losses.hpp` | `emit_sum_of_elements`, `emit_mean_of_elements`, `emit_logistic_terms`, `emit_logistic_loss`, `emit_squared_terms`, `emit_squared_error` |
-| `objective_output.hpp` | `K_OUTPUT_KEY`, `K_TARGET_KEY`, `ObjectiveOutput`, `ObjectiveTarget`, `ObjectiveSelection`, `is_selection_key`, `read_selection` |
+| `objective_output.hpp` | `K_OUTPUT_KEY`, `K_TARGET_KEY`, `ObjectiveOutput`, `ObjectiveTarget`, `ObjectiveSelection`, `is_selection_key`, `read_selection`, `read_selection_with_keys` |
 | `row_mask.hpp` | `K_TYPE_MASK_KEY`, `K_TYPE_MASK_COLUMNS_KEY`, `K_TYPE_MASK_COLUMN_KEY`, `K_TYPE_MASK_WEIGHTS_LEAF`, `RowMask` |
 | `kept_rows.hpp` | `KeptRows` |
 | `loss_trace.hpp` | `LossTrace` |
 | `dense_targets.hpp` | `fill_dense_targets`, `fill_binary_targets` |
+| `calibration.hpp` | `fit_temperature`, `mean_negative_log_likelihood`, `expected_calibration_error`, `brier_score`, `K_MIN_TEMPERATURE`, `K_MAX_TEMPERATURE`, `K_TEMPERATURE_LOG_TOLERANCE`, `K_CALIBRATION_BINS` |
 | `binary_confusion.hpp` | `BinaryConfusion`, `ColumnOfLogits`, `count_confusion` (over spans of host doubles and the rows of a `KeptRows`), `accuracy_of`, `precision_of`, `recall_of`, `f1_of` |
 | `decision_threshold.hpp` | `K_THRESHOLD_KEY`, `K_DEFAULT_THRESHOLD`, `validate_threshold`, `read_threshold`, `logit_of` |
 | `objective_context.hpp` | `OutputShape`, `ObjectiveContext`, `list_output_shapes`, `find_output_shape` |
 | `objective_registry.hpp` | `ObjectiveFactory`, `ObjectiveEntry`, `ObjectiveRegistry`, `register_objectives`, `make_objective` |
 | `sum_objective.hpp` | `K_SUM_TYPE`, `K_SUM_TERMS_KEY`, `K_SUM_TERM_TYPE_KEY`, `K_SUM_TERM_WEIGHT_KEY`, `SumTerm`, `SumObjective`, `make_sum_objective` |
 | `training_graph.hpp` | `StepSpec`, `ParameterBinding`, `TrainingGraph` (with its `extra_inputs`) |
-| `steps.hpp` | `K_MODEL_INPUT_NAME`, `GraphOptions`, `TracedStep`, `batch_shape`, `retain`, `fill_host_tables`, `build_training_graph`, `build_probe_graph`, `build_evaluation_graph`, `build_carrying_graph`, `build_incremental_graph`, `build_classifier` |
+| `steps.hpp` | `K_MODEL_INPUT_NAME`, `GraphOptions`, `TracedStep`, `batch_shape`, `retain`, `fill_host_tables`, `build_training_graph`, `build_calibration_graph`, `build_probe_graph`, `build_evaluation_graph`, `build_carrying_graph`, `build_incremental_graph`, `build_classifier` |
 | `buffer_update_recorder.hpp` | `bind_buffer_updates`, and `BufferUpdateSlot` and `BufferUpdateRecorder` as names for the `Graph` types of `SushiAI/graph/buffer_update_recorder.hpp` |
+| `freeze_rules.hpp` | `FreezeRule`, `read_freeze_rules`, `is_frozen_at`, `check_freeze_rules_used`, `apply_freeze_rules` |
+| `freeze_phases.hpp` | `FreezePhase`, `freeze_stage_at`, `plan_freeze_phases`, `add_thaw_warmup` |
+| `warmup_section.hpp` | `K_WARMUP_SECTION`, `WarmupOptions`, `read_warmup_section`, `warmup_updates`, `apply_warmup` |
+| `carried_run_state.hpp` | `CarriedRunState` |
 | `training_step.hpp` | `OptimizerPlacement`, `HostStage`, `TrainingStepOptions`, `TrainingStep` |
-| `batch_step.hpp` | `BatchStep` |
+| `batch_step.hpp`, `staged_batch_step.hpp` | `BatchStep`, `StagedBatchStep` |
 | `micro_batch_step.hpp` | `MicroBatchStepOptions`, `MicroBatchStep` |
+| `batch_step_factory.hpp` | `BatchStepOptions`, `make_batch_step` |
+| `sam_step.hpp` | `SamStep` |
+| `update_plan.hpp` | `UpdatePlanOptions`, `UpdatePlan` |
 | `update_cycle.hpp` | `check_batches_per_update`, `UpdateCycle` |
 | `ema_slots.hpp` | `bind_ema_slots` |
 | `evaluation_step.hpp` | `FeedSpan`, `EvaluationStep` |
 | `extra_inputs.hpp` | `NamedFeed`, `extra_feeds` |
 | `extra_input_copy.hpp` | `copy_extra_inputs` |
-| `feed.hpp` | `check_feed` |
+| `feed.hpp`, `batch_feed.hpp` | `check_feed`, `FedLeaves`, `feed_batch` |
 | `input_match.hpp` | `describe_input_leaf`, `match_input` |
 | `one_hot.hpp` | `fill_one_hot` |
-| `parameter_groups.hpp` | `takes_weight_decay`, `unit_axis_of` |
+| `parameter_groups.hpp` | `takes_weight_decay`, `nominal_decay_scale`, `unit_axis_of` |
+| `adapter_rules.hpp` | `AdapterPlan`, `read_adapter_plan`, `attach_adapters`, `freeze_outside_adapters` |
+| `lora_plus_assigner.hpp` | `LoraPlusAssigner` |
 | `parameter_group_assigner.hpp` | `GroupAssignment`, `check_group_assignment`, `ParameterGroupAssigner`, `assign_slot_groups` |
 | `role_group_assigner.hpp` | `K_ROLE_GROUPS_TYPE`, `K_DECAYED_ROLE_GROUP`, `K_UNDECAYED_ROLE_GROUP`, `RoleGroupAssigner`, `make_role_assigner` |
-| `pattern_group_assigner.hpp` | `K_UNMATCHED_GROUP`, `GroupRule`, `check_group_rules`, `PatternGroupAssigner`, `make_pattern_assigner` |
+| `pattern_group_assigner.hpp` | `K_UNMATCHED_GROUP`, `GroupRule`, `check_group_rules`, `PatternGroupAssigner`, `make_pattern_assigner`, `without_warmup_starts` |
 | `layer_decay_assigner.hpp` | `K_LAYER_DECAY_GROUPS_TYPE`, `LayerDecayOptions`, `check_layer_decay_options`, `block_index_of`, `LayerDecayAssigner`, `make_layer_decay_assigner` |
 | `mup_assigner.hpp` | `K_MUP_GROUPS_TYPE`, `K_MUP_BASE_GROUP`, `K_MUP_HIDDEN_GROUP`, `MuPOptions`, `check_mup_options`, `MuPAssigner`, `make_mup_assigner` |
 | `parameter_group_registry.hpp` | `K_PARAMETER_GROUPS_SECTION`, `GroupAssignerFactory`, `GroupAssignerEntry`, `K_GROUP_ASSIGNER_REGISTRY`, `read_parameter_groups` |
@@ -307,6 +357,8 @@ The headers sit in `modules/layers/train/include/SushiAI/train/`.
 `GraphOptions::seed` seeds the random sites of a Training trace, which today are the dropout
 layers; `build_training_graph` and `build_probe_graph` pass it to `NN::Trace::training`, and
 it is 0 when the caller states none.
+`GraphOptions::resized_input` makes `build_training_graph` and `build_probe_graph` trace a batch
+of another height and width than the model declares, which multi-scale training does.
 `GraphOptions::fold_batch_norms` makes `build_evaluation_graph` fold batch normalisations into
 their convolutions; the pairs are `TracedStep::folds`, for `NN::apply_norm_folds`.
 `describe_input_leaf(graph.value(input))` returns the leaf's extents past the batch axis
@@ -404,7 +456,7 @@ no decay.
 | Value | Assigner |
 | --- | --- |
 | absent | `RoleGroupAssigner` |
-| an array of `{"match", "lr_scale", "weight_decay", "decays"}` | `PatternGroupAssigner`; `match` is required and a stated `weight_decay` overrides the optimizer's |
+| an array of `{"match", "lr_scale", "weight_decay", "decays", "warmup_initial_lr"}` | `PatternGroupAssigner`; `match` is required and a stated `weight_decay` overrides the optimizer's |
 | `{"type": "role"}` | `RoleGroupAssigner` |
 | `{"type": "llrd", "decay", "prefix", "layers", "stem"}` | `LayerDecayAssigner`; `decay` is required and `prefix` defaults to `layers.` |
 | `{"type": "mup", "width_mult", "read_in"}` | `MuPAssigner`; `width_mult` is required |
@@ -415,12 +467,60 @@ no decay.
 step is compiled. Both are pinned, so the plan leaves them unpacked and a caller may hand them
 out, as a replica hands out its results.
 
+`bind_shared_parameters(backend, built, state, pool, primary, primary_pool)` plans a second graph
+of the same model, traced at another input size, and binds it to the parameters of the state and
+to the gradients and loss scale of `primary`. Its activation and scratch arenas come from
+`primary_pool` where they fit, so the two steps never run at once. It returns
+`InvalidDescription` for a parameter or a loss scale that `primary` does not hold at the same
+shape, which is a model whose parameters follow its input size.
+
 `bind_step_results(built, state, pool)` binds what a step produces and plans no memory: the
 state's storage, a zeroed gradient per parameter, the loss and the sources of the buffer
 updates, each as its own tensor. It returns the slots as `bind_parameters` does, and stops the
 process for a pool that holds a plan. A caller that reads those results and never runs the step,
 such as the master of a cluster run, holds no leaf and no intermediate value.
 `tests/layers/train/test_steps.cpp` covers the rule and the roles of a traced model.
+
+## Freezing
+
+`read_freeze_rules` reads the `freeze` value of a training file: a list whose entries are
+whole-name `*` patterns, or objects `{"match", "until_epoch", "unfreeze_warmup_steps"}`. A
+parameter is frozen while a matching rule has no `until_epoch` or the epoch index of the data is
+below it; a warmup needs `until_epoch`. `apply_freeze_rules(model, rules, epoch)` sets every
+parameter of a model that has been traced once, and refuses a rule that matches no name.
+A frozen parameter keeps its binding, which has no gradient, and takes no slot, so the
+optimizer, the assigners and the loss scaler see the trainable ones alone. A step with every
+parameter frozen is refused.
+
+`plan_freeze_phases` splits a run at each thaw inside it. A caller rebuilds the step at a thaw
+and moves the run into it with `CarriedRunState`, which copies the state entries and every
+keeper's tensors and scalars to the host and writes them back by name; a tensor only the new
+step keeps stays as allocated, so a thawed slot starts with zero moments. `add_thaw_warmup`
+moves each thawed slot to a copy of its parameter group whose rate warms up from 0, with no
+momentum warmup, from the update count of its thaw epoch.
+
+## Adapters
+
+`read_adapter_plan` reads the `adapters` block and `attach_adapters` attaches its adapter to each
+layer a target names, before the model is first traced. After the freeze rules,
+`freeze_outside_adapters` freezes every other parameter. `LoraPlusAssigner` moves each `lora_b`
+to a copy of its group with the rate scaled by `lora_plus_ratio`.
+
+## Warmup
+
+`read_warmup_section` reads the `warmup` value of a training file,
+`{"epochs": 3, "min_updates": 100, "momentum": 0.8}`; one of `epochs` and `min_updates` must be
+above 0. `warmup_updates` turns it into updates: `epochs` times the updates of an epoch, rounded,
+or `min_updates` when that is more. `apply_warmup` gives every group that many updates from
+update 0 and the stated `momentum`, and refuses a group with a `warmup_initial_lr` when the file
+states no warmup, which `without_warmup_starts` takes out of the rules for a run that ramps
+nothing. From its `warmup_initial_lr`, 0 unless a pattern rule states it, each group's
+rate climbs linearly to the scheduled rate; a stated `momentum` climbs to the optimizer's
+momentum or `beta1` the same way. `make_optimizer` refuses a momentum warmup for an optimizer
+that holds none, SGD at momentum 0.
+
+`nominal_decay_scale(samples_per_update, nominal_batch_size)` of `parameter_groups.hpp` is the
+factor a run puts on every group's `decay_scale` for a file that states `nominal_batch_size`.
 
 ## The extra inputs of a model
 
@@ -463,15 +563,15 @@ and the check one copy back per leaf. The replica path of the training program,
 `TrainingReplicaModel::feed`, calls the same pair around its own `feed`. `fit` matches the dataset against
 `leaves.required()`, the roles the objective declared.
 
-| Virtual | Default | Overridden by |
+| Virtual | Default | Overridden or implemented by |
 | --- | --- | --- |
-| `feed(batch, leaves, pool)` | `Unsupported`: the objective is fed by its own step | Every objective of this tier; `pixel_cross_entropy` and `dice` of `vision/training`; `next_token` of `language/training` |
-| `is_fed_by_batch()` | `false` | Every objective that overrides `feed`, with `true` |
+| `BatchFed::feed(batch, leaves, pool)` | Not a `BatchFed`: `Objective::feed` returns `Unsupported` | Every objective of this tier; `pixel_cross_entropy` and `dice` of `vision/training`; `next_token` of `language/training` |
+| `batch_fed()` | This as a `BatchFed`, or null | `InMemoryObjective`, by its script |
 | `declare_metric_values(builder, outputs, trace)` | An empty `ModelOutputs`: no value | `pixel_cross_entropy`, `dice` and `anchor_free` of `vision/training`; `sum`, which merges its terms' |
 | `measure(step, metrics)` | Success, no metric | The same objectives |
 | `metric_names()` | An empty span: no name stated | The four objectives of this tier and `sum` |
 
-`InMemoryObjective` stands in for any `Objective` in a test, so no test subclasses one. Its
+`InMemoryObjective` stands in for an `Objective` in most tests, so they subclass none. Its
 scripts set the leaves it declares (`script_leaf`, `script_input_leaf`), the roles it requires,
 the loss (a value, a failure or an emitter), the leaves its feed fills (a leaf no fill names is
 skipped), a feed failure, `is_fed_by_batch`, the metrics `measure` appends and the names
@@ -491,9 +591,9 @@ keeps them and pinned so the planner does not pack them. `Trainer` puts their te
 outputs, the graph and the trace, never the leaves of the batch. `build_evaluation_graph(model, shape)` with
 no objective holds none.
 
-`is_fed_by_batch` states ahead of a step what the default `feed` states by refusing: whether a
-batch alone fills the leaves. `SumObjective::make` reads it, so an objective that overrides
-`feed` and not this is refused as a term.
+`is_fed_by_batch` is true exactly when `batch_fed()` is not null, so an objective is fed by
+`feed` and taken as a term by `SumObjective::make` once it implements `BatchFed`. No second flag
+states it.
 
 `feed` looks its leaf up with `find_leaf_tensor` and its role with `require_batch_role`, so a
 missing leaf or role is a `Status` that names it. `measure` reads a `StepView`: the batch, the
@@ -503,9 +603,9 @@ by name. `Metrics` holds up
 to eight named numbers in the order they were added; `RunReport::last_metrics` holds those of
 the last step and `RunReport::to_string` prints one line each.
 
-The anchor objective of `vision/training` keeps both defaults. Its targets are deltas a host
+The anchor objective of `vision/training` implements no `BatchFed`. Its targets are deltas a host
 pass computes between a forward-only run and the training run, so no function of the batch
-alone fills them; `AnchorTrainingStep` and `run_anchor_training` drive it.
+alone fills them; `AnchorTrainingStep` drives it from the `anchor` run.
 
 A caller that traced with `build_classifier` makes the trainer with a
 `CrossEntropyObjective(batch, classes, dtype)` of the same three values, which is the objective
@@ -525,7 +625,7 @@ accuracy of the last step.
 | `measure` | Calls `measure` of each term, in order, except a term whose `metric_names()` are all appended already; of two metrics of one name the first term's is kept and the other dropped |
 | `declare_metric_values` | Merges the values of each term, in order, each over its own trace; of two values of one name the first term's is kept, and the node of the other stays in the graph unobserved |
 | `metric_names` | The names of every term once, in order; empty when a term states none |
-| `is_fed_by_batch` | `true` |
+| `is_fed_by_batch` | `true`: it is a `BatchFed` |
 
 `SumObjective::make` refuses an empty list, a weight that is not finite or is below zero, a list
 whose weights are all 0, and a
@@ -595,12 +695,13 @@ the shape the objective was made for; a factory call has already compared the tw
 
 ## The output an objective reads and the rows it keeps
 
-`cross_entropy`, `binary_cross_entropy`, `multi_label` and `mean_squared_error` share three
+`cross_entropy`, `binary_cross_entropy`, `multi_label` and `mean_squared_error` share four
 optional keys, read by `read_selection` into an `ObjectiveSelection`:
 
 | Key | Value | Effect |
 | --- | --- | --- |
 | `output` | the name of a model output | The objective reads that port. Without it, it reads the model's only output and refuses a model of several. |
+| `sample_weight` | `true` | Each row's loss term is scaled by the batch role `sample_weight`, float32 `[N]`, finite and not negative. |
 | `type_mask` | `true`, or `{"columns": k, "column": c}` | The loss keeps the rows a batch role marks with 1. `true` reads the role `type_mask` as float32 `[N]`; the object reads it as `[N, k]` and uses column `c`, 0 when absent. |
 | `target` | the name of a batch role | The objective requires, feeds and measures against that role in place of its own: `labels` for `cross_entropy`, `binary_cross_entropy` and `multi_label`, `values` for `mean_squared_error`. The role keeps the shape and element type the objective gives its own. |
 
@@ -641,12 +742,36 @@ names.
 `tests/layers/train/test_objective_output.cpp` covers the selector, the keys, the leaf, the
 weights and the loss of the four objectives; `test_row_mask.cpp` covers their metrics.
 
+`cross_entropy` reads the role `soft_labels`, float32 `[N, C]`, when the batch holds it, which is how
+MixUp and CutMix reach the loss; its metrics stay on the int32 `labels`. A weighted loss is
+`(1/N) Σ wᵢ ℓᵢ`, so weights that average 1 keep the scale of the unweighted loss. Data that
+publishes `soft_labels` or `sample_weight` is refused by `match_roles` unless the objective accepts
+it, because an objective that ignored either would train on the wrong target without a sign.
+
+`augmix_jsd` is cross-entropy on the clean view plus `lambda` (12) times the Jensen-Shannon
+divergence of the three views' predictions. Its rows come in triples, the order a `repeated`
+sampler with `copies` 3 produces under AugMix with `keep_first_copy`. It takes no `type_mask` and no
+`sample_weight`.
+
+`infonce` and `siglip` compare the unit rows of two `[N, D]` outputs, `output` and
+`partner_output`, row i pairing row i; with `"positives": "adjacent"` one output pairs rows 2i and
+2i+1, two views of a sample from a `repeated` sampler with 2 copies. The similarity is divided by
+`temperature` (0.07), or multiplied by the column a `logit_scale` row publishes, named by
+`scale_output`, which the optimizer trains; `siglip` adds `bias` or `bias_output`. `accuracy` is
+the share of rows whose positive has the largest logit.
+
+`distillation` pulls the class probabilities to those of a teacher's logits, the role
+"teacher_logits"; `TeacherDataset` fills that role from a `Teacher`, as
+[Distilling a model](../../../docs/guides/DISTILLING_A_MODEL.md) states.
+
 ## The objective registry
 
 An `ObjectiveRegistry` holds rows of a type and a factory, as `Data::DatasetRegistry` and
 `NN::NodeRegistry` do. `register_objectives` adds `cross_entropy`, `binary_cross_entropy`,
-`multi_label`, `mean_squared_error` and `sum`; a domain adds its own rows
-through its registration module, so this tier names no objective of a domain.
+`multi_label`, `mean_squared_error`, `soft_bce`, `focal`, `varifocal`, `logit_adjusted_ce`,
+`symmetric_ce`, `generalized_ce`, `cosine_margin`, `ohem`, `sum`, `scheduled_sum`, `augmix_jsd`,
+`infonce`, `siglip` and `distillation`; a domain adds its own rows through its registration module, so this tier
+names no objective of a domain.
 `make_objective(registry, type, given, attributes, context)` calls the row's factory and returns
 its `Result`; an unknown type is `InvalidDescription` with every type the registry holds.
 

@@ -30,7 +30,6 @@
 #include <SushiAI/train/extra_inputs.hpp>
 
 #include <SushiAI/data/target.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/seam/seam.hpp>
 

@@ -99,12 +99,20 @@ namespace SushiAI
         /**
          * @brief Builds a PatternGroupAssigner from a 'parameter_groups' array.
          * @param section The array; each entry states "match" and may state "lr_scale",
-         *                "weight_decay", which then overrides the optimizer's, and "decays".
+         *                "weight_decay", which then overrides the optimizer's, "decays" and
+         *                "warmup_initial_lr".
          * @param context What to call the section in a diagnostic.
          * @return The assigner, or InvalidDescription for an entry it cannot read.
          */
         [[nodiscard]] Result<std::unique_ptr<ParameterGroupAssigner>> make_pattern_assigner(
             const Config::Value& section, std::string_view context) noexcept;
+
+        /**
+         * @brief Returns a 'parameter_groups' value with no rule stating a "warmup_initial_lr",
+         *        for a run that ramps nothing.
+         * @return @p section as it is when it is not an array of rules.
+         */
+        [[nodiscard]] Config::Value without_warmup_starts(const Config::Value& section) noexcept;
 
     } // namespace Train
 } // namespace SushiAI

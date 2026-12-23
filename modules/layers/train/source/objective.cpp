@@ -39,10 +39,9 @@
 #include <SushiAI/data/roles.hpp>
 #include <SushiAI/data/target.hpp>
 #include <SushiAI/nn/loss.hpp>
-#include <SushiAI/train/batch_role.hpp>
 #include <SushiAI/train/host_values.hpp>
+#include <SushiAI/train/dense_losses.hpp>
 #include <SushiAI/train/kept_rows.hpp>
-#include <SushiAI/train/one_hot.hpp>
 
 namespace SushiAI
 {
@@ -84,6 +83,19 @@ namespace SushiAI
             required_.push_back(std::move(role));
         }
 
+        void ObjectiveLeaves::accept(std::string_view role) noexcept
+        {
+            if (!accepts(role))
+                accepted_.emplace_back(role);
+        }
+
+        bool ObjectiveLeaves::accepts(std::string_view role) const noexcept
+        {
+            for (const std::string& accepted : accepted_)
+                if (accepted == role) return true;
+            return false;
+        }
+
         Result<SushiBLAS::Tensor*> find_leaf_tensor(const ObjectiveLeaves& leaves,
                                                     std::string_view role,
                                                     Graph::TensorPool& pool) noexcept
@@ -109,21 +121,21 @@ namespace SushiAI
             return Result<NN::ModelOutputs>(NN::ModelOutputs());
         }
 
-        Status Objective::feed(const Data::Batch&, const ObjectiveLeaves&,
-                               Graph::TensorPool&) const
+        Status Objective::feed(const Data::Batch& batch, const ObjectiveLeaves& leaves,
+                               Graph::TensorPool& pool) const
         {
-            // The base declares no leaf, so it refuses every batch.
-            SA_FAIL_IF(true, StatusCode::Unsupported,
+            const BatchFed* const fed = batch_fed();
+            SA_FAIL_IF(fed == nullptr, StatusCode::Unsupported,
                        "The objective '{}' is fed by its own step, which computes its "
                        "targets between two runs; no batch alone fills them",
                        name());
 
-            return Status();
+            return fed->feed(batch, leaves, pool);
         }
 
-        bool Objective::is_fed_by_batch() const noexcept
+        const BatchFed* Objective::batch_fed() const noexcept
         {
-            return false;
+            return dynamic_cast<const BatchFed*>(this);
         }
 
         Status Objective::measure(const StepView&, Metrics&) const
@@ -141,13 +153,12 @@ namespace SushiAI
         {
             // Leaf matches the expected targets shape and element type.
             leaves.add("targets", builder.input(Shape{batch_, classes_}, "targets", dtype_));
-            leaves.require(Data::TargetDescription{
-                std::string(selection_.target.role_or(Data::K_ROLE_LABELS)), Shape{},
-                DType::Int32, classes_});
+            targets_.declare(leaves, selection_.target, classes_);
             selection_.mask.declare(builder, leaves, Shape{batch_, classes_}, dtype_);
+            class_weights_.declare(builder, leaves, K_CLASS_WEIGHTS_KEY, dtype_);
         }
 
-        Result<LossTrace> CrossEntropyObjective::loss(
+        Result<CrossEntropyObjective::LossInputs> CrossEntropyObjective::emit_inputs(
             const Graph::GraphBuilder& builder, const Graph::Graph& graph,
             const NN::ModelOutputs& outputs, const ObjectiveLeaves& leaves) const
         {
@@ -161,32 +172,92 @@ namespace SushiAI
                        "The model produced {} but the loss needs {}", output_shape.to_string(),
                        expected_shape.to_string());
 
-            if (!selection_.mask.is_active())
+            Graph::ValueID targets = leaves.at("targets");
+            if (label_smoothing_ > 0.0)
+            {
+                // (1 - e) y + e / C, so every class keeps a share of each target.
+                const Graph::Traced share = builder.constant_like(
+                    targets, label_smoothing_ / static_cast<double>(classes_));
+                SA_TRY_ASSIGN(targets, builder.add(
+                                           builder.scale(targets, 1.0 - label_smoothing_), share));
+            }
+
+            return LossInputs{output, targets};
+        }
+
+        Graph::Traced CrossEntropyObjective::emit_terms(const Graph::GraphBuilder& builder,
+                                                        const LossInputs& inputs,
+                                                        const ObjectiveLeaves& leaves)
+            const noexcept
+        {
+            // The terms are t * log_softmax(x); a row's cross entropy is minus their row sum.
+            const Graph::Traced terms =
+                builder.mul(inputs.targets, builder.log_softmax(inputs.logits));
+            if (!class_weights_.is_present())
+                return terms;
+
+            return builder.broadcast_mul(terms, leaves.at(K_CLASS_WEIGHTS_KEY),
+                                         Graph::BroadcastSide::Trailing);
+        }
+
+        Result<RowLosses> CrossEntropyObjective::row_losses(
+            const Graph::GraphBuilder& builder, const Graph::Graph& graph,
+            const NN::ModelOutputs& outputs, const ObjectiveLeaves& leaves) const
+        {
+            SA_TRY_ASSIGN(const LossInputs inputs,
+                          emit_inputs(builder, graph, outputs, leaves));
+            RowLosses rows;
+            SA_TRY_ASSIGN(rows.values,
+                          builder.scale(builder.sum_along(emit_terms(builder, inputs, leaves),
+                                                          Shape{batch_},
+                                                          Graph::BroadcastSide::Leading),
+                                        -1.0));
+            if (selection_.mask.is_active())
+            {
+                SA_TRY_ASSIGN(rows.weights,
+                              builder.sum_along(leaves.at(K_TYPE_MASK_WEIGHTS_LEAF),
+                                                Shape{batch_}, Graph::BroadcastSide::Leading));
+            }
+
+            return rows;
+        }
+
+        Result<LossTrace> CrossEntropyObjective::loss(
+            const Graph::GraphBuilder& builder, const Graph::Graph& graph,
+            const NN::ModelOutputs& outputs, const ObjectiveLeaves& leaves) const
+        {
+            SA_TRY_ASSIGN(const LossInputs inputs,
+                          emit_inputs(builder, graph, outputs, leaves));
+            if (!selection_.mask.is_active() && !class_weights_.is_present())
             {
                 SA_TRY_ASSIGN(const Graph::ValueID loss,
-                              NN::CrossEntropyLoss{}.forward(builder, output,
-                                                             leaves.at("targets")));
+                              NN::CrossEntropyLoss{}.forward(builder, inputs.logits,
+                                                             inputs.targets));
                 return LossTrace(loss);
             }
 
-            // The terms are t * log_softmax(x); a row's cross entropy is minus their row sum.
-            const Graph::Traced terms =
-                builder.mul(leaves.at("targets"), builder.log_softmax(output));
-            SA_TRY_ASSIGN(const Graph::ValueID masked,
-                          selection_.mask.emit_weighted(builder, graph, terms, leaves, -1.0));
-            return LossTrace(masked);
+            const Graph::Traced terms = emit_terms(builder, inputs, leaves);
+            if (selection_.mask.is_active())
+            {
+                SA_TRY_ASSIGN(const Graph::ValueID masked,
+                              selection_.mask.emit_weighted(builder, graph, terms, leaves, -1.0));
+                return LossTrace(masked);
+            }
+
+            SA_TRY_ASSIGN(const Graph::ValueID mean,
+                          builder.scale(emit_sum_of_elements(builder, graph, terms),
+                                        -1.0 / static_cast<double>(batch_)));
+            return LossTrace(mean);
         }
 
         Status CrossEntropyObjective::feed(const Data::Batch& batch,
                                            const ObjectiveLeaves& leaves,
                                            Graph::TensorPool& pool) const
         {
-            SA_TRY_ASSIGN(const Data::BatchTarget* const labels,
-                          require_batch_role(batch, selection_.target.role_or(Data::K_ROLE_LABELS)));
             SA_TRY_ASSIGN(SushiBLAS::Tensor* const targets,
                           find_leaf_tensor(leaves, "targets", pool));
-
-            SA_TRY(fill_one_hot(labels->values, *targets));
+            SA_TRY(targets_.fill(batch, selection_.target, *targets));
+            SA_TRY(class_weights_.feed(leaves, K_CLASS_WEIGHTS_KEY, pool));
 
             return selection_.mask.feed(batch, leaves, pool);
         }
@@ -196,60 +267,40 @@ namespace SushiAI
             SA_TRY_ASSIGN(const SushiBLAS::Tensor* const logits, selection_.output.resolve(step));
             SA_TRY_ASSIGN(const std::vector<double> scores,
                           read_host_reals(*logits, batch_ * classes_, "the logits"));
-
-            const std::string_view role = selection_.target.role_or(Data::K_ROLE_LABELS);
-            SA_TRY_ASSIGN(const Data::BatchTarget* const labels,
-                          require_batch_role(step.batch, role));
-            SA_FAIL_IF(labels->values.dtype != DType::Int32
-                       || labels->values.num_elements != batch_,
-                       StatusCode::Incompatible,
-                       "Accuracy reads the role '{}' as {} {} values; the batch holds {} {}",
-                       role, batch_, dtype_name(DType::Int32),
-                       labels->values.num_elements, dtype_name(labels->values.dtype));
-            const int32_t* const label = labels->values.data_as<int32_t>();
-
             SA_TRY_ASSIGN(const KeptRows kept, selection_.mask.kept_rows_of(step.batch, batch_));
 
-            // A dropped row's label is a placeholder, so neither side of the fraction counts it.
-            std::size_t correct = 0;
-            std::size_t counted = 0;
-            for (int64_t row = 0; row < batch_; ++row)
-            {
-                if (!kept.keeps(row))
-                    continue;
-
-                ++counted;
-                int64_t best = 0;
-                for (int64_t column = 1; column < classes_; ++column)
-                {
-                    if (scores[static_cast<std::size_t>(row * classes_ + column)]
-                        > scores[static_cast<std::size_t>(row * classes_ + best)])
-                        best = column;
-                }
-
-                if (best == label[row])
-                    ++correct;
-            }
-
-            const double accuracy = counted == 0
-                ? 0.0 : static_cast<double>(correct) / static_cast<double>(counted);
-
-            return metrics.add(Metric{K_ACCURACY_METRIC, accuracy, true});
+            return targets_.measure(
+                step.batch, selection_.target,
+                SushiRuntime::span<const double>(scores.data(), scores.size()), classes_, kept,
+                metrics);
         }
 
         SushiRuntime::span<const std::string_view> CrossEntropyObjective::metric_names()
             const noexcept
         {
-            static constexpr std::string_view K_NAMES[] = {K_ACCURACY_METRIC};
-
-            return SushiRuntime::span<const std::string_view>(K_NAMES, 1);
+            return targets_.metric_names();
         }
 
         Result<std::unique_ptr<Objective>> make_cross_entropy(const ObjectiveContext& given,
                                                               const Config::Value& attributes,
                                                               std::string_view context) noexcept
         {
-            SA_TRY_ASSIGN(ObjectiveSelection selection, read_selection(attributes, context));
+            static constexpr std::string_view K_KEYS[] = {K_LABEL_SMOOTHING_KEY,
+                                                          K_CLASS_WEIGHTS_KEY};
+            SA_TRY_ASSIGN(ObjectiveSelection selection,
+                          read_selection_with_keys(attributes, context, K_KEYS));
+
+            double smoothing = 0.0;
+            if (attributes.has(K_LABEL_SMOOTHING_KEY))
+            {
+                SA_TRY_ASSIGN(const Config::Value& stated,
+                              attributes.at(K_LABEL_SMOOTHING_KEY, context));
+                SA_TRY_ASSIGN(smoothing, stated.as_real(context));
+                SA_FAIL_IF(!(smoothing >= 0.0 && smoothing < 1.0),
+                           StatusCode::InvalidDescription,
+                           "{}: '{}' is in [0, 1); got {}", context, K_LABEL_SMOOTHING_KEY,
+                           smoothing);
+            }
 
             // Data that states no class count leaves the classes to the width of the output.
             std::int64_t classes = given.classes;
@@ -265,11 +316,14 @@ namespace SushiAI
                        "{} needs a batch and a class count of at least 1; the data gives a "
                        "batch of {} and {} classes",
                        context, given.batch, classes);
+            SA_TRY_ASSIGN(ClassVector weights,
+                          read_class_weights(attributes, classes, context));
 
             return SushiAI::Detail::guard_value(SushiAI::Detail::SeamPhase::Allocate, [&]()
             {
                 return std::unique_ptr<Objective>(std::make_unique<CrossEntropyObjective>(
-                    given.batch, classes, DType::Float32, std::move(selection)));
+                    given.batch, classes, DType::Float32, std::move(selection),
+                    std::move(weights), smoothing));
             });
         }
 

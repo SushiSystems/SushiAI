@@ -227,22 +227,23 @@ namespace
         return {0.5, -1.0, 2.0, 0.25, -0.75, 1.5, 0.0, 3.0};
     }
 
-    /** @brief Fits the regression objective for K_EPOCHS epochs over one batch. */
-    Result<Train::RunReport> fit_regression(SushiAI::ExecutionBackend& backend)
+    /**
+     * @brief Fits a Linear of @p width outputs under @p objective for K_EPOCHS epochs over one
+     *        batch of @p values, at SGD rate @p rate.
+     */
+    Result<Train::RunReport> fit_one_batch(SushiAI::ExecutionBackend& backend,
+                                           const Train::Objective& objective, int64_t width,
+                                           const std::vector<Data::TargetDescription>& roles,
+                                           const std::vector<double>& values, double rate)
     {
-        SA_TRY_ASSIGN(const std::unique_ptr<Train::MeanSquaredErrorObjective> objective,
-                      Train::MeanSquaredErrorObjective::make(K_BATCH, K_WIDTH));
-        const std::vector<Data::TargetDescription> roles =
-            real_role(Data::K_ROLE_VALUES, Shape{K_WIDTH});
-        SA_TRY_ASSIGN(Data::Batch batch,
-                      make_batch(backend.engine(), roles, regression_values()));
+        SA_TRY_ASSIGN(Data::Batch batch, make_batch(backend.engine(), roles, values));
         std::vector<Data::Batch> batches;
         batches.push_back(std::move(batch));
         const Data::MaterialisedDataset dataset(std::move(batches), K_BATCH, input_description(),
-                                                roles, "regression");
+                                                roles, "one batch");
 
         std::optional<Train::RunReport> report;
-        SA_TRY(with_trainer(backend, *objective, K_WIDTH, 0.05,
+        SA_TRY(with_trainer(backend, objective, width, rate,
                             [&](Train::Trainer& trainer, const SushiBLAS::Tensor&) -> Status
         {
             trainer.options().epochs = K_EPOCHS;
@@ -252,6 +253,16 @@ namespace
         }));
 
         return std::move(*report);
+    }
+
+    /** @brief Fits the regression objective over one batch. */
+    Result<Train::RunReport> fit_regression(SushiAI::ExecutionBackend& backend)
+    {
+        SA_TRY_ASSIGN(const std::unique_ptr<Train::MeanSquaredErrorObjective> objective,
+                      Train::MeanSquaredErrorObjective::make(K_BATCH, K_WIDTH));
+        return fit_one_batch(backend, *objective, K_WIDTH,
+                             real_role(Data::K_ROLE_VALUES, Shape{K_WIDTH}), regression_values(),
+                             0.05);
     }
 
     /** @brief Provides the engine the states, the batches and the steps are built on. */
@@ -271,6 +282,30 @@ namespace
             }
     };
 } // namespace
+
+/**
+ * @brief Tests that the binary objective fits one batch and reports accuracy, precision and
+ *        recall of 1 at its threshold.
+ */
+TEST_F(Medium_DenseObjectives, TheBinaryObjectiveOverfitsOneBatch)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Train::BinaryCrossEntropyObjective> objective,
+                            Train::BinaryCrossEntropyObjective::make(K_BATCH));
+    const std::vector<double> labels = {1.0, 1.0, 0.0, 0.0};
+
+    SA_ASSERT_OK_AND_ASSIGN(
+        const Train::RunReport report,
+        fit_one_batch(backend(), *objective, 1, real_role(Data::K_ROLE_LABELS, Shape{1}), labels,
+                      0.5));
+
+    EXPECT_LT(report.last_loss, report.first_loss) << report.to_string();
+    for (const std::string_view name : {"accuracy", "precision", "recall"})
+    {
+        const Train::Metric* const metric = report.last_metrics.find(name);
+        ASSERT_NE(metric, nullptr) << name;
+        EXPECT_EQ(metric->value, 1.0) << name << report.to_string();
+    }
+}
 
 /** @brief Tests the binary loss against the host over the step's logits. */
 TEST_F(Medium_DenseObjectives, TheBinaryLossEqualsTheHostComputation)

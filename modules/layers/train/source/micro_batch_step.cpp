@@ -29,13 +29,11 @@
 
 #include <SushiAI/train/micro_batch_step.hpp>
 
-#include <string_view>
-#include <SushiRuntime/core/span.hpp>
-#include <SushiAI/failure/check.hpp>
-#include <SushiAI/graph/node_range.hpp>
-#include <SushiAI/graph/step_recording.hpp>
-#include <SushiAI/optim/loss_scaler.hpp>
+#include <utility>
+
 #include <SushiAI/seam/seam.hpp>
+
+#include "loss_scale_feed.hpp"
 
 namespace SushiAI
 {
@@ -43,63 +41,44 @@ namespace SushiAI
     {
         namespace
         {
-            /** @brief Holds the label of the plan that applies the update. */
-            constexpr std::string_view K_UPDATE_LABEL = "train.update";
-
-            /** @brief Writes the loss scale of the optimizer's scaler before each batch. */
-            class LossScaleFeed final : public Graph::StepRecorder
-            {
-                public:
-                    /** @brief Stores @p optimizer, whose scaler is read at every replay. */
-                    explicit LossScaleFeed(const Optim::Optimizer& optimizer) noexcept
-                        : optimizer_(&optimizer)
-                    {
-
-                    }
-
-                    /** @brief Records no task. */
-                    [[nodiscard]] Result<std::size_t> record_into_step(
-                        const Graph::StepRecording&) override
-                    {
-                        return std::size_t{0};
-                    }
-
-                    /** @brief Copies the scale of the attached scaler into its factor. */
-                    void before_replay() override
-                    {
-                        Optim::LossScaler* const scaler = optimizer_->loss_scaler();
-                        if (scaler != nullptr)
-                            scaler->before_replay();
-                    }
-
-                private:
-                    /// @brief The optimizer whose scaler holds the scale; not owned.
-                    const Optim::Optimizer* optimizer_;
-            };
-
             /**
-             * @brief Checks that the update of @p optimizer can be a plan of its own.
-             * @return Success, or InvalidDescription for an optimizer whose update is not
-             *         replay invariant.
+             * @brief Returns the shared plan of @p options, or one compiled from its reduction
+             *        and recorders.
+             * @return InvalidDescription for a shared plan given with a recorder of the update,
+             *         or what UpdatePlan::make() refuses.
              */
-            [[nodiscard]] Status check_update_plan(const Optim::Optimizer& optimizer)
+            [[nodiscard]] Result<std::shared_ptr<UpdatePlan>> update_of(
+                ExecutionBackend& backend, const Graph::Graph& graph, Graph::TensorPool& pool,
+                Optim::Optimizer& optimizer, const MicroBatchStepOptions& options)
             {
-                SA_FAIL_IF(!optimizer.is_replay_invariant(), StatusCode::InvalidDescription,
-                           "This optimizer's update is recorded as separate operations whose "
-                           "scalars are baked in at record time, so it cannot be the update "
-                           "plan of a micro-batch step. Use Optim::UpdateKernel::Fused.");
-                return Status();
+                if (options.update)
+                {
+                    SA_FAIL_IF(options.before_update != nullptr
+                                   || options.after_update != nullptr,
+                               StatusCode::InvalidDescription,
+                               "A step that sums into a shared update plan records nothing "
+                               "into the update; state before_update and after_update on "
+                               "that plan");
+                    return std::shared_ptr<UpdatePlan>(options.update);
+                }
+
+                UpdatePlanOptions update;
+                update.reduction = options.reduction;
+                update.fusion_selector = options.fusion_selector;
+                update.before_update = options.before_update;
+                update.after_update = options.after_update;
+                return UpdatePlan::make(backend, graph, pool, optimizer, update);
             }
         } // namespace
 
-        MicroBatchStep::MicroBatchStep(std::unique_ptr<Optim::GradientAccumulator> accumulator,
-                                       std::unique_ptr<Graph::StepRecorder> scale_feed) noexcept
-            : accumulator_(std::move(accumulator)),
+        MicroBatchStep::MicroBatchStep(std::shared_ptr<UpdatePlan> update,
+                                       std::unique_ptr<Graph::StepRecorder> scale_feed,
+                                       std::unique_ptr<Graph::StepRecorder> summing) noexcept
+            : update_(std::move(update)),
               scale_feed_(std::move(scale_feed)),
+              summing_(std::move(summing)),
               batch_recorders_(),
-              update_recorders_(),
-              batch_(),
-              update_()
+              batch_()
         {
 
         }
@@ -109,34 +88,22 @@ namespace SushiAI
             Optim::Optimizer& optimizer, std::vector<BufferUpdateSlot> updates,
             MicroBatchStepOptions options) noexcept
         {
-            SA_TRY(check_update_plan(optimizer));
-
-            const std::vector<Optim::ParameterSlot>& slots = optimizer.parameters();
-            SA_TRY_ASSIGN(std::unique_ptr<Optim::GradientAccumulator> accumulator,
-                          Optim::GradientAccumulator::make(
-                              backend, SushiRuntime::span<const Optim::ParameterSlot>(
-                                           slots.data(), slots.size())));
+            SA_TRY_ASSIGN(std::shared_ptr<UpdatePlan> update,
+                          update_of(backend, graph, pool, optimizer, options));
+            SA_TRY_ASSIGN(std::unique_ptr<Graph::StepRecorder> summing, update->make_summing());
 
             SA_TRY_ASSIGN(std::unique_ptr<MicroBatchStep> step,
                           ::SushiAI::Detail::guard_value(::SushiAI::Detail::SeamPhase::Allocate,
                                                          [&]()
             {
                 std::unique_ptr<Graph::StepRecorder> feed(new LossScaleFeed(optimizer));
-                return std::unique_ptr<MicroBatchStep>(
-                    new MicroBatchStep(std::move(accumulator), std::move(feed)));
+                return std::unique_ptr<MicroBatchStep>(new MicroBatchStep(
+                    std::move(update), std::move(feed), std::move(summing)));
             }));
 
             // The scale is written before the sums are recorded, so it leads the batch's work.
             SA_TRY(step->batch_recorders_.add(*step->scale_feed_));
-            SA_TRY(step->batch_recorders_.add(step->accumulator_->summing()));
-
-            // The release leads, so every later member reads the mean of the batches.
-            SA_TRY(step->update_recorders_.add(step->accumulator_->releasing()));
-            if (options.before_update != nullptr)
-                SA_TRY(step->update_recorders_.add(*options.before_update));
-            SA_TRY(step->update_recorders_.add(optimizer));
-            if (options.after_update != nullptr)
-                SA_TRY(step->update_recorders_.add(*options.after_update));
+            SA_TRY(step->batch_recorders_.add(*step->summing_));
 
             TrainingStepOptions batch_options;
             batch_options.optimizer_placement = OptimizerPlacement::Deferred;
@@ -148,16 +115,6 @@ namespace SushiAI
                                              std::move(updates), std::move(batch_options)));
             step->batch_ = std::move(batch);
 
-            // The update lowers no node: its plan holds the trailing work alone.
-            const Graph::NodeRange no_nodes{static_cast<Graph::NodeID>(graph.node_count()),
-                                            Graph::K_NO_NODE};
-            SA_TRY_ASSIGN(std::unique_ptr<Graph::CompiledStep> update,
-                          Graph::CompiledStep::compile(backend, graph, pool,
-                                                       &step->update_recorders_,
-                                                       options.fusion_selector, no_nodes,
-                                                       K_UPDATE_LABEL));
-            step->update_ = std::move(update);
-
             return std::move(step);
         }
 
@@ -168,9 +125,6 @@ namespace SushiAI
 
         Status MicroBatchStep::update() noexcept
         {
-            SA_FAIL_IF(accumulator_->pending() == 0, StatusCode::InvalidDescription,
-                       "No batch has run since the last update, so the micro-batch step has "
-                       "no gradient to apply");
             return update_->run();
         }
     } // namespace Train

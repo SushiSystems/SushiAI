@@ -103,6 +103,11 @@ One row per update, 0 and 1: its source is in the pinned values, since the host 
 
 For the same model the loss is pinned, and the one output in `outputs` is pinned.
 
+## DeclaringParametersListsEveryOne
+
+After `declare_parameters` on one row of six features, the MLP's state holds its two weights
+and two biases.
+
 ## AProbeGraphNormalisesWithTheStatisticsOfItsBatch
 
 The probe of a `BatchNorm2d` of two channels, epsilon 4, over [1, 2, 2, 2]. Channel 0 =

@@ -44,6 +44,7 @@
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/data/dataset.hpp>
+#include <SushiAI/execution/host_execution_backend.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/graph/builder.hpp>
 #include <SushiAI/graph/host_evaluator.hpp>
@@ -56,6 +57,7 @@
 #include <SushiAI/nn/loss.hpp>
 #include <SushiAI/nn/model_graph.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
+#include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/nn/module.hpp>
 #include <SushiAI/nn/trace.hpp>
 #include <SushiAI/sample_models/two_output_model.hpp>
@@ -490,6 +492,19 @@ TEST(Small_Steps, ATrainingGraphPinsTheOutput)
 
     ASSERT_EQ(built.outputs.all().size(), 1u);
     EXPECT_TRUE(is_pinned(built, built.outputs.all().front().second));
+}
+
+/** @brief Tests that a model declares every parameter from one row's shape. */
+TEST(Small_Steps, DeclaringParametersListsEveryOne)
+{
+    HostExecutionBackend backend;
+    MLP model = make_mlp();
+
+    SA_EXPECT_OK(Train::declare_parameters(model, Shape{K_FEATURES}, DType::Float32));
+
+    SA_ASSERT_OK_AND_ASSIGN(const NN::ModelState state,
+                            NN::ModelState::create(backend.engine(), model));
+    EXPECT_EQ(state.entries().size(), 4u);
 }
 
 /**

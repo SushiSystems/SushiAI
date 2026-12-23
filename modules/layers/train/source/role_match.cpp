@@ -33,11 +33,12 @@
 #include <vector>
 #include <SushiLog/text/text_format.hpp>
 #include <SushiAI/dtype/dtype.hpp>
-#include <SushiAI/failure/result.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/data/dataset.hpp>
+#include <SushiAI/data/roles.hpp>
 #include <SushiAI/data/target.hpp>
+#include <SushiAI/train/objective.hpp>
 
 namespace SushiAI
 {
@@ -100,6 +101,24 @@ namespace SushiAI
                 return Status();
             }
         } // namespace
+
+        Status match_roles(const ObjectiveLeaves& leaves, const Data::Dataset& dataset) noexcept
+        {
+            SA_TRY(match_roles(leaves.required(), dataset));
+
+            for (const std::string_view role : {Data::K_ROLE_SOFT_LABELS,
+                                                Data::K_ROLE_SAMPLE_WEIGHT})
+            {
+                SA_FAIL_IF(Data::find_target(dataset.targets(), role) != nullptr &&
+                               !leaves.accepts(role),
+                           StatusCode::InvalidDescription,
+                           "The dataset '{}' publishes '{}', which changes the loss, and the "
+                           "objective does not read it",
+                           dataset.name(), role);
+            }
+
+            return Status();
+        }
 
         Status match_roles(const std::vector<Data::TargetDescription>& required,
                            const Data::Dataset& dataset) noexcept

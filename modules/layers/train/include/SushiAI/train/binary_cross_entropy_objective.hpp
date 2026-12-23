@@ -36,6 +36,7 @@
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/train/batch_fed.hpp>
 #include <SushiAI/train/decision_threshold.hpp>
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/objective_context.hpp>
@@ -56,7 +57,7 @@ namespace SushiAI
          * accuracy, precision and recall, a logit reading as 1 where its sigmoid is at
          * least the threshold.
          */
-        class BinaryCrossEntropyObjective final : public Objective
+        class BinaryCrossEntropyObjective final : public Objective, public BatchFed
         {
             public:
                 /**
@@ -93,9 +94,6 @@ namespace SushiAI
                  */
                 [[nodiscard]] Status feed(const Data::Batch& batch, const ObjectiveLeaves& leaves,
                                           Graph::TensorPool& pool) const override;
-
-                /** @brief Returns true: a batch alone fills the leaves. */
-                [[nodiscard]] bool is_fed_by_batch() const noexcept override { return true; }
 
                 /**
                  * @brief Appends "accuracy", "precision" and "recall" at the threshold.

@@ -104,5 +104,28 @@ namespace SushiAI
                                SushiRuntime::span<const double>(values.data(), values.size()));
         }
 
+        Status fill_soft_labels(const SushiBLAS::Tensor& soft,
+                                SushiBLAS::Tensor& targets) noexcept
+        {
+            SA_TRY_ASSIGN(const Shape soft_shape, checked_shape_of(soft));
+            SA_TRY_ASSIGN(const Shape target_shape, checked_shape_of(targets));
+
+            SA_FAIL_IF(soft_shape != target_shape || soft.dtype != DType::Float32,
+                       StatusCode::Incompatible,
+                       "The batch's soft labels are {} {} but the compiled step expects "
+                       "float32 {}",
+                       dtype_name(soft.dtype), soft_shape.to_string(), target_shape.to_string());
+
+            const float* const weights = soft.data_as<float>();
+            SA_TRY_ASSIGN(const std::vector<double> values,
+                          Detail::guard_value(Detail::SeamPhase::Allocate, [&]()
+            {
+                return std::vector<double>(weights, weights + soft.num_elements);
+            }));
+
+            return write_reals(targets,
+                               SushiRuntime::span<const double>(values.data(), values.size()));
+        }
+
     } // namespace Train
 } // namespace SushiAI

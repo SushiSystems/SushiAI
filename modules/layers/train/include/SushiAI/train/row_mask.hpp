@@ -58,16 +58,18 @@ namespace SushiAI
         /** @brief Names the key of the "type_mask" object that picks the column; 0 when absent. */
         inline constexpr std::string_view K_TYPE_MASK_COLUMN_KEY = "column";
 
+        /** @brief Names the key of an objective section that turns sample weighting on. */
+        inline constexpr std::string_view K_SAMPLE_WEIGHT_KEY = "sample_weight";
+
         /** @brief Names the leaf that holds the weight of every element of the loss. */
         inline constexpr std::string_view K_TYPE_MASK_WEIGHTS_LEAF = "type_mask_weights";
 
         /**
-         * @brief Drops the rows a batch marks with 0 from a loss, and takes the mean over the rest.
+         * @brief Weights a loss row by row: a 0 or 1 type mask, a sample weight, or both.
          *
-         * The key "type_mask" turns it on: true reads Data::K_ROLE_TYPE_MASK as [N];
-         * {"columns": k, "column": c} reads [N, k] and uses column c. feed() weights a kept row
-         * 1 over the kept count and a dropped row 0; a batch that drops every row has loss and
-         * gradient 0. The default is off.
+         * "type_mask" (true, or {"columns": k, "column": c}) drops rows marked 0 and averages
+         * over the rest; "sample_weight": true scales each row by its sample's weight. Both are
+         * off by default.
          */
         class RowMask final
         {
@@ -85,19 +87,23 @@ namespace SushiAI
                 [[nodiscard]] static Result<RowMask> make(std::int64_t columns,
                                                           std::int64_t column) noexcept;
 
+                /** @brief Returns this mask with sample weighting on. */
+                [[nodiscard]] RowMask with_sample_weight() const noexcept;
+
                 /**
-                 * @brief Reads the optional K_TYPE_MASK_KEY of an objective section.
-                 * @param attributes The keys of the objective.
+                 * @brief Reads the optional mask and weight keys of an objective section.
                  * @param context What to call the objective in a diagnostic.
-                 * @return The mask; off when the key is absent or false; InvalidDescription
-                 *         for a value that is neither a boolean nor an object, for another
-                 *         key of the object, for a missing "columns" or for what make() refuses.
+                 * @return The mask; off when both keys are absent or false; InvalidDescription
+                 *         for a value or a key of another shape, or what make() refuses.
                  */
                 [[nodiscard]] static Result<RowMask> read(const Config::Value& attributes,
                                                           std::string_view context) noexcept;
 
-                /** @brief Returns true when the mask is on. */
-                [[nodiscard]] bool is_active() const noexcept { return active_; }
+                /** @brief Returns true when rows are dropped or weighted. */
+                [[nodiscard]] bool is_active() const noexcept
+                {
+                    return type_mask_ || sample_weight_;
+                }
 
                 /** @brief Returns the columns of the role; 0 for a role of one value per sample. */
                 [[nodiscard]] std::int64_t columns() const noexcept { return columns_; }
@@ -106,7 +112,7 @@ namespace SushiAI
                 [[nodiscard]] std::int64_t column() const noexcept { return column_; }
 
                 /**
-                 * @brief Declares the weights leaf and requires the role; does nothing when off.
+                 * @brief Declares the weights leaf and requires the roles; does nothing when off.
                  * @param element_shape The shape of the loss terms, [N, width].
                  * @param dtype The element type of the loss terms.
                  */
@@ -116,7 +122,7 @@ namespace SushiAI
                 /**
                  * @brief Reads which rows of @p batch the mask keeps.
                  * @return The rows, one per sample of the mask role; the selection that keeps
-                 *         every row when the mask is off; InvalidDescription for a batch with
+                 *         every row when no type mask is on; InvalidDescription for a batch with
                  *         no mask role; or Incompatible for a mask that is not float32, holds
                  *         no row or a value that is neither 0 nor 1.
                  */
@@ -132,10 +138,10 @@ namespace SushiAI
 
                 /**
                  * @brief Writes the weights of @p batch into the leaf; does nothing when off.
-                 * @return Success, InvalidDescription for a batch with no mask role, or
-                 *         Incompatible for a mask that is not float32, holds another count
-                 *         of values than the leaf's rows or a value that is neither 0 nor 1.
-                 *         A refused batch leaves the leaf as it was.
+                 * @return Success, InvalidDescription for a batch with no mask or weight role,
+                 *         or Incompatible for a role that is not float32 or holds another count
+                 *         of rows, a mask that is neither 0 nor 1 or a weight that is negative
+                 *         or not finite. A refused batch leaves the leaf as it was.
                  */
                 [[nodiscard]] Status feed(const Data::Batch& batch, const ObjectiveLeaves& leaves,
                                           Graph::TensorPool& pool) const;
@@ -154,11 +160,18 @@ namespace SushiAI
                                                           double row_scale) const noexcept;
 
             private:
+                /** @brief Reads the optional K_TYPE_MASK_KEY, as read() describes it. */
+                [[nodiscard]] static Result<RowMask> read_type_mask(
+                    const Config::Value& attributes, std::string_view context) noexcept;
+
                 /** @brief Stores what make() has checked. */
                 RowMask(std::int64_t columns, std::int64_t column) noexcept;
 
-                /// @brief Whether the mask is on.
-                bool active_ = false;
+                /// @brief Whether rows the type mask marks 0 are dropped.
+                bool type_mask_ = false;
+
+                /// @brief Whether each row is scaled by its sample weight.
+                bool sample_weight_ = false;
 
                 /// @brief The columns of the role; 0 for [N].
                 std::int64_t columns_ = 0;

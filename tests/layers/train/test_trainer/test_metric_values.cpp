@@ -59,6 +59,7 @@
 #include <SushiAI/optim/optimizer.hpp>
 #include <SushiAI/optim/sgd.hpp>
 #include <SushiAI/tensor_values/tensor_values.hpp>
+#include <SushiAI/train/batch_fed.hpp>
 #include <SushiAI/train/loss_trace.hpp>
 #include <SushiAI/train/metrics.hpp>
 #include <SushiAI/train/objective.hpp>
@@ -107,7 +108,7 @@ namespace
      * @brief Trains like a cross entropy and publishes the argmax of the model's only output, or
      *        refuses to.
      */
-    class PublishingObjective final : public Train::Objective
+    class PublishingObjective final : public Train::Objective, public Train::BatchFed
     {
         public:
             /**
@@ -136,9 +137,6 @@ namespace
             {
                 return inner_.loss(builder, graph, outputs, leaves);
             }
-
-            /** @brief Returns true, as the cross entropy is. */
-            [[nodiscard]] bool is_fed_by_batch() const noexcept override { return true; }
 
             /** @brief Feeds what the cross entropy feeds. */
             [[nodiscard]] Status feed(const Data::Batch& batch,
@@ -177,7 +175,7 @@ namespace
      * @brief Publishes the argmax like PublishingObjective and, in measure(), records the value
      *        the step holds beside the argmax of the logits it holds, read on the host.
      */
-    class RecordingObjective final : public Train::Objective
+    class RecordingObjective final : public Train::Objective, public Train::BatchFed
     {
         public:
             /** @brief Builds the objective over the cross entropy of K_BATCH and K_CLASSES. */
@@ -217,9 +215,6 @@ namespace
             {
                 return publisher_.feed(batch, leaves, pool);
             }
-
-            /** @brief Returns true, as the cross entropy is. */
-            [[nodiscard]] bool is_fed_by_batch() const noexcept override { return true; }
 
             /** @brief Records the class of each row from the step's value and from its logits. */
             [[nodiscard]] Status measure(const Train::StepView& step,
@@ -288,9 +283,6 @@ namespace
 
                 return trace;
             }
-
-            /** @brief Returns true, as the cross entropy is. */
-            [[nodiscard]] bool is_fed_by_batch() const noexcept override { return true; }
 
             /** @brief Emits the argmax of the kept output under K_KEPT_VALUE, when it was kept. */
             [[nodiscard]] Result<NN::ModelOutputs> declare_metric_values(

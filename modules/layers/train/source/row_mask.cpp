@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -39,7 +40,6 @@
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/allocation/host_copy.hpp>
 #include <SushiAI/data/target.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/train/batch_role.hpp>
 #include <SushiAI/train/dense_losses.hpp>
@@ -51,6 +51,32 @@ namespace SushiAI
     {
         namespace
         {
+            /** @brief Returns the sample weights of @p batch, one finite value of 0 or more. */
+            [[nodiscard]] Result<const Data::BatchTarget*> read_sample_weights(
+                const Data::Batch& batch) noexcept
+            {
+                SA_TRY_ASSIGN(const Data::BatchTarget* const weight,
+                              require_batch_role(batch, Data::K_ROLE_SAMPLE_WEIGHT));
+
+                const SushiBLAS::Tensor& values = weight->values;
+                SA_FAIL_IF(values.dtype != DType::Float32 || values.num_elements < 1,
+                           StatusCode::Incompatible,
+                           "The role '{}' holds {} values of {}; a weight is one {} per sample",
+                           Data::K_ROLE_SAMPLE_WEIGHT, values.num_elements,
+                           dtype_name(values.dtype), dtype_name(DType::Float32));
+
+                const float* const stated = values.data_as<float>();
+                for (std::int64_t row = 0; row < values.num_elements; ++row)
+                {
+                    SA_FAIL_IF(!std::isfinite(stated[row]) || stated[row] < 0.0f,
+                               StatusCode::Incompatible,
+                               "The weight of row {} is {}; a weight is finite and at least 0",
+                               row, stated[row]);
+                }
+
+                return weight;
+            }
+
             /** @brief Returns each row's weight repeated over the @p width elements of its row. */
             [[nodiscard]] std::vector<double> spread_row_weights(
                 const std::vector<double>& row_weight, std::int64_t width)
@@ -64,9 +90,16 @@ namespace SushiAI
         } // namespace
 
         RowMask::RowMask(std::int64_t columns, std::int64_t column) noexcept
-            : active_(true), columns_(columns), column_(column)
+            : type_mask_(true), columns_(columns), column_(column)
         {
 
+        }
+
+        RowMask RowMask::with_sample_weight() const noexcept
+        {
+            RowMask weighted = *this;
+            weighted.sample_weight_ = true;
+            return weighted;
         }
 
         Result<RowMask> RowMask::make(std::int64_t columns, std::int64_t column) noexcept
@@ -83,6 +116,21 @@ namespace SushiAI
 
         Result<RowMask> RowMask::read(const Config::Value& attributes,
                                       std::string_view context) noexcept
+        {
+            bool weighted = false;
+            if (attributes.has(K_SAMPLE_WEIGHT_KEY))
+            {
+                SA_TRY_ASSIGN(const Config::Value& stated,
+                              attributes.at(K_SAMPLE_WEIGHT_KEY, context));
+                SA_TRY_ASSIGN(weighted, stated.as_bool(context));
+            }
+
+            SA_TRY_ASSIGN(const RowMask mask, read_type_mask(attributes, context));
+            return weighted ? mask.with_sample_weight() : mask;
+        }
+
+        Result<RowMask> RowMask::read_type_mask(const Config::Value& attributes,
+                                                std::string_view context) noexcept
         {
             if (!attributes.has(K_TYPE_MASK_KEY))
                 return RowMask();
@@ -133,19 +181,28 @@ namespace SushiAI
         void RowMask::declare(const Graph::GraphBuilder& builder, ObjectiveLeaves& leaves,
                               const Shape& element_shape, DType dtype) const
         {
-            if (!active_)
+            if (!is_active())
                 return;
 
             leaves.add(K_TYPE_MASK_WEIGHTS_LEAF,
                        builder.input(element_shape, K_TYPE_MASK_WEIGHTS_LEAF, dtype));
-            leaves.require(Data::TargetDescription{std::string(Data::K_ROLE_TYPE_MASK),
-                                                   columns_ == 0 ? Shape{} : Shape{columns_},
-                                                   DType::Float32, 0});
+            if (type_mask_)
+            {
+                leaves.require(Data::TargetDescription{std::string(Data::K_ROLE_TYPE_MASK),
+                                                       columns_ == 0 ? Shape{} : Shape{columns_},
+                                                       DType::Float32, 0});
+            }
+            if (sample_weight_)
+            {
+                leaves.require(Data::TargetDescription{
+                    std::string(Data::K_ROLE_SAMPLE_WEIGHT), Shape{}, DType::Float32, 0});
+                leaves.accept(Data::K_ROLE_SAMPLE_WEIGHT);
+            }
         }
 
         Result<KeptRows> RowMask::kept_rows(const Data::Batch& batch) const noexcept
         {
-            if (!active_)
+            if (!type_mask_)
                 return KeptRows();
 
             SA_TRY_ASSIGN(const Data::BatchTarget* const mask,
@@ -187,7 +244,7 @@ namespace SushiAI
                                                std::int64_t rows) const noexcept
         {
             SA_TRY_ASSIGN(KeptRows kept, kept_rows(batch));
-            SA_FAIL_IF(active_ && kept.size() != rows, StatusCode::Incompatible,
+            SA_FAIL_IF(type_mask_ && kept.size() != rows, StatusCode::Incompatible,
                        "The role '{}' holds {} rows but the objective reads {}",
                        Data::K_ROLE_TYPE_MASK, kept.size(), rows);
 
@@ -197,17 +254,30 @@ namespace SushiAI
         Status RowMask::feed(const Data::Batch& batch, const ObjectiveLeaves& leaves,
                              Graph::TensorPool& pool) const
         {
-            if (!active_)
+            if (!is_active())
                 return Status();
 
             SA_TRY_ASSIGN(const KeptRows kept, kept_rows(batch));
+            const float* sample_weight = nullptr;
+            std::int64_t rows = kept.size();
+            if (sample_weight_)
+            {
+                SA_TRY_ASSIGN(const Data::BatchTarget* const stated, read_sample_weights(batch));
+                SA_FAIL_IF(type_mask_ && stated->values.num_elements != rows,
+                           StatusCode::Incompatible,
+                           "The role '{}' holds {} rows but the mask holds {}",
+                           Data::K_ROLE_SAMPLE_WEIGHT, stated->values.num_elements, rows);
+                rows = stated->values.num_elements;
+                sample_weight = stated->values.data_as<float>();
+            }
             SA_TRY_ASSIGN(SushiBLAS::Tensor* const weights,
                           find_leaf_tensor(leaves, K_TYPE_MASK_WEIGHTS_LEAF, pool));
 
-            const std::int64_t rows = kept.size();
-            SA_FAIL_IF(weights->num_elements % rows != 0, StatusCode::Incompatible,
-                       "The role '{}' holds {} rows but the weights leaf holds {} elements",
-                       Data::K_ROLE_TYPE_MASK, rows, weights->num_elements);
+            SA_FAIL_IF(weights->num_elements % rows != 0 ||
+                           (sample_weight_ && rows != weights->shape[0]),
+                       StatusCode::Incompatible,
+                       "The batch holds {} rows but the weights leaf holds {} elements", rows,
+                       weights->num_elements);
             SA_FAIL_IF(weights->dtype != DType::Float32 && weights->dtype != DType::Float64,
                        StatusCode::Incompatible,
                        "The weights leaf is {}; weights are written as {} or {}",
@@ -215,14 +285,19 @@ namespace SushiAI
                        dtype_name(DType::Float64));
 
             // A batch that keeps no row gets weights of 0, so its loss and gradient are 0.
-            const double share = 1.0 / static_cast<double>(std::max<std::int64_t>(kept.count(), 1));
+            const std::int64_t counted = type_mask_ ? kept.count() : rows;
+            const double share = 1.0 / static_cast<double>(std::max<std::int64_t>(counted, 1));
             std::vector<double> row_weight;
             SA_TRY(SushiAI::Detail::guard(SushiAI::Detail::SeamPhase::Allocate,
                                           [&]() -> Status
             {
                 row_weight.reserve(static_cast<std::size_t>(rows));
                 for (std::int64_t row = 0; row < rows; ++row)
-                    row_weight.push_back(kept.keeps(row) ? share : 0.0);
+                {
+                    const double scale =
+                        sample_weight != nullptr ? static_cast<double>(sample_weight[row]) : 1.0;
+                    row_weight.push_back(kept.keeps(row) ? share * scale : 0.0);
+                }
                 return Status();
             }));
 

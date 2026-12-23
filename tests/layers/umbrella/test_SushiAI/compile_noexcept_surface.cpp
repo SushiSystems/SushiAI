@@ -41,6 +41,7 @@
 #include <SushiAI/autograd/rules/linalg.hpp>
 #include <SushiAI/autograd/rules/loss.hpp>
 #include <SushiAI/autograd/rules/norm.hpp>
+#include <SushiAI/autograd/rules/quantize.hpp>
 #include <SushiAI/autograd/rules/random.hpp>
 #include <SushiAI/autograd/rules/shape.hpp>
 #include <SushiAI/autograd/rules/spatial.hpp>
@@ -84,6 +85,7 @@
 #include <SushiAI/graph/cast_insertion.hpp>
 #include <SushiAI/graph/compiled_step.hpp>
 #include <SushiAI/graph/dropout_mask.hpp>
+#include <SushiAI/graph/fake_quant_grid.hpp>
 #include <SushiAI/graph/fusion.hpp>
 #include <SushiAI/graph/fusion_section.hpp>
 #include <SushiAI/graph/fusion_selector.hpp>
@@ -96,6 +98,7 @@
 #include <SushiAI/graph/lowering/fused.hpp>
 #include <SushiAI/graph/lowering/loss.hpp>
 #include <SushiAI/graph/lowering/mask.hpp>
+#include <SushiAI/graph/lowering/quantize.hpp>
 #include <SushiAI/graph/lowering/matmul.hpp>
 #include <SushiAI/graph/lowering/norm.hpp>
 #include <SushiAI/graph/lowering/random.hpp>
@@ -113,7 +116,9 @@
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/graph/traced.hpp>
 #include <SushiAI/hash/fnv1a.hpp>
+#include <SushiAI/io/adapter_checkpoint.hpp>
 #include <SushiAI/io/checkpoint.hpp>
+#include <SushiAI/io/checkpoint_annotations.hpp>
 #include <SushiAI/io/checkpoint_average.hpp>
 #include <SushiAI/io/checkpoint_format.hpp>
 #include <SushiAI/io/import_weights.hpp>
@@ -129,8 +134,34 @@
 #include <SushiAI/nn/channel_slice.hpp>
 #include <SushiAI/nn/concat.hpp>
 #include <SushiAI/nn/conv2d.hpp>
+#include <SushiAI/nn/cosine_linear.hpp>
 #include <SushiAI/nn/depthwise_conv2d.hpp>
+#include <SushiAI/nn/adapter_options.hpp>
+#include <SushiAI/nn/adapter_registry.hpp>
+#include <SushiAI/nn/logit_scale.hpp>
+#include <SushiAI/train/adapter_rules.hpp>
+#include <SushiAI/nn/fake_quant_adapter.hpp>
+#include <SushiAI/nn/fake_quant_options.hpp>
+#include <SushiAI/train/contrastive_objective.hpp>
+#include <SushiAI/train/distillation_objective.hpp>
+#include <SushiAI/train/batch_feed.hpp>
+#include <SushiAI/train/channel_group.hpp>
+#include <SushiAI/train/cubic_sparsity.hpp>
+#include <SushiAI/train/pruned_state.hpp>
+#include <SushiAI/train/quantization_calibrator.hpp>
+#include <SushiAI/train/quantization_plan.hpp>
+#include <SushiAI/train/value_histogram.hpp>
+#include <SushiAI/train/structured_pruner.hpp>
+#include <SushiAI/train/evaluation_teacher.hpp>
+#include <SushiAI/train/teacher_dataset.hpp>
+#include <SushiAI/nn/conv_transpose2d.hpp>
+#include <SushiAI/nn/drop_path.hpp>
+#include <SushiAI/nn/gated_feed_forward.hpp>
+#include <SushiAI/nn/rotary_turn.hpp>
 #include <SushiAI/nn/dropout.hpp>
+#include <SushiAI/nn/group_norm.hpp>
+#include <SushiAI/nn/layer_scale.hpp>
+#include <SushiAI/nn/rms_norm.hpp>
 #include <SushiAI/nn/embedding.hpp>
 #include <SushiAI/nn/flatten.hpp>
 #include <SushiAI/nn/global_avg_pool.hpp>
@@ -181,6 +212,7 @@
 #include <SushiAI/optim/inverse_sqrt_schedule.hpp>
 #include <SushiAI/optim/inverse_sqrt_schedule_section.hpp>
 #include <SushiAI/optim/linear_schedule.hpp>
+#include <SushiAI/optim/lamb.hpp>
 #include <SushiAI/optim/lion.hpp>
 #include <SushiAI/optim/composite_optimizer.hpp>
 #include <SushiAI/optim/muon.hpp>
@@ -202,7 +234,11 @@
 #include <SushiAI/optim/rate_schedule.hpp>
 #include <SushiAI/optim/rate_schedule_section.hpp>
 #include <SushiAI/optim/run_schedule.hpp>
+#include <SushiAI/optim/schedule_free_adamw.hpp>
+#include <SushiAI/optim/schedule_free_sgd.hpp>
 #include <SushiAI/optim/sgd.hpp>
+#include <SushiAI/optim/sharpness_perturbation.hpp>
+#include <SushiAI/optim/sharpness_section.hpp>
 #include <SushiAI/optim/step_scalars.hpp>
 #include <SushiAI/optim/step_schedule.hpp>
 #include <SushiAI/optim/step_schedule_section.hpp>
@@ -227,6 +263,21 @@
 #include <SushiAI/train/host_values.hpp>
 #include <SushiAI/train/input_match.hpp>
 #include <SushiAI/train/mean_squared_error_objective.hpp>
+#include <SushiAI/train/calibration.hpp>
+#include <SushiAI/train/class_loss_factories.hpp>
+#include <SushiAI/train/class_loss_objective.hpp>
+#include <SushiAI/train/class_targets.hpp>
+#include <SushiAI/train/class_terms.hpp>
+#include <SushiAI/train/class_vector.hpp>
+#include <SushiAI/train/hard_mining.hpp>
+#include <SushiAI/train/margin_terms.hpp>
+#include <SushiAI/train/objective_epoch.hpp>
+#include <SushiAI/train/ohem_objective.hpp>
+#include <SushiAI/train/row_loss_source.hpp>
+#include <SushiAI/train/scheduled_sum_factory.hpp>
+#include <SushiAI/train/scheduled_term_weights.hpp>
+#include <SushiAI/train/term_weights.hpp>
+#include <SushiAI/train/single_label_targets.hpp>
 #include <SushiAI/train/metrics.hpp>
 #include <SushiAI/train/multi_label_objective.hpp>
 #include <SushiAI/train/objective.hpp>
@@ -240,6 +291,7 @@
 #include <SushiAI/train/mup_assigner.hpp>
 #include <SushiAI/train/ema_slots.hpp>
 #include <SushiAI/train/micro_batch_step.hpp>
+#include <SushiAI/train/batch_step_factory.hpp>
 #include <SushiAI/train/parameter_group_assigner.hpp>
 #include <SushiAI/train/parameter_group_registry.hpp>
 #include <SushiAI/train/parameter_groups.hpp>
@@ -258,6 +310,7 @@
 #include <SushiAI/train/trainer_sweep_step.hpp>
 #include <SushiAI/train/training_step.hpp>
 #include <SushiAI/train/update_cycle.hpp>
+#include <SushiAI/train/warmup_section.hpp>
 #include <SushiAI/version.hpp>
 
 #if defined(SA_TEST_DISTRIBUTED_BUILD)
@@ -438,6 +491,9 @@ namespace SushiAI::Autograd
     static_assert(
         noexcept(causal_mask_backward(std::declval<const GradientTape&>())),
         "causal_mask_backward is noexcept");
+    static_assert(
+        noexcept(fake_quantize_backward(std::declval<const GradientTape&>())),
+        "fake_quantize_backward is noexcept");
 } // namespace SushiAI::Autograd
 
 namespace SushiAI::Autograd
@@ -1254,6 +1310,24 @@ namespace SushiAI::Graph
                 std::declval<double>())),
         "causal_mask is noexcept");
     static_assert(
+        noexcept(std::declval<const GraphBuilder&>().fake_quantize(std::declval<const Traced&>(),
+                std::declval<const Traced&>(), std::declval<const FakeQuantGrid&>())),
+        "fake_quantize is noexcept");
+    static_assert(
+        noexcept(std::declval<const GraphBuilder&>().fake_quantize_mask(std::declval<const Traced&>(),
+                std::declval<const Traced&>(), std::declval<const FakeQuantGrid&>())),
+        "fake_quantize_mask is noexcept");
+    static_assert(
+        noexcept(std::declval<const GraphBuilder&>().fake_quantize_step(std::declval<const Traced&>(),
+                std::declval<const Traced&>(), std::declval<const FakeQuantGrid&>())),
+        "fake_quantize_step is noexcept");
+    static_assert(
+        noexcept(fake_quant_attributes(std::declval<const FakeQuantGrid&>())),
+        "fake_quant_attributes is noexcept");
+    static_assert(
+        noexcept(read_fake_quant_grid(std::declval<const Attributes&>())),
+        "read_fake_quant_grid is noexcept");
+    static_assert(
         noexcept(std::declval<const GraphBuilder&>().add(std::declval<const Traced&>(),
                 std::declval<const Traced&>())),
         "add is noexcept");
@@ -1987,6 +2061,9 @@ namespace SushiAI::Graph
     static_assert(
         noexcept(lower_causal_mask(std::declval<const LoweringContext&>())),
         "lower_causal_mask is noexcept");
+    static_assert(
+        noexcept(lower_fake_quantize(std::declval<const LoweringContext&>())),
+        "lower_fake_quantize is noexcept");
 } // namespace SushiAI::Graph
 
 namespace SushiAI::Graph
@@ -2818,12 +2895,45 @@ namespace SushiAI::Optim
 namespace SushiAI::Optim
 {
     static_assert(
+        noexcept(std::declval<Lamb&>().make(std::declval<ExecutionBackend&>(),
+                std::declval<std::vector<ParameterSlot>>(), std::declval<LambOptions>())),
+        "make is noexcept");
+    static_assert(noexcept(check_lamb_options(std::declval<const LambOptions&>())),
+                  "check_lamb_options is noexcept");
+    static_assert(noexcept(std::declval<const Lamb&>().options()), "options is noexcept");
+} // namespace SushiAI::Optim
+
+namespace SushiAI::Optim
+{
+    static_assert(
         noexcept(std::declval<Lion&>().make(std::declval<ExecutionBackend&>(),
                 std::declval<std::vector<ParameterSlot>>(), std::declval<LionOptions>())),
         "make is noexcept");
     static_assert(noexcept(check_lion_options(std::declval<const LionOptions&>())),
                   "check_lion_options is noexcept");
     static_assert(noexcept(std::declval<const Lion&>().options()), "options is noexcept");
+} // namespace SushiAI::Optim
+
+namespace SushiAI::Optim
+{
+    static_assert(
+        noexcept(std::declval<ScheduleFreeAdamW&>().make(std::declval<ExecutionBackend&>(),
+                std::declval<std::vector<ParameterSlot>>(), std::declval<ScheduleFreeAdamWOptions>())),
+        "make is noexcept");
+    static_assert(noexcept(check_schedule_free_adamw_options(std::declval<const ScheduleFreeAdamWOptions&>())),
+                  "check_schedule_free_adamw_options is noexcept");
+    static_assert(noexcept(std::declval<const ScheduleFreeAdamW&>().options()), "options is noexcept");
+    static_assert(noexcept(std::declval<ScheduleFreeAdamW&>().evaluation_weights()),
+                  "evaluation_weights is noexcept");
+    static_assert(
+        noexcept(std::declval<ScheduleFreeSGD&>().make(std::declval<ExecutionBackend&>(),
+                std::declval<std::vector<ParameterSlot>>(), std::declval<ScheduleFreeSGDOptions>())),
+        "make is noexcept");
+    static_assert(noexcept(check_schedule_free_sgd_options(std::declval<const ScheduleFreeSGDOptions&>())),
+                  "check_schedule_free_sgd_options is noexcept");
+    static_assert(noexcept(std::declval<const ScheduleFreeSGD&>().options()), "options is noexcept");
+    static_assert(noexcept(std::declval<ScheduleFreeSGD&>().evaluation_weights()),
+                  "evaluation_weights is noexcept");
 } // namespace SushiAI::Optim
 
 namespace SushiAI::Optim
@@ -3022,6 +3132,175 @@ namespace SushiAI::IO
             std::declval<SushiRuntime::span<const std::filesystem::path>>(),
             std::declval<const std::filesystem::path&>())),
         "average_checkpoints is noexcept");
+    static_assert(
+        noexcept(annotate_checkpoint(std::declval<const std::filesystem::path&>(),
+                std::declval<const std::filesystem::path&>(),
+                std::declval<SushiRuntime::span<const CheckpointAnnotation>>())),
+        "annotate_checkpoint is noexcept");
+    static_assert(
+        noexcept(read_checkpoint_annotations(std::declval<const std::filesystem::path&>())),
+        "read_checkpoint_annotations is noexcept");
+} // namespace SushiAI::IO
+
+namespace SushiAI::Train
+{
+    static_assert(
+        noexcept(fit_temperature(std::declval<SushiRuntime::span<const float>>(),
+                std::declval<SushiRuntime::span<const std::int32_t>>(),
+                std::declval<std::int64_t>())),
+        "fit_temperature is noexcept");
+    static_assert(
+        noexcept(brier_score(std::declval<SushiRuntime::span<const float>>(),
+                std::declval<SushiRuntime::span<const std::int32_t>>(),
+                std::declval<std::int64_t>())),
+        "brier_score is noexcept");
+    static_assert(
+        noexcept(read_adapter_plan(std::declval<const Config::Value&>(),
+                std::declval<std::string_view>())),
+        "read_adapter_plan is noexcept");
+    static_assert(
+        noexcept(attach_adapters(std::declval<NN::ModelGraph&>(),
+                std::declval<const AdapterPlan&>())),
+        "attach_adapters is noexcept");
+    static_assert(noexcept(freeze_outside_adapters(std::declval<NN::ModelGraph&>())),
+                  "freeze_outside_adapters is noexcept");
+    static_assert(
+        noexcept(make_info_nce(std::declval<const ObjectiveContext&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_info_nce is noexcept");
+    static_assert(
+        noexcept(make_sig_lip(std::declval<const ObjectiveContext&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_sig_lip is noexcept");
+    static_assert(
+        noexcept(emit_info_nce(std::declval<const Graph::GraphBuilder&>(),
+                std::declval<const ContrastiveMatrices&>(), Graph::K_NO_VALUE,
+                Graph::K_NO_VALUE)),
+        "emit_info_nce is noexcept");
+    static_assert(
+        noexcept(emit_sig_lip(std::declval<const Graph::GraphBuilder&>(),
+                std::declval<const ContrastiveMatrices&>(), Graph::K_NO_VALUE,
+                Graph::K_NO_VALUE)),
+        "emit_sig_lip is noexcept");
+    static_assert(
+        noexcept(make_distillation(std::declval<const ObjectiveContext&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_distillation is noexcept");
+    static_assert(
+        noexcept(EvaluationTeacher::make(std::declval<EvaluationStep&>(),
+                std::declval<const NN::ModelOutputs&>(),
+                std::declval<const std::vector<TeacherRole>&>())),
+        "EvaluationTeacher::make is noexcept");
+    static_assert(
+        noexcept(find_channel_groups(std::declval<const Config::ModelSpec&>(),
+                std::declval<const NN::ModelState&>())),
+        "find_channel_groups is noexcept");
+    static_assert(
+        noexcept(keep_channels(std::declval<const std::vector<ChannelGroup>&>(),
+                std::declval<const std::vector<std::vector<double>>&>(), 0.5)),
+        "keep_channels is noexcept");
+    static_assert(
+        noexcept(narrow_model(std::declval<const Config::ModelSpec&>(),
+                std::declval<const std::vector<ChannelGroup>&>(),
+                std::declval<const KeptChannels&>())),
+        "narrow_model is noexcept");
+    static_assert(
+        noexcept(copy_kept_state(std::declval<NN::ModelState&>(),
+                std::declval<NN::ModelState&>(), std::declval<const Config::ModelSpec&>(),
+                std::declval<const std::vector<ChannelGroup>&>(),
+                std::declval<const KeptChannels&>())),
+        "copy_kept_state is noexcept");
+    static_assert(noexcept(stage_sparsity(0.5, 1, 1)), "stage_sparsity is noexcept");
+    static_assert(
+        noexcept(std::declval<ValueHistogram&>().add(std::declval<const std::vector<double>&>())),
+        "add is noexcept");
+    static_assert(
+        noexcept(std::declval<const ValueHistogram&>().range(RangeMethod::MinMax, 99.99)),
+        "range is noexcept");
+    static_assert(noexcept(std::declval<const ValueHistogram&>().count()), "count is noexcept");
+    static_assert(
+        noexcept(read_quantization_plan(std::declval<const Config::Value&>(),
+                std::declval<std::string_view>())),
+        "read_quantization_plan is noexcept");
+    static_assert(
+        noexcept(attach_quantization(std::declval<NN::ModelGraph&>(),
+                std::declval<const QuantizationPlan&>())),
+        "attach_quantization is noexcept");
+    static_assert(
+        noexcept(check_quantization_fitted(std::declval<NN::ModelGraph&>(),
+                std::declval<NN::ModelState&>())),
+        "check_quantization_fitted is noexcept");
+    static_assert(
+        noexcept(QuantizationCalibrator::make(std::declval<ExecutionBackend&>(),
+                std::declval<NN::ModelGraph&>(), std::declval<NN::ModelState&>(),
+                std::declval<const Shape&>(), std::declval<DType>(),
+                std::declval<const CalibrationOptions&>())),
+        "QuantizationCalibrator::make is noexcept");
+    static_assert(
+        noexcept(std::declval<QuantizationCalibrator&>().observe(
+                std::declval<const Data::Batch&>())),
+        "observe is noexcept");
+    static_assert(noexcept(std::declval<QuantizationCalibrator&>().fit()), "fit is noexcept");
+    static_assert(noexcept(std::declval<const QuantizationCalibrator&>().fitted()),
+                  "fitted is noexcept");
+    static_assert(
+        noexcept(feed_batch(std::declval<ExecutionBackend&>(),
+                std::declval<const Data::Batch&>(), std::declval<const Objective&>(),
+                std::declval<const FedLeaves&>(), std::declval<Graph::TensorPool&>(),
+                std::declval<std::vector<NamedFeed>&>())),
+        "feed_batch is noexcept");
+} // namespace SushiAI::Train
+
+namespace SushiAI::IO
+{
+    static_assert(
+        noexcept(save_adapter_checkpoint(std::declval<const std::filesystem::path&>(),
+                std::declval<NN::ModelState&>())),
+        "save_adapter_checkpoint is noexcept");
+    static_assert(
+        noexcept(load_adapter_checkpoint(std::declval<const std::filesystem::path&>(),
+                std::declval<NN::ModelState&>())),
+        "load_adapter_checkpoint is noexcept");
+    static_assert(
+        noexcept(save_base_checkpoint(std::declval<const std::filesystem::path&>(),
+                std::declval<NN::ModelState&>())),
+        "save_base_checkpoint is noexcept");
+    static_assert(
+        noexcept(merge_adapters(std::declval<NN::ModelGraph&>(),
+                std::declval<NN::ModelState&>())),
+        "merge_adapters is noexcept");
+} // namespace SushiAI::IO
+
+namespace SushiAI::NN
+{
+    static_assert(noexcept(check_adapter_options(std::declval<const AdapterOptions&>())),
+                  "check_adapter_options is noexcept");
+    static_assert(noexcept(find_adapter(std::declval<std::string_view>())),
+                  "find_adapter is noexcept");
+    static_assert(
+        noexcept(check_fake_quant_options(std::declval<const FakeQuantOptions&>())),
+        "check_fake_quant_options is noexcept");
+    static_assert(
+        noexcept(std::declval<FakeQuantAdapter&>().fit_scales(std::declval<ModelState&>(),
+                Graph::K_NO_STATE, 0.0, 1.0)),
+        "fit_scales is noexcept");
+    static_assert(
+        noexcept(std::declval<const FakeQuantAdapter&>().fitted(std::declval<ModelState&>())),
+        "fitted is noexcept");
+    static_assert(noexcept(std::declval<const FakeQuantAdapter&>().options()),
+                  "options is noexcept");
+    static_assert(noexcept(std::declval<const AdapterSlot&>().replaces_output()),
+                  "replaces_output is noexcept");
+    static_assert(noexcept(std::declval<Parameter&>().mark_constant()),
+                  "mark_constant is noexcept");
+    static_assert(
+        noexcept(make_logit_scale_node(std::declval<ShapeSpan>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_logit_scale_node is noexcept");
+} // namespace SushiAI::NN
+
+namespace SushiAI::IO
+{
     static_assert(
         noexcept(load_checkpoint(std::declval<const std::filesystem::path&>(),
                 std::declval<NN::ModelState&>())),
@@ -3870,6 +4149,12 @@ namespace SushiAI::NN
         noexcept(std::declval<Trace&>().collect_tables(std::declval<HostTableSink&>())),
         "collect_tables is noexcept");
     static_assert(
+        noexcept(std::declval<Trace&>().collect(std::declval<std::vector<QuantizedPort>&>())),
+        "collect is noexcept");
+    static_assert(
+        noexcept(std::declval<const Trace&>().collection<std::vector<QuantizedPort>>()),
+        "collection is noexcept");
+    static_assert(
         noexcept(std::declval<const Trace&>().host_table(std::declval<Shape>(),
                 std::declval<std::string_view>(), std::declval<DType>(),
                 std::declval<std::vector<double>>())),
@@ -3974,6 +4259,9 @@ namespace SushiAI::Train
                 std::declval<std::string_view>())),
         "make_pattern_assigner is noexcept");
     static_assert(
+        noexcept(without_warmup_starts(std::declval<const Config::Value&>())),
+        "without_warmup_starts is noexcept");
+    static_assert(
         noexcept(check_layer_decay_options(std::declval<const LayerDecayOptions&>())),
         "check_layer_decay_options is noexcept");
     static_assert(
@@ -3998,6 +4286,15 @@ namespace SushiAI::Train
     static_assert(
         noexcept(read_parameter_groups(std::declval<const Config::Value&>())),
         "read_parameter_groups is noexcept");
+    static_assert(noexcept(read_warmup_section(std::declval<const Config::Value&>())),
+                  "read_warmup_section is noexcept");
+    static_assert(
+        noexcept(warmup_updates(std::declval<const WarmupOptions&>(), std::uint64_t{1})),
+        "warmup_updates is noexcept");
+    static_assert(
+        noexcept(apply_warmup(std::declval<const std::optional<WarmupOptions>&>(),
+                std::uint64_t{1}, std::declval<std::vector<Optim::ParameterGroup>&>())),
+        "apply_warmup is noexcept");
 } // namespace SushiAI::Train
 
 namespace SushiAI::Optim
@@ -4073,6 +4370,17 @@ namespace SushiAI::Optim
     static_assert(
         noexcept(read_ema_section(std::declval<const Config::Value&>())),
         "read_ema_section is noexcept");
+    static_assert(
+        noexcept(check_sharpness_options(std::declval<const SharpnessOptions&>()))
+            && noexcept(read_sharpness_section(std::declval<const Config::Value&>())),
+        "the SAM options are read and checked without throwing");
+    static_assert(
+        noexcept(SharpnessPerturbation::make(std::declval<ExecutionBackend&>(),
+                                             std::declval<const std::vector<ParameterSlot>&>(),
+                                             std::declval<SharpnessOptions>()))
+            && noexcept(std::declval<SharpnessPerturbation&>().restore_now(
+                std::declval<ExecutionBackend&>())),
+        "SharpnessPerturbation is noexcept");
 } // namespace SushiAI::Optim
 
 namespace SushiAI::Optim
@@ -4196,6 +4504,15 @@ namespace SushiAI::Train
         noexcept(std::declval<const MicroBatchStep&>().optimizer_is_in_plan()),
         "MicroBatchStep::optimizer_is_in_plan is noexcept");
     static_assert(
+        noexcept(make_batch_step(
+            std::declval<ExecutionBackend&>(), std::declval<const Graph::Graph&>(),
+            std::declval<Graph::TensorPool&>(), std::declval<Optim::Optimizer&>(),
+            std::declval<std::vector<BufferUpdateSlot>>(), std::declval<BatchStepOptions>())),
+        "make_batch_step is noexcept");
+    static_assert(
+        noexcept(can_share_update(std::declval<const BatchStepOptions&>())),
+        "can_share_update is noexcept");
+    static_assert(
         noexcept(std::declval<BatchStep&>().run())
             && noexcept(std::declval<BatchStep&>().update())
             && noexcept(std::declval<const BatchStep&>().pending())
@@ -4203,6 +4520,11 @@ namespace SushiAI::Train
             && noexcept(std::declval<BatchStep&>().restore_run_count(std::size_t{}))
             && noexcept(std::declval<const BatchStep&>().optimizer_is_in_plan()),
         "every member of BatchStep is noexcept");
+    static_assert(
+        noexcept(std::declval<StagedBatchStep&>().run_staged(
+            std::declval<const std::function<Status()>&>()))
+            && noexcept(std::declval<const StagedBatchStep&>().lead()),
+        "every member of StagedBatchStep is noexcept");
     static_assert(
         noexcept(std::declval<TrainingStep&>().update())
             && noexcept(std::declval<const TrainingStep&>().pending()),
@@ -4475,6 +4797,180 @@ namespace SushiAI::Train
         noexcept(make_cross_entropy(std::declval<const ObjectiveContext&>(),
                 std::declval<const Config::Value&>(), std::declval<std::string_view>())),
         "make_cross_entropy is noexcept");
+} // namespace SushiAI::Train
+
+namespace SushiAI::Train
+{
+    static_assert(
+        noexcept(make_ohem(std::declval<const ObjectiveContext&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_ohem is noexcept");
+    static_assert(
+        noexcept(make_scheduled_sum(std::declval<const ObjectiveContext&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_scheduled_sum is noexcept");
+    static_assert(
+        noexcept(make_cosine_margin(std::declval<const ObjectiveContext&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_cosine_margin is noexcept");
+    static_assert(
+        noexcept(make_described_objective(std::declval<const ObjectiveContext&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_described_objective is noexcept");
+    static_assert(
+        noexcept(read_sum_term(std::declval<const ObjectiveContext&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "read_sum_term is noexcept");
+    static_assert(
+        noexcept(begin_objective_epoch(std::declval<const Objective&>(),
+                std::declval<std::int64_t>())),
+        "begin_objective_epoch is noexcept");
+    static_assert(
+        noexcept(emit_hardest_mean(std::declval<const Graph::GraphBuilder&>(),
+                std::declval<const Graph::Graph&>(), std::declval<Graph::ValueID>(),
+                std::declval<Graph::ValueID>(), std::declval<double>())),
+        "emit_hardest_mean is noexcept");
+    static_assert(
+        noexcept(make_additive_margin_terms(std::declval<double>(), std::declval<double>())),
+        "make_additive_margin_terms is noexcept");
+    static_assert(
+        noexcept(make_angular_margin_terms(std::declval<double>(), std::declval<double>())),
+        "make_angular_margin_terms is noexcept");
+    static_assert(
+        noexcept(make_fixed_term_weights(std::declval<std::vector<double>>())),
+        "make_fixed_term_weights is noexcept");
+    static_assert(
+        noexcept(OhemObjective::make(std::declval<std::unique_ptr<Objective>>(),
+                std::declval<double>())),
+        "make is noexcept");
+    static_assert(
+        noexcept(ScheduledTermWeights::make(std::declval<std::vector<WeightRamp>>(),
+                std::declval<std::int64_t>(), std::declval<std::int64_t>())),
+        "make is noexcept");
+} // namespace SushiAI::Train
+
+namespace SushiAI::NN
+{
+    static_assert(
+        noexcept(make_cosine_linear(std::declval<const Shape&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_cosine_linear is noexcept");
+    static_assert(
+        noexcept(make_rms_norm_node(std::declval<ShapeSpan>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_rms_norm_node is noexcept");
+    static_assert(
+        noexcept(make_group_norm_node(std::declval<ShapeSpan>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_group_norm_node is noexcept");
+    static_assert(
+        noexcept(make_layer_scale_node(std::declval<ShapeSpan>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_layer_scale_node is noexcept");
+    static_assert(
+        noexcept(make_drop_path_node(std::declval<ShapeSpan>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_drop_path_node is noexcept");
+    static_assert(
+        noexcept(make_gated_feed_forward_node(std::declval<ShapeSpan>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_gated_feed_forward_node is noexcept");
+    static_assert(
+        noexcept(make_rotary_turn_node(std::declval<ShapeSpan>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_rotary_turn_node is noexcept");
+    static_assert(
+        noexcept(make_conv_transpose2d(std::declval<const Shape&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_conv_transpose2d is noexcept");
+    static_assert(
+        noexcept(emit_rotary_turn(std::declval<const Graph::GraphBuilder&>(),
+                std::declval<Graph::ValueID>(), std::declval<const RotaryAngles&>(),
+                std::declval<std::int64_t>())),
+        "emit_rotary_turn is noexcept");
+    static_assert(
+        noexcept(rotary_angle(std::declval<std::int64_t>(), std::declval<std::int64_t>(),
+                std::declval<std::int64_t>())),
+        "rotary_angle is noexcept");
+} // namespace SushiAI::NN
+
+namespace SushiAI::Train
+{
+    static_assert(
+        noexcept(read_selection_with_keys(std::declval<const Config::Value&>(),
+                std::declval<std::string_view>(),
+                std::declval<SushiRuntime::span<const std::string_view>>())),
+        "read_selection_with_keys is noexcept");
+    static_assert(
+        noexcept(ClassVector::make(std::declval<std::vector<double>>())),
+        "ClassVector::make is noexcept");
+    static_assert(
+        noexcept(read_class_weights(std::declval<const Config::Value&>(), std::declval<std::int64_t>(),
+                std::declval<std::string_view>())),
+        "read_class_weights is noexcept");
+    static_assert(
+        noexcept(read_class_values(std::declval<const Config::Value&>(), std::declval<std::string_view>(),
+                std::declval<std::int64_t>(), std::declval<std::string_view>())),
+        "read_class_values is noexcept");
+    static_assert(
+        noexcept(make_single_label_targets()),
+        "make_single_label_targets is noexcept");
+    static_assert(
+        noexcept(make_multi_label_targets()),
+        "make_multi_label_targets is noexcept");
+    static_assert(
+        noexcept(make_quality_targets()),
+        "make_quality_targets is noexcept");
+    static_assert(
+        noexcept(make_logistic_terms()),
+        "make_logistic_terms is noexcept");
+    static_assert(
+        noexcept(make_cross_entropy_terms()),
+        "make_cross_entropy_terms is noexcept");
+    static_assert(
+        noexcept(make_sigmoid_focal_terms(std::declval<double>(), std::declval<double>())),
+        "make_sigmoid_focal_terms is noexcept");
+    static_assert(
+        noexcept(make_softmax_focal_terms(std::declval<double>())),
+        "make_softmax_focal_terms is noexcept");
+    static_assert(
+        noexcept(make_varifocal_terms(std::declval<double>(), std::declval<double>())),
+        "make_varifocal_terms is noexcept");
+    static_assert(
+        noexcept(make_symmetric_cross_entropy_terms(std::declval<double>(), std::declval<double>(),
+                std::declval<double>())),
+        "make_symmetric_cross_entropy_terms is noexcept");
+    static_assert(
+        noexcept(make_generalized_cross_entropy_terms(std::declval<double>())),
+        "make_generalized_cross_entropy_terms is noexcept");
+    static_assert(
+        noexcept(ClassLossObjective::make(std::declval<std::string_view>(), std::declval<std::int64_t>(),
+                std::declval<std::int64_t>(), std::declval<ClassLossParts>())),
+        "ClassLossObjective::make is noexcept");
+    static_assert(
+        noexcept(make_soft_bce(std::declval<const ObjectiveContext&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_soft_bce is noexcept");
+    static_assert(
+        noexcept(make_focal(std::declval<const ObjectiveContext&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_focal is noexcept");
+    static_assert(
+        noexcept(make_varifocal(std::declval<const ObjectiveContext&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_varifocal is noexcept");
+    static_assert(
+        noexcept(make_logit_adjusted_ce(std::declval<const ObjectiveContext&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_logit_adjusted_ce is noexcept");
+    static_assert(
+        noexcept(make_symmetric_ce(std::declval<const ObjectiveContext&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_symmetric_ce is noexcept");
+    static_assert(
+        noexcept(make_generalized_ce(std::declval<const ObjectiveContext&>(),
+                std::declval<const Config::Value&>(), std::declval<std::string_view>())),
+        "make_generalized_ce is noexcept");
 } // namespace SushiAI::Train
 
 namespace SushiAI::Train

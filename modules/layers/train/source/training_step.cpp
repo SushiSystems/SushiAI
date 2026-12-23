@@ -205,6 +205,11 @@ namespace SushiAI
             return run_rest();
         }
 
+        Status TrainingStep::run_staged(const std::function<Status()>& host_work) noexcept
+        {
+            return run(host_work);
+        }
+
         Status TrainingStep::update() noexcept
         {
             SA_FAIL_IF(pending() == 0, StatusCode::InvalidDescription,

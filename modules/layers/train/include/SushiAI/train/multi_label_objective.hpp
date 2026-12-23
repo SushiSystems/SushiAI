@@ -36,6 +36,7 @@
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/train/batch_fed.hpp>
 #include <SushiAI/train/decision_threshold.hpp>
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/objective_context.hpp>
@@ -56,7 +57,7 @@ namespace SushiAI
          * of each class at the threshold, averaged over the C classes; a class with no
          * true and no predicted 1 in the batch counts as 0.
          */
-        class MultiLabelObjective final : public Objective
+        class MultiLabelObjective final : public Objective, public BatchFed
         {
             public:
                 /**
@@ -94,9 +95,6 @@ namespace SushiAI
                  */
                 [[nodiscard]] Status feed(const Data::Batch& batch, const ObjectiveLeaves& leaves,
                                           Graph::TensorPool& pool) const override;
-
-                /** @brief Returns true: a batch alone fills the leaves. */
-                [[nodiscard]] bool is_fed_by_batch() const noexcept override { return true; }
 
                 /**
                  * @brief Appends "f1": the mean, over the classes, of each class's F1.

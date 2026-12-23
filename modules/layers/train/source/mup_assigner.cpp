@@ -33,7 +33,6 @@
 #include <iterator>
 #include <utility>
 #include <SushiAI/config/section_reader.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/nn/module.hpp>
 #include <SushiAI/optim/name_pattern.hpp>
 #include <SushiAI/seam/seam.hpp>

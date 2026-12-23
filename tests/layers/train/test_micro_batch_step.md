@@ -38,6 +38,13 @@ and `run_steps` does the same for the reference step. `matches` compares within 
 One `TrainingStep` over the 32 rows and four batches of 8 followed by `update()` leave the same
 parameters, with the two groups applying their own rate and weight decay in both.
 
+## TwoStepsOfOnePlanUpdateAsOneBatch
+
+A second graph of the same model, bound by `Train::bind_shared_parameters`, has a step that sums
+into the `UpdatePlan` of the first. Two batches of 8 on each and one `update()` leave the
+parameters of one step over the 32 rows, and the second step's `update()` then returns
+`InvalidDescription` with "No batch has run since the last update".
+
 ## AScaleThatGrewIsTheScaleOfTheNextBatches
 
 With a loss scale that doubles after every update, two updates of two batches of 8 match two

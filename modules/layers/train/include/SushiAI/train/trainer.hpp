@@ -32,6 +32,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -48,6 +49,7 @@
 #include <SushiAI/graph/step_recorder.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/optim/optimizer.hpp>
+#include <SushiAI/optim/sharpness_perturbation.hpp>
 #include <SushiAI/train/batch_step.hpp>
 #include <SushiAI/train/buffer_update_recorder.hpp>
 #include <SushiAI/train/extra_inputs.hpp>
@@ -74,7 +76,7 @@ namespace SushiAI
          * @param built The traced graph; its pinned values follow those of @p options.
          * @param state The state of the model @p built was traced from; it owns the parameters.
          * @param pool Holds no leaf of the graph yet; a plan it holds must leave them unpacked.
-         * @return Slots over the state's tensors; InvalidDescription for a parameter no gradient.
+         * @return A slot per trainable parameter, or InvalidDescription for one with no gradient.
          */
         [[nodiscard]] Result<std::vector<Optim::ParameterSlot>> bind_parameters(
             ExecutionBackend& backend, const TrainingGraph& built, const NN::ModelState& state,
@@ -91,6 +93,22 @@ namespace SushiAI
         [[nodiscard]] Result<std::vector<Optim::ParameterSlot>> bind_step_results(
             ExecutionBackend& backend, const TrainingGraph& built, const NN::ModelState& state,
             Graph::TensorPool& pool) noexcept;
+
+        /**
+         * @brief Binds a graph of the model at another input size to the state, gradients and
+         *        loss scale of @p primary, so one update applies both.
+         * @param pool Holds no plan; it borrows @p primary_pool's activation and scratch
+         *        arenas, so the two steps never run at once.
+         * @param primary_pool Holds @p primary, bound by bind_parameters(); outlives @p pool.
+         * @return InvalidDescription for a parameter @p primary holds at another shape.
+         */
+        [[nodiscard]] Status bind_shared_parameters(ExecutionBackend& backend,
+                                                    const TrainingGraph& built,
+                                                    const NN::ModelState& state,
+                                                    Graph::TensorPool& pool,
+                                                    const TrainingGraph& primary,
+                                                    const Graph::TensorPool& primary_pool)
+            noexcept;
 
         /**
          * @struct TrainerOptions
@@ -118,6 +136,9 @@ namespace SushiAI
              *        the trainer. Null records nothing.
              */
             Graph::StepRecorder* after_update = nullptr;
+
+            /** @brief Trains with SAM, two passes a step; unset runs one pass. */
+            std::optional<Optim::SharpnessOptions> sharpness{};
 
             /**
              * @brief Specifies the fusion selector for device-specific kernel variants.

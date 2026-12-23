@@ -47,6 +47,7 @@
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
 #include <SushiAI/shape/shape.hpp>
+#include <SushiAI/train/batch_fed.hpp>
 #include <SushiAI/train/metrics.hpp>
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/step_view.hpp>
@@ -63,7 +64,7 @@ namespace SushiAI
          * Whatever is not scripted keeps the default of Objective. The stated metric names
          * point into the object, so it can be neither copied nor moved.
          */
-        class InMemoryObjective final : public Objective
+        class InMemoryObjective final : public Objective, public BatchFed
         {
             public:
                 /** @brief Emits a loss in place of a scripted value id. */
@@ -168,8 +169,8 @@ namespace SushiAI
                 }
 
                 /**
-                 * @brief Sets what is_fed_by_batch() returns.
-                 * @param is_fed True to let a sum take the objective as a term.
+                 * @brief Sets whether batch_fed() returns this objective.
+                 * @param is_fed True to let a sum take it as a term and Objective::feed reach it.
                  */
                 void script_fed_by_batch(bool is_fed) noexcept
                 {
@@ -214,17 +215,17 @@ namespace SushiAI
 
                 /**
                  * @brief Counts the call and writes the scripted fills.
-                 * @return Unsupported, as the base answers, when no fill and no failure is
+                 * @return Unsupported when no fill and no failure is
                  *         scripted; else the failure of a leaf that is not declared, not bound or
                  *         not float32, float64 or int32; else the scripted failure or success.
                  */
                 [[nodiscard]] Status feed(const Data::Batch& batch, const ObjectiveLeaves& leaves,
                                           Graph::TensorPool& pool) const override;
 
-                /** @brief Returns the scripted answer, false by default. */
-                [[nodiscard]] bool is_fed_by_batch() const noexcept override
+                /** @brief Returns this when scripted fed by batch, else null, the default. */
+                [[nodiscard]] const BatchFed* batch_fed() const noexcept override
                 {
-                    return is_fed_by_batch_;
+                    return is_fed_by_batch_ ? this : nullptr;
                 }
 
                 /**
@@ -305,7 +306,7 @@ namespace SushiAI
                 /// @brief Holds the failure feed() returns; a success when none is scripted.
                 Status feed_failure_;
 
-                /// @brief Holds what is_fed_by_batch() returns.
+                /// @brief Holds whether batch_fed() returns this.
                 bool is_fed_by_batch_ = false;
 
                 /// @brief Holds the metrics measure() appends, in order.

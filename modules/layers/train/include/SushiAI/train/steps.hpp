@@ -53,6 +53,7 @@
 #include <SushiAI/nn/model_outputs.hpp>
 #include <SushiAI/nn/module.hpp>
 #include <SushiAI/nn/norm_fold.hpp>
+#include <SushiAI/nn/quantized_port.hpp>
 #include <SushiAI/nn/trace.hpp>
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/training_graph.hpp>
@@ -90,6 +91,18 @@ namespace SushiAI
              *        convolutions; the caller applies TracedStep::folds to the loaded state.
              */
             bool fold_batch_norms = false;
+
+            /**
+             * @brief Whether a training trace runs a wholly frozen batch normalisation over its
+             *        running statistics and leaves them unchanged.
+             */
+            bool keep_frozen_statistics = false;
+
+            /**
+             * @brief Whether the inputs have another height and width than the model declares,
+             *        as a batch of another size in multi-scale training does.
+             */
+            bool resized_input = false;
         };
 
         /** @brief Holds one forward-only graph and what a step reads from it. */
@@ -322,7 +335,8 @@ namespace SushiAI
                         parameters.push_back(ParameterBinding{name, parameter.id_in(graph),
                                                               Graph::K_NO_VALUE,
                                                               parameter.role(),
-                                                              parameter.layout()});
+                                                              parameter.layout(),
+                                                              parameter.is_trainable()});
                     });
                     return Status();
                 }));
@@ -360,6 +374,10 @@ namespace SushiAI
 
             {
                 NN::Trace trace = NN::Trace::training(builder, built.updates, options.seed);
+                if (options.keep_frozen_statistics)
+                    trace.keep_frozen_statistics();
+                if (options.resized_input)
+                    trace.accept_resized_input();
                 trace.collect_tables(built.tables);
                 trace.provide_inputs(built.extra_inputs);
                 SA_TRY_ASSIGN(built.outputs,
@@ -393,6 +411,8 @@ namespace SushiAI
             {
                 NN::Trace trace = NN::Trace::training(builder, NN::discard_updates(),
                                                       options.seed);
+                if (options.resized_input)
+                    trace.accept_resized_input();
                 trace.collect_tables(step.tables);
                 trace.provide_inputs(step.extra_inputs);
                 SA_TRY_ASSIGN(step.outputs, Detail::trace_outputs(model, trace, step.input));
@@ -401,6 +421,21 @@ namespace SushiAI
             SA_TRY(Detail::finish_traced_step(step, options));
 
             return Result<TracedStep>(std::move(step));
+        }
+
+        /**
+         * @brief Declares every parameter and buffer of @p model by probing it on one row.
+         * @param sample The extents of one row of the model's input.
+         * @return Success, or the failure of the shape or of the trace.
+         */
+        template<typename M>
+        [[nodiscard]] Status declare_parameters(M& model, const Shape& sample,
+                                                DType dtype) noexcept
+        {
+            SA_TRY_ASSIGN(const Shape batch, batch_shape(1, sample));
+            GraphOptions options;
+            options.dtype = dtype;
+            return build_probe_graph(model, batch, options).status();
         }
 
         namespace Detail
@@ -427,8 +462,10 @@ namespace SushiAI
                     NN::Trace trace = NN::Trace::evaluation(builder);
                     trace.collect_tables(step.tables);
                     trace.provide_inputs(step.extra_inputs);
+                    if (options.resized_input)
+                        trace.accept_resized_input();
                     if (options.fold_batch_norms)
-                        trace.collect_folds(step.folds);
+                        trace.collect(step.folds);
 
                     SA_TRY_ASSIGN(step.outputs, trace_outputs(model, trace, step.input));
                 }
@@ -469,6 +506,40 @@ namespace SushiAI
                                                                 GraphOptions options = {}) noexcept
         {
             return Detail::build_evaluation(model, batch_shape, &objective, options);
+        }
+
+        /**
+         * @brief Traces @p model in Evaluation mode with its quantised layers running their
+         *        float operator, each listed in @p ports and its input pinned as "port<i>".
+         * @return The forward graph, or the failure of the model or of a pass.
+         */
+        template<typename M>
+        [[nodiscard]] Result<TracedStep> build_calibration_graph(M& model,
+                                                                 const Shape& batch_shape,
+                                                                 NN::QuantizedPortList& ports,
+                                                                 GraphOptions options = {})
+            noexcept
+        {
+            TracedStep step;
+            const Graph::GraphBuilder builder(step.graph);
+            SA_TRY_ASSIGN(step.input, Detail::declare_input(builder, batch_shape, options.dtype));
+            SA_TRY(Detail::declare_extra_inputs(builder, batch_shape.dim(0),
+                                                Detail::extra_inputs_of(model),
+                                                step.extra_inputs));
+            {
+                NN::Trace trace = NN::Trace::evaluation(builder);
+                trace.collect_tables(step.tables);
+                trace.provide_inputs(step.extra_inputs);
+                if (options.resized_input)
+                    trace.accept_resized_input();
+                trace.collect(ports);
+                SA_TRY_ASSIGN(step.outputs, Detail::trace_outputs(model, trace, step.input));
+            }
+            for (std::size_t i = 0; i < ports.size(); ++i)
+                SA_TRY(step.metric_values.add("port" + std::to_string(i), ports[i].input));
+
+            SA_TRY(Detail::finish_traced_step(step, options));
+            return Result<TracedStep>(std::move(step));
         }
 
         namespace Detail

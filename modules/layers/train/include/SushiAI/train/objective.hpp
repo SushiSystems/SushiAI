@@ -47,10 +47,14 @@
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
+#include <SushiAI/train/class_vector.hpp>
 #include <SushiAI/train/loss_trace.hpp>
 #include <SushiAI/train/metrics.hpp>
 #include <SushiAI/train/objective_context.hpp>
 #include <SushiAI/train/objective_output.hpp>
+#include <SushiAI/train/row_loss_source.hpp>
+#include <SushiAI/train/batch_fed.hpp>
+#include <SushiAI/train/single_label_targets.hpp>
 #include <SushiAI/train/step_view.hpp>
 
 namespace SushiAI
@@ -111,12 +115,32 @@ namespace SushiAI
                     return required_;
                 }
 
+                /**
+                 * @brief Records that the objective reads @p role from a batch that holds it.
+                 *
+                 * A role that changes a loss, "soft_labels" or "sample_weight", must be
+                 * accepted before data publishing it is matched.
+                 */
+                void accept(std::string_view role) noexcept;
+
+                /** @brief Returns whether accept() named @p role. */
+                [[nodiscard]] bool accepts(std::string_view role) const noexcept;
+
+                /** @brief Returns every role accept() named, in declaration order. */
+                [[nodiscard]] const std::vector<std::string>& accepted() const noexcept
+                {
+                    return accepted_;
+                }
+
             private:
                 /** @brief Holds every declared leaf with its role, in declaration order. */
                 std::vector<std::pair<std::string, Graph::ValueID>> leaves_;
 
                 /** @brief Holds every batch role the objective reads, in declaration order. */
                 std::vector<Data::TargetDescription> required_;
+
+                /** @brief Holds every role read only from a batch that has it. */
+                std::vector<std::string> accepted_;
         };
 
         /**
@@ -171,22 +195,25 @@ namespace SushiAI
                     const LossTrace& trace) const;
 
                 /**
-                 * @brief Writes the leaves declare() recorded from the roles of @p batch.
-                 * @param leaves The leaves this objective declared.
-                 * @param pool Holds the tensor of every leaf; no recorded task reads them.
-                 * @return Success; Unsupported, the default, for an objective whose targets
-                 *         its own step computes; or the refusal of a role or a value.
+                 * @brief Writes the leaves from @p batch through batch_fed().
+                 * @return Success; Unsupported for an objective whose targets its own step
+                 *         computes; or the refusal of a role or a value.
                  */
-                [[nodiscard]] virtual Status feed(const Data::Batch& batch,
-                                                  const ObjectiveLeaves& leaves,
-                                                  Graph::TensorPool& pool) const;
+                [[nodiscard]] Status feed(const Data::Batch& batch, const ObjectiveLeaves& leaves,
+                                          Graph::TensorPool& pool) const;
+
+                /** @brief Reports whether a batch alone fills the leaves. */
+                [[nodiscard]] bool is_fed_by_batch() const noexcept
+                {
+                    return batch_fed() != nullptr;
+                }
 
                 /**
-                 * @brief Reports whether feed() fills the leaves from a batch alone.
-                 * @return False, the default, for an objective whose own step computes its
-                 *         targets; an objective that overrides feed() overrides this too.
+                 * @brief Returns this objective's batch feeding.
+                 * @return This as a BatchFed, when it is one; null when its own step computes
+                 *         its targets.
                  */
-                [[nodiscard]] virtual bool is_fed_by_batch() const noexcept;
+                [[nodiscard]] virtual const BatchFed* batch_fed() const noexcept;
 
                 /**
                  * @brief Appends the named numbers of a step that has run to @p metrics.
@@ -211,28 +238,35 @@ namespace SushiAI
                 virtual std::string_view name() const noexcept = 0;
         };
 
+        /** @brief Names the key of the share of each target spread over every class. */
+        inline constexpr std::string_view K_LABEL_SMOOTHING_KEY = "label_smoothing";
+
         /**
          * @class CrossEntropyObjective
          * @brief Multi-class cross-entropy over one-hot targets, and accuracy.
          *
          * Emits @c nll_loss(log_softmax(output), targets); feed() writes the one-hot rows
-         * from the labels role. A type mask averages over its kept rows alone.
+         * from the labels role. A type mask averages over its kept rows alone. Label smoothing
+         * trains against (1 - e) y + e / C, and a class weight multiplies its class's term.
          */
-        class CrossEntropyObjective final : public Objective
+        class CrossEntropyObjective final : public Objective, public RowLossSource, public BatchFed
         {
             public:
                 /**
-                 * @brief Constructs the objective for a fixed batch and class count.
-                 * @param batch Samples per step.
-                 * @param classes How many classes.
-                 * @param dtype The element type the target leaf carries.
+                 * @brief Constructs the objective for @p batch samples of @p classes classes.
+                 * @param dtype The element type the leaves carry.
                  * @param selection The output it reads and the rows it keeps.
+                 * @param class_weights One weight per class, or none.
+                 * @param label_smoothing The share e spread over the classes, in [0, 1).
                  */
                 CrossEntropyObjective(int64_t batch, int64_t classes,
                                       DType dtype = DType::Float32,
-                                      ObjectiveSelection selection = {}) noexcept
+                                      ObjectiveSelection selection = {},
+                                      ClassVector class_weights = {},
+                                      double label_smoothing = 0.0) noexcept
                     : batch_(batch), classes_(classes), dtype_(dtype),
-                      selection_(std::move(selection))
+                      selection_(std::move(selection)),
+                      class_weights_(std::move(class_weights)), label_smoothing_(label_smoothing)
                 {
 
                 }
@@ -244,6 +278,11 @@ namespace SushiAI
                     const Graph::GraphBuilder& builder, const Graph::Graph& graph,
                     const NN::ModelOutputs& outputs, const ObjectiveLeaves& leaves) const override;
 
+                /** @brief Emits each sample's cross entropy, for a hard example miner. */
+                [[nodiscard]] Result<RowLosses> row_losses(
+                    const Graph::GraphBuilder& builder, const Graph::Graph& graph,
+                    const NN::ModelOutputs& outputs, const ObjectiveLeaves& leaves) const override;
+
                 /**
                  * @brief Writes the one-hot row of every label with fill_one_hot(), then the
                  *        mask weights.
@@ -251,9 +290,6 @@ namespace SushiAI
                 [[nodiscard]] Status feed(const Data::Batch& batch,
                                           const ObjectiveLeaves& leaves,
                                           Graph::TensorPool& pool) const override;
-
-                /** @brief Returns true: a batch alone fills the leaf. */
-                [[nodiscard]] bool is_fed_by_batch() const noexcept override { return true; }
 
                 /**
                  * @brief Appends "accuracy": the fraction of rows whose label is the
@@ -278,15 +314,36 @@ namespace SushiAI
                 }
 
             private:
+                /** @brief Holds the logits and the targets a step's loss reads. */
+                struct LossInputs
+                {
+                    Graph::ValueID logits = Graph::K_NO_VALUE;  /**< [batch, classes]. */
+                    Graph::ValueID targets = Graph::K_NO_VALUE; /**< Smoothed when asked for. */
+                };
+
+                /** @brief Resolves the output and smooths the targets. */
+                [[nodiscard]] Result<LossInputs> emit_inputs(
+                    const Graph::GraphBuilder& builder, const Graph::Graph& graph,
+                    const NN::ModelOutputs& outputs, const ObjectiveLeaves& leaves) const;
+
+                /** @brief Emits the [batch, classes] terms t log p, weighted per class. */
+                [[nodiscard]] Graph::Traced emit_terms(const Graph::GraphBuilder& builder,
+                                                       const LossInputs& inputs,
+                                                       const ObjectiveLeaves& leaves)
+                    const noexcept;
+
                 int64_t batch_ = 0;
                 int64_t classes_ = 0;
                 DType dtype_ = DType::Float32;
                 ObjectiveSelection selection_;
+                ClassVector class_weights_;
+                double label_smoothing_ = 0.0;
+                SingleLabelTargets targets_;
         };
 
         /**
          * @brief Builds a cross-entropy objective over the batch and classes of @p given.
-         * @param attributes The objective's own keys: "output" and "type_mask".
+         * @param attributes "label_smoothing", "class_weights" and the selection keys.
          * @param context What to call this objective in a diagnostic.
          * @return The objective, or InvalidDescription for a key read_selection() refuses,
          *         for an output the model does not publish, or for a batch or a class

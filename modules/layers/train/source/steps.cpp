@@ -41,7 +41,6 @@
 #include <SushiAI/autograd/backward.hpp>
 #include <SushiAI/data/target.hpp>
 #include <SushiAI/dtype/dtype.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/shape/shape.hpp>

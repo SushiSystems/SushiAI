@@ -32,6 +32,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -45,8 +46,8 @@
 #include <SushiAI/graph/step_recorder.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/optim/optimizer.hpp>
-#include <SushiAI/train/batch_step.hpp>
 #include <SushiAI/train/buffer_update_recorder.hpp>
+#include <SushiAI/train/staged_batch_step.hpp>
 
 namespace SushiAI
 {
@@ -117,7 +118,7 @@ namespace SushiAI
          * @class TrainingStep
          * @brief Owns one compiled training replay, and the recorders behind the work it holds.
          */
-        class TrainingStep final : public BatchStep
+        class TrainingStep final : public StagedBatchStep
         {
             public:
                 /**
@@ -144,6 +145,10 @@ namespace SushiAI
                  * @return Success, or the failure of the replay or of the optimizer's step.
                  */
                 [[nodiscard]] Status run() noexcept override;
+
+                /** @brief Replays as run(host_work) does. */
+                [[nodiscard]] Status run_staged(
+                    const std::function<Status()>& host_work) noexcept override;
 
                 /**
                  * @brief Refuses: no batch of this step waits for an update.
@@ -185,7 +190,7 @@ namespace SushiAI
                 [[nodiscard]] Status restore_run_count(std::size_t count) noexcept override;
 
                 /** @brief Returns the part before the host stage, or null for a step with none. */
-                [[nodiscard]] const Graph::CompiledStep* lead() const noexcept
+                [[nodiscard]] const Graph::CompiledStep* lead() const noexcept override
                 {
                     return lead_.get();
                 }

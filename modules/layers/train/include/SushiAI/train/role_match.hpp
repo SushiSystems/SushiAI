@@ -38,6 +38,8 @@ namespace SushiAI
 {
     namespace Train
     {
+        class ObjectiveLeaves;
+
         /**
          * @brief Checks that @p dataset publishes every role of @p required as described.
          * @param required The roles a step reads; a class count of 0 accepts any count.
@@ -46,6 +48,14 @@ namespace SushiAI
          *         element type or class count differs, with both descriptions.
          */
         [[nodiscard]] Status match_roles(const std::vector<Data::TargetDescription>& required,
+                                         const Data::Dataset& dataset) noexcept;
+
+        /**
+         * @brief Matches the roles @p leaves require and refuses loss data they would ignore.
+         * @return The first overload's result, or InvalidDescription for a "soft_labels" or
+         *         "sample_weight" role @p dataset publishes and @p leaves do not accept.
+         */
+        [[nodiscard]] Status match_roles(const ObjectiveLeaves& leaves,
                                          const Data::Dataset& dataset) noexcept;
 
     } // namespace Train

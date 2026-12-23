@@ -45,3 +45,9 @@ Row 1 differs by 10 in each element and would give 25.5 / 8.
 ## MeanAbsoluteErrorOfABatchThatKeepsNoRowIsZero
 
 With the mask 0, 0, 0, 0 the metric is exactly 0 and the call succeeds.
+
+## TheLossScalesEachRowByItsSampleWeight
+
+A model output of 0 under `mean_squared_error` with `sample_weight`, over rows whose
+squared targets average 1, 4, 9 and 16 and weights 2, 0, 1 and 1, has a loss of 27/4 on the host
+evaluator.

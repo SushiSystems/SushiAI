@@ -28,15 +28,22 @@
  */
 
 #include <SushiAI/train/objective_registry.hpp>
+#include <SushiAI/train/augmix_jsd_objective.hpp>
+#include <SushiAI/train/contrastive_objective.hpp>
+#include <SushiAI/train/distillation_objective.hpp>
 #include <SushiAI/train/binary_cross_entropy_objective.hpp>
+#include <SushiAI/train/class_loss_factories.hpp>
 #include <SushiAI/train/mean_squared_error_objective.hpp>
 #include <SushiAI/train/multi_label_objective.hpp>
+#include <SushiAI/train/ohem_objective.hpp>
+#include <SushiAI/train/scheduled_sum_factory.hpp>
 #include <SushiAI/train/sum_objective.hpp>
 
 #include <memory>
 #include <string>
 #include <string_view>
 #include <SushiRuntime/core/span.hpp>
+#include <SushiAI/config/section_reader.hpp>
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/seam/seam.hpp>
@@ -105,7 +112,23 @@ namespace SushiAI
             SA_TRY(registry.add(
                 ObjectiveEntry{K_MEAN_SQUARED_ERROR_TYPE, &make_mean_squared_error}));
 
-            return registry.add(ObjectiveEntry{K_SUM_TYPE, &make_sum_objective});
+            SA_TRY(registry.add(ObjectiveEntry{K_SOFT_BCE_TYPE, &make_soft_bce}));
+            SA_TRY(registry.add(ObjectiveEntry{K_FOCAL_TYPE, &make_focal}));
+            SA_TRY(registry.add(ObjectiveEntry{K_VARIFOCAL_TYPE, &make_varifocal}));
+            SA_TRY(registry.add(
+                ObjectiveEntry{K_LOGIT_ADJUSTED_TYPE, &make_logit_adjusted_ce}));
+            SA_TRY(registry.add(ObjectiveEntry{K_SYMMETRIC_CE_TYPE, &make_symmetric_ce}));
+            SA_TRY(registry.add(ObjectiveEntry{K_GENERALIZED_CE_TYPE, &make_generalized_ce}));
+
+            SA_TRY(registry.add(ObjectiveEntry{K_COSINE_MARGIN_TYPE, &make_cosine_margin}));
+            SA_TRY(registry.add(ObjectiveEntry{K_OHEM_TYPE, &make_ohem}));
+
+            SA_TRY(registry.add(ObjectiveEntry{K_SUM_TYPE, &make_sum_objective}));
+            SA_TRY(registry.add(ObjectiveEntry{K_SCHEDULED_SUM_TYPE, &make_scheduled_sum}));
+            SA_TRY(registry.add(ObjectiveEntry{K_AUGMIX_JSD_TYPE, &make_augmix_jsd}));
+            SA_TRY(registry.add(ObjectiveEntry{K_INFONCE_TYPE, &make_info_nce}));
+            SA_TRY(registry.add(ObjectiveEntry{K_SIGLIP_TYPE, &make_sig_lip}));
+            return registry.add(ObjectiveEntry{K_DISTILLATION_TYPE, &make_distillation});
         }
 
         Result<std::unique_ptr<Objective>> make_objective(const ObjectiveRegistry& registry,
@@ -133,6 +156,27 @@ namespace SushiAI
             }));
 
             return row->make(seen, attributes, context);
+        }
+
+        Result<std::unique_ptr<Objective>> make_described_objective(
+            const ObjectiveContext& given, const Config::Value& section,
+            std::string_view context) noexcept
+        {
+            SA_FAIL_IF(given.registry == nullptr, StatusCode::InvalidDescription,
+                       "{} builds an objective from a registry, and it was given none; build it "
+                       "through make_objective",
+                       context);
+
+            const Config::SectionReader reader(section, context);
+            SA_TRY(reader.check_object());
+            SA_TRY_ASSIGN(const Config::Value* const type,
+                          reader.find_of(K_OBJECTIVE_TYPE_KEY, Config::Kind::String));
+            SA_TRY_ASSIGN(const std::string& type_name, type->as_string(context));
+
+            // The factory refuses a key it does not know, so it sees its own alone.
+            const Config::Value own = section.without(K_OBJECTIVE_TYPE_KEY);
+
+            return make_objective(*given.registry, type_name, given, own, context);
         }
 
     } // namespace Train

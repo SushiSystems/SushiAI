@@ -58,6 +58,7 @@
 #include <SushiAI/train/trainer.hpp>
 #include <SushiAI/train/training_graph.hpp>
 #include <SushiAI/train/training_step.hpp>
+#include <SushiAI/train/update_plan.hpp>
 #include <tolerance.hpp>
 
 using namespace SushiAI;
@@ -179,6 +180,25 @@ namespace
                 SA_EXPECT_OK(optimizer->set_loss_scaler(scaler.get()));
             }
             ready = true;
+        }
+
+        /**
+         * @brief Traces the model of @p primary again at @p batch_rows rows and binds the
+         *        graph to the parameters and gradients of @p primary; sets @c ready on success.
+         */
+        void share(SushiAI::ExecutionBackend& backend, Classifier& primary,
+                   std::int64_t batch_rows)
+        {
+            rows = batch_rows;
+            SA_ASSERT_OK_AND_ASSIGN(
+                built, Train::build_classifier(primary.model, rows, K_FEATURES, K_CLASSES,
+                                               DType::Float32, Graph::FusionOptions{}, nullptr,
+                                               false));
+            pool = std::make_unique<Graph::TensorPool>(backend.engine());
+            const Status bound = Train::bind_shared_parameters(
+                backend, built, *primary.state, *pool, primary.built, *primary.pool);
+            SA_EXPECT_OK(bound);
+            ready = bound.is_ok();
         }
 
         /** @brief Writes seeded values into every parameter and names the group of its slot. */
@@ -310,6 +330,42 @@ TEST_F(Medium_MicroBatchStep, FourBatchesOfEightMatchOneBatchOfThirtyTwo)
     SA_EXPECT_OK(step->update());
 
     EXPECT_THAT(summed.parameters(), matches(whole.parameters()));
+}
+
+/** @brief Tests that two steps summing into one plan update once, as one batch of 32 does. */
+TEST_F(Medium_MicroBatchStep, TwoStepsOfOnePlanUpdateAsOneBatch)
+{
+    Classifier whole;
+    whole.prepare(backend(), K_ROWS, false);
+    ASSERT_TRUE(whole.ready);
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<TrainingStep> reference,
+        TrainingStep::make(backend(), whole.built.graph, *whole.pool, *whole.optimizer, {}));
+    run_steps(*reference, whole, 1);
+
+    Classifier first;
+    first.prepare(backend(), K_BATCH_ROWS, false);
+    ASSERT_TRUE(first.ready);
+    Classifier second;
+    second.share(backend(), first, K_BATCH_ROWS);
+    ASSERT_TRUE(second.ready);
+    MicroBatchStepOptions options;
+    SA_ASSERT_OK_AND_ASSIGN(options.update,
+                            Train::UpdatePlan::make(backend(), first.built.graph, *first.pool,
+                                                    *first.optimizer));
+    const std::unique_ptr<MicroBatchStep> step = make_step(backend(), first, options);
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<MicroBatchStep> shared,
+        MicroBatchStep::make(backend(), second.built.graph, *second.pool, *first.optimizer, {},
+                             options));
+
+    run_batches(*step, first, 0, 2);
+    run_batches(*shared, second, 2 * K_BATCH_ROWS, 2);
+    SA_EXPECT_OK(step->update());
+
+    EXPECT_THAT(first.parameters(), matches(whole.parameters()));
+    SA_EXPECT_FAILURE(shared->update(), StatusCode::InvalidDescription,
+                      "No batch has run since the last update");
 }
 
 /** @brief Tests that the batches after a scale has grown are scaled by the new scale. */

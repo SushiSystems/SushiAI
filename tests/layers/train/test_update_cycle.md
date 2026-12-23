@@ -1,7 +1,7 @@
 # tests/layers/train/test_update_cycle.cpp
 
 
-Suites: `Small_UpdateCycle`, `Small_UpdateCycleFatal`.
+Suites: `Small_UpdateCycle`, `Medium_UpdateCycleFatal`.
 
 Tests `Train::UpdateCycle` and `Train::check_batches_per_update` of `update_cycle.hpp`. The
 expected indices are counted by hand from the rule: an update closes behind the batch that fills

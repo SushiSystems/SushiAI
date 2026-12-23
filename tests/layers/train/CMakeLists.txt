@@ -15,13 +15,33 @@ endif()
 
 sushiai_add_test_program(OWNER train
     SOURCES
+        compile_batch_fed.cpp
+        compile_staged_batch_step.cpp
         compile_sweep_step.cpp
         compile_training_graph.cpp
+        test_augmix_jsd_objective.cpp
+        test_batch_feed.cpp
         test_batch_role.cpp
         test_batch_step.cpp
+        test_batch_step_factory.cpp
         test_binary_confusion.cpp
         test_binary_cross_entropy_objective.cpp
+        test_class_loss_factories.cpp
+        test_class_loss_objective.cpp
+        test_class_targets.cpp
+        test_class_terms.cpp
+        test_class_vector.cpp
+        test_margin_terms.cpp
+        test_hard_mining.cpp
+        test_ohem_objective.cpp
+        test_row_loss_source.cpp
+        test_term_weights.cpp
+        test_scheduled_term_weights.cpp
+        test_scheduled_sum_factory.cpp
+        test_objective_epoch.cpp
         test_buffer_update_recorder.cpp
+        test_calibration.cpp
+        test_carried_run_state.cpp
         test_checkpoint_policy.cpp
         test_csv_metric_sink.cpp
         test_decision_threshold.cpp
@@ -33,6 +53,27 @@ sushiai_add_test_program(OWNER train
         test_extra_input_copy.cpp
         test_extra_inputs.cpp
         test_feed.cpp
+        test_adapter_rules.cpp
+        compile_teacher.cpp
+        test_averaged_teacher.cpp
+        test_evaluation_teacher.cpp
+        test_teacher_dataset.cpp
+        test_contrastive_logits.cpp
+        test_contrastive_objective.cpp
+        test_distillation_objective.cpp
+        test_channel_group.cpp
+        test_channel_importance.cpp
+        test_cubic_sparsity.cpp
+        test_quantization_calibrator.cpp
+        test_quantization_plan.cpp
+        test_value_histogram.cpp
+        test_pruned_state.cpp
+        test_structured_pruner.cpp
+        test_pair_losses.cpp
+        test_freeze_phases.cpp
+        test_freeze_rules.cpp
+        test_lora_plus_assigner.cpp
+        test_warmup_section.cpp
         test_host_values.cpp
         test_in_memory_objective.cpp
         test_input_match.cpp
@@ -51,6 +92,7 @@ sushiai_add_test_program(OWNER train
         test_metric_sink_registry.cpp
         test_metrics.cpp
         test_micro_batch_step.cpp
+        test_update_plan.cpp
         test_multi_label_objective.cpp
         test_mup_assigner.cpp
         test_objective.cpp
@@ -68,6 +110,7 @@ sushiai_add_test_program(OWNER train
         test_row_mask.cpp
         test_run_monitor.cpp
         test_run_state_snapshot.cpp
+        test_single_label_targets.cpp
         test_spike_guard.cpp
         test_step_view.cpp
         test_steps.cpp
@@ -90,6 +133,7 @@ sushiai_add_test_program(OWNER train
         test_trainer/test_static_memory.cpp
         test_trainer/test_unwritten_leaf.cpp
         test_trainer_sweep_step.cpp
+        test_sam_step.cpp
         test_training_step.cpp
         test_update_cycle.cpp
         test_validation_runner.cpp
@@ -98,6 +142,8 @@ sushiai_add_test_program(OWNER train
     DEPENDS
         classifier_objective
         failure_expectations
+        layer_rows
+        model_text
         sample_models
         seeded_noise
         tensor_values

@@ -32,13 +32,13 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
 #include <SushiLog/text/text_format.hpp>
 #include <SushiLog/text/value_text.hpp>
-#include <SushiBLAS/blas/blas.hpp>
-#include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiRuntime/core/span.hpp>
 
 #include <SushiAI/allocation/host_copy.hpp>
@@ -51,13 +51,12 @@
 #include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/profile/profile.hpp>
 #include <SushiAI/profile/timelines.hpp>
-#include <SushiAI/train/extra_input_copy.hpp>
+#include <SushiAI/train/batch_feed.hpp>
+#include <SushiAI/train/batch_step_factory.hpp>
 #include <SushiAI/train/input_match.hpp>
-#include <SushiAI/train/leaf_writes.hpp>
-#include <SushiAI/train/micro_batch_step.hpp>
+#include <SushiAI/train/objective_epoch.hpp>
 #include <SushiAI/train/parameter_groups.hpp>
 #include <SushiAI/train/role_match.hpp>
-#include <SushiAI/train/training_step.hpp>
 #include <SushiAI/train/update_cycle.hpp>
 
 namespace SushiAI
@@ -101,9 +100,9 @@ namespace SushiAI
              * @brief Materialises a zeroed gradient per parameter and pairs the two tensors.
              * @param backend Runs the fill of the zeroed gradients.
              * @pre @p pool holds the tensor of every parameter leaf of @p built.
-             * @return One slot per parameter, with the shape of its value and decaying by
-             *         takes_weight_decay() of its role, or InvalidDescription for a parameter
-             *         no gradient reaches, or the pool's failure.
+             * @return One slot per trainable parameter, shaped as its value and decaying by
+             *         takes_weight_decay() of its role; InvalidDescription for a trainable
+             *         parameter no gradient reaches or for none trainable, or the pool's failure.
              */
             [[nodiscard]] Result<std::vector<Optim::ParameterSlot>> pair_with_gradients(
                 ExecutionBackend& backend, const TrainingGraph& built, Graph::TensorPool& pool)
@@ -117,6 +116,9 @@ namespace SushiAI
 
                 for (const ParameterBinding& binding : built.parameters)
                 {
+                    if (!binding.trainable)
+                        continue;
+
                     SA_FAIL_IF(binding.gradient == Graph::K_NO_VALUE,
                                StatusCode::InvalidDescription,
                                "Parameter '{}' receives no gradient. It is not on any path from "
@@ -144,12 +146,122 @@ namespace SushiAI
                     }));
                 }
 
+                SA_FAIL_IF(slots.empty() && !built.parameters.empty(),
+                           StatusCode::InvalidDescription,
+                           "Every one of the {} parameter(s) is frozen, so a step would change "
+                           "nothing. Leave at least one trainable.",
+                           built.parameters.size());
+
                 // Constant buffers must be flushed before optimizer initialisation.
                 SA_TRY(pool.flush_constants(backend));
 
                 return std::move(slots);
             }
+            /**
+             * @brief Makes the value @p id of @p graph in @p pool a view over @p tensor, which
+             *        holds it in another pool.
+             * @pre @p pool holds a plan that leaves @p id unpacked.
+             * @return Success, or the pool's failure.
+             */
+            [[nodiscard]] Status share_value(const Graph::Graph& graph, Graph::TensorPool& pool,
+                                             Graph::ValueID id, const SushiBLAS::Tensor& tensor)
+            {
+                // A value that views another is bound through the value that owns the buffer.
+                const Graph::ValueID owner = pool.arenas().plan().buffer_of(id);
+                if (!pool.is_bound(owner))
+                {
+                    const Graph::Value& value = graph.value(owner);
+                    SA_TRY_ASSIGN(SushiBLAS::Tensor view,
+                                  SushiAI::Detail::guard_value(
+                                      SushiAI::Detail::SeamPhase::Allocate, [&]()
+                    {
+                        return SushiBLAS::Tensor(
+                            tensor.storage,
+                            SushiRuntime::span<const std::int64_t>(
+                                value.shape.data(), static_cast<std::size_t>(value.shape.rank())),
+                            tensor.dtype, tensor.storage_offset, tensor.layout);
+                    }));
+                    SA_TRY(pool.bind(owner, std::move(view)));
+                }
+
+                SA_TRY(pool.materialise(id, graph.value(id)));
+                return Status();
+            }
+
+            /**
+             * @brief Shares into @p pool the gradient @p primary holds of each trainable
+             *        parameter of @p built.
+             * @return InvalidDescription for a parameter @p primary does not train at the same
+             *         shape, or the pool's failure.
+             */
+            [[nodiscard]] Status share_gradients(const TrainingGraph& built,
+                                                 Graph::TensorPool& pool,
+                                                 const TrainingGraph& primary,
+                                                 const Graph::TensorPool& primary_pool)
+            {
+                std::unordered_map<std::string_view, const ParameterBinding*> trained;
+                for (const ParameterBinding& binding : primary.parameters)
+                {
+                    if (binding.trainable)
+                        trained.emplace(binding.name, &binding);
+                }
+
+                for (const ParameterBinding& binding : built.parameters)
+                {
+                    if (!binding.trainable)
+                        continue;
+
+                    const auto found = trained.find(binding.name);
+                    SA_FAIL_IF(found == trained.end()
+                                   || binding.gradient == Graph::K_NO_VALUE
+                                   || primary.graph.value(found->second->value).shape
+                                          != built.graph.value(binding.value).shape,
+                               StatusCode::InvalidDescription,
+                               "Parameter '{}' is not trained at the same shape by the graph "
+                               "whose gradients this one shares",
+                               binding.name);
+                    SA_TRY(share_value(built.graph, pool, binding.gradient,
+                                       primary_pool.tensor(found->second->gradient)));
+                }
+
+                return Status();
+            }
         } // namespace
+
+        Status bind_shared_parameters(ExecutionBackend& backend, const TrainingGraph& built,
+                                      const NN::ModelState& state, Graph::TensorPool& pool,
+                                      const TrainingGraph& primary,
+                                      const Graph::TensorPool& primary_pool) noexcept
+        {
+            Graph::PlanOptions options;
+            options.pinned = SushiRuntime::span<const Graph::ValueID>(built.pinned.data(),
+                                                                      built.pinned.size());
+            SA_TRY(Detail::adopt_plan(built.graph, pool, options, &primary_pool));
+            SA_TRY(require_unpacked(pool, built.pinned));
+
+            SA_TRY(SushiAI::Detail::guard(SushiAI::Detail::SeamPhase::Allocate, [&]()
+            {
+                return share_gradients(built, pool, primary, primary_pool);
+            }));
+            if (built.loss_scale != Graph::K_NO_VALUE)
+            {
+                SA_FAIL_IF(primary.loss_scale == Graph::K_NO_VALUE, StatusCode::InvalidDescription,
+                           "The graph whose loss scale this one shares has none");
+                SA_TRY(share_value(built.graph, pool, built.loss_scale,
+                                   primary_pool.tensor(primary.loss_scale)));
+            }
+
+            SA_TRY(state.attach(built.graph, pool));
+            SA_TRY(pool.materialise_leaves(built.graph));
+            SA_TRY(fill_host_tables(built.tables, pool));
+
+            if (built.spec.loss != Graph::K_NO_VALUE)
+                SA_TRY(pool.materialise(built.spec.loss, built.graph.value(built.spec.loss)));
+            for (const Graph::ValueID source : built.updates.sources())
+                SA_TRY(pool.materialise(source, built.graph.value(source)));
+
+            return pool.flush_constants(backend);
+        }
 
         Result<std::vector<Optim::ParameterSlot>> bind_parameters(ExecutionBackend& backend,
                                                                   const TrainingGraph& built,
@@ -245,47 +357,6 @@ namespace SushiAI
             }
         } // namespace
 
-        namespace
-        {
-            /**
-             * @brief Builds the step of a trainer: one update per batch, or one over several.
-             * @return The step; InvalidDescription for several batches per update beside a
-             *         placement other than InPlan; or what the step's make() refuses.
-             */
-            [[nodiscard]] Result<std::unique_ptr<BatchStep>> make_batch_step(
-                ExecutionBackend& backend, const Graph::Graph& graph, Graph::TensorPool& pool,
-                Optim::Optimizer& optimizer, std::vector<BufferUpdateSlot> updates,
-                const TrainerOptions& options)
-            {
-                if (options.accumulation_steps == 1)
-                {
-                    TrainingStepOptions step_options;
-                    step_options.optimizer_placement = options.optimizer_placement;
-                    step_options.fusion_selector = options.fusion_selector;
-                    step_options.after_update = options.after_update;
-                    SA_TRY_ASSIGN(std::unique_ptr<TrainingStep> step,
-                                  TrainingStep::make(backend, graph, pool, optimizer,
-                                                     std::move(updates), step_options));
-                    return std::unique_ptr<BatchStep>(std::move(step));
-                }
-
-                SA_FAIL_IF(options.optimizer_placement != OptimizerPlacement::InPlan,
-                           StatusCode::InvalidDescription,
-                           "TrainerOptions::accumulation_steps of {} compiles the update as a "
-                           "plan of its own, so the options must ask for "
-                           "OptimizerPlacement::InPlan",
-                           options.accumulation_steps);
-
-                MicroBatchStepOptions step_options;
-                step_options.fusion_selector = options.fusion_selector;
-                step_options.after_update = options.after_update;
-                SA_TRY_ASSIGN(std::unique_ptr<MicroBatchStep> step,
-                              MicroBatchStep::make(backend, graph, pool, optimizer,
-                                                   std::move(updates), step_options));
-                return std::unique_ptr<BatchStep>(std::move(step));
-            }
-        } // namespace
-
         Result<std::unique_ptr<Trainer>> Trainer::make(ExecutionBackend& backend,
                                                        const TrainingGraph& built,
                                                        Graph::TensorPool& pool,
@@ -334,9 +405,18 @@ namespace SushiAI
             SA_TRY(SA_ANNOTATE(check_batches_per_update(options.accumulation_steps),
                                "TrainerOptions::accumulation_steps"));
 
-            SA_TRY_ASSIGN(std::unique_ptr<BatchStep> step,
-                          make_batch_step(backend, graph, pool, optimizer, std::move(updates),
-                                          options));
+            BatchStepOptions step_options;
+            step_options.batches_per_update = options.accumulation_steps;
+            step_options.step.optimizer_placement = options.optimizer_placement;
+            step_options.step.fusion_selector = options.fusion_selector;
+            step_options.step.after_update = options.after_update;
+            step_options.sharpness = options.sharpness;
+            Result<std::unique_ptr<StagedBatchStep>> made = make_batch_step(
+                backend, graph, pool, optimizer, std::move(updates), std::move(step_options));
+            SA_TRY(SA_ANNOTATE(made.status(),
+                               "a trainer made with TrainerOptions::accumulation_steps of {}",
+                               options.accumulation_steps));
+            std::unique_ptr<BatchStep> step = std::move(made).value();
 
             // The compilation above materialised every value the step writes.
             for (const NN::ModelOutputs::Entry& entry : binding.outputs.all())
@@ -412,32 +492,9 @@ namespace SushiAI
 
         Result<StepMetrics> Trainer::run_step(const Data::Batch& batch) noexcept
         {
-            SushiBLAS::Tensor& inputs = pool_->tensor(binding_.inputs);
-
-            SA_TRY(check_feed(batch.inputs, inputs, "inputs"));
-
-            // No task is recorded here, so the objective may write its leaves on the host.
-            {
-                SA_ZONE("host", "feed");
-                SA_TRY(mark_leaves_unwritten(binding_.leaves, *pool_));
-                SA_TRY(objective_->feed(batch, binding_.leaves, *pool_));
-                SA_TRY(require_leaves_written(binding_.leaves, *pool_));
-            }
-
-            // The minibatch inputs are copied into the fixed address buffer the plan reads.
-            {
-                SA_ZONE("copy", "input");
-                SA_TRY(SushiAI::Detail::record_and_run(*backend_,
-                                                        [&](SushiBLAS::TaskRecorder& recorder)
-                {
-                    SushiBLAS::BLASOps blas(recorder);
-                    blas.copy(batch.inputs, inputs);
-
-                    // The extra inputs are read from the batch and copied beside the model input.
-                    return copy_extra_inputs(binding_.extra_inputs.leaves(), batch, *pool_, blas,
-                                             extra_feeds_);
-                }));
-            }
+            const FedLeaves leaves{binding_.inputs, binding_.leaves,
+                                   binding_.extra_inputs.leaves()};
+            SA_TRY(feed_batch(*backend_, batch, *objective_, leaves, *pool_, extra_feeds_));
 
             // The step replays the plan, and steps a per-step optimizer or sums the gradients.
             {
@@ -478,7 +535,7 @@ namespace SushiAI
                        "The dataset's batch size is {} but the step was compiled for {}",
                        dataset.batch_size(), rows_);
             SA_TRY(match_input(input_, dataset));
-            SA_TRY(match_roles(binding_.leaves.required(), dataset));
+            SA_TRY(match_roles(binding_.leaves, dataset));
 
             RunReport report;
             report.operations_per_step = step_->step().operation_count();
@@ -489,9 +546,11 @@ namespace SushiAI
             Data::Batch batch;
             UpdateCycle cycle(options_.accumulation_steps);
             bool first = true;
+            Data::begin_run(dataset, options_.epochs);
             for (int64_t epoch = first_epoch; epoch < options_.epochs; ++epoch)
             {
                 Data::begin_epoch(dataset, epoch);
+                begin_objective_epoch(*objective_, epoch);
                 for (std::size_t index = 0; index < dataset.batch_count(); ++index)
                 {
                     Profile::mark_period(Profile::Timeline::TrainStep);

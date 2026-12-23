@@ -32,7 +32,6 @@
 #include <cstddef>
 #include <string>
 #include <SushiAI/config/section_reader.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/train/pattern_group_assigner.hpp>
 

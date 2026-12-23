@@ -69,6 +69,9 @@
 #include <SushiAI/train/steps.hpp>
 #include <SushiAI/train/training_graph.hpp>
 #include <tolerance.hpp>
+#include <SushiAI/engine_fixture/engine_test.hpp>
+
+#include "class_loss_probe.hpp"
 
 using namespace SushiAI;
 using Train::CrossEntropyObjective;
@@ -539,17 +542,16 @@ TEST(Small_Objective, TheFactoryBuildsCrossEntropyOverTheContext)
 }
 
 /** @brief Tests that cross-entropy refuses every key, naming the one it met. */
-TEST(Small_Objective, CrossEntropyTakesNoKeysAtAll)
+TEST(Small_Objective, CrossEntropyRefusesAKeyItDoesNotRead)
 {
-    // Cross-entropy accepts no key; see tests/layers/train/README.md.
     const Config::Value stray =
-        SaTest::require_value(Config::parse_json(R"({"label_smoothing": 0.1})", "<test>"));
+        SaTest::require_value(Config::parse_json(R"({"gamma": 2.0})", "<test>"));
     Train::ObjectiveContext given;
     given.batch = 4;
     given.classes = 3;
 
     SA_EXPECT_FAILURE(Train::make_cross_entropy(given, stray, "objective"),
-                      StatusCode::InvalidDescription, "objective", "'label_smoothing'");
+                      StatusCode::InvalidDescription, "objective", "'gamma'");
 }
 
 /** @brief Tests that data which states no class count cannot build cross-entropy. */
@@ -715,4 +717,65 @@ TEST(Small_ObjectiveGraph, TheMultiLabelFactoryRefusesAStrayKey)
         Train::make_multi_label(context_of(Shape{K_BATCH, 3}), keys(R"({"weights": 1})"),
                                 "objective"),
         StatusCode::InvalidDescription, "objective", "'weights'", "'threshold'");
+}
+
+namespace
+{
+    /** @brief The rounded operations of a smoothed, weighted cross entropy of six logits. */
+    constexpr std::size_t K_SMOOTHED_OPERATIONS = 32;
+
+    /** @brief Compiles cross entropy on the shared engine. */
+    class Medium_CrossEntropyObjective : public SaTest::EngineTest {};
+} // namespace
+
+/** @brief Tests that label smoothing and class weights change the loss and keep its gradient. */
+TEST_F(Medium_CrossEntropyObjective, LabelSmoothingAndClassWeightsShapeTheLoss)
+{
+    const std::vector<double> logits{0.7, -1.3, 2.1, -0.4, 1.6, -2.2};
+    const Train::CrossEntropyObjective objective(
+        2, 3, DType::Float64, {},
+        SaTest::require_value(Train::ClassVector::make({2.0, 1.0, 0.5})), 0.3);
+    Data::Batch batch;
+    ASSERT_TRUE(SaTest::status_is_ok(SaTest::add_target(backend(), batch, Data::K_ROLE_LABELS,
+                                                        Shape{2}, DType::Int32, {2.0, 0.0})));
+
+    SaTest::ClassLossProbe probe(backend(), objective, Shape{2, 3}, batch);
+
+    // Row r trains against 0.8 on its label and 0.1 elsewhere, each class weighted.
+    const auto entropy = [&logits](std::size_t first, const std::vector<double>& target)
+    {
+        double total = 0.0;
+        for (std::size_t c = 0; c < 3; ++c)
+            total += std::exp(logits[first + c]);
+
+        double sum = 0.0;
+        for (std::size_t c = 0; c < 3; ++c)
+            sum -= target[c] * (logits[first + c] - std::log(total));
+
+        return sum;
+    };
+    const double expected = (entropy(0, {0.2, 0.1, 0.4}) + entropy(3, {1.6, 0.1, 0.05})) / 2.0;
+    EXPECT_TRUE(TestSupport::is_within(TestSupport::measure_relative_error<double>(
+        probe.value(logits), expected, K_SMOOTHED_OPERATIONS)));
+    probe.expect_gradient_matches(logits);
+}
+
+/** @brief Tests that cross_entropy reads label_smoothing in [0, 1) and refuses other values. */
+TEST(Small_CrossEntropySection, LabelSmoothingIsBelowOne)
+{
+    Train::ObjectiveContext given;
+    given.batch = 4;
+    given.classes = 3;
+    given.outputs.push_back(Train::OutputShape{"logits", Shape{4, 3}});
+
+    SA_EXPECT_OK(Train::make_cross_entropy(
+        given, SaTest::require_value(Config::parse_json(R"({"label_smoothing": 0.1})", "<t>")),
+        "objective"));
+    SA_EXPECT_FAILURE(
+        Train::make_cross_entropy(
+            given,
+            SaTest::require_value(Config::parse_json(R"({"label_smoothing": 1})", "<t>")),
+            "objective")
+            .status(),
+        StatusCode::InvalidDescription, "[0, 1)");
 }

@@ -36,6 +36,7 @@
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/train/batch_fed.hpp>
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/objective_context.hpp>
 #include <SushiAI/train/objective_output.hpp>
@@ -54,7 +55,7 @@ namespace SushiAI
          * a type mask keeps the loss of its rows alone. The metric is the
          * mean absolute error over the same elements.
          */
-        class MeanSquaredErrorObjective final : public Objective
+        class MeanSquaredErrorObjective final : public Objective, public BatchFed
         {
             public:
                 /**
@@ -90,9 +91,6 @@ namespace SushiAI
                  */
                 [[nodiscard]] Status feed(const Data::Batch& batch, const ObjectiveLeaves& leaves,
                                           Graph::TensorPool& pool) const override;
-
-                /** @brief Returns true: a batch alone fills the leaves. */
-                [[nodiscard]] bool is_fed_by_batch() const noexcept override { return true; }
 
                 /**
                  * @brief Appends "mean_absolute_error" over the N * K elements.

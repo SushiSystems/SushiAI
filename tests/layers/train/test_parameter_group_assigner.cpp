@@ -176,7 +176,7 @@ TEST(Small_SlotGroups, AnotherCountOfSlotsIsRefused)
     SA_EXPECT_FAILURE(
         assign_slot_groups(assigner, span_of(K_BINDINGS),
                            SushiRuntime::span<ParameterSlot>(slots.data(), slots.size())),
-        StatusCode::InvalidDescription, "3 slot(s)", "2 parameter(s)");
+        StatusCode::InvalidDescription, "3 slot(s)", "2 trainable parameter(s)");
 }
 
 /** @brief Tests that an assignment the check refuses leaves every slot in its group. */

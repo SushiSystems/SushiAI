@@ -31,7 +31,6 @@
 
 #include <cstddef>
 #include <SushiAI/config/value.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/optim/name_pattern.hpp>
 
 namespace SushiAI

@@ -15,6 +15,13 @@ A loss is compared within a count of rounded operations of float: one per elemen
 the roundings of one term (6 for the logistic term, 2 for the squared one). The logistic and the
 squared terms are not negative, so the relative bound is the bound of the sum.
 
+## TheBinaryObjectiveOverfitsOneBatch
+
+`fit` runs 40 epochs over one batch at a rate of 0.5 with the labels 1, 1, 0, 0, which a plane
+separates. The report's last metrics hold `accuracy`, `precision` and `recall` of exactly 1 at the
+default threshold of 0.5, and the last loss is below the first. The labels 1, 0, 0, 1 would put the
+four inputs in an XOR no linear model fits.
+
 ## TheBinaryLossEqualsTheHostComputation
 
 `BinaryCrossEntropyObjective` over one output. The loss equals the mean of `max(x, 0) - x y + log(1

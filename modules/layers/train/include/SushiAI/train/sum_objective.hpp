@@ -36,10 +36,13 @@
 #include <vector>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/config/value.hpp>
+#include <SushiAI/data/epoch.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/train/batch_fed.hpp>
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/objective_context.hpp>
+#include <SushiAI/train/term_weights.hpp>
 
 namespace SushiAI
 {
@@ -68,11 +71,11 @@ namespace SushiAI
          * @brief Computes the sum over its terms of weight * loss, in the graph.
          *
          * Term i declares its leaves under leaf_prefix(i), so two terms may use one role
-         * name. README.md states how the metrics of the terms merge. A term of weight 0 adds
-         * nothing to the loss and its gradient is 0, but it is fed and measured as any other,
-         * so it may stand for its metrics alone.
+         * name. README.md states how the metrics of the terms merge. A TermWeights strategy
+         * supplies the weights. A term of weight 0 adds nothing to the loss and its gradient
+         * is 0, but it is fed and measured as any other.
          */
-        class SumObjective final : public Objective
+        class SumObjective final : public Objective, public Data::EpochAware, public BatchFed
         {
             public:
                 /**
@@ -84,6 +87,17 @@ namespace SushiAI
                  */
                 [[nodiscard]] static Result<std::unique_ptr<SumObjective>> make(
                     std::vector<SumTerm> terms) noexcept;
+
+                /**
+                 * @brief Builds the composite over @p terms weighed by @p weights, which hold
+                 *        one weight per term; SumTerm::weight is not read.
+                 * @param type What name() returns; must outlive the objective.
+                 * @return The objective, or InvalidDescription for no term or a term its own
+                 *         step feeds.
+                 */
+                [[nodiscard]] static Result<std::unique_ptr<SumObjective>> make(
+                    std::vector<SumTerm> terms, std::unique_ptr<const TermWeights> weights,
+                    std::string_view type) noexcept;
 
                 /** @brief Returns the prefix of the leaves of term @p index: "term<index>.". */
                 [[nodiscard]] static std::string leaf_prefix(std::size_t index) noexcept;
@@ -115,9 +129,6 @@ namespace SushiAI
                 [[nodiscard]] Status feed(const Data::Batch& batch, const ObjectiveLeaves& leaves,
                                           Graph::TensorPool& pool) const override;
 
-                /** @brief Returns true: make() refused every term that is not. */
-                [[nodiscard]] bool is_fed_by_batch() const noexcept override { return true; }
-
                 /**
                  * @brief Appends the metrics of every term, in order; of two metrics of one
                  *        name the first term's is kept.
@@ -136,8 +147,11 @@ namespace SushiAI
                 [[nodiscard]] SushiRuntime::span<const std::string_view> metric_names()
                     const noexcept override;
 
-                /** @brief Returns "sum". */
-                std::string_view name() const noexcept override { return K_SUM_TYPE; }
+                /** @brief Returns "sum", or the type make() was given. */
+                std::string_view name() const noexcept override { return type_; }
+
+                /** @brief Passes @p epoch on to the weights and to every term. */
+                void begin_epoch(std::int64_t epoch) const noexcept override;
 
                 /** @brief Returns the terms, in the order make() was given them. */
                 [[nodiscard]] SushiRuntime::span<const SumTerm> terms() const noexcept;
@@ -145,14 +159,31 @@ namespace SushiAI
             private:
                 /** @brief Stores what make() has checked. */
                 SumObjective(std::vector<SumTerm> terms,
+                             std::unique_ptr<const TermWeights> weights, std::string_view type,
                              std::vector<std::string_view> names) noexcept;
 
                 /// @brief The terms, in order.
                 std::vector<SumTerm> terms_;
 
+                /// @brief Weighs the loss of each term.
+                std::unique_ptr<const TermWeights> weights_;
+
+                /// @brief The type name() returns.
+                std::string_view type_;
+
                 /// @brief The metric names of every term, once; empty when a term states none.
                 std::vector<std::string_view> names_;
         };
+
+        /**
+         * @brief Reads one term of "terms", named @p where: its "type", its optional
+         *        "weight" and the keys of its type.
+         * @pre @p given holds a registry.
+         * @return The term, or InvalidDescription for an entry that does not parse.
+         */
+        [[nodiscard]] Result<SumTerm> read_sum_term(const ObjectiveContext& given,
+                                                    const Config::Value& entry,
+                                                    std::string_view where) noexcept;
 
         /**
          * @brief Builds a composite from the "terms" of @p attributes: each states "type",

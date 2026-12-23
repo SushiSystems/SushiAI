@@ -122,12 +122,14 @@ namespace SushiAI
             return LossTrace(loss_);
         }
 
-        Status InMemoryObjective::feed(const Data::Batch& batch, const ObjectiveLeaves& leaves,
+        Status InMemoryObjective::feed(const Data::Batch&, const ObjectiveLeaves& leaves,
                                        Graph::TensorPool& pool) const
         {
             ++feed_count_;
-            if (fills_.empty() && feed_failure_.is_ok())
-                return Objective::feed(batch, leaves, pool);
+            SA_FAIL_IF(fills_.empty() && feed_failure_.is_ok(), StatusCode::Unsupported,
+                       "The objective '{}' is fed by its own step: no fill and no failure is "
+                       "scripted",
+                       name());
 
             for (const auto& fill : fills_)
             {
