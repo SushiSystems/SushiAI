@@ -1,6 +1,6 @@
 # Vision
 
-**Status:** Open — phases 1-4 to be verified
+**Status:** Open — phases 1-4, 10 to be verified
 **About:** How SushiAI trains and runs detection, segmentation and classification models on images, as the first domain.
 **Modules:** `modules/vision/blocks`, `modules/vision/detect`, `modules/vision/segment`, `modules/vision/inference`, `modules/vision/training`, `modules/vision/registration`, `modules/vision/c_api`
 
@@ -37,6 +37,7 @@ one, and for each topic to own the modules its subject lives in:
 | Tier rule | No module of `vision` includes a header of `modules/language`, nor the reverse ([DOMAIN_MODULES](../DOMAIN_MODULES/README.md)). A unit both domains need goes to `layers/nn` or `layers/train` |
 | Backbone model files | `applications/examples/vit_tiny` and `convnext_tiny` ship with a `model.json` and no training file (2026-12-23) |
 | Loss-changing roles | A detection run refuses data publishing `soft_labels` or `sample_weight`, since no detection objective reads them (2026-12-22, backlog B-257) |
+| YOLOX training | Phase 10. Its design is written ahead of its code, in this document, with no page of its own |
 
 ## Literature review
 
@@ -47,7 +48,8 @@ one, and for each topic to own the modules its subject lives in:
 - **Anchor-free detectors.** Ge et al. (2021), YOLOX; Li et al. (2020), the distribution focal loss;
   Feng et al. (2021), task-aligned assignment; Ultralytics YOLOv8, YOLO11 and YOLO26. Taken: one
   anchor-free unit for the three Ultralytics models, the decoupled head of YOLOX, and the
-  one-to-one branch of YOLO26 that needs no suppression.
+  one-to-one branch of YOLO26 that needs no suppression. For training YOLOX, its SimOTA
+  assignment, a dynamic-count simplification of OTA (Ge et al., 2021).
 - **Backbones.** Dosovitskiy et al. (2020), ViT; Darcet et al. (2024), register tokens; Heo et al.
   (2024), rotary positions in two dimensions; Liu et al. (2022), ConvNeXt; Woo et al. (2023),
   global response normalisation; Hu et al. (2018), squeeze and excitation.
@@ -85,7 +87,7 @@ MODEL_IMPORT.
 | --- | --- | --- |
 | Anchor boxes | YOLOv3-tiny, YOLOv3, YOLOv4-tiny, YOLOv4, YOLOv5 (release 7.0), YOLOv7-tiny, YOLOv7 | `detect/anchor`, the `anchor_detection` task, `AnchorTrainingStep` with its deltas computed on the host |
 | Anchor-free | YOLOv8, YOLO11, YOLO26 | `detect/free`, a loss graph on the device; the host computes the assignment only and writes it as leaves |
-| YOLOX | YOLOX | `detect/yolox` and the decoupled head ([MODEL_IMPORT](../MODEL_IMPORT/README.md) phase 6) |
+| YOLOX | YOLOX | `detect/yolox` and the decoupled head ([MODEL_IMPORT](../MODEL_IMPORT/README.md) phase 6); trained by the `yolox` objective of phase 10 |
 | Segmentation | A backbone with `SegmentHead` | `segment`, `pixel_cross_entropy`, `dice` and `focal_tversky` ([DATASETS](../DATASETS/README.md) phase 7) |
 
 ### Phases 6 to 9
@@ -102,6 +104,39 @@ of another topic, in this order:
 | 7 | ADAPTATION phases 8 and 9 (`varifocal`, `ScheduledSumObjective`) |
 | 8 | Nothing; it sits beside `dice` |
 | 9 | Nothing for `WeightedBoxFusion`; the evaluators need one compiled `EvaluationStep` per scale |
+
+### Phase 10
+
+A `yolox` objective trains what the `yolox_detection` task describes. `anchor_free` cannot: it
+refuses that task, has no objectness term and assigns by task alignment.
+
+- **One two-pass step.** `TwoPassDetectionStep` (`training`) holds the flow `FreeTrainingStep` owns:
+  forward to the ports, host assignment, the rest, the loss terms, the update. It knows only the
+  `HostAssignment` interface: the ports to read, the leaves to write, `check`, `assign` and
+  `write_leaf`. `FreeHostAssignment` and `YoloxHostAssignment` implement it.
+- **Shared units.** `Assignment` moves to `detect` and both assigners fill it; the level and stride
+  derivation moves from the YOLOX decoder to `detect/yolox`; the box intersection and union graph
+  moves out of the anchor-free loss.
+- **New units.** `SimOTAAssigner` and its target leaves over plain arrays in `detect/yolox`, on the
+  boxes of `decode_yolox`; the loss, `YoloxObjective`, its run and validation form; one
+  `ObjectiveEntry` and one `RunEntry`.
+- **SimOTA.** A candidate lies inside a truth box or within `center_radius` (2.5) strides of its
+  centre. Its cost is the class cross entropy of `sqrt(class * objectness)` plus `iou_weight` (3.0)
+  times `-log(IoU)`, with a large penalty when it is not in both. A truth takes as many candidates
+  as the sum of its `candidate_topk` (10) best IoUs, at least 1; a contested one goes to the
+  cheaper truth.
+- **Loss.** `box_gain` (5.0) times `1 - IoU^2`, objectness cross entropy over every anchor, class
+  cross entropy against one-hot times the match's IoU, and in the last `l1_epochs` (15) an L1 on the
+  raw box outputs, each divided by the foreground count.
+- **Keys.** The SimOTA settings are an optional `task.assignment`, where the two sibling families
+  hold theirs (model format 3; version 2 files read unchanged). `box_gain` and `l1_epochs` belong to
+  the objective section.
+- **Public names.** `TwoPassDetectionStep` replaces `FreeTrainingStep`, and `Assignment` moves from
+  `detect/free` to `detect`, neither behind a wrapper: a wrapper would keep two names for one unit.
+  The changelog line marks the change breaking.
+- **Another class count.** A `weights` load refuses any tensor of another shape, so phase 10
+  fine-tunes at the checkpoint's class count. [ADAPTATION](../ADAPTATION/README.md) phase 16 loads
+  it into a model of more classes.
 
 ### Set aside
 
@@ -122,6 +157,7 @@ of another topic, in this order:
 | 7 | Detection quality: the IoU quality target of varifocal, the matchability-aware loss, small-target-aware assignment and the ProgLoss schedule between the two heads of YOLO26. Done when: each term passes its gradient check and a small target below the floor still receives a positive match | verified |
 | 8 | FocalTverskyObjective beside dice. Done when: it passes its gradient check and equals dice at alpha = beta = 0.5, gamma = 1 | verified |
 | 9 | WeightedBoxFusion in vision/detect and the detection and classification evaluators over flipped and scaled views. Done when: fusing one view returns its boxes unchanged and fusing a view with its flip equals the host reference | verified |
+| 10 | YOLOX training: a `yolox` objective with SimOTA assignment, on a two-pass step shared with the anchor-free unit. Done when: its loss terms and port gradients equal a YOLOX reference dump on a fixed input, anchor-free runs report the losses they reported before, and a small YOLOX model file halves its loss on one batch | planned |
 
 ## Open questions
 
