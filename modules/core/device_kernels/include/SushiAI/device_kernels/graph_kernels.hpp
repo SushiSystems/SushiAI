@@ -29,6 +29,9 @@
 
 #pragma once
 
+#include <array>
+#include <cstdint>
+
 #include <cstddef>
 #include <SushiRuntime/core/operation_id.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
@@ -119,6 +122,25 @@ namespace SushiAI
                                                              SushiBLAS::Tensor& dx,
                                                              const char* task_name,
                                                              SushiRuntime::OperationID op_id);
+
+        /** @brief Names what a fake quantisation kernel writes per entry. */
+        enum class FakeQuantPart : std::uint8_t
+        {
+            Value, /**< (clamp(round(x/s)+z, q_min, q_max) - z) * s. */
+            Mask,  /**< One where round(x/s)+z is inside the grid, else zero. */
+            Step,  /**< The entry's learned step size gradient of Esser et al. */
+        };
+
+        /** @brief Records @p part of the fake quantisation of @p x by one scale per group. */
+        SA_DEVICE_API void record_fake_quantize(SushiBLAS::TaskRecorder& recorder,
+                                                const SushiBLAS::Tensor& x,
+                                                const SushiBLAS::Tensor& scale,
+                                                SushiBLAS::Tensor& out,
+                                                FakeQuantPart part,
+                                                bool leading,
+                                                const std::array<double, 3>& grid,
+                                                const char* task_name,
+                                                SushiRuntime::OperationID op_id);
 
         /** @brief Records the causal mask select replacing masked scores with @p fill. */
         SA_DEVICE_API void record_causal_mask(SushiBLAS::TaskRecorder& recorder,

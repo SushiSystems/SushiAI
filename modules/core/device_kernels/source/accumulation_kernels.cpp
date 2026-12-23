@@ -38,17 +38,17 @@ namespace SushiAI
     namespace DeviceKernels
     {
         void record_release_mean(SushiBLAS::TaskRecorder& recorder, SushiBLAS::Tensor& value,
-                                 SushiBLAS::Tensor& sum, const float* reciprocal,
+                                 SushiBLAS::Tensor& sum, const float* factor,
                                  const char* task_name, SushiRuntime::OperationID op_id)
         {
             const std::array<SushiBLAS::Tensor*, 2> operands{&value, &sum};
 
             SushiBLAS::Dispatch::execute_zip_inplace(recorder, operands, task_name, op_id,
-                                                     [reciprocal](auto& element, auto& total)
+                                                     [factor](auto& element, auto& total)
             {
                 using T = std::decay_t<decltype(element)>;
 
-                element = total * static_cast<T>(*reciprocal);
+                element = total * static_cast<T>(*factor);
                 total = static_cast<T>(0);
             });
         }

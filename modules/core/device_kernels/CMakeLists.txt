@@ -19,12 +19,16 @@ sushiai_add_module(
         source/fused_kernels.cpp
         source/gradient_clip_kernels.cpp
         source/gradient_transform_kernels.cpp
+        source/lamb_kernels.cpp
         source/lion_kernels.cpp
+        source/schedule_free_kernels.cpp
+        source/sharpness_kernels.cpp
         source/loss_kernels.cpp
         source/mask_kernels.cpp
         source/muon_kernels.cpp
         source/norm_kernels.cpp
         source/overflow_kernels.cpp
+        source/quantize_kernels.cpp
         source/sgd_kernels.cpp
     DEVICE_SOURCES
         source/accumulation_kernels.cpp
@@ -36,12 +40,16 @@ sushiai_add_module(
         source/fused_kernels.cpp
         source/gradient_clip_kernels.cpp
         source/gradient_transform_kernels.cpp
+        source/lamb_kernels.cpp
         source/lion_kernels.cpp
+        source/schedule_free_kernels.cpp
+        source/sharpness_kernels.cpp
         source/loss_kernels.cpp
         source/mask_kernels.cpp
         source/muon_kernels.cpp
         source/norm_kernels.cpp
         source/overflow_kernels.cpp
+        source/quantize_kernels.cpp
         source/sgd_kernels.cpp
     EXTERNAL_PUBLIC
         SushiBLAS::sushiblas

@@ -127,6 +127,39 @@ namespace SushiAI
             inline constexpr std::size_t K_COUNT = 7;
         } // namespace LionScalar
 
+        /** @brief Indexes the scalars the LAMB kernels read from the tuple of a group. */
+        namespace LambScalar
+        {
+            inline constexpr std::size_t K_BETA1 = 0;           /**< beta1. */
+            inline constexpr std::size_t K_ONE_MINUS_BETA1 = 1; /**< 1 - beta1. */
+            inline constexpr std::size_t K_BETA2 = 2;           /**< beta2. */
+            inline constexpr std::size_t K_ONE_MINUS_BETA2 = 3; /**< 1 - beta2. */
+            inline constexpr std::size_t K_INVERSE_BC1 = 4;     /**< 1 / (1 - beta1^t). */
+            inline constexpr std::size_t K_INVERSE_BC2 = 5;     /**< 1 / (1 - beta2^t). */
+            inline constexpr std::size_t K_EPSILON = 6;         /**< Added to the root. */
+            inline constexpr std::size_t K_WEIGHT_DECAY = 7;    /**< Added times theta. */
+            inline constexpr std::size_t K_NEG_LEARNING_RATE = 8; /**< -lr. */
+            inline constexpr std::size_t K_INVERSE_LOSS_SCALE = 9; /**< 1 / the loss scale. */
+            inline constexpr std::size_t K_NORM_FLOOR = 10;   /**< Least weight norm used. */
+            inline constexpr std::size_t K_NORM_CEILING = 11; /**< Most weight norm used. */
+            inline constexpr std::size_t K_COUNT = 12;        /**< How many there are. */
+        } // namespace LambScalar
+
+        /** @brief Indexes the scalars a Schedule-Free update reads from the tuple of a group. */
+        namespace ScheduleFreeScalar
+        {
+            inline constexpr std::size_t K_BETA1 = 0;           /**< beta1, or the momentum. */
+            inline constexpr std::size_t K_BETA2 = 1;           /**< beta2. */
+            inline constexpr std::size_t K_ONE_MINUS_BETA2 = 2; /**< 1 - beta2. */
+            inline constexpr std::size_t K_INVERSE_BC2 = 3;     /**< 1 / (1 - beta2^t). */
+            inline constexpr std::size_t K_EPSILON = 4;         /**< Added to the root. */
+            inline constexpr std::size_t K_WEIGHT_DECAY = 5;    /**< Added times theta. */
+            inline constexpr std::size_t K_LEARNING_RATE = 6;   /**< lr. */
+            inline constexpr std::size_t K_AVERAGING = 7;       /**< This step's c. */
+            inline constexpr std::size_t K_INVERSE_LOSS_SCALE = 8; /**< 1 / the loss scale. */
+            inline constexpr std::size_t K_COUNT = 9;           /**< How many there are. */
+        } // namespace ScheduleFreeScalar
+
         /** @brief Indexes the scalars a fused ADOPT update reads from the tuple of its group. */
         namespace AdoptScalar
         {
@@ -182,6 +215,38 @@ namespace SushiAI
                                                    const char* task_name,
                                                    SushiRuntime::OperationID op_id);
 
+        /** @brief Records |theta| g of one slot into @p weighted, for adaptive SAM. */
+        SA_DEVICE_API void record_sharpness_weighted(SushiBLAS::TaskRecorder& recorder,
+                                                     SushiBLAS::Tensor& weighted,
+                                                     const SushiBLAS::Tensor& parameter,
+                                                     const SushiBLAS::Tensor& gradient,
+                                                     const char* task_name,
+                                                     SushiRuntime::OperationID op_id);
+
+        /**
+         * @brief Records the task that writes rho / (norm + epsilon) into @p scale.
+         * @param norms The Euclidean norm of each slot's ascent direction, @p count of them.
+         */
+        SA_DEVICE_API void record_sharpness_scale(SushiBLAS::TaskRecorder& recorder,
+                                                  SushiBLAS::Tensor& scale,
+                                                  const SushiBLAS::Tensor& norms,
+                                                  std::size_t count, double rho,
+                                                  double epsilon, const char* task_name,
+                                                  SushiRuntime::OperationID op_id);
+
+        /**
+         * @brief Records the task that copies one slot into @p backup and adds its
+         *        perturbation: scale times @p direction, or times |theta| @p direction.
+         * @param adaptive Whether @p direction is |theta| g, to be weighted once more.
+         */
+        SA_DEVICE_API void record_sharpness_ascent(SushiBLAS::TaskRecorder& recorder,
+                                                   SushiBLAS::Tensor& parameter,
+                                                   SushiBLAS::Tensor& backup,
+                                                   SushiBLAS::Tensor& direction,
+                                                   const SushiBLAS::Tensor& scale,
+                                                   bool adaptive, const char* task_name,
+                                                   SushiRuntime::OperationID op_id);
+
         /** @brief Records the global-norm gradient clip scale reduction task. */
         SA_DEVICE_API void record_gradient_clip_scale(SushiBLAS::TaskRecorder& recorder,
                                                       SushiBLAS::Tensor& scale,
@@ -194,12 +259,12 @@ namespace SushiAI
         /**
          * @brief Records the task that writes @p sum times a factor into @p value and zeroes
          *        @p sum.
-         * @param reciprocal Device-readable address of the factor, read at every replay; the
+         * @param factor Device-readable address of the factor, read at every replay; the
          *                   buffer outlives the recorded step.
          */
         SA_DEVICE_API void record_release_mean(SushiBLAS::TaskRecorder& recorder,
                                                SushiBLAS::Tensor& value, SushiBLAS::Tensor& sum,
-                                               const float* reciprocal, const char* task_name,
+                                               const float* factor, const char* task_name,
                                                SushiRuntime::OperationID op_id);
 
         /**
@@ -321,6 +386,78 @@ namespace SushiAI
                                                   bool decays,
                                                   const char* task_name,
                                                   SushiRuntime::OperationID op_id);
+
+        /**
+         * @brief Records the task that updates both moments of one LAMB slot and writes the
+         *        AdamW direction, weight decay included, into @p direction.
+         * @param scalars The tuple of the slot's group, laid out as @ref LambScalar says.
+         * @param overflow The step's one-element int64 overflow count, or null; a non-zero
+         *                 count leaves the moments as they are.
+         * @param clip The step's one-element clip factor, or null.
+         */
+        SA_DEVICE_API void record_lamb_direction(SushiBLAS::TaskRecorder& recorder,
+                                                 SushiBLAS::Tensor& parameter,
+                                                 SushiBLAS::Tensor& gradient,
+                                                 SushiBLAS::Tensor& momentum,
+                                                 SushiBLAS::Tensor& velocity,
+                                                 SushiBLAS::Tensor& direction,
+                                                 const float* scalars,
+                                                 const SushiBLAS::Tensor* overflow,
+                                                 const SushiBLAS::Tensor* clip, bool decays,
+                                                 const char* task_name,
+                                                 SushiRuntime::OperationID op_id);
+
+        /**
+         * @brief Records the task that writes the trust ratio of one LAMB slot.
+         * @param ratio One element: the clamped weight norm over the direction norm, or 1 when
+         *              either is zero.
+         * @param scalars The tuple of the slot's group, laid out as @ref LambScalar says.
+         */
+        SA_DEVICE_API void record_lamb_ratio(SushiBLAS::TaskRecorder& recorder,
+                                             SushiBLAS::Tensor& ratio,
+                                             const SushiBLAS::Tensor& parameter_norm,
+                                             const SushiBLAS::Tensor& direction_norm,
+                                             const float* scalars, const char* task_name,
+                                             SushiRuntime::OperationID op_id);
+
+        /**
+         * @brief Records the task that steps a LAMB slot along its direction.
+         * @param scalars The tuple of the slot's group, laid out as @ref LambScalar says.
+         * @param overflow As record_lamb_direction() takes it.
+         * @param ratio The one-element trust ratio, or null for a ratio of 1.
+         */
+        SA_DEVICE_API void record_lamb_apply(SushiBLAS::TaskRecorder& recorder,
+                                             SushiBLAS::Tensor& parameter,
+                                             SushiBLAS::Tensor& direction, const float* scalars,
+                                             const SushiBLAS::Tensor* overflow,
+                                             const SushiBLAS::Tensor* ratio,
+                                             const char* task_name,
+                                             SushiRuntime::OperationID op_id);
+
+        /**
+         * @brief Records the fused Schedule-Free AdamW update of one slot.
+         * @param offset The distance z - y of the slot's iterates; zeros before the first step.
+         * @param scalars The tuple of the slot's group, laid out as @ref ScheduleFreeScalar says.
+         * @param overflow The step's one-element int64 overflow count, or null; a non-zero
+         *                 count leaves every operand as it is.
+         * @param clip The step's one-element clip factor, or null.
+         */
+        SA_DEVICE_API void record_schedule_free_adamw_slot(
+            SushiBLAS::TaskRecorder& recorder, SushiBLAS::Tensor& parameter,
+            SushiBLAS::Tensor& gradient, SushiBLAS::Tensor& second_moment,
+            SushiBLAS::Tensor& offset, const float* scalars, const SushiBLAS::Tensor* overflow,
+            const SushiBLAS::Tensor* clip, bool decays, const char* task_name,
+            SushiRuntime::OperationID op_id);
+
+        /**
+         * @brief Records the fused Schedule-Free SGD update of one slot, whose operands are as
+         *        record_schedule_free_adamw_slot() takes them.
+         */
+        SA_DEVICE_API void record_schedule_free_sgd_slot(
+            SushiBLAS::TaskRecorder& recorder, SushiBLAS::Tensor& parameter,
+            SushiBLAS::Tensor& gradient, SushiBLAS::Tensor& offset, const float* scalars,
+            const SushiBLAS::Tensor* overflow, const SushiBLAS::Tensor* clip, bool decays,
+            const char* task_name, SushiRuntime::OperationID op_id);
 
         /**
          * @brief Records one fused ADOPT update task for a single parameter slot.
