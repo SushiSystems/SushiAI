@@ -3,6 +3,15 @@
 The tests of the module `core/hash`, one file per header of `modules/core/hash/include/`. The
 suite prefix of a case gives its ctest label.
 
+## test_splitmix64.cpp
+
+Suite: `Small_Splitmix64`.
+
+### StateZeroGivesThePublishedDraws
+
+`splitmix64_mix` of one, two and three increments gives the first three published outputs of
+splitmix64 from state 0: 0xE220A8397B1DCDAF, 0x6E789E6AA1B965F4 and 0x06C45D188009454F.
+
 ## test_fnv1a.cpp
 
 Suites: `Small_FNV1a`.

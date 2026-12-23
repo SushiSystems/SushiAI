@@ -10,7 +10,8 @@ generator.
 
 ## Depends on
 
-SushiRuntime, for `SushiRuntime::span` (`EXTERNAL_PUBLIC`).
+`hash`, for the splitmix64 finaliser, and SushiRuntime, for `SushiRuntime::span`
+(`EXTERNAL_PUBLIC`).
 
 ## Public entry points
 

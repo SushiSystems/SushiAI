@@ -6,4 +6,5 @@
 # The test program of the module hash; see cmake/SushiAITestProgram.cmake.
 sushiai_add_test_program(OWNER hash
     SOURCES
-        test_fnv1a.cpp)
+        test_fnv1a.cpp
+        test_splitmix64.cpp)
