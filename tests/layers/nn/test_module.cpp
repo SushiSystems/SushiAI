@@ -499,6 +499,23 @@ TEST(Small_Module, AParameterTracedIntoTwoGraphsHasALeafInEach)
     EXPECT_EQ(second.value(second_leaf).lifetime, Graph::Lifetime::Parameter);
 }
 
+/** @brief Tests that a frozen parameter declares a leaf that asks for no gradient. */
+TEST(Small_Module, AFrozenParameterDeclaresALeafThatAsksForNoGradient)
+{
+    Graph::Graph graph;
+    const Graph::GraphBuilder builder(graph);
+    Parameter frozen;
+    Parameter trained;
+    frozen.set_trainable(false);
+
+    const Graph::ValueID frozen_leaf = declare_weight(frozen, builder);
+    const Graph::ValueID trained_leaf = declare_weight(trained, builder);
+
+    EXPECT_FALSE(graph.value(frozen_leaf).requires_grad);
+    EXPECT_TRUE(graph.value(trained_leaf).requires_grad);
+    EXPECT_EQ(graph.value(frozen_leaf).lifetime, Graph::Lifetime::Parameter);
+}
+
 /** @brief Tests that id_in() reports NO_VALUE for a graph the parameter was never traced into. */
 TEST(Small_Module, AParameterHasNoLeafInAGraphItWasNotTracedInto)
 {

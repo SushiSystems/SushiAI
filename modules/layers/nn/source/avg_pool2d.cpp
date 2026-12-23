@@ -30,7 +30,9 @@
 #include <SushiAI/nn/avg_pool2d.hpp>
 
 #include <SushiAI/failure/status.hpp>
+#include "layer_factory.hpp"
 #include "trailing_window.hpp"
+#include "window_attributes.hpp"
 
 namespace SushiAI
 {
@@ -38,6 +40,10 @@ namespace SushiAI
     {
         namespace
         {
+            /** @brief Lists every key an "avgpool2d" layer accepts. */
+            constexpr std::string_view K_AVGPOOL2D_KEYS[] = {
+                "kernel", "stride", "padding", "trailing_padding"};
+
             /**
              * @brief Computes the extents the window of @p layer yields over @p sample.
              * @param sample A per-sample shape.
@@ -78,6 +84,23 @@ namespace SushiAI
             SA_TRY_ASSIGN(const Graph::SpatialExtents out, fit_window(*this, input));
 
             return Shape{out.height, out.width, input[2]};
+        }
+
+        Result<std::unique_ptr<Layer>> make_avgpool2d(const Shape& input,
+                                                      const Config::Value& attributes,
+                                                      std::string_view context) noexcept
+        {
+            SA_TRY(attributes.reject_unknown_keys(context, K_AVGPOOL2D_KEYS));
+
+            SA_TRY_ASSIGN(const Graph::ConvGeometry window,
+                          Detail::read_pool_geometry(attributes, context));
+            AvgPool2d layer{window};
+            SA_TRY_ASSIGN(const Detail::AxisPair trailing,
+                          Detail::read_axis_pair_or(attributes, "trailing_padding", context, {0, 0}));
+            layer.trailing_pad_h = trailing.h;
+            layer.trailing_pad_w = trailing.w;
+
+            return Detail::adapt_layer(std::move(layer), input, context);
         }
 
     } // namespace NN

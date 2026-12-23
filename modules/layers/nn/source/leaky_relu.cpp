@@ -29,7 +29,10 @@
 
 #include <SushiAI/nn/leaky_relu.hpp>
 
+#include <SushiAI/config/section_reader.hpp>
 #include <SushiAI/failure/status.hpp>
+
+#include "layer_factory.hpp"
 
 namespace SushiAI
 {
@@ -37,6 +40,9 @@ namespace SushiAI
     {
         namespace
         {
+            /** @brief Lists every key a "leaky_relu" layer accepts. */
+            constexpr std::string_view K_LEAKY_RELU_KEYS[] = {"slope"};
+
             /** @brief Returns InvalidDescription unless the builder takes the slope of @p layer. */
             [[nodiscard]] Status check_slope(const LeakyReLU& layer) noexcept
             {
@@ -62,6 +68,18 @@ namespace SushiAI
             SA_TRY(check_slope(*this));
 
             return input;
+        }
+
+        Result<std::unique_ptr<Layer>> make_leaky_relu(const Shape& input,
+                                                       const Config::Value& attributes,
+                                                       std::string_view context) noexcept
+        {
+            SA_TRY(attributes.reject_unknown_keys(context, K_LEAKY_RELU_KEYS));
+
+            LeakyReLU layer{};
+            SA_TRY(Config::SectionReader(attributes, context).read_optional("slope", layer.slope));
+
+            return Detail::adapt_layer(layer, input, context);
         }
 
     } // namespace NN

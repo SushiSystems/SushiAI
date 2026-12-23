@@ -80,9 +80,11 @@ namespace SushiAI
             /** @brief Names the fill a parameter starts from. */
             enum class Kind : std::uint8_t
             {
-                FanScaled, /**< @brief Fills at random, scaled by the parameter's fans. */
-                Constant,  /**< @brief Sets every element to one stated value. */
-                Normal,    /**< @brief Draws from a zero-mean normal of one stated deviation. */
+                FanScaled,       /**< @brief Fills at random, scaled by the parameter's fans. */
+                Constant,        /**< @brief Sets every element to one stated value. */
+                Normal,          /**< @brief Draws from a zero-mean normal of one deviation. */
+                TruncatedNormal, /**< @brief Draws such a normal, cut at two deviations. */
+                Orthogonal,      /**< @brief Draws a (semi-)orthogonal matrix over the extents. */
             };
 
             /** @brief Selects the fill. */
@@ -91,19 +93,31 @@ namespace SushiAI
             /** @brief Holds the value of a Constant fill; unread for the other kinds. */
             double constant = 0.0;
 
-            /** @brief Holds the standard deviation of a Normal fill; unread for the others. */
+            /** @brief Holds the standard deviation of a Normal or TruncatedNormal fill. */
             double deviation = 0.0;
+
+            /** @brief Holds the gain of an Orthogonal fill. */
+            double gain = 1.0;
+
+            /** @brief Marks a projection into a residual stream, which the policy may shrink. */
+            bool residual_output = false;
+
+            /** @brief Marks the scale of the last normalisation of a residual branch. */
+            bool ends_residual_branch = false;
 
             /** @brief Returns the fan-scaled random fill. */
             [[nodiscard]] static constexpr ParameterInit fan_scaled() noexcept
             {
-                return ParameterInit{Kind::FanScaled, 0.0, 0.0};
+                return ParameterInit{};
             }
 
             /** @brief Returns the fill that sets every element to @p value. */
             [[nodiscard]] static constexpr ParameterInit constant_value(double value) noexcept
             {
-                return ParameterInit{Kind::Constant, value, 0.0};
+                ParameterInit init;
+                init.kind = Kind::Constant;
+                init.constant = value;
+                return init;
             }
 
             /**
@@ -112,7 +126,49 @@ namespace SushiAI
              */
             [[nodiscard]] static constexpr ParameterInit normal(double deviation) noexcept
             {
-                return ParameterInit{Kind::Normal, 0.0, deviation};
+                ParameterInit init;
+                init.kind = Kind::Normal;
+                init.deviation = deviation;
+                return init;
+            }
+
+            /**
+             * @brief Returns normal() with every draw kept within two deviations of zero.
+             * @param deviation Positive and finite; NN::initialize() refuses any other value.
+             */
+            [[nodiscard]] static constexpr ParameterInit truncated_normal(double deviation) noexcept
+            {
+                ParameterInit init = normal(deviation);
+                init.kind = Kind::TruncatedNormal;
+                return init;
+            }
+
+            /**
+             * @brief Returns the orthogonal fill of a parameter of two or more extents.
+             * @param gain Positive and finite; NN::initialize() refuses any other value.
+             */
+            [[nodiscard]] static constexpr ParameterInit orthogonal(double gain) noexcept
+            {
+                ParameterInit init;
+                init.kind = Kind::Orthogonal;
+                init.gain = gain;
+                return init;
+            }
+
+            /** @brief Returns the fan-scaled fill of a projection into a residual stream. */
+            [[nodiscard]] static constexpr ParameterInit residual_projection() noexcept
+            {
+                ParameterInit init;
+                init.residual_output = true;
+                return init;
+            }
+
+            /** @brief Returns the scale of one that ends a residual branch. */
+            [[nodiscard]] static constexpr ParameterInit residual_branch_scale() noexcept
+            {
+                ParameterInit init = constant_value(1.0);
+                init.ends_residual_branch = true;
+                return init;
             }
         };
 
@@ -227,6 +283,24 @@ namespace SushiAI
                 /** @brief States how the elements are laid out, for an export to read. */
                 void set_layout(StateLayout layout) noexcept { layout_ = layout; }
 
+                /** @brief Reports whether a step may change this parameter; true unless frozen. */
+                [[nodiscard]] bool is_trainable() const noexcept { return trainable_ && !constant_; }
+
+                /**
+                 * @brief Freezes or thaws this parameter for the graphs traced after the call.
+                 * @pre No graph that declared this parameter is changed by the call.
+                 */
+                void set_trainable(bool trainable) noexcept { trainable_ = trainable; }
+
+                /** @brief Records that no freeze or thaw makes this parameter trainable. */
+                void mark_constant() noexcept { constant_ = true; }
+
+                /** @brief Records that this parameter belongs to an attached weight adapter. */
+                void mark_adapter() noexcept { adapter_ = true; }
+
+                /** @brief Reports whether an attached weight adapter declared this parameter. */
+                [[nodiscard]] bool is_adapter() const noexcept { return adapter_; }
+
             private:
                 /** @brief Keeps the first description and declares one leaf per graph. */
                 Result<Graph::ValueID> declare_described(const Graph::GraphBuilder& builder,
@@ -263,6 +337,8 @@ namespace SushiAI
                         return held;
 
                     const Graph::ValueID leaf = builder.parameter(shape_, debug_name, dtype_);
+                    // A frozen leaf asks for no gradient, so differentiation skips what feeds it.
+                    graph.value(leaf).requires_grad = is_trainable();
                     graph.bind_state_leaf(identity_.get(), leaf);
                     return leaf;
                 }
@@ -285,6 +361,13 @@ namespace SushiAI
 
                 /** @brief Records that a declare has fixed the description. */
                 bool described_ = false;
+
+                /** @brief Records whether a step may change the parameter. */
+                bool trainable_ = true;
+                bool constant_ = false;
+
+                /** @brief Records that a weight adapter declared the parameter. */
+                bool adapter_ = false;
         };
 
         /**
@@ -363,6 +446,16 @@ namespace SushiAI
         constexpr ChildField<M, C> child(std::string_view name, C M::* member) noexcept
         {
             return ChildField<M, C>{name, member};
+        }
+
+        /**
+         * @brief Builds the fields() entry of a child whose state is named as the layer's own.
+         * @param member A pointer to the layer's member.
+         */
+        template<typename M, typename C>
+        constexpr ChildField<M, C> inline_child(C M::* member) noexcept
+        {
+            return ChildField<M, C>{std::string_view{}, member};
         }
 
         /**
@@ -476,6 +569,7 @@ namespace SushiAI
             inline std::string join(std::string_view prefix, std::string_view leaf)
             {
                 if (prefix.empty()) return std::string(leaf);
+                if (leaf.empty()) return std::string(prefix);
 
                 std::string joined;
                 joined.reserve(prefix.size() + leaf.size() + 1);
@@ -524,6 +618,8 @@ namespace SushiAI
 
         } // namespace Detail
 
+        class AdapterSlot;
+
         /** @brief Receives every piece of state a walk reaches; non-owning. */
         class StateVisitor final
         {
@@ -547,6 +643,30 @@ namespace SushiAI
                                      })
                 {
 
+                }
+
+                /**
+                 * @brief Wraps three callables that must outlive this visitor.
+                 * @param on_slot Called as on_slot(const std::string&, AdapterSlot&) with the
+                 *        name of the layer that holds the slot.
+                 */
+                template<typename OnParameter, typename OnBuffer, typename OnSlot>
+                StateVisitor(OnParameter& on_parameter, OnBuffer& on_buffer,
+                             OnSlot& on_slot) noexcept
+                    : StateVisitor(on_parameter, on_buffer)
+                {
+                    slot_target_ = Detail::erase_callable(on_slot);
+                    invoke_slot_ = [](void* target, const std::string& name, AdapterSlot& slot)
+                                   {
+                                       (*static_cast<OnSlot*>(target))(name, slot);
+                                   };
+                }
+
+                /** @brief Hands one adapter slot to the slot callable, if there is one. */
+                void adapter_slot(const std::string& name, AdapterSlot& slot) const noexcept
+                {
+                    if (invoke_slot_ != nullptr)
+                        invoke_slot_(slot_target_, name, slot);
                 }
 
                 /** @brief Hands one named parameter to the parameter callable. */
@@ -573,6 +693,12 @@ namespace SushiAI
 
                 /** @brief Calls the buffer callable through its erased address. */
                 void (*invoke_buffer_)(void*, const std::string&, Buffer&) = nullptr;
+
+                /** @brief Points at the slot callable; null when the walk asks for no slots. */
+                void* slot_target_ = nullptr;
+
+                /** @brief Calls the slot callable through its erased address. */
+                void (*invoke_slot_)(void*, const std::string&, AdapterSlot&) = nullptr;
         };
 
         /**

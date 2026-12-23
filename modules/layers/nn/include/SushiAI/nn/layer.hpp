@@ -38,6 +38,7 @@
 #include <SushiAI/graph/builder.hpp>
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/nn/module.hpp>
+#include <SushiAI/nn/trace.hpp>
 
 namespace SushiAI
 {
@@ -63,12 +64,39 @@ namespace SushiAI
                                               const Graph::Traced& input) = 0;
 
                 /**
+                 * @brief Traces the layer in the mode and with the collections of @p trace.
+                 *
+                 * The default hands forward() the trace's builder, for a layer that reads
+                 * neither.
+                 */
+                virtual Graph::Traced trace_forward(const Trace& trace, const Graph::Traced& input)
+                {
+                    return forward(trace.builder(), input);
+                }
+
+                /**
                  * @brief Applies @p visitor to every declared parameter this layer owns.
                  * @param prefix The name prefix this layer's parameters hang under.
                  * @param visitor Called once per declared parameter.
                  */
                 virtual void walk_parameters(std::string_view prefix,
                                              const ParameterVisitor& visitor) = 0;
+
+                /**
+                 * @brief Applies @p visitor to every parameter and adapter slot of this layer.
+                 *
+                 * The default hands walk_parameters() on, for a layer that holds no slot.
+                 */
+                virtual void walk_state(std::string_view prefix, const StateVisitor& visitor)
+                {
+                    const auto hand_on = [&visitor](const std::string& name,
+                                                    Parameter& parameter)
+                    {
+                        visitor.parameter(name, parameter);
+                    };
+                    const ParameterVisitor parameters(hand_on);
+                    walk_parameters(prefix, parameters);
+                }
 
                 /** @brief Returns the per-sample shape after this layer, batch axis excluded. */
                 virtual Shape output_shape() const noexcept = 0;
@@ -176,8 +204,8 @@ namespace SushiAI
 
                 static_assert(!Detail::HoldsBufferField<L>::value,
                               "LayerAdapter's argument lists a buffer in its fields() tree. "
-                              "LayerAdapter walks parameters only, so the buffer would reach "
-                              "no checkpoint. Present the layer as a node instead "
+                              "A layer row holds no buffer, so it would reach no "
+                              "checkpoint. Present the layer as a node instead "
                               "(nn/module_node.hpp). Check the layer named in the "
                               "instantiation below, not this line.");
 
@@ -207,11 +235,25 @@ namespace SushiAI
                     return layer_.forward(builder, input);
                 }
 
+                Graph::Traced trace_forward(const Trace& trace,
+                                            const Graph::Traced& input) override
+                {
+                    SA_TRY_ASSIGN(const Graph::ValueID x, input);
+                    const Graph::ValueID traced = NN::trace_layer(layer_, trace, x);
+                    SA_TRY(trace.status());
+                    return traced;
+                }
+
                 void walk_parameters(std::string_view prefix,
                                      const ParameterVisitor& visitor) override
                 {
                     // Delegates to compile-time parameter traversal without recursion.
                     for_each_parameter(layer_, prefix, visitor);
+                }
+
+                void walk_state(std::string_view prefix, const StateVisitor& visitor) override
+                {
+                    NN::walk_state(layer_, prefix, visitor);
                 }
 
                 Shape output_shape() const noexcept override { return output_shape_; }

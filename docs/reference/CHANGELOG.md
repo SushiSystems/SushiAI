@@ -2,17 +2,33 @@
 
 ## Unreleased
 
+- 2026-12-23 — layers: Moved each `NN::make_*` layer factory to its layer's header, which a caller now includes, a breaking change (`modules/layers/nn/include/SushiAI/nn/layer_registry.hpp`).
 - 2026-12-23 — core: Read factory keys through `SectionReader`, so an unknown or absent key is refused in one wording (`modules/core/config/include/SushiAI/config/section_reader.hpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.27.1 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — optim: Added Schedule-Free AdamW and SGD, whose averaged weights the run validates and writes (`modules/core/optim/include/SushiAI/optim/schedule_free_adamw.hpp`).
 - 2026-12-23 — optim: Added the LAMB optimizer as the `"lamb"` registry row, with a clamped weight norm in its trust ratio (`modules/core/optim/include/SushiAI/optim/lamb.hpp`).
+- 2026-12-23 — nn: Added `unit_rows`, the one row normalisation of cosine heads and contrastive logits (`unit_rows.hpp`).
 - 2026-12-23 — config: Added `SectionReader::read_optional`, the one reader of optional members (`section_reader.hpp`).
 - 2026-12-23 — data: Moved the audit's role rules into `TargetDescription::valid_role` and `is_counted` (`target.hpp`).
 - 2026-12-23 — hash: Added `splitmix64_mix`, which every seeded draw now mixes through (`splitmix64.hpp`).
+- 2026-12-23 — nn: Added `FakeQuantAdapter`, 2 to 8 bit weights and inputs on `Linear` and `Conv2d` (`fake_quant_adapter.hpp`).
 - 2026-12-23 — graph: Added `fake_quantize`, a per-tensor or per-channel grid with LSQ gradients (`fake_quant_grid.hpp`).
 - 2026-12-23 — data: Added the `random_erasing` and `teacher_view` batch transforms (`teacher_view_transform.hpp`).
+- 2026-12-23 — nn: Added the `logit_scale` row, a trained contrastive temperature and bias (`logit_scale.hpp`).
+- 2026-12-23 — nn: Added DoRA, a LoRA pair with a trained norm per output (`dora_adapter.hpp`).
+- 2026-12-23 — nn: Added LoRA adapters that `Linear` and `Conv2d` carry inside any block (`lora_adapter.hpp`).
+- 2026-12-23 — nn: Added the `conv_transpose2d` layer (`conv_transpose2d.hpp`).
+- 2026-12-23 — nn: Added the `gated_ffn` layer, SwiGLU or GeGLU (`gated_feed_forward.hpp`).
+- 2026-12-23 — nn: Added `rotary_turn` over sequences and maps (`rotary_turn.hpp`).
+- 2026-12-23 — nn: Added the `rmsnorm` layer (`rms_norm.hpp`).
+- 2026-12-23 — nn: Added the `groupnorm` layer, independent of the batch size (`group_norm.hpp`).
+- 2026-12-23 — nn: Added the `layerscale` layer (`layer_scale.hpp`).
+- 2026-12-23 — nn: Added the `droppath` layer, stochastic depth for residual branches (`drop_path.hpp`).
+- 2026-12-23 — nn: Added `weight_standardization` to `conv2d` (`conv2d.hpp`).
+- 2026-12-23 — nn: Added the `cosine_linear` layer, whose outputs are cosines to learned prototypes (`cosine_linear.hpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.27.0 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — distribution: Registered the replica kernel with `register_host_kernel()`, whose views the calling thread may read and write (`replica_kernel.cpp`).
+- 2026-12-23 — nn: Fixed `residual_depth` and `zero_residual_norm` doing nothing on a model with no marked residual branch; `initialize` now refuses them (B-249, `init.hpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.26.0 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — distribution: Added the run length to a replica position, so a replica run closes its closing epochs (B-254, `replica_position.hpp`).
 - 2026-12-23 — data: Added `list_sources`, so `sushiai audit` names the file faults of every source of a mixture (B-256, `dataset_registry.hpp`).
@@ -23,6 +39,9 @@
 - 2026-12-22 — optim: Added `GradientReduction`, which `GradientAccumulator::make` and `HeadDeltaRule::gradient_reduction` take, to release the mean or the sum of a run of batches (`gradient_reduction.hpp`).
 - 2026-12-22 — optim: Added a warmup start rate and a decay scale to a parameter group, `warmup_initial_lr` and `decay_scale` (`parameter_group.hpp`).
 - 2026-12-22 — optim: Added `warmup_momentum` to a parameter group and `Optimizer::takes_momentum_warmup` (`optimizer.hpp`).
+- 2026-12-22 — nn: Added truncated-normal and orthogonal initialisation, a residual depth, a head prior and `read_init_policy` (`init_policy_reader.hpp`).
+- 2026-12-22 — nn: Added `weight_init` to `Conv2d` and `BatchNorm2d`; the residual blocks mark what ends each branch (`conv2d.hpp`, `batch_norm2d.hpp`).
+- 2026-12-22 — nn: Added `NN::Parameter::set_trainable` and `Trace::keep_frozen_statistics`; a frozen leaf asks for no gradient (`module.hpp`, `trace.hpp`).
 - 2026-12-22 — optim: Added a linear warmup of a parameter group's rate from a given update (`parameter_group.hpp`).
 - 2026-12-22 — config: Added `TrainSpec::freeze` and `freeze_batchnorm`, refused in a file older than version 7 (`train_config.hpp`).
 - 2026-12-20 — programs: Added `sushiai inspect`, which lists a model's state or prepares the run of a training file on the host and prints its fusion and its bytes without running a step; not built yet (`inspect.cpp`).

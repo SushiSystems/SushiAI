@@ -7,6 +7,10 @@
 
 sushiai_add_test_program(OWNER nn
     SOURCES
+        compile_weight_adapter.cpp
+        test_adapter_options.cpp
+        test_adapter_registry.cpp
+        test_adapter_slot.cpp
         test_add.cpp
         test_avg_pool2d.cpp
         test_batch_norm2d.cpp
@@ -14,8 +18,19 @@ sushiai_add_test_program(OWNER nn
         test_built_rows.cpp
         test_channel_slice.cpp
         test_concat.cpp
+        test_cosine_linear.cpp
+        compile_unit_rows.cpp
+        test_dora_adapter.cpp
+        test_drop_path.cpp
+        test_gated_feed_forward.cpp
+        test_group_norm.cpp
+        test_layer_scale.cpp
+        test_rms_norm.cpp
+        test_rotary_turn.cpp
         test_conv2d/test_groups.cpp
         test_conv2d/test_layer.cpp
+        test_conv2d/test_standardization.cpp
+        test_conv_transpose2d.cpp
         test_depthwise_conv2d.cpp
         test_dropout.cpp
         test_elementwise_binary.cpp
@@ -25,10 +40,16 @@ sushiai_add_test_program(OWNER nn
         test_host_table.cpp
         test_identity.cpp
         test_init.cpp
+        test_init_policy_reader.cpp
         test_input_leaves.cpp
         test_layer.cpp
         test_layer_node.cpp
         test_layer_norm.cpp
+        test_logit_scale.cpp
+        test_lora_adapter.cpp
+        test_fake_quant_adapter.cpp
+        test_fake_quant_options.cpp
+        compile_quantized_port.cpp
         test_layer_registry.cpp
         test_layer_stack.cpp
         test_layers.cpp

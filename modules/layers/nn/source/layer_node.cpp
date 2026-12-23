@@ -66,7 +66,7 @@ namespace SushiAI
                                   std::vector<Graph::ValueID>& outputs)
         {
             SA_TRY(Detail::require_input_count(inputs, K_INPUT_COUNT));
-            SA_TRY_ASSIGN(const Graph::ValueID traced, layer_->forward(trace.builder(), inputs[0]));
+            SA_TRY_ASSIGN(const Graph::ValueID traced, layer_->trace_forward(trace, inputs[0]));
 
             outputs.push_back(traced);
             return Status();
@@ -79,12 +79,7 @@ namespace SushiAI
 
         void LayerNode::walk_state(std::string_view prefix, const StateVisitor& visitor)
         {
-            const auto hand_on = [&visitor](const std::string& name, Parameter& parameter)
-            {
-                visitor.parameter(name, parameter);
-            };
-            const ParameterVisitor parameters(hand_on);
-            layer_->walk_parameters(prefix, parameters);
+            layer_->walk_state(prefix, visitor);
         }
 
         SushiRuntime::span<const Port> LayerNode::ports() const noexcept

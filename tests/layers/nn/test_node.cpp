@@ -44,6 +44,7 @@
 #include <SushiAI/graph/builder.hpp>
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/nn/buffer.hpp>
+#include <SushiAI/nn/conv2d.hpp>
 #include <SushiAI/nn/layer.hpp>
 #include <SushiAI/nn/layer_node.hpp>
 #include <SushiAI/nn/layer_registry.hpp>

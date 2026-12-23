@@ -56,3 +56,8 @@ the draw is the same on every run.
 
 An `Embedding` whose weight asks for `ParameterInit::normal(0.0)` is refused by `NN::initialize` as
 `InvalidDescription`, with "positive, finite deviation" in the message.
+
+## AResidualKeyOverAModelWithoutAMarkIsRefused
+
+`residual_depth` and `zero_residual_norm` over an MLP, which marks no residual branch, each fail
+with `InvalidDescription` naming the key.

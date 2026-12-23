@@ -261,12 +261,19 @@ namespace SushiAI
             SA_FATAL_IF(input >= graph.value_count(),
                         "a model graph was traced over value {}; the traced graph holds {} values",
                         input, graph.value_count());
-            SA_FAIL_IF(!is_batch_of(graph.value(input).shape, input_sample_),
-                       StatusCode::InvalidDescription,
+            const Shape& traced = graph.value(input).shape;
+            const bool resized = trace.accepts_resized_input();
+            const bool accepted =
+                resized ? traced.rank() == input_sample_.rank() + 1 && input_sample_.rank() > 0
+                              && traced.dim(-1) == input_sample_.dim(-1)
+                        : is_batch_of(traced, input_sample_);
+            SA_FAIL_IF(!accepted, StatusCode::InvalidDescription,
                        "the model input is declared as {} per sample; the traced value is {}",
-                       input_sample_.to_string(), graph.value(input).shape.to_string());
+                       input_sample_.to_string(), traced.to_string());
 
-            return trace_nodes(trace, input, &Node::forward, PortCheck::PerSample);
+            // At another size every port differs from the shape declared at the model's own.
+            return trace_nodes(trace, input, &Node::forward,
+                               resized ? PortCheck::None : PortCheck::PerSample);
         }
 
         Result<ModelOutputs> ModelGraph::trace_incremental(const Trace& trace,

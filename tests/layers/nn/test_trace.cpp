@@ -294,8 +294,10 @@ namespace
 
 } // namespace
 
-static_assert(NN::Module<Linear> && !NN::TraceModule<Linear> && !NN::ModalModule<Linear>,
+static_assert(NN::Module<ReLU> && !NN::TraceModule<ReLU> && !NN::ModalModule<ReLU>,
               "a builder-only leaf has the Module form alone");
+static_assert(NN::Module<Linear> && NN::TraceModule<Linear> && !NN::ModalModule<Linear>,
+              "a leaf whose adapter reads the mode has the trace form as well");
 static_assert(NN::ModalModule<ModalStub> && !NN::Module<ModalStub> &&
                   !NN::TraceModule<ModalStub>,
               "a leaf with the pair and no forward has the modal form alone");

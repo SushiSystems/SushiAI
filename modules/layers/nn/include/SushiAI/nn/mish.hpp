@@ -29,6 +29,8 @@
 
 #pragma once
 
+#include <memory>
+#include <string_view>
 #include <tuple>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/shape/shape.hpp>
@@ -38,8 +40,15 @@
 
 namespace SushiAI
 {
+    namespace Config
+    {
+        class Value;
+    } // namespace Config
+
     namespace NN
     {
+        class Layer;
+
         /** @brief Applies x * tanh(softplus(x)), elementwise. */
         struct Mish
         {
@@ -65,5 +74,8 @@ namespace SushiAI
 
         static_assert(Module<Mish>, "Mish must satisfy the Module contract");
 
+        /** @brief Builds a @c Mish, which takes no key. */
+        [[nodiscard]] Result<std::unique_ptr<Layer>> make_mish(
+            const Shape& input, const Config::Value& attributes, std::string_view context) noexcept;
     } // namespace NN
 } // namespace SushiAI

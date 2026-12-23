@@ -29,6 +29,8 @@
 
 #pragma once
 
+#include <memory>
+#include <string_view>
 #include <tuple>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/shape/shape.hpp>
@@ -38,8 +40,15 @@
 
 namespace SushiAI
 {
+    namespace Config
+    {
+        class Value;
+    } // namespace Config
+
     namespace NN
     {
+        class Layer;
+
         /** @brief Averages an [N, H, W, C] activation over H and W, giving [N, C]. */
         struct GlobalAvgPool
         {
@@ -69,5 +78,11 @@ namespace SushiAI
 
         static_assert(Module<GlobalAvgPool>, "GlobalAvgPool must satisfy the Module contract");
 
+        /**
+         * @brief Builds a @c GlobalAvgPool, which takes no key.
+         * @param input The predecessor's per-sample shape; must be rank 3, [H, W, C].
+         */
+        [[nodiscard]] Result<std::unique_ptr<Layer>> make_global_avgpool(
+            const Shape& input, const Config::Value& attributes, std::string_view context) noexcept;
     } // namespace NN
 } // namespace SushiAI

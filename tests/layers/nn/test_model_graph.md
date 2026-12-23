@@ -137,6 +137,12 @@ A `Concat` of the input [2, 2, 3] and the extra input [2, 2, 5] is traced over a
 [4, 2, 2, 3] input and a [4, 2, 2, 5] leaf named in an `InputLeafList` and handed to the trace with
 `provide_inputs`. The published `joined` is [4, 2, 2, 8], and the trace holds no failure.
 
+## AResizedInputIsTracedOnlyWhenTheTraceAcceptsIt
+
+A [2, 16, 12, 3] input of a model declared over [8, 8, 3] fails with `InvalidDescription` naming
+both shapes. Under `accept_resized_input` it publishes [2, 8, 6, 4], and a 4-channel input is
+still refused.
+
 ## TraceRefusesAnExtraInputTheTraceHasNoLeafFor
 
 A trace with no `provide_inputs`, and one whose list holds `lengths` only, each fail with

@@ -30,6 +30,8 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
+#include <string_view>
 #include <tuple>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/shape/shape.hpp>
@@ -39,8 +41,15 @@
 
 namespace SushiAI
 {
+    namespace Config
+    {
+        class Value;
+    } // namespace Config
+
     namespace NN
     {
+        class Layer;
+
         /** @brief Views an [N, height * width * channels] value as [N, height, width, channels]. */
         struct Unflatten
         {
@@ -79,5 +88,11 @@ namespace SushiAI
 
         static_assert(Module<Unflatten>, "Unflatten must satisfy the Module contract");
 
+        /**
+         * @brief Builds an @c Unflatten from "height", "width" and "channels", all required.
+         * @param input The predecessor's per-sample shape; must be [height * width * channels].
+         */
+        [[nodiscard]] Result<std::unique_ptr<Layer>> make_unflatten(
+            const Shape& input, const Config::Value& attributes, std::string_view context) noexcept;
     } // namespace NN
 } // namespace SushiAI

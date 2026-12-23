@@ -186,6 +186,12 @@ a mix-up of the two graphs shows. `id_in` returns each graph's own leaf, `state_
 parameter's state returns the same in each graph, and the second leaf has the lifetime
 `PARAMETER`.
 
+## AFrozenParameterDeclaresALeafThatAsksForNoGradient
+
+The oracle is `Graph::Value::requires_grad`, which differentiation reads to skip what feeds the
+leaf. The leaf keeps the parameter lifetime, so a checkpoint and the planner treat it as the
+model's state.
+
 ## AParameterHasNoLeafInAGraphItWasNotTracedInto
 
 Before any `declare()`, `id_in` is `K_NO_VALUE` and `state()` is `K_NO_STATE`. After one

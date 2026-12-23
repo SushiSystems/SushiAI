@@ -32,6 +32,8 @@
 #include <cstdint>
 #include <string_view>
 #include <type_traits>
+#include <typeindex>
+#include <typeinfo>
 #include <utility>
 #include <vector>
 #include <SushiRuntime/core/span.hpp>
@@ -51,7 +53,6 @@ namespace SushiAI
 {
     namespace NN
     {
-        class NormFoldList;
 
         /** @brief Names what a traced layer emits: its training form or its evaluation form. */
         enum class TraceMode : std::uint8_t
@@ -351,13 +352,41 @@ namespace SushiAI
                 void collect_tables(HostTableSink& tables) noexcept;
 
                 /**
-                 * @brief Asks the layers to fold their normalisations and to list them in @p folds.
-                 * @param folds Must outlive the trace; its folds are applied to the loaded state.
+                 * @brief Asks the layers that fill a Collection to add to @p collection, such as
+                 *        the normalisation folds of a NormFoldList or the ports of a calibration.
+                 * @param collection Must outlive the trace; one per type, the last one given.
                  */
-                void collect_folds(NormFoldList& folds) noexcept;
+                template<typename Collection>
+                void collect(Collection& collection) noexcept
+                {
+                    keep_collection(std::type_index(typeid(Collection*)), &collection);
+                }
 
-                /** @brief Returns the list collect_folds() was given, or null. */
-                [[nodiscard]] NormFoldList* folds() const noexcept;
+                /** @brief Returns the Collection collect() was given, or null. */
+                template<typename Collection>
+                [[nodiscard]] Collection* collection() const noexcept
+                {
+                    return static_cast<Collection*>(
+                        find_collection(std::type_index(typeid(Collection*))));
+                }
+
+                /**
+                 * @brief Asks a normalisation whose parameters are all frozen to trace its
+                 *        evaluation form, which reads and leaves its running statistics.
+                 */
+                void keep_frozen_statistics() noexcept;
+
+                /** @brief Reports whether keep_frozen_statistics() was called. */
+                [[nodiscard]] bool keeps_frozen_statistics() const noexcept;
+
+                /**
+                 * @brief Asks a model graph to take an input of another height and width than
+                 *        it declares; the rank and the last extent are still checked.
+                 */
+                void accept_resized_input() noexcept;
+
+                /** @brief Reports whether accept_resized_input() was called. */
+                [[nodiscard]] bool accepts_resized_input() const noexcept;
 
                 /**
                  * @brief Names the leaves a graph builder declared for the extra inputs of the
@@ -392,6 +421,12 @@ namespace SushiAI
                       FedLeafSink* fed, CarriedValueSink* carried, TraceMode mode,
                       std::uint64_t seed) noexcept;
 
+                /** @brief Holds @p collection under @p type, or records the failure with fail(). */
+                void keep_collection(std::type_index type, void* collection) noexcept;
+
+                /** @brief Returns the collection held under @p type, or null. */
+                [[nodiscard]] void* find_collection(std::type_index type) const noexcept;
+
                 /** @brief Points at the builder the traced nodes go to. */
                 const Graph::GraphBuilder* builder_;
 
@@ -419,8 +454,14 @@ namespace SushiAI
                 /** @brief Points at the sink of the host tables; null until one is named. */
                 HostTableSink* tables_ = nullptr;
 
-                /** @brief Holds the list of collect_folds(), or null. */
-                NormFoldList* folds_ = nullptr;
+                /** @brief Holds what collect() was given, one entry per type. */
+                std::vector<std::pair<std::type_index, void*>> collections_;
+
+                /** @brief Records keep_frozen_statistics(). */
+                bool keeps_frozen_statistics_ = false;
+
+                /** @brief Records accept_resized_input(). */
+                bool accepts_resized_input_ = false;
 
                 /** @brief Points at the leaves of the extra inputs; null until they are named. */
                 const InputLeafList* inputs_ = nullptr;

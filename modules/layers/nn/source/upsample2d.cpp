@@ -29,7 +29,11 @@
 
 #include <SushiAI/nn/upsample2d.hpp>
 
+#include <string>
+#include <SushiAI/config/section_reader.hpp>
 #include <SushiAI/failure/status.hpp>
+
+#include "layer_factory.hpp"
 
 namespace SushiAI
 {
@@ -37,6 +41,9 @@ namespace SushiAI
     {
         namespace
         {
+            /** @brief Lists every key an "upsample" layer accepts. */
+            constexpr std::string_view K_UPSAMPLE_KEYS[] = {"scale", "mode"};
+
             /**
              * @brief Computes the extents the scale of @p layer yields over @p sample.
              * @param sample A per-sample shape.
@@ -96,6 +103,26 @@ namespace SushiAI
             SA_TRY_ASSIGN(const Graph::SpatialExtents scaled, scale_extents(*this, input));
 
             return Shape{scaled.height, scaled.width, input[2]};
+        }
+
+        Result<std::unique_ptr<Layer>> make_upsample(const Shape& input,
+                                                     const Config::Value& attributes,
+                                                     std::string_view context) noexcept
+        {
+            SA_TRY(attributes.reject_unknown_keys(context, K_UPSAMPLE_KEYS));
+
+            Upsample2d layer{};
+            const Config::SectionReader reader(attributes, context);
+            SA_TRY(reader.read_optional("scale", layer.scale));
+
+            if (reader.has("mode"))
+            {
+                std::string name;
+                SA_TRY(reader.read_optional("mode", name));
+                SA_TRY_ASSIGN(layer.mode, Upsample2d::mode_from_name(name));
+            }
+
+            return Detail::adapt_layer(layer, input, context);
         }
 
     } // namespace NN

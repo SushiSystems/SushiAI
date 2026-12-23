@@ -293,14 +293,56 @@ namespace SushiAI
             tables_ = &tables;
         }
 
-        void Trace::collect_folds(NormFoldList& folds) noexcept
+        void Trace::keep_collection(std::type_index type, void* collection) noexcept
         {
-            folds_ = &folds;
+            const Status kept = SushiAI::Detail::guard(
+                SushiAI::Detail::SeamPhase::Allocate, [&]() -> Status
+            {
+                for (std::pair<std::type_index, void*>& held : collections_)
+                {
+                    if (held.first == type)
+                    {
+                        held.second = collection;
+                        return Status();
+                    }
+                }
+
+                collections_.emplace_back(type, collection);
+                return Status();
+            });
+            if (!kept.is_ok())
+                fail(kept);
         }
 
-        NormFoldList* Trace::folds() const noexcept
+        void* Trace::find_collection(std::type_index type) const noexcept
         {
-            return folds_;
+            for (const std::pair<std::type_index, void*>& held : collections_)
+            {
+                if (held.first == type)
+                    return held.second;
+            }
+
+            return nullptr;
+        }
+
+        void Trace::keep_frozen_statistics() noexcept
+        {
+            keeps_frozen_statistics_ = true;
+        }
+
+        bool Trace::keeps_frozen_statistics() const noexcept
+        {
+            return keeps_frozen_statistics_;
+        }
+
+        void Trace::accept_resized_input() noexcept
+        {
+            accepts_resized_input_ = true;
+        }
+
+        bool Trace::accepts_resized_input() const noexcept
+        {
+            return accepts_resized_input_;
         }
 
         void Trace::provide_inputs(const InputLeafList& leaves) noexcept

@@ -215,8 +215,8 @@ has two rows.
 
 | Row | Types | A row reads |
 | --- | --- | --- |
-| Node | `batchnorm2d`, `concat`, `add`, `mul`, `maximum`, `sub`, `div`, `softmax`, `transpose`, `embedding`, `layernorm`, `dropout`; the vision rows `conv`, `bottleneck`, `c3k`, `c3k2`, `c2f`, `c3`, `sppf`, `c2psa`, `detect`, `segment_head`; the language rows | One value; `concat` reads one or more; `add`, `mul`, `maximum`, `sub` and `div` read two |
-| Layer | `linear`, `gelu`, `relu`, `tanh`, `sigmoid`, `leaky_relu`, `unflatten`, `conv2d`, `maxpool2d`, `avgpool2d`, `global_avgpool`, `flatten`, `upsample`, `silu`, `mish`, `slice_channels` | One value |
+| Node | `batchnorm2d`, `concat`, `add`, `mul`, `maximum`, `sub`, `div`, `softmax`, `transpose`, `embedding`, `layernorm`, `dropout`, `rmsnorm`, `groupnorm`, `layerscale`, `droppath`, `gated_ffn`, `rotary_turn`, `logit_scale`; the vision rows `conv`, `bottleneck`, `c3k`, `c3k2`, `c2f`, `c3`, `sppf`, `c2psa`, `detect`, `segment_head`; the language rows | One value, and `logit_scale` publishes two; `concat` reads one or more; `add`, `mul`, `maximum`, `sub` and `div` read two |
+| Layer | `linear`, `cosine_linear`, `gelu`, `relu`, `tanh`, `sigmoid`, `leaky_relu`, `unflatten`, `conv2d`, `maxpool2d`, `avgpool2d`, `global_avgpool`, `flatten`, `upsample`, `silu`, `mish`, `slice_channels`, `conv_transpose2d` | One value |
 
 The rows that combine or reorder values take these keys.
 
@@ -228,6 +228,15 @@ The rows that combine or reorder values take these keys.
 | `softmax` | `axis`, a per-sample axis, negative from the end, default -1 | Normalises the values along one axis to sum to 1 |
 | `transpose` | `perm`, required, a permutation of the per-sample axes | Gives output axis `i` the extent of input axis `perm[i]`; the batch axis stays first. The row copies its input once, in one `K_TRANSPOSE` node, and takes a half, float32 or float64 input; a permutation that leaves more than four runs of axes, as a reversal of four per-sample axes does, is refused |
 | `conv2d` | adds `groups`, default 1 | Splits the channels into `groups` convolutions, each filter reading `in / groups` channels, so the weight is `[out, kh, kw, in / groups]`; `groups` equal to both channel counts is depthwise, with the weight `[kh, kw, C]`, and takes no `trailing_padding` |
+| `rmsnorm` | `rms_epsilon`, default 1e-6 | Divides each row of the last axis by its root mean square and applies a gain |
+| `groupnorm` | `groups`, required; `gn_epsilon`, default 1e-5 | Normalises each sample over `groups` runs of channels, then applies a gain and a shift |
+| `layerscale` | `init_value`, default 1e-5 | Multiplies each channel by a learned gain |
+| `droppath` | `rate`, required, in [0, 1) | Drops whole samples of a residual branch during training |
+| `conv2d` | `weight_standardization`, default false | Standardises each filter before it is applied, which makes small batches train with `groupnorm` |
+| `conv_transpose2d` | `filters`, `kernel`; `stride`, `padding`, `dilation`, `output_padding`, `use_bias` | Strided transposed convolution of an `[H, W, C]` value, for decoders |
+| `gated_ffn` | `hidden`, required; `activation`, `silu` or `gelu`; `use_bias` | `down(act(gate(x)) * up(x))` over the last axis |
+| `rotary_turn` | `groups`, default 1 | Turns channel pairs by the position of a sequence or of a map |
+| `logit_scale` | `init_scale`, default 1/0.07; `init_bias`, default 0 | Publishes a trained scale as port `scale` and a bias as port `bias`, one row per sample, for `infonce` and `siglip` |
 | `maxpool2d` | adds `leading_padding` and `end_padding`, each an integer or `[h, w]` | The pad before and after each axis; both keys together replace `padding` and `trailing_padding`, and an end pad below the leading pad is allowed |
 
 `build_model` reads both kinds of row. `build_layer_stack` reads the layer rows only, so a chain

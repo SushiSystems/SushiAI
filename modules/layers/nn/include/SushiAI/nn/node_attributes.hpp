@@ -103,6 +103,27 @@ namespace SushiAI
                                                     std::string_view context, bool fallback);
 
             /**
+             * @brief Reads the whole number under @p key, or @p fallback when the key is absent.
+             * @return InvalidDescription when the key holds anything but a whole number of zero
+             *         or more.
+             */
+            [[nodiscard]] Result<int64_t> read_count_or(const Config::Value& attributes,
+                                                        std::string_view key,
+                                                        std::string_view context,
+                                                        int64_t fallback);
+
+            /** @brief Reads the number under @p key, or @p fallback when the key is absent. */
+            [[nodiscard]] Result<double> read_real_or(const Config::Value& attributes,
+                                                      std::string_view key,
+                                                      std::string_view context, double fallback);
+
+            /** @brief Reads the string under @p key, or @p fallback when the key is absent. */
+            [[nodiscard]] Result<std::string> read_name_or(const Config::Value& attributes,
+                                                           std::string_view key,
+                                                           std::string_view context,
+                                                           std::string_view fallback);
+
+            /**
              * @brief Reads the row above that @p key names: a row number, -1 for the row
              *        before, or an object that holds one of the two under "node".
              * @param rows_above How many rows are above the one being built.

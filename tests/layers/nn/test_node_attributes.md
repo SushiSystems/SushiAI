@@ -27,7 +27,7 @@ One [4, 4, 3] input comes back unchanged. Two inputs are refused with "reads one
 ## RejectUnknownKeysNamesTheKeyAndTheAcceptedOnes
 
 A row with only `filters` passes. A row that adds `pad` is refused naming the context, the key
-and the accepted keys joined by `list_names`.
+and the accepted keys, each quoted.
 
 ## ReadPositiveIntTakesOnlyAWholeNumberAboveZero
 

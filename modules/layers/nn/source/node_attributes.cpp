@@ -31,6 +31,7 @@
 
 #include <cstddef>
 #include <string>
+#include <SushiAI/config/section_reader.hpp>
 
 namespace SushiAI
 {
@@ -43,18 +44,6 @@ namespace SushiAI
                 /** @brief Names the rank of a per-sample [H, W, C] feature map. */
                 constexpr int32_t K_FEATURE_MAP_RANK = 3;
 
-                /** @brief Reports whether @p key is one of @p allowed. */
-                [[nodiscard]] bool is_allowed(std::string_view key, KeySpan allowed) noexcept
-                {
-                    for (std::string_view candidate : allowed)
-                    {
-                        if (candidate == key)
-                            return true;
-                    }
-
-                    return false;
-                }
-
                 /** @brief Holds the row reference that means the row before. */
                 constexpr int64_t K_PREVIOUS_ROW = -1;
 
@@ -63,44 +52,6 @@ namespace SushiAI
 
                 /** @brief Lists every key the object form of a row reference accepts. */
                 constexpr std::string_view K_ROW_KEYS[] = {K_ROW_NODE_KEY};
-
-                /** @brief Returns the value under @p key once it is known to be a whole number. */
-                [[nodiscard]] Result<int64_t> checked_positive_int(const Config::Value& value,
-                                                                   std::string_view key,
-                                                                   std::string_view context)
-                {
-                    SA_FAIL_IF(value.kind() != Config::Kind::Int, StatusCode::InvalidDescription,
-                               "{} '{}' must be a whole number, but it is {}", context, key,
-                               Config::kind_name(value.kind()));
-
-                    SA_TRY_ASSIGN(const int64_t number, value.as_int(key));
-                    SA_FAIL_IF(number <= 0, StatusCode::InvalidDescription,
-                               "{} '{}' must be positive, but it is {}", context, key, number);
-
-                    return number;
-                }
-
-                /**
-                 * @brief Reads the number under @p key, or @p fallback when the key is absent.
-                 * @return InvalidDescription when the key holds anything but a number.
-                 */
-                [[nodiscard]] Result<double> read_real_or(const Config::Value& attributes,
-                                                          std::string_view key,
-                                                          std::string_view context,
-                                                          double fallback)
-                {
-                    if (!attributes.has(key))
-                        return fallback;
-
-                    SA_TRY_ASSIGN(const Config::Value& value, attributes.at(key, context));
-                    SA_FAIL_IF(value.kind() != Config::Kind::Int &&
-                                   value.kind() != Config::Kind::Real,
-                               StatusCode::InvalidDescription,
-                               "{} '{}' must be a number, but it is {}", context, key,
-                               Config::kind_name(value.kind()));
-
-                    return value.as_real(key);
-                }
 
             } // namespace
 
@@ -133,58 +84,66 @@ namespace SushiAI
             Status reject_unknown_keys(const Config::Value& attributes, KeySpan allowed,
                                        std::string_view context)
             {
-                for (const std::string& key : attributes.keys())
-                {
-                    SA_FAIL_IF(!is_allowed(key, allowed), StatusCode::InvalidDescription,
-                               "{} has the unknown key '{}'; the keys it accepts are: {}",
-                               context, key, list_names(allowed));
-                }
-
-                return Status();
+                return attributes.reject_unknown_keys(context, allowed);
             }
 
             Result<int64_t> read_positive_int(const Config::Value& attributes,
                                               std::string_view key, std::string_view context)
             {
-                SA_FAIL_IF(!attributes.has(key), StatusCode::InvalidDescription,
-                           "{} needs the key '{}', which is absent", context, key);
+                const Config::SectionReader reader(attributes, context);
+                SA_TRY(reader.require(key));
 
-                SA_TRY_ASSIGN(const Config::Value& stated, attributes.at(key, context));
-                return checked_positive_int(stated, key, context);
+                int64_t number = 0;
+                SA_TRY(reader.read_positive(key, number));
+                return number;
             }
 
             Result<int64_t> read_positive_int_or(const Config::Value& attributes,
                                                  std::string_view key, std::string_view context,
                                                  int64_t fallback)
             {
-                if (!attributes.has(key))
-                    return fallback;
+                int64_t number = fallback;
+                SA_TRY(Config::SectionReader(attributes, context).read_positive(key, number));
+                return number;
+            }
 
-                SA_TRY_ASSIGN(const Config::Value& stated, attributes.at(key, context));
-                return checked_positive_int(stated, key, context);
+            Result<int64_t> read_count_or(const Config::Value& attributes, std::string_view key,
+                                          std::string_view context, int64_t fallback)
+            {
+                int64_t number = fallback;
+                SA_TRY(Config::SectionReader(attributes, context).read_count(key, number));
+                return number;
+            }
+
+            Result<double> read_real_or(const Config::Value& attributes, std::string_view key,
+                                        std::string_view context, double fallback)
+            {
+                double value = fallback;
+                SA_TRY(Config::SectionReader(attributes, context).read_optional(key, value));
+                return value;
+            }
+
+            Result<std::string> read_name_or(const Config::Value& attributes, std::string_view key,
+                                             std::string_view context, std::string_view fallback)
+            {
+                std::string name(fallback);
+                SA_TRY(Config::SectionReader(attributes, context).read_optional(key, name));
+                return name;
             }
 
             Result<bool> read_bool_or(const Config::Value& attributes, std::string_view key,
                                       std::string_view context, bool fallback)
             {
-                if (!attributes.has(key))
-                    return fallback;
-
-                SA_TRY_ASSIGN(const Config::Value& value, attributes.at(key, context));
-                SA_FAIL_IF(value.kind() != Config::Kind::Bool, StatusCode::InvalidDescription,
-                           "{} '{}' must be true or false, but it is {}", context, key,
-                           Config::kind_name(value.kind()));
-
-                return value.as_bool(key);
+                bool flag = fallback;
+                SA_TRY(Config::SectionReader(attributes, context).read_optional(key, flag));
+                return flag;
             }
 
             Result<std::size_t> read_row_above(const Config::Value& attributes,
                                                std::string_view key, std::string_view context,
                                                std::size_t rows_above)
             {
-                SA_FAIL_IF(!attributes.has(key), StatusCode::InvalidDescription,
-                           "{} needs the key '{}', which is absent", context, key);
-
+                SA_TRY(Config::SectionReader(attributes, context).require(key));
                 SA_TRY_ASSIGN(const Config::Value& stated, attributes.at(key, context));
                 const bool is_object = stated.kind() == Config::Kind::Object;
                 if (is_object)
@@ -222,18 +181,18 @@ namespace SushiAI
             Result<double> read_real(const Config::Value& attributes, std::string_view key,
                                      std::string_view context)
             {
-                SA_FAIL_IF(!attributes.has(key), StatusCode::InvalidDescription,
-                           "{} needs the key '{}', which is absent", context, key);
-
-                return read_real_or(attributes, key, context, 0.0);
+                const Config::SectionReader reader(attributes, context);
+                double value = 0.0;
+                SA_TRY(reader.read_required(key, value));
+                return value;
             }
 
             Result<double> read_layer_norm_epsilon(const Config::Value& attributes,
                                                    std::string_view context)
             {
-                SA_TRY_ASSIGN(const double epsilon,
-                              read_real_or(attributes, K_LAYER_NORM_EPSILON_KEY, context,
-                                           NN::K_LAYER_NORM_EPSILON));
+                double epsilon = NN::K_LAYER_NORM_EPSILON;
+                SA_TRY(Config::SectionReader(attributes, context)
+                           .read_optional(K_LAYER_NORM_EPSILON_KEY, epsilon));
                 SA_FAIL_IF(!(epsilon > 0.0), StatusCode::InvalidDescription,
                            "{} '{}' must be positive, but it is {}", context,
                            K_LAYER_NORM_EPSILON_KEY, epsilon);
@@ -245,12 +204,11 @@ namespace SushiAI
                                                       std::string_view context)
             {
                 NN::NormOptions options{};
-                SA_TRY_ASSIGN(const double epsilon,
-                              read_real_or(attributes, K_NORM_EPSILON_KEY, context,
-                                           options.epsilon));
-                SA_TRY_ASSIGN(const double momentum,
-                              read_real_or(attributes, K_NORM_MOMENTUM_KEY, context,
-                                           options.momentum));
+                double epsilon = options.epsilon;
+                double momentum = options.momentum;
+                const Config::SectionReader reader(attributes, context);
+                SA_TRY(reader.read_optional(K_NORM_EPSILON_KEY, epsilon));
+                SA_TRY(reader.read_optional(K_NORM_MOMENTUM_KEY, momentum));
 
                 SA_FAIL_IF(!(epsilon > 0.0), StatusCode::InvalidDescription,
                            "{} '{}' must be positive, but it is {}", context, K_NORM_EPSILON_KEY,

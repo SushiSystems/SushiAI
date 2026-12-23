@@ -84,10 +84,15 @@ row under a name.
 
 ## RegisterLayersAddsTheRowsInOrder
 
-`register_layers` gives the layer rows linear, gelu, relu, tanh, sigmoid, leaky_relu,
-unflatten, conv2d, maxpool2d, avgpool2d, global_avgpool, flatten, upsample, silu, mish and
-slice_channels, and the node rows batchnorm2d, concat, add, embedding, layernorm, dropout, mul,
-maximum, sub, div, softmax and transpose, each list in that order.
+`register_layers` gives the layer rows linear, cosine_linear, gelu, relu, tanh, sigmoid,
+leaky_relu, unflatten, conv2d, conv_transpose2d, maxpool2d, avgpool2d, global_avgpool, flatten,
+upsample, silu, mish and slice_channels, and the node rows batchnorm2d, concat, add, embedding,
+layernorm, dropout, mul, maximum, logit_scale, sub, div, softmax, transpose, rmsnorm,
+groupnorm, layerscale, droppath, gated_ffn and rotary_turn, each list in that order.
+
+## ALogitScaleRowPublishesAScaleAndABias
+
+A `logit_scale` row has two ports, `scale` and `bias`, each `[1]` per sample.
 
 ## ATypeAddedTwiceIsRefused
 

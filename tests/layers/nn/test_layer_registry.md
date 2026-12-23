@@ -95,10 +95,10 @@ makes of it.
 
 ## TheTypeStringsAreTheOnesModelFilesSpell
 
-The `type` fields of the layer rows are, in order, "linear", "gelu", "relu", "tanh",
-"sigmoid", "leaky_relu", "unflatten", "conv2d", "maxpool2d", "avgpool2d", "global_avgpool",
-"flatten", "upsample", "silu", "mish" and "slice_channels". A model file names a layer by one of these strings, so a
-renamed row fails here.
+The `type` fields of the layer rows are, in order, "linear", "cosine_linear", "gelu", "relu",
+"tanh", "sigmoid", "leaky_relu", "unflatten", "conv2d", "conv_transpose2d", "maxpool2d",
+"avgpool2d", "global_avgpool", "flatten", "upsample", "silu", "mish" and "slice_channels". A model
+file names a layer by one of these strings, so a renamed row fails here.
 
 ## Small_LayerRegistryMinimal.TheFactoryBuildsFromAMinimalObject
 

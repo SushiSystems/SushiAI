@@ -338,3 +338,222 @@ TEST_F(Medium_InitState, ANormalFillOfNoDeviationIsRefused)
     SA_EXPECT_FAILURE(NN::initialize(backend(), state), StatusCode::InvalidDescription,
                       "positive, finite deviation");
 }
+
+namespace
+{
+    constexpr int64_t K_SIDE = 64;
+
+    constexpr int64_t K_NARROW = 16;
+
+    constexpr double K_STATED_DEVIATION = 0.02;
+
+    /** @brief The deviation of N(0, 1) cut at two: sqrt(1 - 4 phi(2) / (Phi(2) - Phi(-2))). */
+    constexpr double K_CUT_DEVIATION = 0.879625661;
+
+    /** @brief The residual blocks of the depth case, so sqrt(2 L) is 4. */
+    constexpr std::int64_t K_DEPTH = 8;
+
+    constexpr double K_PRIOR = 0.01;
+
+    /** @brief -log((1 - 0.01) / 0.01), which is -log(99). */
+    constexpr double K_PRIOR_BIAS = -4.59511985013459;
+
+    constexpr double K_SINGLE_TOLERANCE = 1e-5;
+
+    /** @brief Adds a bias-free Linear named "linear" from @p in to @p out features. */
+    void build_linear(NN::ModelGraph& model, int64_t in, int64_t out)
+    {
+        NN::Linear layer{in, out};
+        layer.use_bias = false;
+        SA_ASSERT_OK_AND_ASSIGN(const auto value,
+                                model.add("linear", std::move(layer), model.input()));
+        SA_EXPECT_OK(model.output("mapped", value));
+    }
+
+    /** @brief Adds a BatchNorm2d "bn" whose scale ends a residual branch. */
+    void build_branch_end_norm(NN::ModelGraph& model)
+    {
+        NN::BatchNorm2d norm(3, NN::NormOptions{});
+        norm.weight_init = NN::ParameterInit::residual_branch_scale();
+        SA_ASSERT_OK_AND_ASSIGN(const auto value,
+                                model.add("bn", std::move(norm), model.input()));
+        SA_EXPECT_OK(model.output("normalised", value));
+    }
+
+    /** @brief Returns the largest magnitude among @p values. */
+    double largest_magnitude(const std::vector<double>& values)
+    {
+        double largest = 0.0;
+        for (const double value : values)
+            largest = std::max(largest, std::abs(value));
+
+        return largest;
+    }
+
+    /**
+     * @brief Returns how far the rows of the @p rows by @p width matrix @p values stray from
+     *        being orthogonal to each other with the squared length @p square.
+     */
+    double row_orthogonality_error(const std::vector<double>& values, int64_t rows,
+                                   int64_t width, double square)
+    {
+        double error = 0.0;
+        for (int64_t i = 0; i < rows; ++i)
+            for (int64_t j = 0; j < rows; ++j)
+            {
+                const double dot = std::inner_product(values.begin() + i * width,
+                                                      values.begin() + (i + 1) * width,
+                                                      values.begin() + j * width, 0.0);
+                error = std::max(error, std::abs(dot - (i == j ? square : 0.0)));
+            }
+
+        return error;
+    }
+} // namespace
+
+/** @brief Tests that a truncated normal fill stays within two deviations and has their spread. */
+TEST_F(Medium_InitState, ATruncatedNormalFillStaysWithinTwoDeviations)
+{
+    NN::ModelGraph model(Shape{K_SIDE});
+    build_linear(model, K_SIDE, K_SIDE);
+    trace_training(model, Shape{2, K_SIDE});
+    SA_ASSERT_OK_AND_ASSIGN(NN::ModelState state, NN::ModelState::create(*engine, model));
+    NN::InitPolicy policy;
+    policy.family = NN::InitFamily::TruncatedNormal;
+    policy.deviation = K_STATED_DEVIATION;
+    policy.zero_final_layer = false;
+
+    SA_EXPECT_OK(NN::initialize(backend(), state, policy));
+
+    SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor* weight, state.tensor("linear.weight"));
+    const std::vector<double> values = SaTest::read_tensor(*weight);
+    const double cut = K_CUT_DEVIATION * K_STATED_DEVIATION;
+    EXPECT_LE(largest_magnitude(values), 2.0 * K_STATED_DEVIATION + K_SINGLE_TOLERANCE);
+    EXPECT_NEAR(sample_deviation(values, sample_mean(values)), cut,
+                deviation_bound(values.size(), cut));
+}
+
+/** @brief Tests that an orthogonal fill of a wide weight gives orthonormal rows. */
+TEST_F(Medium_InitState, AnOrthogonalFillOfAWideWeightHasOrthonormalRows)
+{
+    NN::ModelGraph model(Shape{K_SIDE});
+    build_linear(model, K_SIDE, K_NARROW);
+    trace_training(model, Shape{2, K_SIDE});
+    SA_ASSERT_OK_AND_ASSIGN(NN::ModelState state, NN::ModelState::create(*engine, model));
+    NN::InitPolicy policy;
+    policy.family = NN::InitFamily::Orthogonal;
+    policy.nonlinearity = NN::Nonlinearity::Linear;
+    policy.zero_final_layer = false;
+
+    SA_EXPECT_OK(NN::initialize(backend(), state, policy));
+
+    SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor* weight, state.tensor("linear.weight"));
+    const std::vector<double> values = SaTest::read_tensor(*weight);
+    ASSERT_EQ(values.size(), static_cast<std::size_t>(K_NARROW * K_SIDE));
+    EXPECT_LE(row_orthogonality_error(values, K_NARROW, K_SIDE, 1.0), K_SINGLE_TOLERANCE);
+}
+
+/** @brief Tests that a residual projection starts at its spread over sqrt(2 L). */
+TEST_F(Medium_InitState, AResidualProjectionShrinksByTheRootOfTwiceTheDepth)
+{
+    NN::ModelGraph model(Shape{4, 4, 16});
+    NN::Conv2d layer = NN::Conv2d::same_padded(16, 16, 3, 1);
+    layer.weight_init = NN::ParameterInit::residual_projection();
+    SA_ASSERT_OK_AND_ASSIGN(const auto value,
+                            model.add("conv", std::move(layer), model.input()));
+    SA_EXPECT_OK(model.output("mapped", value));
+    trace_training(model, Shape{2, 4, 4, 16});
+    SA_ASSERT_OK_AND_ASSIGN(NN::ModelState state, NN::ModelState::create(*engine, model));
+    NN::InitPolicy policy;
+    policy.residual_depth = K_DEPTH;
+    policy.zero_final_layer = false;
+
+    SA_EXPECT_OK(NN::initialize(backend(), state, policy));
+
+    SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor* weight, state.tensor("conv.weight"));
+    const std::vector<double> values = SaTest::read_tensor(*weight);
+    // Kaiming over a 3x3 window of 16 channels, sqrt(2 / 144), then over sqrt(2 * 8) = 4.
+    const double deviation = std::sqrt(2.0 / 144.0) / 4.0;
+    EXPECT_NEAR(sample_deviation(values, sample_mean(values)), deviation,
+                deviation_bound(values.size(), deviation));
+}
+
+/** @brief Tests that a scale that ends a residual branch starts at zero when the policy asks. */
+TEST_F(Medium_InitState, ZeroResidualNormZeroesTheScaleThatEndsABranch)
+{
+    NN::ModelGraph model(Shape{4, 4, 3});
+    build_branch_end_norm(model);
+    trace_training(model, Shape{2, 4, 4, 3});
+    SA_ASSERT_OK_AND_ASSIGN(NN::ModelState state, NN::ModelState::create(*engine, model));
+    NN::InitPolicy policy;
+    policy.zero_residual_norm = true;
+
+    SA_EXPECT_OK(NN::initialize(backend(), state, policy));
+
+    expect_every_element_equal(state, "bn.weight", 0.0);
+}
+
+/** @brief Tests that a scale that ends a residual branch starts at one by default. */
+TEST_F(Medium_InitState, AScaleThatEndsABranchStartsAtOneByDefault)
+{
+    NN::ModelGraph model(Shape{4, 4, 3});
+    build_branch_end_norm(model);
+    trace_training(model, Shape{2, 4, 4, 3});
+    SA_ASSERT_OK_AND_ASSIGN(NN::ModelState state, NN::ModelState::create(*engine, model));
+
+    SA_EXPECT_OK(NN::initialize(backend(), state));
+
+    expect_every_element_equal(state, "bn.weight", 1.0);
+}
+
+/** @brief Tests that a residual key over a model with no marked branch is refused. */
+TEST_F(Medium_InitState, AResidualKeyOverAModelWithoutAMarkIsRefused)
+{
+    MLP model = make_mlp();
+    Graph::Graph graph;
+    trace_mlp(model, graph);
+    SA_ASSERT_OK_AND_ASSIGN(NN::ModelState state, NN::ModelState::create(*engine, model));
+    NN::InitPolicy depth;
+    depth.residual_depth = K_DEPTH;
+    NN::InitPolicy zeroed;
+    zeroed.zero_residual_norm = true;
+
+    SA_EXPECT_FAILURE(NN::initialize(backend(), state, depth), StatusCode::InvalidDescription,
+                      "residual_depth");
+    SA_EXPECT_FAILURE(NN::initialize(backend(), state, zeroed), StatusCode::InvalidDescription,
+                      "zero_residual_norm");
+}
+
+/** @brief Tests that a head prior starts the last bias at the logit of that probability. */
+TEST_F(Medium_InitState, AHeadPriorStartsTheLastBiasAtItsLogit)
+{
+    MLP model = make_mlp();
+    Graph::Graph graph;
+    trace_mlp(model, graph);
+    SA_ASSERT_OK_AND_ASSIGN(NN::ModelState state, NN::ModelState::create(*engine, model));
+    NN::InitPolicy policy;
+    policy.head_prior_probability = K_PRIOR;
+
+    SA_EXPECT_OK(NN::initialize(backend(), state, policy));
+
+    SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor* bias, state.tensor("2.bias"));
+    const std::vector<double> values = SaTest::read_tensor(*bias);
+    EXPECT_NEAR(*std::min_element(values.begin(), values.end()), K_PRIOR_BIAS,
+                K_SINGLE_TOLERANCE);
+    EXPECT_NEAR(*std::max_element(values.begin(), values.end()), K_PRIOR_BIAS,
+                K_SINGLE_TOLERANCE);
+}
+
+/** @brief Tests that a head prior over a last weight with no bias beside it is refused. */
+TEST_F(Medium_InitState, AHeadPriorWithoutABiasIsRefused)
+{
+    NN::ModelGraph model(Shape{K_NARROW});
+    build_linear(model, K_NARROW, K_NARROW);
+    trace_training(model, Shape{2, K_NARROW});
+    SA_ASSERT_OK_AND_ASSIGN(NN::ModelState state, NN::ModelState::create(*engine, model));
+    NN::InitPolicy policy;
+    policy.head_prior_probability = K_PRIOR;
+
+    SA_EXPECT_FAILURE(NN::initialize(backend(), state, policy), StatusCode::InvalidDescription,
+                      "no bias beside it");
+}

@@ -97,6 +97,12 @@ namespace
         {"div", "{}", {Shape{4, 4, 3}, Shape{4, 4, 3}}, Shape{4, 4, 3}},
         {"softmax", "{}", {Shape{5, 3}}, Shape{5, 3}},
         {"transpose", R"({"perm": [1, 0]})", {Shape{5, 3}}, Shape{3, 5}},
+        {"rmsnorm", "{}", {Shape{5, 3}}, Shape{5, 3}},
+        {"groupnorm", R"({"groups": 3})", {Shape{5, 3}}, Shape{5, 3}},
+        {"layerscale", "{}", {Shape{5, 3}}, Shape{5, 3}},
+        {"droppath", R"({"rate": 0.1})", {Shape{5, 3}}, Shape{5, 3}},
+        {"gated_ffn", R"({"hidden": 4})", {Shape{5, 3}}, Shape{5, 3}},
+        {"rotary_turn", "{}", {Shape{5, 8}}, Shape{5, 8}},
     };
 
     /** @brief Describes one layer row's minimal object and the shape it reads. */
@@ -110,6 +116,7 @@ namespace
     /** @brief Lists a minimal object for every layer row of registered(), in row order. */
     const std::vector<LayerCase> K_LAYER_CASES = {
         {"linear", R"({"units": 5})", Shape{6}},
+        {"cosine_linear", R"({"units": 5})", Shape{6}},
         {"gelu", "{}", Shape{6}},
         {"relu", "{}", Shape{6}},
         {"tanh", "{}", Shape{6}},
@@ -117,6 +124,7 @@ namespace
         {"leaky_relu", "{}", Shape{6}},
         {"unflatten", R"({"height": 2, "width": 3, "channels": 4})", Shape{24}},
         {"conv2d", R"({"filters": 5, "kernel": 3})", Shape{8, 8, 2}},
+        {"conv_transpose2d", R"({"filters": 5, "kernel": 3})", Shape{8, 8, 2}},
         {"maxpool2d", R"({"kernel": 2})", Shape{8, 8, 2}},
         {"avgpool2d", R"({"kernel": 2})", Shape{8, 8, 2}},
         {"global_avgpool", "{}", Shape{8, 8, 2}},
@@ -218,20 +226,21 @@ namespace
 
 } // namespace
 
-/**
- * @brief Tests that register_layers adds the 16 layer types, then batchnorm2d, concat, add,
- *        embedding, layernorm, dropout, mul, maximum, sub, div, softmax and transpose.
- */
+/** @brief Tests that register_layers adds the layer and node types in their stated order. */
 TEST(Small_NodeRegistry, RegisterLayersAddsTheRowsInOrder)
 {
     const std::vector<std::string_view> expected_layers = {
-        "linear",    "gelu",     "relu",      "tanh",      "sigmoid", "leaky_relu",
-        "unflatten", "conv2d",   "maxpool2d", "avgpool2d", "global_avgpool",
-        "flatten",   "upsample", "silu",      "mish",      "slice_channels",
+        "linear",     "cosine_linear", "gelu",       "relu",
+        "tanh",       "sigmoid",       "leaky_relu", "unflatten",
+        "conv2d",     "conv_transpose2d", "maxpool2d", "avgpool2d",
+        "global_avgpool", "flatten",   "upsample",   "silu",
+        "mish",       "slice_channels",
     };
     const std::vector<std::string_view> expected_nodes = {
-        "batchnorm2d", "concat", "add",     "embedding", "layernorm", "dropout",
-        "mul",         "maximum", "sub",    "div",       "softmax",   "transpose"};
+        "batchnorm2d", "concat",     "add",       "embedding",  "layernorm",   "dropout",
+        "mul",         "maximum",    "logit_scale", "sub",      "div",         "softmax",
+        "transpose",   "rmsnorm",    "groupnorm", "layerscale", "droppath",    "gated_ffn",
+        "rotary_turn"};
 
     NN::NodeRegistry registry;
     SA_EXPECT_OK(NN::register_layers(registry));
@@ -277,6 +286,22 @@ TEST(Small_NodeRegistry, AnEmptyRegistryKnowsNoType)
     const std::string message(made.status().message());
     ASSERT_GE(message.size(), no_types.size());
     EXPECT_EQ(message.substr(message.size() - no_types.size()), no_types);
+}
+
+/** @brief Tests that "logit_scale" builds a node of a [1] "scale" and a [1] "bias" port. */
+TEST(Small_NodeRegistry, ALogitScaleRowPublishesAScaleAndABias)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const NN::NodeRegistry registry, registered());
+    const std::vector<Shape> inputs = {Shape{5, 3}};
+
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<NN::Node> node,
+                            NN::make_node(registry, "logit_scale", span_of(inputs),
+                                          attributes_from("{}"), "layer 0 'logit_scale'"));
+
+    ASSERT_EQ(node->ports().size(), 2u);
+    EXPECT_EQ(node->ports()[0].name, "scale");
+    EXPECT_EQ(node->ports()[1].name, "bias");
+    EXPECT_EQ(node->ports()[1].shape, Shape{1});
 }
 
 /** @brief Tests that each row builds a one-port node of the expected shape from its case. */

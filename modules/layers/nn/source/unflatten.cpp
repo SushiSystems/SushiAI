@@ -30,7 +30,10 @@
 #include <SushiAI/nn/unflatten.hpp>
 
 #include <cstdint>
+#include <SushiAI/config/section_reader.hpp>
 #include <SushiAI/failure/status.hpp>
+
+#include "layer_factory.hpp"
 
 namespace SushiAI
 {
@@ -38,6 +41,9 @@ namespace SushiAI
     {
         namespace
         {
+            /** @brief Lists every key an "unflatten" layer accepts. */
+            constexpr std::string_view K_UNFLATTEN_KEYS[] = {"height", "width", "channels"};
+
             /** @brief Returns InvalidDescription unless every extent of @p layer is positive. */
             [[nodiscard]] Status check_extents(const Unflatten& layer) noexcept
             {
@@ -93,6 +99,21 @@ namespace SushiAI
                        height, width, channels, elements, input.to_string());
 
             return Shape{height, width, channels};
+        }
+
+        Result<std::unique_ptr<Layer>> make_unflatten(const Shape& input,
+                                                      const Config::Value& attributes,
+                                                      std::string_view context) noexcept
+        {
+            SA_TRY(attributes.reject_unknown_keys(context, K_UNFLATTEN_KEYS));
+
+            Unflatten layer{};
+            const Config::SectionReader reader(attributes, context);
+            SA_TRY(reader.read_required("height", layer.height));
+            SA_TRY(reader.read_required("width", layer.width));
+            SA_TRY(reader.read_required("channels", layer.channels));
+
+            return Detail::adapt_layer(layer, input, context);
         }
 
     } // namespace NN

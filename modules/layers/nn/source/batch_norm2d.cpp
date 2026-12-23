@@ -117,8 +117,8 @@ namespace SushiAI
 
                 SA_TRY_ASSIGN(const Graph::ValueID gamma,
                               layer.weight.declare(builder, per_channel, ParameterRole::Scale,
-                                                   layer.channels, layer.channels, "weight",
-                                                   dtype));
+                                                   layer.weight_init, layer.channels,
+                                                   layer.channels, "weight", dtype));
                 SA_TRY_ASSIGN(const Graph::ValueID beta,
                               layer.bias.declare(builder, per_channel, ParameterRole::Bias,
                                                  layer.channels, layer.channels, "bias", dtype));
@@ -212,6 +212,9 @@ namespace SushiAI
             SA_FATAL_IF(trace.mode() != TraceMode::Training,
                         "BatchNorm2d::trace_training was given an evaluation trace; trace_layer "
                         "picks the form of the trace's mode");
+
+            if (trace.keeps_frozen_statistics() && !weight.is_trainable() && !bias.is_trainable())
+                return trace.value_or_fail(trace_running_statistics(*this, trace, x), x);
 
             return trace.value_or_fail(trace_batch_statistics(*this, trace, x), x);
         }

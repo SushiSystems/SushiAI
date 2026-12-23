@@ -31,6 +31,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <string_view>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -38,13 +40,21 @@
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/graph/builder.hpp>
+#include <SushiAI/nn/adapter_slot.hpp>
 #include <SushiAI/nn/module.hpp>
 #include <SushiAI/nn/trace.hpp>
 
 namespace SushiAI
 {
+    namespace Config
+    {
+        class Value;
+    } // namespace Config
+
     namespace NN
     {
+        class Layer;
+
         /**
          * @struct Linear
          * @brief Represents an affine transformation: Y = X * W^T + b.
@@ -69,12 +79,16 @@ namespace SushiAI
             /** @brief The fill of the weight; fan-scaled unless a model states another. */
             ParameterInit weight_init = ParameterInit::fan_scaled();
 
+            /** @brief The weight adapter a training run attaches; empty otherwise. */
+            AdapterSlot adapter{};
+
             /** @brief This layer's parameters, for the generic walk. */
             static constexpr auto fields() noexcept
             {
                 return std::tuple{
                     field("weight", &Linear::weight),
                     field("bias", &Linear::bias),
+                    inline_child(&Linear::adapter),
                 };
             }
 
@@ -87,6 +101,12 @@ namespace SushiAI
              *         inner extent is not in_features.
              */
             Graph::Traced forward(const Graph::GraphBuilder& builder, const Graph::Traced& input) noexcept;
+
+            /**
+             * @brief Traces the layer in the mode of @p trace, which its adapter reads.
+             * @return The [N, out_features] result; meaningless once trace.status() fails.
+             */
+            Graph::ValueID forward(const Trace& trace, Graph::ValueID x) noexcept;
 
             /**
              * @brief Returns the per-sample shape forward() produces, [out_features].
@@ -378,7 +398,9 @@ namespace SushiAI
                       "Sequential never reads the mode, so it is not a modal layer");
         static_assert(Module<Sequential<Sequential<Linear, ReLU>, Linear>>,
                       "A Sequential of Modules must stay a Module when it nests");
-        static_assert(!TraceModule<Linear> && !ModalModule<Linear>,
+        static_assert(TraceModule<Linear> && !ModalModule<Linear>,
+                      "Linear takes a trace, so its adapter can read the mode");
+        static_assert(!TraceModule<ReLU> && !ModalModule<ReLU>,
                       "A builder-only leaf must be traced through its builder forward");
         static_assert(ModuleContainer<Sequential<Linear, ReLU>>,
                       "Sequential must be walkable as a container");
@@ -392,5 +414,36 @@ namespace SushiAI
         static_assert(!Detail::HasParameterWalk<Sequential<Linear, ReLU>>::value,
                       "Sequential must be enumerated as a container, not by a runtime walk");
 
+        /**
+         * @brief Builds a @c Linear from "units" and an optional "use_bias".
+         * @param input The predecessor's per-sample shape; must be rank 1, [features].
+         * @param context What to call this layer in a diagnostic.
+         * @return The layer, or InvalidDescription when @p input is not rank 1, a key is
+         *         unknown, "units" is absent, or it is not positive.
+         */
+        [[nodiscard]] Result<std::unique_ptr<Layer>> make_linear(
+            const Shape& input, const Config::Value& attributes, std::string_view context) noexcept;
+
+        /**
+         * @brief Builds a @c GELU, which takes no keys at all.
+         * @param input The predecessor's per-sample shape; the activation preserves it.
+         * @param attributes The layer's keys; any key whatsoever is an error.
+         * @param context What to call this layer in a diagnostic.
+         * @return The layer, or InvalidDescription when any key is present.
+         */
+        [[nodiscard]] Result<std::unique_ptr<Layer>> make_gelu(
+            const Shape& input, const Config::Value& attributes, std::string_view context) noexcept;
+
+        /** @brief Builds a @c ReLU, which takes no key. */
+        [[nodiscard]] Result<std::unique_ptr<Layer>> make_relu(
+            const Shape& input, const Config::Value& attributes, std::string_view context) noexcept;
+
+        /** @brief Builds a @c Tanh, which takes no key. */
+        [[nodiscard]] Result<std::unique_ptr<Layer>> make_tanh(
+            const Shape& input, const Config::Value& attributes, std::string_view context) noexcept;
+
+        /** @brief Builds a @c Sigmoid, which takes no key. */
+        [[nodiscard]] Result<std::unique_ptr<Layer>> make_sigmoid(
+            const Shape& input, const Config::Value& attributes, std::string_view context) noexcept;
     } // namespace NN
 } // namespace SushiAI

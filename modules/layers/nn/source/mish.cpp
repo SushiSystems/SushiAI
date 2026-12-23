@@ -29,6 +29,8 @@
 
 #include <SushiAI/nn/mish.hpp>
 
+#include "layer_factory.hpp"
+
 namespace SushiAI
 {
     namespace NN
@@ -44,6 +46,13 @@ namespace SushiAI
         Result<Shape> Mish::output_shape(const Shape& input) const noexcept
         {
             return input;
+        }
+
+        Result<std::unique_ptr<Layer>> make_mish(const Shape& input,
+                                                 const Config::Value& attributes,
+                                                 std::string_view context) noexcept
+        {
+            return Detail::make_keyless_layer<Mish>(input, attributes, context);
         }
 
     } // namespace NN

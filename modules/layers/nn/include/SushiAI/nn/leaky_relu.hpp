@@ -29,6 +29,8 @@
 
 #pragma once
 
+#include <memory>
+#include <string_view>
 #include <tuple>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/shape/shape.hpp>
@@ -38,8 +40,15 @@
 
 namespace SushiAI
 {
+    namespace Config
+    {
+        class Value;
+    } // namespace Config
+
     namespace NN
     {
+        class Layer;
+
         /** @brief Applies x where x is positive and slope * x elsewhere, elementwise. */
         struct LeakyReLU
         {
@@ -70,5 +79,8 @@ namespace SushiAI
 
         static_assert(Module<LeakyReLU>, "LeakyReLU must satisfy the Module contract");
 
+        /** @brief Builds a @c LeakyReLU from an optional "slope", 0.01 when absent. */
+        [[nodiscard]] Result<std::unique_ptr<Layer>> make_leaky_relu(
+            const Shape& input, const Config::Value& attributes, std::string_view context) noexcept;
     } // namespace NN
 } // namespace SushiAI

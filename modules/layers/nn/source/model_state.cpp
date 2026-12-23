@@ -59,6 +59,7 @@ namespace SushiAI
                 entry.fan_in = parameter.fan_in();
                 entry.fan_out = parameter.fan_out();
                 entry.layout = parameter.layout();
+                entry.adapter = parameter.is_adapter();
                 return entry;
             }
 

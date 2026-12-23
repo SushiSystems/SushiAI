@@ -29,6 +29,8 @@
 
 #include <SushiAI/nn/silu.hpp>
 
+#include "layer_factory.hpp"
+
 namespace SushiAI
 {
     namespace NN
@@ -42,6 +44,13 @@ namespace SushiAI
         Result<Shape> SiLU::output_shape(const Shape& input) const noexcept
         {
             return input;
+        }
+
+        Result<std::unique_ptr<Layer>> make_silu(const Shape& input,
+                                                 const Config::Value& attributes,
+                                                 std::string_view context) noexcept
+        {
+            return Detail::make_keyless_layer<SiLU>(input, attributes, context);
         }
 
     } // namespace NN

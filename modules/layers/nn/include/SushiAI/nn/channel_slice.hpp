@@ -30,6 +30,8 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
+#include <string_view>
 #include <tuple>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/shape/shape.hpp>
@@ -39,8 +41,15 @@
 
 namespace SushiAI
 {
+    namespace Config
+    {
+        class Value;
+    } // namespace Config
+
     namespace NN
     {
+        class Layer;
+
         /** @brief Keeps the channels [offset, offset + count) of an NHWC image. */
         struct ChannelSlice
         {
@@ -82,5 +91,8 @@ namespace SushiAI
 
         static_assert(Module<ChannelSlice>, "ChannelSlice must satisfy the Module contract");
 
+        /** @brief Builds a @c ChannelSlice from "offset" and "count", both required. */
+        [[nodiscard]] Result<std::unique_ptr<Layer>> make_slice_channels(
+            const Shape& input, const Config::Value& attributes, std::string_view context) noexcept;
     } // namespace NN
 } // namespace SushiAI

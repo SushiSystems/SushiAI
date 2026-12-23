@@ -41,6 +41,15 @@ three trace forms, `Result<Shape> output_shape(const Shape&) const`, and one `st
 | `model_state.hpp` | `StateKind`, `StateEntry`, `list_state_entries`, `ModelState` |
 | `trace.hpp` | `TraceMode`, `BufferUpdate`, `BufferUpdateSink`, `BufferUpdateList`, `discard_updates`, `Trace`, `TraceModule`, `ModalModule`, `Traceable`, `trace_layer` |
 | `norm_fold.hpp` | `NormFold`, `NormFoldList`, `folds_into`, `trace_folded`, `apply_norm_folds` |
+| `adapter_options.hpp` | `AdapterOptions`, `check_adapter_options` |
+| `weight_adapter.hpp` | `WeightAdapter`, `AdaptedLayer`, `WeightProjection` |
+| `adapter_slot.hpp` | `AdapterSlot` |
+| `lora_adapter.hpp` | `LoraAdapter` |
+| `fake_quant_options.hpp`, `quantized_port.hpp` | `FakeQuantOptions`, `check_fake_quant_options`, `QuantizedPort` |
+| `fake_quant_adapter.hpp` | `FakeQuantAdapter` |
+| `dora_adapter.hpp` | `DoraAdapter` |
+| `logit_scale.hpp` | `LogitScale`, `make_logit_scale_node` |
+| `adapter_registry.hpp` | `AdapterEntry`, `find_adapter` |
 | `host_table.hpp` | `HostTable`, `HostTableSink`, `HostTableList` |
 | `input_leaves.hpp` | `ExtraInput`, `InputLeaf`, `InputLeafList` |
 | `layers.hpp` | `Linear`, `ReLU`, `GELU`, `Tanh`, `Sigmoid`, `Sequential` |
@@ -57,15 +66,25 @@ three trace forms, `Result<Shape> output_shape(const Shape&) const`, and one `st
 | `global_avg_pool.hpp` | `GlobalAvgPool` |
 | `upsample2d.hpp` | `Upsample2d` |
 | `channel_slice.hpp` | `ChannelSlice` |
+| `cosine_linear.hpp` | `CosineLinear` |
+| `unit_rows.hpp` | `unit_rows` |
+| `rms_norm.hpp` | `RMSNorm`, `make_rms_norm_node`, `K_RMS_NORM_EPSILON` |
+| `group_norm.hpp` | `GroupNorm`, `make_group_norm_node`, `K_GROUP_NORM_EPSILON` |
+| `layer_scale.hpp` | `LayerScale`, `make_layer_scale_node`, `K_LAYER_SCALE_INIT` |
+| `drop_path.hpp` | `DropPath`, `make_drop_path_node` |
+| `conv_transpose2d.hpp` | `ConvTranspose2d` |
+| `gated_feed_forward.hpp` | `GatedFeedForward`, `GateActivation`, `make_gated_feed_forward_node` |
+| `rotary_turn.hpp` | `RotaryTurn`, `emit_rotary_turn`, `rotary_angle`, `RotaryAngles`, `make_rotary_turn_node` |
 | `batch_norm2d.hpp` | `NormOptions`, `BatchNorm2d`, `make_batch_norm2d_node`, `updated_statistic` |
 | `embedding.hpp` | `Embedding`, `make_embedding_node`, `find_embedding` |
 | `layer_norm.hpp` | `K_LAYER_NORM_EPSILON`, `LayerNorm`, `make_layer_norm_node` |
 | `dropout.hpp` | `Dropout`, `make_dropout_node` |
 | `loss.hpp` | `CrossEntropyLoss` |
-| `init.hpp` | `Nonlinearity`, `calculate_gain`, `InitFamily`, `InitPolicy`, `constant`, `kaiming_normal`, `kaiming_uniform`, `xavier_normal`, `xavier_uniform`, `zeros`, `initialize` |
+| `init.hpp` | `Nonlinearity`, `calculate_gain`, `InitFamily`, `InitPolicy`, `constant`, `kaiming_normal`, `kaiming_uniform`, `xavier_normal`, `xavier_uniform`, `zeros`, `truncated_normal`, `orthogonal`, `prior_probability_bias`, `initialize` |
+| `init_policy_reader.hpp` | `read_init_policy` |
 | `layer.hpp` | `Layer`, `LayerAdapter<L>` |
 | `layer_stack.hpp` | `LayerStack` |
-| `layer_registry.hpp` | `LayerFactory`, `LayerEntry`, the sixteen `make_*` factories, `register_layers`, `build_layer_stack` |
+| `layer_registry.hpp` | `LayerFactory`, `LayerEntry`, `register_layers`, `build_layer_stack` |
 | `node.hpp` | `Node`, `Port`, `ValueSpan`, `ShapeSpan`, `K_SINGLE_PORT_NAME`, `NodeFactory`, `NodeEntry`, `LinkedNodeFactory`, `LinkedNodeEntry` |
 | `built_rows.hpp` | `BuiltRows` |
 | `module_node.hpp` | `ModuleNode<L>` |
@@ -96,6 +115,10 @@ that the fans do not scale. The role is also what `Train::takes_weight_decay` re
 `Graph::K_NO_VALUE` when that graph holds none. `declare()` returns `Result<Graph::ValueID>`.
 A second `declare()` with another shape or element type returns `InvalidDescription` through
 `SA_REFUSE_IF`, which marks the builder's graph, and the first description stays.
+
+`set_trainable(false)` freezes a parameter for the traces that follow: its leaf asks for no
+gradient, so differentiation builds nothing that only feeds it. The leaf keeps the parameter
+lifetime, so a checkpoint and the planner treat it as before. `is_trainable()` reads the flag.
 
 A layer lists its state in a static `fields()`: `field` for a `Parameter`, `buffer` for a
 `Buffer`, `child` for a member that is walked in turn. `walk_state` visits every declared
@@ -164,6 +187,14 @@ each update to its `BufferUpdateSink`. `BufferUpdateList` collects them in order
 `discard_updates()` returns the sink that drops them. `update()` under an evaluation trace
 returns a failure.
 
+`keep_frozen_statistics()` asks a training trace to run a batch norm whose `weight` and `bias`
+are both frozen as an evaluation trace runs it, over its running statistics and with no update
+of them.
+
+`accept_resized_input()` asks a `ModelGraph` to take an input of another height and width than
+it declares: it checks the rank and the last extent and no port shape. A layer built for one
+size still refuses in its own words.
+
 `Trace::training` takes a seed as an optional third argument; `seed()` returns it, and 0 for
 every other trace. `claim_random_site()` returns 0, 1, 2 and so on in call order, so a layer
 that draws at each run of the step can tell its site from the others of the trace.
@@ -211,13 +242,26 @@ Source: MG 2.3. PLAN unit U6. The carrying form: `docs/design/LANGUAGE/README.md
 
 ### norm_fold.hpp
 
-An evaluation trace given a `NormFoldList` through `Trace::collect_folds` traces a convolution
+An evaluation trace given a `NormFoldList` through `Trace::collect` traces a convolution
 without its own bias and the `BatchNorm2d` after it as one convolution with an offset, and lists
 the pair. The caller runs `apply_norm_folds` once, after the checkpoint is loaded: it scales each
 listed filter and writes each offset. A trace with no list folds nothing, and neither does a
 convolution that has a bias.
 
 ## Layers
+
+### weight_adapter.hpp and lora_adapter.hpp
+
+`Linear` and `Conv2d` hold an `AdapterSlot`; its state walks as the layer's own, and a walk with
+a slot callback finds every such layer, inside blocks too. An adapted layer adds what its adapter
+returns to its own result; `LoraAdapter` adds `s * B(A(dropout(x)))`, `lora_a` shaped as the
+weight with `rank` outputs and `lora_b` starting at zero; `DoraAdapter` holds that pair and gives
+each output the norm of its base row plus a trained offset. `FakeQuantAdapter` replaces the
+layer's result with one over rounded weights and inputs, its scales being constant state entries
+unless `learn_scale`; a calibrating trace publishes each `QuantizedPort` and runs the float
+layer. A grouped or weight-standardised convolution takes only that adapter, and `folds_into`
+leaves an adapted one unfolded. Dropout needs the trace form, which `Linear` and `Conv2d` have
+beside the builder form.
 
 ### layers.hpp
 
@@ -232,6 +276,18 @@ holds a failure, the trace `forward` returns the value it has and traces no late
 Source: the per-sample `output_shape(const Shape&)` of each type is CV section 2, decision 6.
 `Sequential`'s trace `forward` and its `output_shape` are MG 2.3, PLAN unit U6. The types
 themselves predate both specs.
+
+### cosine_linear.hpp
+
+`CosineLinear` is a head with no bias: it scales every row of [N, in] and every row of its
+[out, in] weight to unit length and returns their dot products, so each output is the cosine
+of a row to a prototype, in [-1, 1]. A `cosine_margin` objective applies the scale and the
+margin. The model-file type is `cosine_linear` with the key `units`.
+
+### unit_rows.hpp
+
+`unit_rows(builder, x, rows)` emits each leading row of `x` divided by its L2 length, with a
+floor of 1e-6 on that length. `CosineLinear` and the contrastive objective both read it.
 
 ### leaky_relu.hpp
 
@@ -280,7 +336,8 @@ Source: CV section 3.
 `Conv2d` convolves an NHWC activation with a bank of filters. The weight is rank 4,
 [out_channels, kernel_h, kernel_w, in_channels / groups], and `GraphBuilder::conv2d` owns the node
 sequence. `Conv2d::same_padded(in, out, kernel, stride)` builds a bias-free layer padded by
-kernel / 2 on every side. `bias_init` is the value every bias element starts from.
+kernel / 2 on every side. `bias_init` is the value every bias element starts from, and
+`weight_init` the fill of the filters.
 `trailing_pad_h` and `trailing_pad_w` add zero rows below and zero columns right of the input, beyond
 the symmetric pad, and the layer traces `GraphBuilder::conv2d_with_extents` with the extents they give.
 
@@ -295,6 +352,11 @@ separate depthwise type; it states `groups`.
 
 Source: CV section 2, decisions 3 and 4. `same_padded` is MG 2.10 and `bias_init` is MG 2.8;
 both are PLAN unit U9.
+
+`weight_standardization` (off) brings each filter to zero mean and unit deviation, with 1e-5
+added to the variance, in the traced graph; the stored weight keeps its own values, and a
+standardised convolution is never folded with a batch normalisation. A weight exporter of
+`vision/exporters` refuses a row that states the key.
 
 ### depthwise_conv2d.hpp
 
@@ -392,9 +454,11 @@ Source: `docs/design/MODEL_IMPORT/README.md`, the rows the ONNX `Transpose` and 
 `BatchNorm2d` normalises an NHWC activation per channel and is a `ModalModule`.
 `trace_training` traces K_BATCHNORM2D over batch statistics and requests the two running
 updates. `trace_evaluation` traces K_BATCHNORM_FOLD over the running statistics and then
-K_CHANNEL_AFFINE. The layer holds gamma as the `SCALE` parameter `weight`, beta as `bias`, and
+K_CHANNEL_AFFINE. A training trace that keeps frozen statistics traces a layer whose `weight`
+and `bias` are both frozen as the evaluation form. The layer holds gamma as the `SCALE` parameter `weight`, beta as `bias`, and
 the buffers `running_mean` and `running_var`, which start at zero and one. `NormOptions` holds
-`epsilon`, 1e-5 by default, and `momentum`, 0.1 by default.
+`epsilon`, 1e-5 by default, and `momentum`, 0.1 by default. `weight_init` is the fill of
+gamma, one unless a block states another.
 
 `updated_statistic` returns `(1 - momentum) * running + momentum * source_scale * batch` on
 the host. `make_batch_norm2d_node` builds the node of a `batchnorm2d` row with the optional
@@ -472,6 +536,56 @@ Source: `docs/design/LANGUAGE/README.md`, the layers that go to `nn`.
 
 ## Loss and initialisation
 
+### rms_norm.hpp
+
+`RMSNorm` gives `weight * x / sqrt(mean(x^2) + epsilon)` over the last axis, with no bias; the
+weight is a `Scale` parameter. A half input is reduced in float32. The model-file type is
+`rmsnorm` with `rms_epsilon` (1e-6).
+
+### group_norm.hpp
+
+`GroupNorm` splits the last axis into `groups` runs of consecutive channels and brings each
+(sample, group) to zero mean and unit variance over every position, then applies a per-channel
+gain and shift. It transposes twice around the reduction, since a sum keeps a prefix or a
+suffix only, and it does not depend on the batch size. The type is `groupnorm` with `groups`
+(required) and `gn_epsilon` (1e-5).
+
+### layer_scale.hpp
+
+`LayerScale` multiplies the last axis by a `Scale` gain that starts at `init_value` (1e-5) and
+takes no weight decay. The type is `layerscale` with `init_value`.
+
+### drop_path.hpp
+
+`DropPath` draws one keep-or-drop value per sample in the training trace and multiplies the
+whole sample by it, so a kept sample is scaled by `1 / (1 - rate)`; evaluation passes the
+input through. It sits on a residual branch before the `add` row. The type is `droppath` with
+`rate` in [0, 1); a depth schedule states each row's own rate.
+
+### conv_transpose2d.hpp
+
+`ConvTranspose2d` spreads each input pixel over a window and sums the overlaps, as the adjoint
+of a convolution: an output side is `(H - 1) * stride - 2 * padding + dilation * (kernel - 1)
++ 1 + output_padding`. It is one matrix product over the pixels and one column fold. The weight
+is `[in, kh, kw, out]`. The model-file type is `conv_transpose2d` with `filters`, `kernel`,
+`stride`, `padding`, `dilation`, `output_padding` (below the stride) and `use_bias`.
+
+### gated_feed_forward.hpp
+
+`GatedFeedForward` is `down(act(gate(x)) * up(x))` over the last axis of any rank, SwiGLU with
+`silu` and GeGLU with `gelu`. Its layers are `Linear`, so their parameters are `gate.weight`,
+`up.weight` and `down.weight`. The type is `gated_ffn` with `hidden` (required), `activation`
+(`silu`) and `use_bias` (true).
+
+### rotary_turn.hpp
+
+`emit_rotary_turn` turns each channel pair of a [batch, rows, width] value by its row's
+angles, width cut into equal groups. `RotaryTurn` states the angles: a [N, T, C] sequence turns
+pair p of row t by `t * 10000^(-p / pairs)`; a [N, H, W, C] map turns the first half of the
+pairs by y and the other half by x, so its width per group is a multiple of 4. The tables are
+host tables, filled by a `Train` step. The type is `rotary_turn` with `groups` (1).
+`Language::Blocks::RotaryEmbedding` turns through the same function.
+
 ### loss.hpp
 
 `CrossEntropyLoss` emits the mean cross-entropy of a batch from an [N, C] value of raw logits
@@ -487,7 +601,26 @@ Source: neither spec. The header predates both.
 not positive and finite. Neither is the final layer, whatever its position. The last fan-scaled entry is zeroed with `zeros` when `zero_final_layer` holds. Every
 other fan-scaled entry takes `kaiming_normal`, `kaiming_uniform`, `xavier_normal` or
 `xavier_uniform`, as `family` and `uniform` select, with the gain `calculate_gain` gives for
-`nonlinearity`. The random stream is seeded with `seed`, so one seed gives one set of values.
+`nonlinearity`. `TruncatedNormal` takes `truncated_normal` with the policy's `deviation`, and
+`Orthogonal` takes `orthogonal` at the gain. A `residual_depth` above 0 scales an entry marked as
+a residual output by one over the root of twice the depth, `zero_residual_norm` zeroes a scale
+marked as the end of a residual branch, and a `head_prior_probability` above 0 starts the final
+layer's bias at `prior_probability_bias`. The random stream is seeded with `seed`, so one seed
+gives one set of values. A `residual_depth` above 0 or a `zero_residual_norm` over a state with
+no parameter marked for it is `InvalidDescription`.
+
+A block that adds a branch to its input marks what ends the branch: `TransformerBlock` and
+`ExpertTransformerBlock` their two projections, `Bottleneck`, `SPPF` and `PSABlock` the
+convolution and the normalisation. A network that adds branches with the `add` rows of a model
+file carries no mark, so `residual_depth` and `zero_residual_norm` are refused for it.
+
+### init_policy_reader.hpp
+
+`read_init_policy` reads an initialisation section into an `InitPolicy`: `family`,
+`nonlinearity`, `negative_slope`, `uniform`, `zero_final_layer`, `deviation`, `residual_depth`,
+`zero_residual_norm` and `head_prior_probability`, all optional, a null section giving the
+default. A training file states the section as `initialization`, which `start_state` of the
+programs reads ([ADAPTATION](../../../docs/design/ADAPTATION/README.md)).
 
 Source: PLAN unit U14, task T14.2.
 
@@ -497,8 +630,11 @@ Source: PLAN unit U14, task T14.2.
 
 `Layer` is one layer of a model whose architecture came from a file. `output_shape()` is the
 virtual that reports the per-sample shape, and `output_features()` is derived from it.
-`LayerAdapter<L>` adapts a `Module` to `Layer`. It asserts at compile time that `L` lists no
-buffer anywhere in its `fields()` tree, because the adapter walks parameters only.
+`trace_forward` traces it in the
+mode of a `Trace`, which an adapter reads; its default hands `forward` the trace's builder.
+`LayerAdapter<L>` adapts a `Module` to `Layer` and traces it as `trace_layer` does. It asserts at compile time that `L` lists no
+buffer anywhere in its `fields()` tree. `walk_state` hands on the parameters and the adapter
+slots of `L`, which is how a training run attaches an adapter to a layer of a model file.
 
 Source: CV section 2, decision 2. The buffer assertion is MG 2.2, PLAN unit U8.
 
@@ -512,12 +648,16 @@ Source: CV section 3, the shape-typed layer seam.
 
 ### layer_registry.hpp
 
-`register_layers` adds to a `NodeRegistry` the sixteen layer types a model file may name,
-`linear`, `gelu`, `relu`, `tanh`, `sigmoid`, `leaky_relu`, `unflatten`, `conv2d`, `maxpool2d`,
-`avgpool2d`, `global_avgpool`, `flatten`, `upsample`, `silu`, `mish` and `slice_channels`, then the node types `batchnorm2d`, `concat`, `add`, `embedding`,
-`layernorm`, `dropout`, `mul`, `maximum`, `sub`, `div`, `softmax` and `transpose`. A `LayerFactory` takes the
+`register_layers` adds to a `NodeRegistry` the eighteen layer types a model file may name,
+`linear`, `cosine_linear`, `gelu`, `relu`, `tanh`, `sigmoid`, `leaky_relu`, `unflatten`, `conv2d`, `maxpool2d`,
+`avgpool2d`, `global_avgpool`, `flatten`, `upsample`, `silu`, `mish`, `slice_channels` and
+`conv_transpose2d`, then the node types `batchnorm2d`, `concat`, `add`, `embedding`,
+`layernorm`, `dropout`, `mul`, `maximum`, `sub`, `div`, `softmax`, `transpose`, `rmsnorm`, `groupnorm`,
+`layerscale`, `droppath`, `gated_ffn` and `rotary_turn`. A `LayerFactory` takes the
 per-sample input shape, the row's attributes and a context string, and refuses any key it
-does not know. `build_layer_stack` builds a chain: every row must read the row before it, row
+does not know. Each factory is declared in the header of its layer, `make_conv2d` in `conv2d.hpp`
+for one; `layers.hpp` declares those of `linear`, `gelu`, `relu`, `tanh` and `sigmoid`.
+`build_layer_stack` builds a chain: every row must read the row before it, row
 0 the model input, and `outputs` must be empty or publish the last row whole.
 
 Source: CV section 2, decisions 2 and 9. The chain rule of `build_layer_stack` is MG 3.5, and
@@ -574,9 +714,9 @@ Source: MG 2.4. PLAN unit U8.
 
 ### layer_node.hpp
 
-`LayerNode` presents a run-time `Layer` as a one-in one-out node. It owns the layer, traces
-it through the trace's builder and walks its parameters; it has no buffer. It keeps the
-base's `forward_incremental`, so a layer row has no incremental form.
+`LayerNode` presents a run-time `Layer` as a one-in one-out node. It owns the layer, traces it
+through `trace_forward` and walks its parameters and adapter slots; it has no buffer. It
+keeps the base's `forward_incremental`, so a layer row has no incremental form.
 
 Source: MG 2.4. PLAN unit U8.
 

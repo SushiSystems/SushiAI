@@ -30,7 +30,10 @@
 #include <SushiAI/nn/channel_slice.hpp>
 
 #include <cstdint>
+#include <SushiAI/config/section_reader.hpp>
 #include <SushiAI/failure/status.hpp>
+
+#include "layer_factory.hpp"
 
 namespace SushiAI
 {
@@ -38,6 +41,9 @@ namespace SushiAI
     {
         namespace
         {
+            /** @brief Lists every key a "slice_channels" layer accepts. */
+            constexpr std::string_view K_SLICE_CHANNELS_KEYS[] = {"offset", "count"};
+
             /**
              * @brief Checks that @p layer keeps a non-empty range of the channels of @p sample.
              * @param layer The layer whose offset and count are checked.
@@ -84,6 +90,20 @@ namespace SushiAI
             SA_TRY(check_range(*this, input));
 
             return Shape{input[0], input[1], count};
+        }
+
+        Result<std::unique_ptr<Layer>> make_slice_channels(const Shape& input,
+                                                           const Config::Value& attributes,
+                                                           std::string_view context) noexcept
+        {
+            SA_TRY(attributes.reject_unknown_keys(context, K_SLICE_CHANNELS_KEYS));
+
+            ChannelSlice layer{};
+            const Config::SectionReader reader(attributes, context);
+            SA_TRY(reader.read_required("offset", layer.offset));
+            SA_TRY(reader.read_required("count", layer.count));
+
+            return Detail::adapt_layer(layer, input, context);
         }
 
     } // namespace NN

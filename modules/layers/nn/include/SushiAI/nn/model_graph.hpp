@@ -228,8 +228,9 @@ namespace SushiAI
                  * @brief Traces every node in the order added and returns the published outputs.
                  * @param input A value of trace.builder().graph(); any other id is fatal.
                  * @return InvalidDescription when @p input or a traced port differs from its
-                 *         declared per-sample shape, a node refuses its inputs, or no output
-                 *         is published. Nodes traced before the failure stay in the graph.
+                 *         declared per-sample shape (a resized input is checked for its rank
+                 *         and last extent alone), a node refuses its inputs, or no output is
+                 *         published. Nodes traced before the failure stay in the graph.
                  */
                 [[nodiscard]] Result<ModelOutputs> trace(const Trace& trace, Graph::ValueID input) noexcept;
 

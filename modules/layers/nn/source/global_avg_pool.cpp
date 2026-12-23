@@ -31,6 +31,8 @@
 
 #include <SushiAI/failure/status.hpp>
 
+#include "layer_factory.hpp"
+
 namespace SushiAI
 {
     namespace NN
@@ -55,6 +57,13 @@ namespace SushiAI
                        input.to_string());
 
             return Shape{input[2]};
+        }
+
+        Result<std::unique_ptr<Layer>> make_global_avgpool(const Shape& input,
+                                                           const Config::Value& attributes,
+                                                           std::string_view context) noexcept
+        {
+            return Detail::make_keyless_layer<GlobalAvgPool>(input, attributes, context);
         }
 
     } // namespace NN

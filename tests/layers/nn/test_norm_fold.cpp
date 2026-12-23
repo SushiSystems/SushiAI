@@ -28,6 +28,7 @@
  */
 
 #include <cstddef>
+#include <memory>
 #include <vector>
 #include <gtest/gtest.h>
 #include <SushiBLAS/engine/engine.hpp>
@@ -41,6 +42,7 @@
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/nn/batch_norm2d.hpp>
 #include <SushiAI/nn/conv2d.hpp>
+#include <SushiAI/nn/lora_adapter.hpp>
 #include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/nn/norm_fold.hpp>
 #include <SushiAI/nn/trace.hpp>
@@ -87,8 +89,32 @@ TEST_F(Small_NormFold, AConvolutionWithItsOwnBiasDoesNotFold)
     const Graph::GraphBuilder builder(graph);
     NN::Trace trace = NN::Trace::evaluation(builder);
     NN::NormFoldList folds;
-    trace.collect_folds(folds);
+    trace.collect(folds);
     convolution.use_bias = true;
+
+    EXPECT_FALSE(NN::folds_into(convolution, trace));
+}
+
+/** @brief Tests that a standardised weight is left unfolded: scaling it would be undone. */
+TEST_F(Small_NormFold, AStandardisedConvolutionDoesNotFold)
+{
+    const Graph::GraphBuilder builder(graph);
+    NN::Trace trace = NN::Trace::evaluation(builder);
+    NN::NormFoldList folds;
+    trace.collect(folds);
+    convolution.weight_standardization = true;
+
+    EXPECT_FALSE(NN::folds_into(convolution, trace));
+}
+
+/** @brief Tests that an adapted convolution is left unfolded: a fold scales the base alone. */
+TEST_F(Small_NormFold, AnAdaptedConvolutionDoesNotFold)
+{
+    const Graph::GraphBuilder builder(graph);
+    NN::Trace trace = NN::Trace::evaluation(builder);
+    NN::NormFoldList folds;
+    trace.collect(folds);
+    convolution.adapter.attach(std::make_unique<NN::LoraAdapter>(NN::AdapterOptions{}));
 
     EXPECT_FALSE(NN::folds_into(convolution, trace));
 }
@@ -100,7 +126,7 @@ TEST_F(Small_NormFold, ApplyingAFoldScalesTheFiltersAndShiftsTheBias)
     const Graph::ValueID x = builder.input(Shape{1, 3, 3, 2}, "x");
     NN::Trace trace = NN::Trace::evaluation(builder);
     NN::NormFoldList folds;
-    trace.collect_folds(folds);
+    trace.collect(folds);
     static_cast<void>(NN::trace_folded(convolution, norm, trace, x));
     SA_EXPECT_OK(trace.status());
     ASSERT_EQ(folds.folds().size(), 1u);

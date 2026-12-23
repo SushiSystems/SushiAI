@@ -86,7 +86,7 @@ namespace SushiAI
 
         /**
          * @brief Tells whether @p trace folds a normalisation into @p convolution.
-         * @return True for a dense, bias-free convolution in a trace that collects folds.
+         * @return True for a dense, bias-free, unadapted convolution in a trace that collects folds.
          */
         [[nodiscard]] bool folds_into(const Conv2d& convolution, const Trace& trace) noexcept;
 

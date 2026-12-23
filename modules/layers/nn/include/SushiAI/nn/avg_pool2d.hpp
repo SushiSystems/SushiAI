@@ -29,6 +29,8 @@
 
 #pragma once
 
+#include <memory>
+#include <string_view>
 #include <tuple>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/shape/shape.hpp>
@@ -38,8 +40,15 @@
 
 namespace SushiAI
 {
+    namespace Config
+    {
+        class Value;
+    } // namespace Config
+
     namespace NN
     {
+        class Layer;
+
         /** @brief Averages every window of an NHWC image, dividing by the full window area. */
         struct AvgPool2d
         {
@@ -78,5 +87,13 @@ namespace SushiAI
 
         static_assert(Module<AvgPool2d>, "AvgPool2d must satisfy the Module contract");
 
+        /**
+         * @brief Builds an @c AvgPool2d from "kernel", with optional "stride" and "padding".
+         * @param input The predecessor's per-sample shape; must be rank 3, [H, W, C].
+         * @param attributes "stride" defaults to "kernel"; each key holds an integer or a
+         *        two-entry [h, w] array.
+         */
+        [[nodiscard]] Result<std::unique_ptr<Layer>> make_avgpool2d(
+            const Shape& input, const Config::Value& attributes, std::string_view context) noexcept;
     } // namespace NN
 } // namespace SushiAI

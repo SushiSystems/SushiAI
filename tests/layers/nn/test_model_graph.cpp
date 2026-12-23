@@ -277,6 +277,28 @@ TEST(Small_ModelGraph, MergeJoinsBothBranchesIntoTwelveChannels)
     EXPECT_EQ(graph.value(merged).shape, (Shape{2, 4, 4, 12}));
 }
 
+/** @brief Tests that another height and width is traced only when the trace accepts it. */
+TEST(Small_ModelGraph, AResizedInputIsTracedOnlyWhenTheTraceAcceptsIt)
+{
+    SA_ASSERT_OK_AND_ASSIGN(BranchingModel built, build_branching_model());
+    SA_EXPECT_OK(built.model.output("features", built.mix));
+    Graph::Graph graph;
+    const Graph::GraphBuilder builder(graph);
+    const Graph::ValueID x = builder.input(Shape{2, 16, 12, 3}, "x");
+    const Graph::ValueID four_channels = builder.input(Shape{2, 16, 12, 4}, "y");
+    Trace resized = Trace::evaluation(builder);
+    resized.accept_resized_input();
+
+    SA_EXPECT_FAILURE(built.model.trace(Trace::evaluation(builder), x),
+                      StatusCode::InvalidDescription, "[8, 8, 3]", "[2, 16, 12, 3]");
+    SA_EXPECT_FAILURE(built.model.trace(resized, four_channels),
+                      StatusCode::InvalidDescription, "[2, 16, 12, 4]");
+    SA_ASSERT_OK_AND_ASSIGN(const NN::ModelOutputs outputs, built.model.trace(resized, x));
+    SA_ASSERT_OK_AND_ASSIGN(const Graph::ValueID features, outputs.at("features"));
+
+    EXPECT_EQ(graph.value(features).shape, (Shape{2, 8, 6, 4}));
+}
+
 /** @brief Tests that trace returns every published output by name, in the order published. */
 TEST(Small_ModelGraph, TraceReturnsEveryPublishedOutputByName)
 {

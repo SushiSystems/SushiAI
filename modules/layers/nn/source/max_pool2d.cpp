@@ -30,7 +30,9 @@
 #include <SushiAI/nn/max_pool2d.hpp>
 
 #include <SushiAI/failure/status.hpp>
+#include "layer_factory.hpp"
 #include "trailing_window.hpp"
+#include "window_attributes.hpp"
 
 namespace SushiAI
 {
@@ -38,6 +40,51 @@ namespace SushiAI
     {
         namespace
         {
+            /** @brief Lists every key a "maxpool2d" layer accepts. */
+            constexpr std::string_view K_MAXPOOL2D_KEYS[] = {
+                "kernel", "stride", "padding", "trailing_padding", "leading_padding",
+                "end_padding"};
+
+            /**
+             * @brief Reads the leading and end paddings of a max-pooling row into @p layer.
+             * @return InvalidDescription for one of the two keys alone, for either beside
+             *         "padding" or "trailing_padding", and for a pad below zero.
+             */
+            Status read_end_paddings(const Config::Value& attributes, std::string_view context,
+                                     MaxPool2d& layer)
+            {
+                const bool has_leading = attributes.has("leading_padding");
+                const bool has_end = attributes.has("end_padding");
+                if (!has_leading && !has_end)
+                    return Status();
+
+                SA_FAIL_IF(has_leading != has_end, StatusCode::InvalidDescription,
+                           "{} states one of 'leading_padding' and 'end_padding'; it needs both "
+                           "or neither",
+                           context);
+                SA_FAIL_IF(attributes.has("padding") || attributes.has("trailing_padding"),
+                           StatusCode::InvalidDescription,
+                           "{} states 'leading_padding' and 'end_padding' beside 'padding' or "
+                           "'trailing_padding'; it takes one form of the two",
+                           context);
+
+                SA_TRY_ASSIGN(const Detail::AxisPair leading,
+                              Detail::read_axis_pair(attributes, "leading_padding", context));
+                SA_TRY_ASSIGN(const Detail::AxisPair end,
+                              Detail::read_axis_pair(attributes, "end_padding", context));
+                SA_FAIL_IF(leading.h < 0 || leading.w < 0 || end.h < 0 || end.w < 0,
+                           StatusCode::InvalidDescription,
+                           "{} needs 'leading_padding' and 'end_padding' of 0 or more; got {},{} "
+                           "and {},{}",
+                           context, leading.h, leading.w, end.h, end.w);
+
+                layer.geometry.pad_top = leading.h;
+                layer.geometry.pad_left = leading.w;
+                layer.end_pad_h = end.h - leading.h;
+                layer.end_pad_w = end.w - leading.w;
+                return Status();
+            }
+
             /**
              * @brief Computes the extents the window of @p layer yields over @p sample.
              * @param sample A per-sample shape.
@@ -82,6 +129,26 @@ namespace SushiAI
             SA_TRY_ASSIGN(const Graph::SpatialExtents out, fit_window(*this, input));
 
             return Shape{out.height, out.width, input[2]};
+        }
+
+        Result<std::unique_ptr<Layer>> make_maxpool2d(const Shape& input,
+                                                      const Config::Value& attributes,
+                                                      std::string_view context) noexcept
+        {
+            SA_TRY(attributes.reject_unknown_keys(context, K_MAXPOOL2D_KEYS));
+
+            SA_TRY_ASSIGN(const Graph::ConvGeometry window,
+                          Detail::read_pool_geometry(attributes, context));
+            MaxPool2d layer{window};
+            SA_TRY_ASSIGN(const Detail::AxisPair trailing,
+                          Detail::read_axis_pair_or(attributes, "trailing_padding", context, {0, 0}));
+            SA_TRY(SA_ANNOTATE(Detail::require_trailing_pad("MaxPool2d", trailing.h, trailing.w), "{}",
+                               context));
+            layer.end_pad_h = trailing.h;
+            layer.end_pad_w = trailing.w;
+            SA_TRY(read_end_paddings(attributes, context, layer));
+
+            return Detail::adapt_layer(std::move(layer), input, context);
         }
 
     } // namespace NN

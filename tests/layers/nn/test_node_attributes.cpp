@@ -94,7 +94,7 @@ TEST(Small_NodeAttributes, RejectUnknownKeysNamesTheKeyAndTheAcceptedOnes)
                                              NNDetail::KeySpan(K_ALLOWED), K_CONTEXT));
     SA_EXPECT_FAILURE(NNDetail::reject_unknown_keys(row(R"({"filters": 8, "pad": 1})"),
                                                   NNDetail::KeySpan(K_ALLOWED), K_CONTEXT),
-                      StatusCode::InvalidDescription, K_CONTEXT, "'pad'", "filters, size");
+                      StatusCode::InvalidDescription, K_CONTEXT, "'pad'", "'filters', 'size'");
 }
 
 /** @brief Tests that a positive whole number is read, and an absent, real or zero one refused. */
@@ -131,7 +131,7 @@ TEST(Small_NodeAttributes, TheDefaultingReadersFallBackOnAnAbsentKeyOnly)
                                                  true));
     EXPECT_FALSE(stated);
     SA_EXPECT_FAILURE(NNDetail::read_bool_or(row(R"({"bias": 1})"), "bias", K_CONTEXT, true),
-                      StatusCode::InvalidDescription, "'bias'", "true or false");
+                      StatusCode::InvalidDescription, "'bias'", "must be a boolean");
 }
 
 /** @brief Tests that read_real takes a whole number as a real and refuses an absent key. */

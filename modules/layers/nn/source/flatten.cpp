@@ -32,6 +32,8 @@
 #include <cstdint>
 #include <SushiAI/failure/status.hpp>
 
+#include "layer_factory.hpp"
+
 namespace SushiAI
 {
     namespace NN
@@ -64,6 +66,13 @@ namespace SushiAI
                        input.to_string());
 
             return Shape{input.num_elements()};
+        }
+
+        Result<std::unique_ptr<Layer>> make_flatten(const Shape& input,
+                                                    const Config::Value& attributes,
+                                                    std::string_view context) noexcept
+        {
+            return Detail::make_keyless_layer<Flatten>(input, attributes, context);
         }
 
     } // namespace NN

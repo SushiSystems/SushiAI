@@ -30,6 +30,8 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
+#include <string_view>
 #include <tuple>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/shape/shape.hpp>
@@ -39,8 +41,15 @@
 
 namespace SushiAI
 {
+    namespace Config
+    {
+        class Value;
+    } // namespace Config
+
     namespace NN
     {
+        class Layer;
+
         /** @brief Takes the maximum of every window of an NHWC activation. */
         struct MaxPool2d
         {
@@ -87,5 +96,14 @@ namespace SushiAI
 
         static_assert(Module<MaxPool2d>, "MaxPool2d must satisfy the Module contract");
 
+        /**
+         * @brief Builds a @c MaxPool2d from "kernel", with optional "stride" and "padding", or
+         *        "trailing_padding", or the pair "leading_padding" and "end_padding".
+         * @param input The predecessor's per-sample shape; must be rank 3, [H, W, C].
+         * @param attributes "stride" defaults to "kernel"; each key holds an integer or a
+         *        two-entry [h, w] array.
+         */
+        [[nodiscard]] Result<std::unique_ptr<Layer>> make_maxpool2d(
+            const Shape& input, const Config::Value& attributes, std::string_view context) noexcept;
     } // namespace NN
 } // namespace SushiAI

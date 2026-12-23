@@ -89,6 +89,9 @@ namespace SushiAI
 
             /** @brief How the elements are laid out; Plain for a buffer. */
             StateLayout layout = StateLayout::Plain;
+
+            /** @brief Whether a weight adapter declared the entry. */
+            bool adapter = false;
         };
 
         namespace Detail

@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string_view>
 #include <tuple>
 #include <SushiAI/failure/result.hpp>
@@ -40,8 +41,15 @@
 
 namespace SushiAI
 {
+    namespace Config
+    {
+        class Value;
+    } // namespace Config
+
     namespace NN
     {
+        class Layer;
+
         /**
          * @brief Scales an NHWC image by an integer factor: nearest repeats every pixel over a
          *        scale-by-scale block, bilinear interpolates each output pixel from the four
@@ -103,5 +111,12 @@ namespace SushiAI
 
         static_assert(Module<Upsample2d>, "Upsample2d must satisfy the Module contract");
 
+        /**
+         * @brief Builds an @c Upsample2d from an optional "scale", 2 when absent, and an
+         *        optional "mode", "nearest" when absent, or "bilinear".
+         * @param input The predecessor's per-sample shape; must be rank 3, [H, W, C].
+         */
+        [[nodiscard]] Result<std::unique_ptr<Layer>> make_upsample(
+            const Shape& input, const Config::Value& attributes, std::string_view context) noexcept;
     } // namespace NN
 } // namespace SushiAI

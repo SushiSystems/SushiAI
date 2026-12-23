@@ -250,14 +250,13 @@ namespace
     }
 }
 
-/** @brief Tests that the registry spells its sixteen type strings as model files do, in order. */
+/** @brief Tests that the registry spells its layer type strings as model files do, in order. */
 TEST(Small_LayerRegistry, TheTypeStringsAreTheOnesModelFilesSpell)
 {
     const std::vector<std::string_view> expected = {
-        "linear",     "gelu",      "relu",   "tanh",      "sigmoid",
-        "leaky_relu", "unflatten", "conv2d", "maxpool2d", "avgpool2d",
-        "global_avgpool", "flatten", "upsample", "silu", "mish",
-        "slice_channels",
+        "linear", "cosine_linear", "gelu", "relu", "tanh", "sigmoid", "leaky_relu",
+        "unflatten", "conv2d", "conv_transpose2d", "maxpool2d", "avgpool2d", "global_avgpool",
+        "flatten", "upsample", "silu", "mish", "slice_channels",
     };
 
     const NN::NodeRegistry registry = make_layer_registry();

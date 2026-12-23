@@ -64,7 +64,10 @@ namespace SushiAI
             /** @brief Holds epsilon and momentum. */
             NormOptions options{};
 
-            /** @brief Holds gamma, the [channels] SCALE parameter, which starts at one. */
+            /** @brief The fill of gamma; one unless a block states another. */
+            ParameterInit weight_init = ParameterInit::constant_value(1.0);
+
+            /** @brief Holds gamma, the [channels] SCALE parameter. */
             Parameter weight{};
 
             /** @brief Holds beta, the [channels] shift, which starts at zero. */
@@ -94,7 +97,8 @@ namespace SushiAI
             }
 
             /**
-             * @brief Traces BATCHNORM2D over batch statistics and requests both running updates.
+             * @brief Traces BATCHNORM2D over batch statistics and requests both running updates,
+             *        or the evaluation form for a frozen layer in a trace that keeps statistics.
              * @param trace A Training trace; an Evaluation trace is fatal.
              * @param x An NHWC [N, H, W, channels] value with N * H * W of at least two.
              * @return The normalised value's id, or @p x after trace.fail() when @p x or this

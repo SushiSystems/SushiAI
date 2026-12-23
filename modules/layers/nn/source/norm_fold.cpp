@@ -34,7 +34,6 @@
 #include <vector>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiAI/allocation/host_copy.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/graph/builder.hpp>
 #include <SushiAI/nn/batch_norm2d.hpp>
@@ -107,7 +106,7 @@ namespace SushiAI
                 SA_TRY_ASSIGN(const Graph::ValueID y,
                               convolution.forward_with_offsets(builder, x, shift));
 
-                trace.folds()->add(NormFold{convolution.weight.state(), norm.weight.state(),
+                trace.collection<NormFoldList>()->add(NormFold{convolution.weight.state(), norm.weight.state(),
                                             norm.bias.state(), norm.running_mean.state(),
                                             norm.running_var.state(), norm.options.epsilon});
                 return y;
@@ -132,8 +131,9 @@ namespace SushiAI
 
         bool folds_into(const Conv2d& convolution, const Trace& trace) noexcept
         {
-            return trace.folds() != nullptr && trace.mode() == TraceMode::Evaluation
-                && convolution.groups == 1 && !convolution.use_bias;
+            return trace.collection<NormFoldList>() != nullptr && trace.mode() == TraceMode::Evaluation
+                && convolution.groups == 1 && !convolution.use_bias
+                && !convolution.weight_standardization && !convolution.adapter.attached();
         }
 
         Graph::ValueID trace_folded(Conv2d& convolution, BatchNorm2d& norm, const Trace& trace,
