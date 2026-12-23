@@ -1,6 +1,6 @@
 # SushiAI programme
 
-**Status:** Open — phases 1-11 to be verified
+**Status:** Open — phases 1, 2, 4, 6-11 to be verified
 **About:** What SushiAI is being built towards, in what order, and the owner's rulings that fix the shape of the work.
 **Modules:** none
 
@@ -66,21 +66,39 @@ of phase 8, the datasets and tasks of phase 9 and the language domain of phase 1
 this list waits for a later version; the owner adds to the list, as he did on 2026-10-09 for
 phase 7 and on 2026-10-11 for phases 8 to 10.
 
+### Roadmap
+
+Each topic's phase table says what a phase is and where it stands. This table says in which order
+the remaining phases are taken. Release 0.1.0 is phases 1 to 11 below; the steps after it are
+ordered by what a vision training run gains, and a step's dependencies all sit in it or above it.
+The order is the engineer's proposal and the owner may change it.
+
+| Step | Aim | Phases | Why here |
+| --- | --- | --- | --- |
+| 0 | Release 0.1.0 | PROGRAMME 1 to 11 | The owner's build and test run is what turns `building` into `verified` |
+| 1 | A detector trains as a classifier does | TRAINING_ENGINE 15 to 18, ADAPTATION 1 and 2, DATASETS 16 | Without validation a detection run cannot be judged, so no later quality change could be measured |
+| 2 | Vision recipe quality | DATASETS 9 to 15, ADAPTATION 3, 8 and 9, TRAINING_ENGINE 10 to 12, VISION 7 to 9 | Augmentation, sampling, objectives and optimizers move accuracy on the models that exist |
+| 3 | Memory and speed | GRAPH_CAPABILITIES 4, 6 and 8 to 11, PROFILING 6, BUILD_THROUGHPUT 4 | A larger batch or image on 6 to 12 GB is quality too |
+| 4 | Modern backbones | ADAPTATION 4 and 5, GRAPH_CAPABILITIES 5 and 12, VISION 6 | ViT and ConvNeXt need the shared layers and attention first |
+| 5 | Transfer and deployment | ADAPTATION 6, 7 and 10 to 14, GRAPH_CAPABILITIES 7 and 13, MODEL_IMPORT 10 to 13 | Fine-tune, distil, quantise and export a model worth shipping |
+| 6 | Several machines | LAYERED_EXECUTION 6 to 8, 10 and 11 | Measured before the low-bandwidth phases are started |
+| 7 | Language and the eager front end | LANGUAGE 6 and 8 to 16, EAGER_FRONT_END 2 | The second domain follows vision, as ruled for the decision model |
+
 ## Phases
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | The owner's build. Ends when: The tree builds, the suites pass on a named device, and the "No kernel named" failure in the test logs is explained. Design: `REMAINING_WORK.md`, first section | planned |
-| 2 | SushiBLAS v0.1.0 migration. Ends when: Every call site uses the recorder, the lowering is per-domain tables, `TensorPool` has its own header. Design: sushiblas: `docs/agent/2026_10_07_V010/` | built |
-| 3 | Error contract and naming. Ends when: No exception crosses the public surface; one naming form. Design: `docs/agent/2026_10_07_ERROR_CONTRACT_AND_NAMING/SPEC.md` | building |
-| 4 | Convolutional networks. Ends when: A CNN trains on MNIST from a JSON file; batch normalisation, multi-input layers and a rank-4 input exist. Design: `docs/agent/2026_10_07_CV_CLOSE/SPEC.md`, the model graph spec in the version history | building |
-| 5 | Eager front end. Ends when: A model traced under scopes trains to the same loss as the compiled path, and a changed scope rebuilds only its own regions. Design: `docs/agent/2026_10_07_EAGER_FRONT_END/SPEC.md` | building |
-| 6 | YOLO26. Ends when: Stages a to e of its map: body forward, imported-weight parity, loss parity, overfit, full run. Design: `docs/agent/2026_10_07_YOLO26/SPEC.md` | building |
-| 7 | Darknet-era YOLO. Ends when: YOLOv3-tiny runs its forward pass on imported Darknet weights and equals a reference, then trains; v3, v4-tiny, v4, v7-tiny and v7 follow through the same anchor unit. Design: `docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md` and `PLAN.md` | building |
-| 8 | Model import. Ends when: A Darknet model is imported once and its six parity suites pass from the imported files. Design: [`MODEL_IMPORT.md`](../MODEL_IMPORT/README.md) | building |
-| 9 | Datasets and tasks. Ends when: A YOLOv7-tiny trains from a model file, a `.sushi` file and a folder of images; a binary and a segmentation model each overfit one batch. Design: [`DATASETS.md`](../DATASETS/README.md) | building |
-| 10 | Language. Ends when: A small decoder-only transformer equals its reference on one forward pass and one step, then trains on one machine; the multi-machine run follows [`LAYERED_EXECUTION.md`](../LAYERED_EXECUTION/README.md). Design: [`LANGUAGE.md`](../LANGUAGE/README.md) | building |
-| 11 | Release 0.1.0. Ends when: The readiness list is closed. Design: the release readiness report in the version history | planned |
+| 1 | The owner's build. Done when: The tree builds, the suites pass on a named device, and the "No kernel named" failure in the test logs is explained. Design: `REMAINING_WORK.md`, first section | planned |
+| 2 | SushiBLAS v0.1.0 migration. Done when: Every call site uses the recorder, the lowering is per-domain tables, `TensorPool` has its own header. Design: sushiblas: `docs/agent/2026_10_07_V010/` | built |
+| 3 | Error contract and naming. Done when: No exception crosses the public surface; one naming form. Design: `docs/agent/2026_10_07_ERROR_CONTRACT_AND_NAMING/SPEC.md` | verified |
+| 4 | Convolutional networks. Done when: A CNN trains on MNIST from a JSON file; batch normalisation, multi-input layers and a rank-4 input exist. Design: `docs/agent/2026_10_07_CV_CLOSE/SPEC.md`, the model graph spec in the version history | building |
+| 5 | Eager front end. Done when: A model traced under scopes trains to the same loss as the compiled path, and a changed scope rebuilds only its own regions. Design: `docs/agent/2026_10_07_EAGER_FRONT_END/SPEC.md` | verified |
+| 6 | YOLO26. Done when: Stages a to e of its map: body forward, imported-weight parity, loss parity, overfit, full run. Design: `docs/agent/2026_10_07_YOLO26/SPEC.md` | building |
+| 7 | Darknet-era YOLO. Done when: YOLOv3-tiny runs its forward pass on imported Darknet weights and equals a reference, then trains; v3, v4-tiny, v4, v7-tiny and v7 follow through the same anchor unit. Design: `docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md` and `PLAN.md` | building |
+| 8 | Model import. Done when: A Darknet model is imported once and its six parity suites pass from the imported files. Design: [`MODEL_IMPORT.md`](../MODEL_IMPORT/README.md) | building |
+| 9 | Datasets and tasks. Done when: A YOLOv7-tiny trains from a model file, a `.sushi` file and a folder of images; a binary and a segmentation model each overfit one batch. Design: [`DATASETS.md`](../DATASETS/README.md) | building |
+| 10 | Language. Done when: A small decoder-only transformer equals its reference on one forward pass and one step, then trains on one machine; the multi-machine run follows [`LAYERED_EXECUTION.md`](../LAYERED_EXECUTION/README.md). Design: [`LANGUAGE.md`](../LANGUAGE/README.md) | building |
+| 11 | Release 0.1.0. Done when: The readiness list is closed. Design: the release readiness report in the version history | planned |
 
 ### Work
 

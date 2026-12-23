@@ -1,6 +1,7 @@
 # Layered execution
 
-**Status:** Open — phases 1-14 to be verified
+**Status:** Open — phases 2-11 to be verified
+
 **About:** SushiAI's share of the stack's layered execution: it leaves SushiBLAS's engine graph and trains one model over the owner's five machines.
 **Modules:** modules/core/execution, modules/core/distribution
 
@@ -31,21 +32,16 @@ Made on 2026-10-19.
 | First run | YOLOv3-tiny on the five machines |
 | Order | SushiRuntime's share first, SushiBLAS's second, SushiAI's third |
 
-Added on 2026-12-19: the owner selected inline execution for phases 10 to 12 (DiLoCo local-SGD,
-error-feedback gradient compression, and collective-gated ZeRO-1 sharding) and delegated their
-design to the engineer. See [LOW_BANDWIDTH_SCALING.md](LOW_BANDWIDTH_SCALING.md).
-
-Added on 2026-12-20 by the engineer, on the owner's instruction that each topic be divided by
-subject. This topic owns `modules/core/execution` and `modules/core/distribution`. The programs,
-`sushiai_worker` among them, are `applications/programs`, which
-[TRAINING_ENGINE](../TRAINING_ENGINE/README.md) owns; a change to the cluster section of the
-training program keeps this topic's rules. Phase 11 named six compressors under one criterion and is
-split: the seam with its two dense forms stays phase 11, the low-rank and sparse forms are phase
-13, and the two momentum forms are phase 14.
+The owner selected inline execution for phases 10 and 11 on 2026-12-19 and delegated their design to
+the engineer (see [LOW_BANDWIDTH_SCALING.md](LOW_BANDWIDTH_SCALING.md)). This topic owns
+`modules/core/execution` and `modules/core/distribution`. The programs, `sushiai_worker` among them,
+are `applications/programs`, which [TRAINING_ENGINE](../TRAINING_ENGINE/README.md) owns; a change to
+the cluster section of the training program keeps this topic's rules.
 
 ## Literature review
 
-None.
+Douillard et al. (2023), DiLoCo: local steps between synchronisations; Karimireddy et al. (2019),
+error feedback for compressed gradients.
 
 ## Design
 
@@ -57,7 +53,7 @@ Each repository of the stack holds its own share in a document of this name:
 | --- | --- |
 | SushiRuntime | Placement class and key, scopes, topology, placement rules, the distributed layer's needs (its phases 1 to 14) |
 | SushiBLAS | An engine without its own graph, the per-index seam, two general operations, the cluster module (its phases 1 to 13) |
-| SushiAI | This document (phases 1 to 8) |
+| SushiAI | This document (phases 1 to 11) |
 | SushiEngine | Two lanes behind one contract: SushiRuntime and SushiBLAS, or the engine's native runtime and BLAS; placement scopes; physics islands on several machines in the runtime lane (E1 to E17) |
 
 ### Roles
@@ -244,8 +240,6 @@ sushiai/
             replica_model.hpp               ReplicaModel: the model a step runs, behind an interface
             replica_step.hpp                ReplicaStep
             replica_kernel.hpp              ReplicaKernel
-            gradient_exchange.hpp           GradientExchange
-            parameter_publish.hpp           ParameterPublish
             cluster_section.hpp             ClusterSection
         source/
             one .cpp per header
@@ -313,6 +307,14 @@ weight `ordered_sum()` takes for integers, so their totals are exact; floating o
   6 GB, at a micro-batch of one row is not covered.
 - **A dataset that lives on one machine.** Every machine holds a copy for now.
 
+### Set aside
+
+| Feature | Why it is not planned |
+| --- | --- |
+| Streaming DiLoCo | Spreads the burst of one synchronisation; DiLoCo alone removes most of the traffic |
+| Low-rank, sparse and momentum compression (PowerSGD, top-k, DeMo, Dion) | Reductions beyond 16-bit and 8-bit blocks matter for models far larger than these |
+| ZeRO-1 optimizer sharding | Waits on collectives SushiRuntime has not got, to shrink state that fits one device |
+
 ## Phases
 
 Hierarchy first. Each task has one acceptance criterion and one build; the manual pages a task
@@ -320,7 +322,7 @@ makes false change in its own commit.
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | SushiAI records only on graphs it owns: `run_recorded()` and `discard_recorded()` of `modules/core/execution` replaced, the checkpoint savers and the tests that used the engine's graph moved. Files: `modules/core/execution`, `modules/layers/io`, `tests/`. Waits on: nothing. Done when: No SushiAI file calls `Engine::execute()`, `discard_recorded()` or `Engine::recorder()`, and the suites pass | building |
+| 1 | SushiAI records only on graphs it owns: `run_recorded()` and `discard_recorded()` of `modules/core/execution` replaced, the checkpoint savers and the tests that used the engine's graph moved. Files: `modules/core/execution`, `modules/layers/io`, `tests/`. Waits on: nothing. Done when: No SushiAI file calls `Engine::execute()`, `discard_recorded()` or `Engine::recorder()`, and the suites pass | verified |
 | 2 | `ReplicaPlan` and `ClusterSection`, the spec's cluster section turned into placement rules. Files: `modules/core/distribution/`. Waits on: `sushiruntime` LAYERED_EXECUTION phase 4. Done when: A test turns a five-replica section into rows, micro-batches, weights and rules, and refuses a micro-batch that does not divide its rows | building |
 | 3 | `ReplicaStep` and `ReplicaKernel`. Files: `modules/core/distribution/`. Waits on: phase 2, `sushiblas` LAYERED_EXECUTION phase 12, `sushiruntime` LAYERED_EXECUTION phase 11. Done when: One replica on `InProcessFabric` returns the gradients of a single-machine step over the same rows, bit for bit | building |
 | 4 | `GradientExchange` and `ParameterPublish` in `TrainingStep`'s recorder list. Files: `modules/core/distribution/`, `modules/layers/train/`. Waits on: phase 3, `sushiblas` LAYERED_EXECUTION phase 11, `sushiruntime` LAYERED_EXECUTION phases 10 and 12. Done when: Two replicas on `InProcessFabric` give summed gradients equal to one step over the whole batch within the test's tolerance, two pinned runs equal each other bit for bit, and a pack of every type crosses | building |
@@ -329,13 +331,10 @@ makes false change in its own commit.
 | 7 | Five machines, YOLOv3-tiny. Files: `docs/guides/`, this document. Waits on: phase 6, `sushiruntime` LAYERED_EXECUTION phase 13. Done when: The step time on five machines and on the fastest one alone are measured, with the link's time separated out, and `r_k` set from each machine's rows per second | planned |
 | 8 | Decide on worker-to-worker links. Files: this document. Waits on: phase 7. Done when: The measurements of phase 7 are written here, and the runtime's phase 14 is either opened or withdrawn | planned |
 | 9 | Work sharing through the engine: the work_sharing key of a training file goes to Engine::set_work_sharing, and the row split device_split is withdrawn. Done when: a version 6 file with time sets the engine to Time, and a shared step reaches the unshared loss on two devices. | built |
-| 10 | DiLoCo and Streaming DiLoCo local-SGD inner loop with staggered shard sync, ordered outer pseudo-gradient average, and outer Nesterov momentum over master-star transport. Done when: two replicas on InProcessFabric run H=16 inner steps per sync deterministically with Hx fewer wire bytes | planned |
-| 11 | CompressedGradientExchange behind StepRecorder with error feedback, in its dense forms fp16 and int8_block. Done when: each converges on a parity fixture and its wire bytes are a half and about a quarter of float32's | planned |
-| 12 | ZeRO-1 optimizer state partitioning across replicas and backward-communication overlap once SushiRuntime collectives land. Done when: per-replica optimizer state memory drops by N and two-replica runs match single-machine tolerance | planned |
-| 13 | Low-rank and sparse compression under the seam of phase 11: powersgd at rank r and topk with a local residual. Done when: each converges on the parity fixture and its wire bytes match the ratio its mode states | planned |
-| 14 | Momentum compression under the seam of phase 11: demo_dct and dion. Done when: each converges on the parity fixture and its wire bytes match the ratio its mode states | planned |
+| 10 | DiLoCo: local optimizer steps between synchronisations, the ordered outer pseudo-gradient average and outer Nesterov momentum over the master-star transport. Waits on: 7, when its measurements show the link bounds the step. Done when: two replicas on `InProcessFabric` run 16 inner steps per synchronisation deterministically with 16 times fewer wire bytes | planned |
+| 11 | `CompressedGradientExchange` behind `StepRecorder` with error feedback, in its dense forms `fp16` and `int8_block`. Waits on: 7, as 10 does. Done when: each converges on a parity fixture and its wire bytes are a half and about a quarter of float32's | planned |
 
-Phase 1 has no dependency and can land first; SushiBLAS's phase 5 waits on it. Phases 10 to 12
+Phase 1 has no dependency and can land first; SushiBLAS's phase 5 waits on it. Phases 10 and 11
 are specified in [LOW_BANDWIDTH_SCALING.md](LOW_BANDWIDTH_SCALING.md) (inline execution).
 
 ### Work

@@ -115,6 +115,8 @@
 - 2026-12-22 — io: Added `read_run_progress`, which reads a run checkpoint's position without loading it (`run_checkpoint.hpp`).
 - 2026-12-22 — config: Added `TrainSpec::freeze` and `freeze_batchnorm`, refused in a file older than version 7 (`train_config.hpp`).
 - 2026-12-22 — programs: Added `freeze` and `freeze_batchnorm` to a training file, with gradual unfreezing that rebuilds the step at each thaw (`applications/programs/`).
+- 2026-12-22 — ci: Fixed the Windows job, which failed while building the SushiBLAS package (B-223, `897ef9e862af461caeca2c1808e5d4cb2615d886`).
+- 2026-12-22 — tests: Fixed the medium program tests that failed under ThreadSanitizer in CI (B-224, `897ef9e862af461caeca2c1808e5d4cb2615d886`).
 - 2026-12-20 — programs: Added `sushiai inspect`, which lists a model's state or prepares the run of a training file on the host and prints its fusion and its bytes without running a step (`inspect.cpp`).
 - 2026-12-20 — programs: Added `sushiai lr-find`, which sweeps the learning rate of a training file, prints the loss at each rate and suggests one, and writes no file (`lr_find.cpp`).
 - 2026-12-20 — cli: Added `sa inspect` and `sa lr-find`, which forward their arguments to `sushiai_inspect` and `sushiai_lr_find` (`cli/sushiai/cli.py`).

@@ -1,24 +1,37 @@
-# PEFT adapters, quality objectives, distillation, and quantization
+# Adapters, quality objectives, distillation and quantisation
 
-Detail page for [ADAPTATION](README.md) phases 7 to 17. Covers LoRA/DoRA/QLoRA adapters and weight merging, regularization and noisy-label objectives, contrastive and distillation training, QAT/PTQ, BitNet b1.58, and structured pruning.
+Detail page for [ADAPTATION](README.md) phases 6 to 14. Covers LoRA and DoRA adapters and weight
+merging, the regularisation and noisy-label objectives, contrastive and distillation training,
+quantisation and structured pruning.
 
 ## 1. Parameter-efficient fine-tuning (`modules/layers/nn`, `modules/layers/io`)
 
-### Adapter decorators (`NN::LoRALinear`, `NN::DoRALinear`, `NN::LoRAConv2d`)
+### Adapter decorators
 
-Each adapter wraps an existing frozen `Linear` or `Conv2d` (keeping its exact base parameter names so pretrained `.sushi` weights load without a rename map) and adds low-rank trainable child parameters `lora_a` and `lora_b`:
+`NN::LoraAdapter` and `NN::DoraAdapter` attach to a frozen `Linear` or `Conv2d`, which keeps its
+parameter names, so pretrained `.sushi` weights load without a rename map, and add the trainable
+`lora_a` and `lora_b` beside them:
 
-- **LoRA (Hu et al., 2021):** $y = W_0 x + s \cdot B(A(\mathrm{dropout}(x)))$ where $A \in \mathbb{R}^{r \times d_{\text{in}}}$ initializes from Kaiming uniform, $B \in \mathbb{R}^{d_{\text{out}} \times r}$ initializes to zero (so step 0 equals the pretrained base model bit-for-bit), and scaling $s = \alpha / r$.
-- **PiSSA (`"init": "pissa"`; Meng et al., NeurIPS 2024):** Runs host-side SVD inside `layers/nn` on static $W_0 = U S V^\top$ once at adapter attachment, initializes trainable $A = U_{[:,:r]} S_{[:r,:r]}^{1/2}$ and $B = S_{[:r,:r]}^{1/2} V_{[:,:r]}^\top$ (with scale $s = 1$), and freezes the residual $W_{\text{res}} = W_0 - B A$. Preserves exact step-0 base outputs while converging faster than random-noise LoRA and lowering quantization residual under QLoRA (`QPiSSA`).
-- **LoRA-GA (`"init": "lora_ga"`; Wang et al., 2024/2025):** Orchestrated in `layers/train` (`Train::calibrate_lora_ga()`, keeping `layers/nn` free of any `autograd`/`train` dependency): computes full-parameter gradients $G = \nabla_W \mathcal{L}(W_0)$ over one calibration batch before training and initializes $A, B$ from the top-$r$ singular vectors of $G$ (subtracting $s B A$ from $W_0$ to preserve step-0 outputs), aligning step-0 LoRA updates with full fine-tuning direction.
-- **rsLoRA (`"rank_stabilized": true`; Kalajdzievski, 2023):** Sets $s = \alpha / \sqrt{r}$, preventing gradient vanishing/explosion at ranks $r \ge 32$.
-- **LoRA+ (Hayou et al., 2024):** Assigns `lora_b` parameters to a `ParameterGroup` with `lr_scale = ratio` (default `4.0` to `16.0`) via `Train::ParameterGroupAssigner` ([TRAINING_ENGINE/OPTIMIZERS_AND_SCHEDULES.md](../TRAINING_ENGINE/OPTIMIZERS_AND_SCHEDULES.md)), accelerating adapter convergence with zero extra parameters.
-- **DoRA (`"type": "dora"`; Liu et al., 2024):** Adds a trainable per-output-channel magnitude vector $m \in \mathbb{R}^{d_{\text{out}}}$ initialized to $\|W_0\|_c$ and computes $W' = m \cdot \frac{W_0 + s B A}{\|W_0 + s B A\|_c}$ (implemented cleanly in the graph via existing `K_MATMUL`, `K_ADD`, `K_SQRT`, `K_BROADCAST_DIV`, `K_BROADCAST_MUL`).
-- **QLoRA (`"quantize_base": "nf4"`):** Stores frozen $W_0$ as `Int32`-packed 4-bit NormalFloat (NF4) nibbles (8 weights per `Int32` word, avoiding any new SushiBLAS `DataType` on v0.4.2) plus per-group (size 64 or 128) `Float32` scales. A `core/device_kernels` launcher dequantizes $W_0$ into a temporary scratch matrix before `BLASOps::gemm` while keeping `lora_a`, `lora_b`, and optimizer states in FP32, cutting base-model VRAM by ~4x on 6 to 12 GB GPUs immediately and upgrading to fused packed INT4 GEMM in `GRAPH_CAPABILITIES` phase 15.
+- **LoRA** (Hu et al., 2021): $y = W_0 x + s \cdot B(A(\mathrm{dropout}(x)))$, with
+  $A \in \mathbb{R}^{r \times d_{\text{in}}}$ drawn Kaiming uniform,
+  $B \in \mathbb{R}^{d_{\text{out}} \times r}$ starting at zero so step 0 equals the base model
+  bit for bit, and $s = \alpha / r$.
+- **rsLoRA** (`"rank_stabilized": true`; Kalajdzievski, 2023): $s = \alpha / \sqrt{r}$, which keeps
+  gradients in range at ranks of 32 and above.
+- **LoRA+** (Hayou et al., 2024): `lora_b` joins a `ParameterGroup` with `lr_scale` of the stated
+  ratio (4 to 16) through `Train::ParameterGroupAssigner`
+  ([TRAINING_ENGINE](../TRAINING_ENGINE/OPTIMIZERS_AND_SCHEDULES.md)).
+- **DoRA** (`"type": "dora"`; Liu et al., 2024): $W' = m \cdot (W_0 + s B A) /
+  \|W_0 + s B A\|_c$ with a trainable magnitude $m \in \mathbb{R}^{d_{\text{out}}}$. The
+  parameter is $d$ in $m = \|W_0\|_c + d$, zero at the start: the gradient of $d$ is that of $m$,
+  the first step equals the base model bit for bit, and no step has to read the loaded weights to
+  initialise it. The norm is differentiated exactly; the paper's detached norm, a memory
+  saving, is not used. A row of zero norm is floored at $10^{-6}$. The adapter holds a
+  `LoraAdapter` for the pair.
 
-### Declarative attachment and zero-overhead merging
+### Attachment and merging
 
-`train.json` attaches adapters without editing `model.json`:
+The training file attaches adapters, so the model file does not change:
 
 ```json
 "adapters": {
@@ -33,55 +46,131 @@ Each adapter wraps an existing frozen `Linear` or `Conv2d` (keeping its exact ba
 ```
 Source: not compiled
 
-- **Adapter-only checkpoints:** `IO::save_adapter_checkpoint` writes only trainable adapter tensors (kilobytes to a few megabytes instead of full model weights).
-- **Zero-overhead merge (`sushiai export --merge-adapters`):** `IO::merge_adapters` in `modules/layers/io` folds $W_{\text{merged}} = W_0 + s B A$ (or DoRA's rescaled $W'$) into plain `Linear`/`Conv2d` records and writes a standard `.sushi` checkpoint runnable by `sushiai inference` and `SushiEngine` with zero adapter overhead.
+- **Placement:** the adapter sits in an `NN::AdapterSlot` inside `Linear` and `Conv2d` instead of
+  a wrapper type, so layers inside vision and language blocks take one; a wrapper would have
+  replaced a block's member types. `NN::WeightAdapter` is the interface a new kind implements.
+- **Adapter-only checkpoints:** `IO::save_adapter_checkpoint` writes the trainable adapter tensors
+  alone.
+- **Merge:** `sushiai export --merge-adapters` runs `IO::merge_adapters`, which folds
+  $W_0 + s B A$ (or DoRA's rescaled $W'$) into plain `Linear` and `Conv2d` records, so
+  `sushiai inference` and `SushiEngine` run the result with no adapter cost.
 
-## 2. Quality-improving training objectives (`modules/layers/train`)
+## 2. Quality objectives (`modules/layers/train`)
 
-Every objective below implements `Train::Objective`, registers in `Train::register_objectives()`, composes inside `SumObjective` (and **`ScheduledSumObjective`**, which linearly or cosine-ramps term weights over epochs via `StepScalars` to support multi-stage schedules like YOLO26 `ProgLoss`), honors an optional **`sample_weight` (`[N]` float32)** batch role plus optional **`class_weights` (`[C]` float32)** (matching Keras 3 / PyTorch), and passes `Autograd::gradcheck`:
+Every objective implements `Train::Objective`, registers in `Train::register_objectives()`,
+composes inside `SumObjective` and `ScheduledSumObjective` (which ramps term weights over epochs
+through step scalars, as a two-head detection schedule needs), reads an optional `sample_weight`
+(`[N]` float32) and optional `class_weights` (`[C]` float32), and passes `Autograd::gradcheck`.
 
-| Objective | JSON `type` | Purpose and formulation |
+`class_weights` is a key of the objective section, one value per class, and it multiplies its
+class's term without changing the reduction. A new per-class loss is a `Train::ClassTerms`
+implementation in a `Train::ClassLossObjective`; its targets are a `Train::ClassTargets`. A focal
+objective states `mode` `multiclass` (softmax) or `multilabel` (sigmoid; a binary head is one
+column). `logit_adjusted_ce` reads `class_counts` of the training split, which `sushiai audit`
+prints. Varifocal reads the `quality_targets` role.
+
+`cosine_margin` is a `ClassTerms` over the cosines of an `NN::CosineLinear` head, so the
+prototypes are model weights. `ohem` wraps any `Train::RowLossSource`, a sample or a pixel loss,
+and finds the threshold by bisection in the graph, since the graph has no sort.
+`scheduled_sum` is a `SumObjective` whose `TermWeights` ramp between two epochs through [1]
+leaves; a loop states the epoch with `begin_objective_epoch`.
+
+| Objective | JSON `type` | Formulation and use |
 | --- | --- | --- |
-| **Label Smoothing & Soft-Target CE** | `"cross_entropy"` (extended) | Adds `"label_smoothing": 0.1` ($\tilde{y} = (1-\epsilon) y + \epsilon / C$) and accepts either integer `labels` `[N]` or float `soft_labels` `[N, C]` (from MixUp/CutMix). Improves calibration and top-1 generalization. |
-| **Soft-Target BCE (`timm` / DeiT-III)** | `"soft_bce"` | Applies numerically stable binary cross-entropy independently across all $C$ class logits against soft targets (`[N, C]` from MixUp/CutMix + label smoothing). Outperforms Soft-CE on ImageNet/ViT/ConvNeXt recipes by not penalizing co-occurring blended classes as mutually exclusive. |
-| **Focal Loss** | `"focal"` | $-\alpha_t (1 - p_t)^\gamma \log(p_t)$ over binary, multi-label, or multi-class logits (`alpha`, `gamma`, optional `class_weights`). Focuses capacity on hard, rare examples. |
-| **Varifocal Loss (VFL)** | `"varifocal"` | Asymmetric quality-weighted focal loss (Zhang et al., 2021) reading a generic continuous `quality_targets` float role in `[0, 1]` (zero `vision/detect` dependency in `layers/train`). `vision/training` supplies IoU-derived `quality_targets` for dense object detectors. |
-| **Logit-Adjusted CE** | `"logit_adjusted_ce"` | Adds $\tau \log(\pi_c)$ class-prior offsets to logits before cross-entropy (Menon et al., 2021) using dataset class priors computed once from the split. Principled long-tail accuracy gain without oversampling artifacts. |
-| **R-Drop Consistency** | `"rdrop"` wrapper | Runs two independent stochastic dropout/DropPath forward passes on the same batch and adds $\frac{\alpha}{2} (\mathrm{KL}(p_1 \| p_2) + \mathrm{KL}(p_2 \| p_1))$ via `SumObjective` (Liang et al., 2021), closing the train-eval dropout gap on small and medium datasets. |
-| **Cosine Margin (`ArcFace` / `CosFace`)** | `"cosine_margin"` | L2-normalizes embeddings and class prototypes, applies angular (`ArcFace`, $\cos(\theta + m)$) or additive (`CosFace`, $\cos\theta - m$) margin scaled by $s$ before cross-entropy (Deng et al., 2019) for retrieval and open-set recognition. |
-| **Noise-Tolerant Losses** | `"symmetric_ce"`, `"generalized_ce"` | Symmetric CE ($\alpha \mathrm{CE}(p, q) + \beta \mathrm{CE}(q, p)$ with clamped $\log q$; Wang et al., 2019) and Generalized CE ($(1 - p_y^q)/q$; Zhang & Sabuncu, 2018). Prevents overfitting to mislabeled real-world training rows. |
-| **Online Hard Example Mining (OHEM)** | `"ohem"` wrapper | Wraps any per-sample/per-pixel loss, keeps the top-$k$ fraction of hardest elements via `K_LESS_EQUAL`/`K_SELECT` (thresholded mask, zero gradient through mask) and averages over kept items. |
-| **Contrastive: InfoNCE & SigLIP** | `"infonce"`, `"siglip"` | Normalized embedding similarity matrix $S = \tau \cdot \hat{u} \hat{v}^T$ (`"infonce"` uses symmetric row/column cross-entropy; `"siglip"` uses pairwise sigmoid loss with learnable bias $b$, working cleanly at small batch sizes without cross-device gather). |
-| **Knowledge Distillation (`GKD` / Self-Distillation)** | `"distillation"` | Combines five modes composable in `SumObjective`: (1) **Logit Divergence** supporting Forward KL (`beta = 0`), **Reverse KL** (`beta = 1`, mode-seeking, preventing hallucination spread), and **Generalized JSD($\beta$)** (Agarwal et al., 2024) over a frozen teacher `EvaluationStep`, live teacher logits, or precomputed `teacher_logits` role (enabling **On-Policy Distillation** when fed live student rollouts); (2) **Feature/Hint Distillation** (MSE or cosine distance on named intermediate ports with optional projection head); (3) **EMA-Teacher Self-Distillation** (DINO / Mean Teacher style, feeding weakly augmented views to the `WeightEMA` shadow model and strongly augmented views to the student, with centering/sharpening); (4) **Gram Anchoring (`DINOv3`; Meta AI, 2025)** minimizing $\|\hat{X}_S \hat{X}_S^\top - \hat{X}_G \hat{X}_G^\top\|_F^2$ on L2-normalized patch features against an earlier stable checkpoint snapshot to prevent dense spatial feature degradation during prolonged ViT training; (5) **Latent Predictive SSL (`I-JEPA`)** minimizing smooth-L1 / cosine distance between a lightweight predictor head's output on masked target patch indices and stop-gradient EMA target-encoder latents (no pixel reconstruction waste). |
+| Label smoothing and soft targets | `"cross_entropy"` | `label_smoothing` $\epsilon$ gives $\tilde{y} = (1-\epsilon) y + \epsilon / C$; accepts integer `labels` `[N]` or float `soft_labels` `[N, C]` from MixUp and CutMix |
+| Soft-target binary cross-entropy | `"soft_bce"` | Sigmoid cross-entropy per class against soft targets, so blended classes are not treated as exclusive |
+| Focal loss | `"focal"` | $-\alpha_t (1 - p_t)^\gamma \log p_t$ over binary, multi-label or multi-class logits |
+| Varifocal loss | `"varifocal"` | Quality-weighted focal loss reading a `quality_targets` role in `[0, 1]`; `layers/train` includes no detection unit, and `vision/training` supplies the IoU target |
+| Logit-adjusted cross-entropy | `"logit_adjusted_ce"` | Adds $\tau \log \pi_c$ from class priors computed once over the split, for long-tailed data |
+| Noise-tolerant losses | `"symmetric_ce"`, `"generalized_ce"` | Symmetric cross-entropy with a clamped $\log q$, and $(1 - p_y^q) / q$, for mislabelled rows |
+| Cosine margin | `"cosine_margin"` | Unit-norm embeddings and prototypes with an angular (ArcFace) or additive (CosFace) margin, for retrieval and open-set recognition |
+| Hard example mining | `"ohem"` | Wraps a per-sample or per-pixel loss, keeps the hardest fraction through `K_LESS_EQUAL` and `K_SELECT` with no gradient through the mask |
+| Contrastive | `"infonce"`, `"siglip"` | Normalised similarity matrix; symmetric cross-entropy for InfoNCE, pairwise sigmoid with a learnable bias for SigLIP, which works at small batch sizes |
+| Distillation | `"distillation"` | Logit divergence (forward KL, reverse KL, generalised Jensen-Shannon) over a frozen teacher, a `teacher_logits` role or a live one; feature distillation on named ports with an optional projection; an EMA teacher fed weak views while the student reads strong ones |
 
-The detection and segmentation mechanisms that build on these objectives (`FocalTverskyObjective`, `STAL`, `ProgLoss`, `MAL`, `GO-LSD`) are [VISION](../VISION/BACKBONES_AND_QUALITY.md) phases 7 and 8.
+The temperature and SigLIP's bias are model weights: a `logit_scale` row publishes them as
+columns, as `cosine_margin` reads the prototypes of a head, so they are saved, trained and
+exported with the model. A single tower learns from two views of each sample with
+`"positives": "adjacent"`.
 
-## 3. Quantization-aware training, outlier rotation, PTQ, BitNet b1.58, and pruning
+A teacher is a data decorator: `TeacherDataset` runs it on every batch and adds its outputs as
+roles, so every objective reads a teacher as it reads data and no step knows of a teacher. Feature
+distillation is `mean_squared_error` over such a role, with the projection a `linear` row of the
+student. The EMA teacher is the student's graph run under `WeightEMA`'s averages
+(`with_evaluation_weights`, which nests), and weak and strong views are the `teacher_view` batch
+transform.
 
-### Quantization-aware training (`FakeQuantLinear`, `FakeQuantConv2d`, `ParetoQ`, `CAGE`)
+The detection and segmentation mechanisms built on these (`FocalTverskyObjective`,
+small-target-aware assignment, progressive loss balancing, the matchability-aware loss) are
+[VISION](../VISION/BACKBONES_AND_QUALITY.md) phases 7 and 8.
 
-Built on IR op `K_FAKE_QUANTIZE` ([GRAPH_CAPABILITIES/TRAINING_GRAPH_SCALING.md](../GRAPH_CAPABILITIES/TRAINING_GRAPH_SCALING.md)):
+## 3. Quantisation and pruning
 
-- **Unified 1-to-4-bit QAT (`ParetoQ`; Meta, 2025):** Supports binary (1-bit), ternary (1.58-bit), 2-bit, 3-bit, 4-bit, and 8-bit uniform/symmetric grids ($\hat{x} = s \cdot (\mathrm{clamp}(\mathrm{round}(x / s) + z, q_{\min}, q_{\max}) - z)$) per tensor, per output channel, or per group (size 64 or 128) behind one `FakeQuantOptions` surface.
-- **LSQ (`"learn_scale": true`; Esser et al., 2020):** Scale $s$ is a trainable `NN::Parameter` with analytical LSQ gradient normalized by $1 / \sqrt{N_q q_{\max}}$.
-- **Curvature-Aware Gradient Estimation (`"cage": true`; Tabesh et al., MLSys 2026):** Keeps `K_FAKE_QUANTIZE` backward in `core/autograd` as pure STE (zero `core/optim` dependency) and applies the curvature-aware correction term inside `core/optim` / `layers/train`, where both the parameter gradient, quantization residual $Q(x) - x$, and Adam's diagonal second-moment statistics ($H \approx \mathrm{diag}(\sqrt{v_t})$) already live, suppressing W4A4 and W3A3 QAT loss spikes without extra Hessian passes.
+### Quantisation-aware training
 
-### Outlier-free rotation and post-training calibration (`Train::QuantizationCalibrator`)
+Built on `K_FAKE_QUANTIZE`
+([GRAPH_CAPABILITIES](../GRAPH_CAPABILITIES/TRAINING_GRAPH_SCALING.md)):
 
-Runs a compiled `EvaluationStep` over a small unlabeled calibration dataset (128 to 1024 samples) and records activation statistics per quantized hook:
+- A `quantization` block of a training file attaches an `NN::FakeQuantAdapter` to the `Linear`
+  and `Conv2d` layers its `targets` name, in the `NN::AdapterSlot` a LoRA pair would use, so a
+  layer holds one of the two, and layers inside blocks take it like any adapter. The adapter's
+  result replaces the layer's own, so the float product is not computed.
+- Weights and inputs sit on uniform grids of 2 to 8 bits,
+  $\hat{v} = s \cdot (\mathrm{clamp}(\mathrm{round}(v / s) + z, q_{\min}, q_{\max}) - z)$,
+  per tensor or per output channel, behind one `FakeQuantOptions`. `activation_bits` 0 leaves
+  inputs as floats. An asymmetric input grid is unsigned and moves its offset
+  $s \cdot \mathrm{round}(\mathrm{lo} / s)$, kept as state, out before rounding and back after.
+- `weight_scale`, `activation_scale` and `activation_offset` are entries of the layer's state, so
+  they are saved with the weights. They are constant unless `"learn_scale": true`, which trains
+  them with the gradient of Esser et al. (2020), scaled by $1 / \sqrt{n q_{\max}}$.
+- A finite difference of a rounding is zero almost everywhere, so the gradient check compares
+  against the float layer's gradient at the rounded values, which the straight-through estimate
+  equals where nothing clamps.
 
-- **MinMax / Percentile (99.99%):** Fast symmetric/asymmetric scale fitting for INT8 vision CNNs.
-- **SmoothQuant (Xiao et al., 2023):** Migrates activation outlier magnitude into weights via per-channel smoothing factor $s_j = \max(|X_j|)^\alpha / \max(|W_j|)^{1-\alpha}$ before INT8 folding.
-- **AWQ (Lin et al., 2024):** Searches per-channel salient-weight scales minimizing output reconstruction error $\|W X - Q(W \cdot \mathrm{diag}(s)) \cdot (\mathrm{diag}(s)^{-1} X)\|_2^2$ for 4-bit weight-only deployment.
-- **Incoherence Rotation (`QuaRot` and `SpinQuant`; Ashkboos et al., 2024; Liu et al., ICLR 2025):** Applies fixed Fast Walsh-Hadamard transforms ($H$, backed by `K_HADAMARD` in `GRAPH_CAPABILITIES` phase 9) or calibration-learned orthogonal rotations $R$ optimized on the Stiefel manifold via Cayley updates ($R^{(t+1)} = (I + \frac{\alpha}{2} A)^{-1}(I - \frac{\alpha}{2} A) R^{(t)}$ with skew-symmetric $A = D R^\top - R D^\top$). Residual-stream rotations fold offline into adjacent `Linear` weights (`layers/io`), flattening activation and KV-cache outliers for high-accuracy W4A4 quantization.
+```json
+"quantization": {
+  "weight_bits": 8,
+  "activation_bits": 8,
+  "per_channel": true,
+  "symmetric_activations": true,
+  "learn_scale": false,
+  "targets": ["*"],
+  "calibration": {"method": "percentile", "percentile": 99.99, "batches": 8}
+}
+```
+Source: not compiled
 
-### BitNet b1.58 (`NN::TernaryLinear`)
+### Calibration (`Train::QuantizationCalibrator`)
 
-Implements Ma et al. (2024) over FP32 master weights:
+A run whose scales are all zero fits them before its first step, on any run that states a
+`quantization` block. The calibrator compiles an evaluation graph that publishes the input of
+each quantised layer, counts `calibration.batches` batches of the training data into one
+`Train::ValueHistogram` per port and writes the scales from the largest magnitude (`minmax`) or
+the stated percentile. A weight scale covers the largest weight of its output channel. A
+checkpoint that holds scales is not fitted again.
 
-- Quantizes weights to $\{-1, 0, +1\}$ via $\tilde{W} = \gamma \cdot \mathrm{clamp}(\mathrm{round}(W / (\gamma + \epsilon)), -1, 1)$ where $\gamma = \mathrm{mean}(|W|)$, using STE in backward and per-token absmax INT8 activation fake-quantization.
-- Trains directly on SushiBLAS v0.4.2 today and exports 2-bit packed ternary weights + FP32 per-matrix $\gamma$ scales into `.sushi` for mobile and `SushiEngine` runtimes.
+### Post-training quantisation (`sushiai quantize`)
 
-### Structured pruning with distillation recovery (`Train::StructuredPruner`)
+The same calibrator runs on trained float weights, with no optimizer, objective or training graph:
+the program builds the model, the data and the adapters of the `quantization` block, always fits
+every scale and writes weights and scales to one checkpoint. `sushiai inference --training` attaches
+the adapters before the model is traced and refuses a zero scale
+(`Train::check_quantization_fitted`), so a forgotten calibration cannot run as a rounding by zero.
 
-- Scores channels/heads by Taylor importance ($|w \cdot \nabla w|$) or L2 weight magnitude over a calibration pass, prunes a target sparsity ratio in one-shot or iterative cubic schedule (Zhu & Gupta, 2018), rebuilds a smaller `ModelSpec` with pruned widths, and runs fine-tuning recovery under `DistillationObjective` from the unpruned teacher.
+### Export
+
+`sushiai export --merge-adapters` writes each quantised weight rounded onto its grid into plain
+records. The activation scales stay in the checkpoint that holds them: `sushiai inference` runs the
+exported weights with float activations, and `--training` over the checkpoint rounds them too.
+
+### Structured pruning (`sushiai prune`)
+
+Drops whole output channels of `linear` and ungrouped `conv2d` rows whose readers form a chain of
+channel keeping rows ending in one `linear` or `conv2d` row (`find_channel_groups`). Channels rank
+by weight norm, or by Taylor importance ($|\sum w \cdot \nabla w|$) over batches of a training
+file fed through `feed_batch`, the path a training step feeds. A stated sparsity is dropped in one
+run or in stages of the cubic schedule of Zhu and Gupta (2018); the program writes a model file
+with the narrower widths and the kept slices, and the model recovers its accuracy under
+`DistillationObjective` with the unpruned model as teacher. A row two rows read, a published row
+and a row read through a channel mixing row keep their width. Attention heads are not pruned: the
+attention rows state the head width as `dim / heads`, so dropping a head would change `dim`.

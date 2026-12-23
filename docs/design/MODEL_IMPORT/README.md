@@ -1,6 +1,6 @@
 # Model import
 
-**Status:** Open — phases 1-13 to be verified
+**Status:** Open — phases 1-9 to be verified
 **About:** How a model of another framework enters SushiAI once, through one door, and is trained and run afterwards from SushiAI's own files; and how a SushiAI model leaves as another framework's files.
 **Modules:** modules/layers/io, modules/layers/interchange, modules/core/config, modules/vision/importers, modules/vision/exporters
 
@@ -107,7 +107,7 @@ Decided, written and not yet built:
 - **Every objective factory takes an `ObjectiveContext`**: the batch, the class count, the
   input shape, the model's task section and the published output shapes. The objective table
   is a registry a domain adds rows to; `vision/registration` adds `anchor`.
-- **Detection has its own loop**, `run_anchor_training`. `Trainer`'s step is classification
+- **Detection drives its own step** under `run_detection`. `Trainer`'s step is classification
   down to its feed, and an anchor update runs two passes.
 
 Since built: `sushiai train` chooses its run from a table by objective type (`cross_entropy`,
@@ -248,19 +248,19 @@ a parity suite compares them, as the Darknet suites do. No YOLOX source enters t
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | `ModelSpec` to JSON, and the round trip `parse(write(spec)) == spec`. Needs a build: To run its tests | built |
-| 2 | The task section: its reader and writer in `vision/detect`'s terms, the registry row, and `inference` decoding a model from it. Needs a build: To run its tests | built |
-| 3 | The `anchor` objective and the step schedule in the training file; `train` building `AnchorTrainingStep` from the files. Needs a build: To run its tests | built |
-| 4 | `sushiai import darknet`, and the six parity suites reading the imported files instead of the `.cfg`. Needs a build: Yes | building |
-| 5 | `ZipArchive`, `PickleReader`, `SafetensorsReader`, the name map, `sushiai import weights`. Proven by: A `.pth` and a `.safetensors` fixture of a small model give the `.sushi` file `train` wrote for it | built |
-| 6 | YOLOX-X: the focus row, the decoupled head, the task type, the model file and its map. Proven by: The three head outputs against the dumped ones; detections on a MOT17 frame | built |
-| 7 | `ProtobufWire`, axis translation, constant folding, the ONNX importer. Proven by: The ONNX export of YOLOX-X imports to the outputs of phase 6 | built |
-| 8 | `ProtobufText`, the Caffe importer. Proven by: A Caffe model's outputs against a dump of a Caffe run | built |
-| 9 | `NpyReader` and `.npz`; Ultralytics `.pt`, which pickles module objects and widens the accepted names. Proven by: The YOLO26 fixture read from its `.pt` | built |
-| 10 | The export door and the weight writers: sushiai export weights to safetensors and PyTorch | building |
-| 11 | The ONNX exporter | building |
-| 12 | The Caffe exporter | building |
-| 13 | The Darknet exporter | building |
+| 1 | `ModelSpec` to JSON. Done when: `parse(write(spec)) == spec` over the model files of the tree | built |
+| 2 | The task section: its reader and writer in `vision/detect`'s terms, the registry row and `inference` decoding a model from it. Done when: a model file with a task prints decoded detections | built |
+| 3 | The `anchor` objective and the step schedule in the training file, with `train` building `AnchorTrainingStep` from the files. Done when: an anchor detector trains from its model, weight and training files | built |
+| 4 | `sushiai import darknet`, with the six parity suites reading the imported files instead of the `.cfg`. Done when: the six suites pass from the imported files (B-58) | building |
+| 5 | `ZipArchive`, `PickleReader`, `SafetensorsReader`, the name map and `sushiai import weights`. Done when: a `.pth` and a `.safetensors` fixture of a small model give the `.sushi` file `train` wrote for it | built |
+| 6 | YOLOX-X: the focus row, the decoupled head, the task type, the model file and its map. Done when: the three head outputs match the dumped ones and detections on a MOT17 frame match | built |
+| 7 | `ProtobufWire`, axis translation, constant folding and the ONNX importer. Done when: the ONNX export of YOLOX-X imports to the outputs of phase 6 | built |
+| 8 | `ProtobufText` and the Caffe importer. Done when: a Caffe model's outputs match a dump of a Caffe run | built |
+| 9 | `NpyReader` and `.npz`, and Ultralytics `.pt`, which pickles module objects and widens the accepted names. Done when: the YOLO26 fixture reads from its `.pt` | built |
+| 10 | The export door and the weight writers, `sushiai export weights` to safetensors and PyTorch. Done when: each written file imports back to the same records | verified |
+| 11 | The ONNX exporter. Done when: every exported model imports back to the same outputs | verified |
+| 12 | The Caffe exporter. Done when: every exported model imports back to the same outputs | verified |
+| 13 | The Darknet exporter. Done when: every exported model imports back to the same outputs | verified |
 
 [ULTRALYTICS.md](ULTRALYTICS.md) holds the design of the `.pt` part of phase 9 and the readers of
 phase 5 it pulled forward. [EXPORT.md](EXPORT.md) holds the export design of phases 10 to 13.

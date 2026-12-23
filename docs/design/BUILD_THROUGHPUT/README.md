@@ -119,10 +119,10 @@ the launchers and leaves every host type out of it.
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | Adopt include(SushiBuild) on CMake 3.29, unify the workspace sushicore launcher and consume private-link SushiBLAS | built |
-| 2 | Move the eight library SYCL device units into a shared library so device linking runs once instead of per executable | built |
-| 3 | Replace per-executable vcpkg z-applocal post-build hooks with single-pass SushiVcpkgRuntime staging | built |
-| 4 | Enable reused precompiled headers and unity batching across host library and test targets | building |
+| 1 | Adopt `include(SushiBuild)` on CMake 3.29, unify the workspace `sushicore` launcher and consume private-link SushiBLAS. Done when: the tree configures with no local copy of the toolchain and ABI policy | built |
+| 2 | Move the library's SYCL device units into a shared library. Done when: one build runs one library device link, whatever the number of executables | built |
+| 3 | Single-pass `SushiVcpkgRuntime` staging in place of per-executable `z-applocal` hooks. Done when: each output directory receives the runtime libraries once | built |
+| 4 | Reused precompiled headers and unity batching across host library and test targets. Done when: `sa build --report` shows both and their before and after build times | building |
 
 ## Open questions
 

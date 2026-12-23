@@ -15,7 +15,12 @@ the manual.
 | [CLI guide](guides/CLI_GUIDE.md) | The `sa` commands that build, test, run and diagnose |
 | [Running models](guides/RUNNING_MODELS.md) | `sushiai train`, `inference`, `import`, `export` and `tokenize` |
 | [Finding a learning rate](guides/FINDING_A_LEARNING_RATE.md) | `sushiai lr-find`: the sweep, what it prints and what it leaves out |
+| [Fine-tuning with adapters](guides/FINE_TUNING_WITH_ADAPTERS.md) | The `adapters` block of a training file and `sushiai export --merge-adapters` |
+| [Distilling a model](guides/DISTILLING_A_MODEL.md) | The `teacher` block, the `distillation` objective and weak and strong views |
+| [Pruning a model](guides/PRUNING_A_MODEL.md) | `sushiai prune`, which channels can go, how they rank and how distillation recovers accuracy |
+| [Quantising a model](guides/QUANTIZING_A_MODEL.md) | The `quantization` block, `sushiai quantize`, calibration, learned scales and the export of rounded weights |
 | [Inspecting a model and a run](guides/INSPECTING_A_RUN.md) | `sushiai inspect`: a model's state, and the graph and the bytes of a run before it starts |
+| [Auditing a dataset](guides/AUDITING_A_DATASET.md) | `sushiai audit`: the faults and statistics of a training file's data |
 | [Profiling a run](guides/PROFILING.md) | `--profile` on `train` and `inference`, what a record holds and `sa profile` |
 | [Demo](guides/DEMO.md) | What `sa demo mlp` prints and what each number means |
 | [Integration guide](guides/INTEGRATION.md) | Consuming SushiAI from another CMake project |

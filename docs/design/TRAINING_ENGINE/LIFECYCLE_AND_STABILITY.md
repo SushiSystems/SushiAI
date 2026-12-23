@@ -1,6 +1,6 @@
 # Training lifecycle, accumulation, stability, and inspection
 
-Detail page for [TRAINING_ENGINE](README.md) phases 1, 3, 4, 6, 13 and 14. Covers whole-step overflow gating, single-machine gradient accumulation, weight EMA and SWA, `train.json` version 7, stability guards, lifecycle observers, validation, atomic checkpointing, and `sa inspect`.
+Detail page for [TRAINING_ENGINE](README.md) phases 1, 3, 4, 6 and 13 to 17. Covers whole-step overflow gating, single-machine gradient accumulation, weight EMA and SWA, `train.json` version 7, stability guards, lifecycle observers, validation, atomic checkpointing, and `sa inspect`.
 
 ## 1. Whole-step overflow gate (closes B-108)
 
@@ -93,7 +93,7 @@ Decisions made while building phase 4:
 | A file with and without `ema` | A checkpoint written with the average is refused by a run without it, and the reverse | The run-state section is read strictly both ways; `weights` starts a run from such a file |
 | Where the shadows start | `make()` copies the tensors, and `restart()` copies them again; `prepare_run` calls it for a run that does not resume | The average must be a keeper before a resume loads the state, which is before a fresh run has initialised its weights |
 | Using the average | `Optim::EvaluationWeights`: `enter_evaluation()` and `leave_evaluation()`, and `with_evaluation_weights` around a piece of work, in place of a shadow `ModelState` | A model state owns its tensors; an exchange needs no third copy of the model. The two calls cannot be confused the way two calls of one toggle can, and the validation runner takes the interface without naming the average |
-| `averaged_weights` | A top-level key of the training file: the file of the averaged weights, refused without `ema` | Without it the average could be read from the run state alone, which `sushiai inference` does not read. `core/config` resolves every path of the file, so the key sits beside `checkpoint` and `core/optim` reads no path |
+| `averaged_weights` | A top-level key of the training file: the file of the averaged weights, refused by the run without `ema` or a schedule-free optimizer | Without it the average could be read from the run state alone, which `sushiai inference` does not read. `core/config` resolves every path of the file, so the key sits beside `checkpoint` and `core/optim` reads no path |
 | `eval_with_ema` | Not read; the key is refused as unknown | `ValidationRunner` of phase 6 is its only reader |
 | Runs | The trainer, `anchor` and anchor-free runs record the average; a file with `ema` and a `cluster` section is refused (backlog B-229) | The cluster step's `after_update` is the parameter publish, and its checkpoint is written by the master |
 | Model Soup | `IO::average_checkpoints` and the program `sushiai average`: a host-side uniform mean over the records of `.sushi` files, with no model and no engine | A soup is taken over files a run already wrote, so it needs only the record reader and writer. Float records are summed in float64; an integer record is taken from the first file, since a mean of counts is no count; half is refused until a checkpoint writes it |
@@ -107,12 +107,12 @@ To keep `core/config` free of upward dependencies, `TrainSpec` holds an opaque `
 
 | Version-7 key | Type | Parsed by | Meaning |
 | --- | --- | --- | --- |
-| `precision` | string or object | `core/graph` (`read_precision_section`) | `"fp32"` (default) and `"fp16"`, plus optional `loss_scaling` options; `"bf16"` joins them with [GRAPH_CAPABILITIES](../GRAPH_CAPABILITIES/README.md) phase 7 |
+| `precision` | string or object | `core/graph` (`read_precision_section`) | `"fp32"` (default) and `"fp16"`, plus optional `loss_scaling` options; `"bf16"` joins them with [GRAPH_CAPABILITIES](../GRAPH_CAPABILITIES/README.md) phase 6 |
 | `fusion` | bool or object | `core/graph` (`read_fusion_section`) | `true` (default), `false`, or `{ "enabled": true, "disabled": ["gemm+bias+gelu"] }` |
 | `rematerialise` | string | `core/graph` | `"im2col"` (default), `"off"`, or `"checkpoint"` (segment checkpointing) |
 | `grad_accum_steps` | int >= 1 | `core/config` (`TrainSpec::grad_accum_steps`) | The batches one update reads; default 1. `Train::TrainerOptions::accumulation_steps` takes it |
 | `ema` | object | `core/optim` (`read_ema_section`) | `decay`, `warmup_tau`, `update_every`, `swa_mode`, `swa_start_step` |
-| `averaged_weights` | path | `core/config` (`TrainSpec::averaged_weights`) | The file the averaged weights are written to; refused without `ema` |
+| `averaged_weights` | path | `core/config` (`TrainSpec::averaged_weights`) | The file the averaged weights are written to; the run refuses it without `ema` or a schedule-free optimizer |
 | `parameter_groups` | array / object | `layers/train` (`read_parameter_groups`) | An array of pattern rules, or an object of the type `role`, `llrd` or `mup`; absent sorts by role |
 | `freeze` | array of strings or `{match, until_epoch, unfreeze_warmup_steps}` objects | `layers/nn` + `layers/train` | Permanent freeze rules or gradual unfreezing schedule |
 | `adapters` | object | `layers/nn` | Declarative PEFT (`lora`, `dora`, `qlora`); see [ADAPTATION](../ADAPTATION/PEFT_DISTILLATION_AND_QAT.md) |
@@ -128,7 +128,7 @@ Decisions made while building phase 1, which reads the first three rows:
 | Subject | Decision | Reason |
 | --- | --- | --- |
 | Version gate | `K_TRAIN_GRAPH_KEYS_VERSION`, 7, admits `precision`, `fusion` and `rematerialise`. Every other row of the table stays an unknown key until the phase that reads it | A file must not state a key no code reads |
-| Names of later phases | `"bf16"`, `"fp8"`, `stochastic_rounding` and `"checkpoint"` are refused as names this build does not know | [GRAPH_CAPABILITIES](../GRAPH_CAPABILITIES/TRAINING_GRAPH_SCALING.md) adds each with the pass that gives it a meaning |
+| Refused names | `"bf16"`, `"fp8"`, `stochastic_rounding` and `"checkpoint"` are refused as names this build does not know | [GRAPH_CAPABILITIES](../GRAPH_CAPABILITIES/README.md) phase 6 adds `bf16`; the other names have no phase |
 | Reader of `loss_scaling` | `Graph::PrecisionSection::loss_scaling` carries the member as stated and `Optim::read_loss_scaling` reads it | `LossScaleOptions` belongs to `core/optim`, which `core/graph` does not depend on |
 | Default of `loss_scaling` | On with the default options for a run that narrows, off for one that does not; `true`, `false` or an object of options overrides it | Half underflows a small gradient without a scale; fp32 has no such floor to guard |
 | Cluster | A file that scales its loss and has a `cluster` section is `Unsupported` | The replicas hold no scaler; [LAYERED_EXECUTION](../LAYERED_EXECUTION/README.md) owns that path |
@@ -170,7 +170,7 @@ The units live in `modules/layers/train` and touch neither a file nor an engine 
 | `every_steps`, `async_save`, `tta` | Not built | A step interval needs the validation inside an epoch, which no run asked for; a background writer waits on a measured write time (README, rulings of 2026-12-20); test-time augmentation belongs to the task's report |
 | Console and profiler sinks | Not built as sinks | The run already prints its epoch line and its validation line, and a profiling record already times `train.validation` |
 | Metric files of a resumed run | Appended to when they hold records, truncated otherwise | `epoch` and `updates` count over the whole training, so the lines of both runs form one series |
-| Scope | The trainer run. The `anchor` run, the anchor-free run and a cluster run refuse the five keys as `Unsupported` | Each drives its own epochs through `Vision::Training` or the replica exchange; wiring them is on the backlog |
+| Scope | Every run on one machine; the detection rows since phase 15. A cluster run refuses the five keys as `Unsupported` | The replica exchange drives its own epochs; wiring it is on the backlog |
 | Atomic writes | `IO::save_run_checkpoint` writes through `modules/layers/io/source/committed_file.cpp` (a temporary name, a flush, a rename) | A crash never leaves a torn checkpoint |
 
 ### The interrupt-time save (phase 14)
@@ -185,7 +185,7 @@ The units live in `modules/layers/train` and touch neither a file nor an engine 
 | The seam | `StopRequest::is_requested()`; `SignalStopRequest` answers it from a lock-free flag its handler sets | The loop and its tests need no signal, and a handler may write nothing but such a flag |
 | A second signal | Ends the process: the handler gives the signal its default action back | A run stuck in a long step can still be killed |
 | Exit code | 130 from `sushiai train`, with the line `interrupted: a resumed run goes on at batch B of epoch E` | A script must see that the training did not finish |
-| Scope | The trainer run. The `anchor` and anchor-free runs loop inside `Vision::Training` and a cluster run writes its checkpoint at the end only; each refuses the key as `Unsupported` | Their loops ask no request; on the backlog |
+| Scope | Every run on one machine; the detection rows since phase 15. A cluster run writes its checkpoint at the end only and refuses the key as `Unsupported` | Its loop asks no request; on the backlog |
 
 ## 7. Host-side dry-run inspector (`sushiai inspect`) and LR range test (`sushiai lr-find`), phase 13
 
@@ -195,9 +195,9 @@ The units live in `modules/layers/train` and touch neither a file nor an engine 
 | --- | --- | --- |
 | Command line | Two verbs, `model` and `training` | A training file names its model, so `<model.json> [train.json]` would state the model twice and need a refusal for a mismatch |
 | How the graph and the plan are obtained | `prepare_run` on the host backend, read back through `RunBuild` | The report is the build `sushiai train` makes, with no second copy of the trace or of the planning; the price is that the dry run allocates on the host what the run allocates on its device (backlog B-241) |
-| Trainable and frozen counts | Parameters and buffers | No parameter of a run is frozen today; ADAPTATION adds freezing and the counts with it |
+| Trainable and frozen counts | Parameters and buffers | The counts follow the freeze rules of the file when the report reads them (ADAPTATION phase 1) |
 | MACs and FLOPs | Not reported | The graph holds no cost of an operation; an estimate needs one cost function an operation (backlog B-240) |
-| `--audit-data` | Not built | It waits on `DatasetAudit` of [DATASETS/AUGMENTATION.md](../DATASETS/AUGMENTATION.md) |
+| `--audit-data` | Not a flag of the inspector | `sushiai audit` reads the data as its own program ([DATASETS/AUGMENTATION.md](../DATASETS/AUGMENTATION.md), phase 16), so a dry run stays a measure of the model, the graph and the bytes |
 | What the total leaves out | The dataset's tensors, the inputs of a batch, and the loss and outputs a step keeps outside its arenas | The planner packs only what one step owns, and a dataset reports no bytes |
 
 **LR range test (`Train::LRFinder`, `sushiai lr-find`).** The rate climbs geometrically from `min_rate` (`1e-7`) to `max_rate` (10) over `steps` (100) updates. Each update's loss enters an exponential average (0.98) that is divided by `1 - 0.98^k`, and the sweep ends early at a loss that is not finite or once the smoothed loss passes `stop_factor` (4) times its lowest value. The suggestion is the rate at which the smoothed loss fell fastest per unit of `ln rate`, or a tenth of the rate of the lowest loss when that is smaller.
@@ -211,3 +211,62 @@ The units live in `modules/layers/train` and touch neither a file nor an engine 
 | What `lr-find` builds | The file through `prepare_run`, without `ema`, `validation`, the watchers, the sinks and the checkpoints; a `resume` becomes the `weights` with a fresh optimizer | Building a lifecycle opens the sink files of the run, and a run checkpoint is restored only when every record has its keeper |
 | The run count of the step | Not restored | `Graph::CompiledStep` restores a count only before its first run; `lr-find` ends behind its sweep, and the header of `LRFinder` states the limit |
 | Files refused | A `cluster` section, and an objective that trains through a run row of its own | A sweep runs on one machine, and the detection rows drive steps that are no `Trainer` (backlog B-239) |
+
+## 8. One loop for every run (phases 15 to 17)
+
+### Why one loop
+
+`run_epoch_loop` in `applications/programs` owns the epochs, the update cycle, the stop request
+and the calls at the end of an epoch. Detection training had two loops of its own inside
+`vision/training`, which knew an update callback and nothing else, so every feature of the
+lifecycle would have been written three times.
+
+### The design
+
+A detection head family is a `DetectionFamily`, and `run_detection` fills `EpochSteps` from it,
+so `run_epochs` is the only loop of the programs.
+
+| `EpochSteps` hook | Anchor run | Anchor-free run |
+| --- | --- | --- |
+| `enter_epoch` | `Data::begin_epoch` | `Data::begin_epoch`, then the one-to-many weight of the epoch over the whole run's horizon |
+| `set_rate` | the schedule, supplied by `run_epochs` | the same |
+| `run_step` | read the batch, `truth_from_roles`, the family's `run_batch`, feed the spike guard | the same |
+| `apply_update` | the family's, set when `grad_accum_steps` is above 1 | the same |
+| `report`, `after_update`, `after_epoch` | the progress line, the checkpoint policy, the lifecycle | the same |
+
+The checks of a dataset against the model run before the first batch. A thaw and a resume come
+with the loop, since `from_epoch`, `to_epoch` and `first_batch` are its own. The horizon of the
+branch weights is read from the run's epoch count, never from the phase being run. The range test
+(backlog B-239) can later drive the same detection step through `SweepStep`.
+
+### Accumulation (phase 17)
+
+Both detection steps build their training step through `Train::make_batch_step`, which returns a
+`TrainingStep` for one batch per update and a `MicroBatchStep`, which already carried a host
+stage between forward and backward, for more. A loss that is a mean over its batch releases the
+mean of the gradients and a loss that is a sum releases their sum: a `HeadDeltaRule` states its
+`GradientReduction`, best shape a mean and shape ratio a sum, and the anchor-free loss a sum. The
+cluster run still updates in every batch (backlog B-227).
+
+### Detection validation (phase 16)
+
+A run row states a `ValidationForm`: the names it measures and the pass it builds.
+`ValidationPass` is abstract over one question, what `measure()` returns, and keeps `is_due` and
+the evaluation weights:
+
+- the objective form, the fallback run's, evaluates the objective and reports its metrics;
+- the detection forms trace the model alone, decode every box above the validation confidence
+  with the decoder of `vision/inference` of the family and feed `Vision::Detect::AveragePrecision`,
+  whose thresholds span 0.5 to 0.95. They report `map50` and `map50_95`, the names early stopping
+  and the checkpoint policy watch in the validation split.
+
+The detection forms are linked with the vision domain, so a build without vision compiles without
+them, as every other vision row does.
+
+### Alternatives set aside
+
+- **Teaching the two vision loops the lifecycle.** It copies `run_epoch_loop` twice and every
+  later feature three times.
+- **Moving `run_epoch_loop` into `layers/train`.** `vision/training` would then call it, but the
+  lifecycle files and the signal handler are the program's, so the loop would take them as
+  callbacks it has no use for.

@@ -1,6 +1,7 @@
 # Datasets
 
-**Status:** Open — phases 1-17 to be verified
+**Status:** Open — phases 4 to be verified
+
 **About:** How SushiAI reads training data for more than one kind of task, from the layouts data is commonly kept in, without a class per named dataset.
 **Modules:** modules/core/data, modules/vision/datasets, modules/vision/codecs, modules/vision/imaging
 
@@ -29,22 +30,20 @@ Decided by the engineer, open to the owner's objection:
 | Instance segmentation | Outside 0.1.0. The polygon labels are already read and kept, so it adds a task and a head later, not a reader |
 | Where decoding runs | Once, into the raw cache of `vision/imaging`, as ruled for YOLO26. A training epoch reads raw pixels, never a JPEG |
 
-Added on 2026-12-19: the owner selected inline execution for phases 9 to 13 and delegated the
-composable augmentation interfaces, registry schema, sampling policies, and dataset audit design to
-the engineer. See [AUGMENTATION.md](AUGMENTATION.md).
-
-Added on 2026-12-20 by the engineer, on the owner's instruction that each topic own the modules its
-subject lives in and that obsolete phases be revised. This topic owns `modules/core/data`,
-`modules/vision/datasets`, `modules/vision/codecs` and `modules/vision/imaging`. Phases 12 and 13
-each named several unrelated units under one criterion: the policies of phase 12 are phase 14, and
-of phase 13 the samplers stay, the `sample_weight` role with the online batch selector is phase 15,
-tabular augmentation is phase 16 and the dataset audit is phase 17. `Data::LoaderCursor` is
-withdrawn: a run checkpoint already records the epoch and the batch, and an epoch's order is a
-function of the seed and the epoch, so a resumed run restarts at that batch without a cursor.
+The owner selected inline execution for phases 9 to 13 on 2026-12-19 and delegated the composable
+augmentation interfaces, registry schema, sampling policies and dataset audit to the engineer (see
+[AUGMENTATION.md](AUGMENTATION.md)). This topic owns `modules/core/data`, `modules/vision/datasets`,
+`modules/vision/codecs` and `modules/vision/imaging`. There is no loader cursor: a run checkpoint
+records the epoch and the batch, and an epoch's order is a function of the seed and the epoch, so a
+resumed run restarts at that batch.
 
 ## Literature review
 
-None.
+Zhang et al. (2018), mixup; Yun et al. (2019), CutMix; Bochkovskiy et al. (2020), Mosaic; Ghiasi
+et al. (2021), Copy-Paste; Cubuk et al. (2020), RandAugment; Müller and Hutter (2021),
+TrivialAugment; Hendrycks et al. (2020), AugMix; Touvron et al. (2022), 3-Augment; Gupta et al.
+(2019), repeat-factor sampling over LVIS; Hoffer et al. (2020), repeated augmentation. What each
+transform takes from its paper is in [AUGMENTATION.md](AUGMENTATION.md).
 
 ## Design
 
@@ -211,30 +210,37 @@ recall beside it.
   takes the `background` class or the ignore index.
 - **COCO train2017 in the raw cache is about 99 GB**, by estimate.
 
+### Set aside
+
+| Feature | Why it is not planned |
+| --- | --- |
+| Tabular augmentation | Tables are read for regression and binary tasks; augmenting them is outside the vision recipes this topic serves |
+| Curriculum sampler | Orders data by a difficulty table the trainer does not have, with no settled gain on vision tasks |
+| Online batch selection (RHO-Loss) | Needs a second model trained on a held-out split and a forward pass over four batches for one |
+| Instance segmentation | Outside 0.1.0. The polygon labels are already kept, so it adds a task and a head later, not a reader ([VISION](../VISION/README.md)) |
+
 ## Phases
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | `Batch` with roles, `Dataset::targets()`, the role match in the steps; MNIST and the synthetic sets carried over; classification's one-hot built by its objective | building |
-| 2 | `vision/codecs` with the two libraries, and the raw cache written from a folder of images | building |
-| 3 | The loader on threads, and the readers `yolo_txt`, `image_folder`, `idx`, `cifar`, `csv` | building |
-| 4 | The detection collator, and `train` driving `AnchorTrainingStep` from a training file. A YOLOv7-tiny trains from `model.json`, a `.sushi` file and a folder here | building |
-| 5 | The binary and multi-label objectives and their metrics | building |
-| 6 | `coco_json`, `voc_xml`, `mask_png` | building |
-| 7 | `vision/segment`, its objectives, its head, and a model that overfits one batch | building |
-| 8 | Training transforms at any height and width: fit_within, a mosaic canvas of twice each side, ImageSize through the training, mask and validation pipelines and the default row | building |
-| 9 | ISP transform interfaces (PixelTransform, SpatialTransform, PartnerTransform, TransformChain), TransformRegistry, and tunable default pipeline keys (B-80). Done when: mosaic -> affine -> hsv -> flip reproduces TrainingPipeline bit-for-bit on images, boxes, polygons, and masks | planned |
-| 10 | Geometric and occlusion transforms (Full Affine + Perspective homography, RandomResizedCrop, MinIoURandomCrop, ObjectCentricCrop, VFlip, Rot90, Elastic, AspectPad, RandomErasing, CoarseDropout, GridMask). Done when: all preserve image/box/polygon/mask pixel alignment and thread-independent determinism | planned |
-| 11 | Photometric and sensor transforms (ColorJitter, Gaussian/Motion Blur, Gaussian/Shot/Impulse Noise, CLAHE/Gamma, AutoContrast/Equalize/Posterize/Solarize/Sharpness/Grayscale, in-memory JPEG via vision/codecs). Done when: all pass bounds, determinism, and zero steady-state allocation tests | planned |
-| 12 | Partner and batch transforms: Copy-Paste through the mask painter of vision/datasets, Mosaic-9, MixUp, CutMix, MixUpCutMixSwitch, the host BatchTransform seam, multi-scale batches and repeated augmentation. Done when: a pipeline composed of them gives the same batches under 1 and 4 workers | planned |
-| 13 | Sampling: MixtureDataset, WeightedSampler, RepeatFactorSampler and CurriculumSampler. Done when: a long-tail class is drawn at its stated factor and a curriculum orders an epoch by difficulty, the same under 1 and 4 workers | planned |
-| 14 | Augmentation policies over the transforms of phases 10 to 12: 3-Augment, TrivialAugmentWide, RandAugment, AugMix with its JSD objective, and multi-crop. Done when: each policy draws the same operations for one seed under 1 and 4 workers | planned |
-| 15 | The sample_weight role on every dataset kind and the RHO-Loss OnlineBatchSelector. Done when: a weighted batch scales each row's loss by its weight and the selector keeps the stated rows of a scored batch | planned |
-| 16 | Tabular augmentation: FeatureNoise, FeatureDropout and MixUp-1D on a table's feature columns. Done when: each leaves the label columns unchanged and draws the same values for one seed | planned |
-| 17 | DatasetAudit over a training file's splits: corrupt files, degenerate boxes, class skew, channel statistics and path overlap between splits. Done when: an audit of a fixture holding one of each fault names each | planned |
+| 1 | `Batch` with roles, `Dataset::targets()` and the role match in the steps; MNIST and the synthetic sets carried over, classification's one-hot built by its objective. Done when: a step refuses a dataset that lacks a role its objective declares and names it | verified |
+| 2 | `vision/codecs` with libjpeg-turbo and libpng, and the raw cache written from a folder of images. Done when: an image read from the cache equals the same image decoded from its file | verified |
+| 3 | The loader on threads and the readers `yolo_txt`, `image_folder`, `idx`, `cifar` and `csv`. Done when: each reader rejects a bad annotation with its file and line, and 1 and 4 workers give the same batches | verified |
+| 4 | The detection collator, and `train` driving `AnchorTrainingStep` from a training file. Done when: YOLOv7-tiny trains from `model.json`, a `.sushi` file and a folder of images | building |
+| 5 | The binary and multi-label objectives and their metrics. Done when: a binary model overfits one batch and reports accuracy, precision and recall at its threshold | verified |
+| 6 | The readers `coco_json`, `voc_xml` and `mask_png`. Done when: each reads a fixture of its format into the roles of its task | verified |
+| 7 | `vision/segment` with its objectives and head. Done when: a segmentation model overfits one batch with a mean IoU above its stated floor | verified |
+| 8 | Training transforms at any height and width: fit_within, a mosaic canvas of twice each side and `ImageSize` through the training, mask and validation pipelines. Done when: a run at a non-square size trains and evaluates at that size | verified |
+| 9 | Transform interfaces (pixel, spatial, partner and chain), `TransformRegistry` and tunable default pipeline keys (B-80). Done when: mosaic, affine, HSV and flip composed from stages reproduce the transform functions called in the reference order bit for bit on images, boxes, polygons and masks | verified |
+| 10 | Geometric and occlusion transforms: full affine and perspective, random resized crop, minimum-IoU crop, object-centric crop, vertical flip, quarter turns, elastic, aspect pad, random erasing, coarse dropout and grid mask. Waits on: 9. Done when: all keep image, box, polygon and mask aligned and give the same result on any thread | verified |
+| 11 | Photometric and sensor transforms: colour jitter, blurs, sensor noise, tone operations and in-memory JPEG through `vision/codecs`. Waits on: 9. Done when: all pass bounds and determinism tests with no steady-state allocation | verified |
+| 12 | Partner and batch transforms: Copy-Paste, Mosaic-9, MixUp, CutMix, their switch, the host `BatchTransform` seam, multi-scale batches and repeated augmentation. Waits on: 9. Done when: a pipeline composed of them gives the same batches under 1 and 4 workers | verified |
+| 13 | Sampling: `MixtureDataset`, `WeightedSampler` and `RepeatFactorSampler`. Done when: a long-tail class is drawn at its stated factor, the same under 1 and 4 workers | verified |
+| 14 | Augmentation policies over the transforms of phases 10 to 12: 3-Augment, TrivialAugmentWide, RandAugment, AugMix with its consistency objective. Waits on: 12. Done when: each policy draws the same operations for one seed under 1 and 4 workers | verified |
+| 15 | The `sample_weight` role on every dataset kind. Done when: a weighted batch scales each row's loss by its weight | verified |
+| 16 | `DatasetAudit` over a training file's splits: corrupt files, degenerate boxes, class skew, channel statistics and path overlap between splits. Done when: an audit of a fixture holding one of each fault names each | verified |
 
-Each phase's code can be written before SushiBLAS follows SushiRuntime v0.4.0; none can be
-verified before it. Phase 8 is [NON_SQUARE_INPUTS.md](NON_SQUARE_INPUTS.md). Phases 9 to 13 are
+Phase 8 is [NON_SQUARE_INPUTS.md](NON_SQUARE_INPUTS.md). Phases 9 to 16 are
 specified in [AUGMENTATION.md](AUGMENTATION.md) (inline execution).
 
 ### Work

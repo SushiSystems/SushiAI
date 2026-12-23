@@ -51,7 +51,7 @@ struct ParameterGroup
 ```
 Source: `modules/core/optim/include/SushiAI/optim/parameter_group.hpp`
 
-`Optim::ParameterSlot` adds `std::uint32_t group_id = 0` and `Shape original_shape{}`, the shape a parameter has in its layer, which Muon, Adafactor and Gradient Centralization need; `Train::bind_parameters` fills it. `shape` is a public dependency of `core/optim` for that member. `Optimizer` stores `std::vector<ParameterGroup> groups_`, one group that changes nothing when none are supplied. The `StepScalars` buffer of an optimizer holds one tuple of its scalars per group, rewritten before every replay, and the update of a slot is recorded with the address of its group's tuple, so a group costs no kernel and no recompilation.
+`Optim::ParameterSlot` adds `std::uint32_t group_id = 0` and `Shape original_shape{}`, the shape a parameter has in its layer, which Muon and Gradient Centralization need; `Train::bind_parameters` fills it. `shape` is a public dependency of `core/optim` for that member. `Optimizer` stores `std::vector<ParameterGroup> groups_`, one group that changes nothing when none are supplied. The `StepScalars` buffer of an optimizer holds one tuple of its scalars per group, rewritten before every replay, and the update of a slot is recorded with the address of its group's tuple, so a group costs no kernel and no recompilation.
 
 Decisions made while building phase 3:
 
@@ -60,14 +60,15 @@ Decisions made while building phase 3:
 | Per-group scalars | The buffer holds a whole tuple per group (`K_SCALAR_COUNT * groups`), and a kernel is given `scalars + group_id * K_SCALAR_COUNT` | The fused kernels of `core/device_kernels` read a tuple through one pointer. Separate `group_lr[g]` arrays would add an operand to every kernel |
 | Where groups enter | `AdamW::make`, `SGD::make`, `OptimizerFactory` and `make_optimizer` take the groups as a last argument that defaults to none | A group count fixes the size of the scalar buffer, which is allocated in `make`; about 160 call sites keep compiling |
 | Which slots decay | A slot decays when the optimizer's `decay_all` is set, or when both `ParameterSlot::decays` and its group's `decays` are | The role of a parameter keeps deciding, so a bias in a decaying group still takes no decay, under every assigner |
-| Fields left out | `ParameterGroup` has no `warmup_initial_lr`. Per-group momentum warmup, weight-decay schedules and `nominal_batch_size` scaling are not built; backlog B-225 holds them | A field no optimizer reads would state a behaviour the build does not have. Each of the three needs the warmup position of the schedule inside `write_step_scalars`, which no optimizer receives |
+| Warmup and batch scaling (phase 18) | `ParameterGroup` carries `warmup_initial_lr`, `warmup_momentum` and `decay_scale`; `Train::apply_warmup` writes the first two from the `warmup` section and `nominal_batch_size` sets the third. Weight-decay schedules are not built (B-225) | Each optimizer reads all three from the groups it already holds, inside `write_step_scalars`, so the step stays compiled once and no schedule reaches an optimizer. A warmup start is absolute, so a bias group can warm down to the scheduled rate |
 | One assigner per file | A training file states one rule: role, patterns, `llrd` or `mup` | Composing two rules needs an order between their groups that no file states yet |
 
-The three scaling rules B-225 holds:
+The warmup and scaling rules:
 
-- **Per-group weight-decay and momentum warmup schedules:** Linear momentum ramp from `warmup_momentum` (e.g. `0.8` to `0.937`) over warmup steps (Ultralytics default) plus `constant`, `cosine`, or `linear` weight-decay schedules.
-- **Per-group warmup starting points (`warmup_bias_lr`):** Bias groups can warm up *downward* from `0.1` to `base_rate` while weight groups warm up upward from `0.0`, preventing early gradient stagnation in from-scratch detectors and CNNs.
-- **Nominal-Batch-Size (`nbs`) automatic scaling:** When `"nominal_batch_size"` (e.g. `64`) is configured in `train.json`, `ParameterGroupAssigner` scales effective weight decay by `(batch_size * grad_accum_steps) / nbs` (and supports optional `"lr_scale_rule": "linear" | "sqrt"`), keeping regularization and step size consistent across 6 GB and 12 GB GPUs.
+- **Momentum warmup:** a linear ramp from `warmup.momentum` (e.g. `0.8` to `0.937`) over the warmup updates. An optimizer that holds no momentum refuses it.
+- **Per-group warmup start:** a pattern rule's `warmup_initial_lr` lets the bias group warm *downward* from `0.1` while the weight groups climb from `0.0`.
+- **Nominal batch size:** `nominal_batch_size` (e.g. `64`) scales each group's weight decay by `(batch_size * grad_accum_steps) / nominal_batch_size`. No rule scales the learning rate, which the training file states.
+- **Weight-decay schedules** (`constant`, `cosine`, `linear`): not built; backlog B-225.
 
 ### `layers/train` group assignment (`parameter_group_assigner.hpp`)
 
@@ -183,13 +184,9 @@ Decisions of phase 9, in `modules/core/optim/include/SushiAI/optim/adopt.hpp`:
 
 The defaults and the bound were read from the PyTorch port and from Optax in December 2026; the branch of the first step is the paper's Algorithm 2 and was not read from the reference source.
 
-### 4.3 SOAP (`"soap"`; Vyas et al., ICLR 2025)
 
-- **Motivation:** Captures second-order Kronecker curvature like Shampoo while avoiding per-step matrix roots by running Adam in the slowly-changing preconditioner eigenbasis.
-- **State (for 2D+ slots reshaped to $[m, n]$):** Left/right Kronecker statistics $L \in \mathbb{R}^{m \times m}$, $R \in \mathbb{R}^{n \times n}$, eigenbases $U_L, U_R$, and Adam moments $(m, v)$ in the rotated space. Slots with $\max(m, n) > \text{max\_precond\_dim}$ (default `2048`) or rank 1 fall back to one-sided preconditioning or standard AdamW via `CompositeOptimizer`.
-- **Update:** Every step projects $\tilde{G}_t = U_L^\top G_t U_R$ via SushiBLAS `BLASOps::gemm`, runs fused AdamW in the eigenbasis, and projects back $\Delta \theta = U_L \tilde{\Delta} U_R^\top$. Every `precondition_frequency` steps (default `20`), updates $L, R$ and refreshes $(U_L, U_R)$ via QR/power-iteration orthogonalization on the host/device seam in `after_replay()` (no full device eigendecomposition kernel required).
 
-### 4.4 Lion (`"lion"`)
+### 4.3 Lion (`"lion"`)
 
 - **State:** One momentum tensor $m$ per slot (50% of AdamW state bytes).
 - **Fused kernel:** In one `SushiBLAS::Dispatch::execute_zip_inplace` pass reading `StepScalars`:
@@ -197,29 +194,31 @@ The defaults and the bound were read from the PyTorch port and from Optax in Dec
   - $\theta \leftarrow \theta (1 - \eta \lambda) - \eta u$
   - $m \leftarrow \beta_2 m + (1 - \beta_2) g$
 
-### 4.5 Adafactor (`"adafactor"`)
 
-- **State:** For 2D+ slots of shape $[m, n]$: row vector $R \in \mathbb{R}^m$ and column vector $C \in \mathbb{R}^n$ ($O(m + n)$ floats instead of $O(mn)$). For 1D slots: standard second-moment vector $v$. Optional first-moment $m$ when `beta1 > 0`.
-- **Update:** Row/column mean-squared-gradient reductions via SushiBLAS `ReductionOps`, followed by one fused elementwise update reconstructing $\hat{v}_{ij} = R_i C_j / \mathrm{mean}(R)$ and applying RMS update clipping ($\text{RMS}(u) \le d$, default $d = 1.0$).
 
-### 4.6 Schedule-Free AdamW and SGD (`"schedule_free_adamw"`, `"schedule_free_sgd"`)
+### 4.4 Schedule-Free AdamW and SGD (`"schedule_free_adamw"`, `"schedule_free_sgd"`)
 
-- **State:** Holds iterate $z$, Polyak average $x$ (in parameter buffer during eval, or synchronized via `eval_mode()` / `train_mode()`), and second moment $v$ (for AdamW).
-- **Replay invariance:** The interpolation weight $c_t = \eta_t^2 / \sum_{k=1}^t \eta_k^2$ is computed on the host in `before_replay()` and written into `StepScalars`. `ValidationRunner` and checkpoint savers call `prepare_eval_weights()` before reading `ModelState` and `restore_train_weights()` after, avoiding schedule-horizon tuning.
+- **State:** the parameters hold the iterate $y$ and each slot keeps $d = z - y$, which starts at zeros: weights loaded after the optimizer was made, and slots a thaw adds, need no first-step rule. AdamW also keeps $v$.
+- **Weight:** $c_t = \hat\eta_t^2 / \sum_{k \le t} \hat\eta_k^2$ with $\hat\eta_t$ the largest rate so far, as the reference implementation computes it (`weight_lr_power` 2, $r = 0$), from the optimizer's rate rather than a group's. The sum and $\hat\eta$ are host scalars of the run state, committed only for a step that applied.
+- **Evaluation:** the optimizer implements `Optim::EvaluationWeights`, so validation and `averaged_weights` take $x = y - d(1-\beta)/\beta$ and leaving puts $y$ back bit for bit. A composite joins its parts' evaluation weights and prefixes their scalars with `part<i>.`.
+- **Limit:** batch-normalisation statistics stay those of $y$. The reference implementation recomputes them under $x$; SushiAI has no such pass yet.
 
-### 4.7 Prodigy (`"prodigy"`; Mishchenko & Defazio, ICML 2024)
+### 4.5 LAMB (`"lamb"`; You et al., 2020)
 
-- **Motivation:** Removes manual learning-rate grid searches on new datasets by dynamically estimating distance to the solution $D$ during AdamW training (`lr = 1.0`).
-- **State:** AdamW moments $(m, v)$ plus initial weight snapshot $x_0$ (or running displacement $s_k = \sum \gamma_i g_i$) and scalar $d_k$ (initialized to `d0 = 1e-6`) updated monotonically on the host in `after_replay()` from two inner-product reductions (`dot(g_k, x_0 - x_k)` and `L1(s_k)`), updating `StepScalars` with zero recompilation.
+- **Update:** the AdamW direction $u$ of each slot, weight decay included, is scaled by the trust ratio $\phi(\|\theta\|_2) / \|u\|_2$, with $\phi$ the identity clamped to a stated range, and a slot whose role takes no decay keeps a ratio of 1.
+- **Task chain:** the norms are reductions, so a slot with a ratio records the direction, the two norms, the ratio and the step as five tasks, and a slot without one records two. The direction task keeps the moments under an overflow flag and the step task keeps the parameter. The norms are SushiBLAS `nrm2` reductions, as the global clip takes them.
+- **Keys:** `weight_norm_floor` (0) and `weight_norm_ceiling` (none) state the range of $\phi$. A norm of 0 on either side gives a ratio of 1.
 
-### 4.8 Sharpness-Aware Minimization (`SAM` and `ASAM`)
 
-Implemented as a step composition in `layers/train/sam_step.hpp` over any inner `Optim::Optimizer` (DIP):
 
-1. `ascent_step`: replays forward + backward, computes global gradient norm (reusing `GradientClip` reduction), and applies in-place perturbation $\theta_i \leftarrow \theta_i + \epsilon_i$ (saving $\epsilon_i$ in a scratch buffer):
-   - Standard SAM (`"adaptive": false`): $\epsilon_i = \rho g_i / (\|g\|_2 + \epsilon)$.
-   - Adaptive SAM (`"adaptive": true`; Kwon et al., 2021): $\epsilon_i = \rho T_w^2 g_i / (\|T_w g\|_2 + \epsilon)$ with $T_w = \mathrm{diag}(|\theta_i|)$, making perturbation invariant to positive weight rescaling across layers.
-2. `descent_step`: replays forward + backward at $\theta + \epsilon$, restores $\theta_i \leftarrow \theta_i - \epsilon_i$, and runs the inner `Optimizer` (with optional `WeightEMA`). Both sub-steps compile once (`compile_count == 1`).
+### 4.6 Sharpness-Aware Minimization (`SAM` and `ASAM`)
+
+`Train::SamStep` (`layers/train/sam_step.hpp`) composes two `TrainingStep`s over one pool and any replay-invariant `Optim::Optimizer`; `make_batch_step` builds it when `BatchStepOptions::sharpness` states one, so the trainer and both detection steps take it. `Optim::SharpnessPerturbation` records the weight changes (the `"sam"` key, read by `Optim::read_sharpness_section`):
+
+1. First pass, `Deferred`: forward and backward at $\theta$, the buffer updates of the batch normalisations, then behind the backward pass the ascent. It folds per-weight `nrm2` norms into one scale $\rho / (\|g\|_2 + \epsilon)$, copies $\theta$ into a backup and adds $\epsilon_i = \rho g_i / (\|g\|_2 + \epsilon)$; with `"adaptive": true` (Kwon et al., 2021) $\epsilon_i = \rho \theta_i^2 g_i / (\||\theta| g\|_2 + \epsilon)$. A non-finite norm, an fp16 overflow, moves nothing.
+2. Second pass, `InPlan`: forward and backward at $\theta + \epsilon$, the copy of the backup into $\theta$, then the optimizer's update and `after_update`. The restore is a copy, not a subtraction, so it is exact, as the reference implementation's `old_p` is.
+
+Both plans compile once. The reported loss and outputs are the second pass's. The step takes the gradient of one batch, so it refuses several batches per update and a shared update plan; under `multi_scale` each size compiles its own `SamStep` with its own update. A cluster run refuses the key, since its gradient exchange records into one pass.
 
 ## 5. Composable `GradientTransformChain` (Optax pattern) and fused update modifiers
 
@@ -269,7 +268,7 @@ Decisions of phase 7:
 | Centralization | Skips a slot of one axis and a unit of one element | A single element is its own mean, so centring it would zero the gradient of a `[C, 1]` weight |
 | Scratch | One arena per transform, carved into a norm or a mean per unit | One allocation per transform, sized before the step compiles |
 | Checkpoints | A transform keeps no state | Each recomputes from the gradient of the step |
-| LARS and LAMB | Not gradient transforms; phase 11 builds them as registry rows | The trust ratio divides by the norm of the update, which a fused kernel computes and applies in one pass, so it belongs to an optimizer kind |
+| LAMB's trust ratio | Not a gradient transform; phase 11 builds LAMB as a registry row | The trust ratio divides by the norm of the update, which a fused kernel computes and applies in one pass, so it belongs to an optimizer kind |
 | Where each optimizer's reader lives | `make_adamw`, `make_adopt`, `make_lion`, `make_musgd` and `make_sgd` moved to their kinds' own files; `optimizer_registry` keeps the table | The registry source changed whenever any kind gained a key |
 
 Two elementwise update modifiers stay directly inside the fused optimizer kernels (zero extra passes):
@@ -287,3 +286,12 @@ Decisions of phase 9 for the two modifiers, both on AdamW:
 | Cautious decay | Tested on the masked direction: an element the mask zeroes decays | The formula's $u_t \odot \theta_t \ge 0$ holds for a direction of 0 |
 | The kernel | `record_adamw_cautious_slot`, beside the plain `record_adamw_fused_slot`, which is unchanged | A run without the options replays the kernel it replayed before |
 | The separate kernel | Refuses both options | It is the reference spelling of the plain update; the tests carry the reference of the cautious ones in double precision |
+
+## 6. Set aside
+
+| Feature | Why it is not planned |
+| --- | --- |
+| SOAP | Keeps Kronecker preconditioners and refreshes their eigenbases, a second-order subsystem whose gain is unmeasured at this scale |
+| Adafactor | Cuts optimizer memory for language-model weights; Lion already halves it |
+| Prodigy | Removes a learning-rate sweep that `sushiai lr-find` covers |
+| LARS | A large-batch self-supervised method; LAMB covers the large-batch case here |

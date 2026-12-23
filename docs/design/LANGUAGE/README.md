@@ -1,6 +1,7 @@
 # Language
 
-**Status:** Open — phases 1-24 to be verified
+**Status:** Open — phases 4, 6, 8-16 to be verified
+
 **About:** How SushiAI trains and runs a decoder-only transformer on text and an encoder that answers typed questions, as the second domain after vision.
 **Modules:** modules/language
 
@@ -22,22 +23,16 @@ Made by the owner on 2026-10-11.
 | Mixture of experts | Asked about. Phase 7 below; possible on one machine with the operations phases 1 and 2 add |
 | Decision model | A non-autoregressive model that answers typed questions about a text, of the kind TypeSafe AI's Jev is; the owner will use it in his games. Phase 6 below |
 
-Added on 2026-12-19: the owner selected inline execution for phases 8 to 11 and delegated composable
-modern transformer blocks (GQA, MLA, Gated Attention, Value Residual, DyT/mHC/AttnRes),
-auxiliary-loss-free MoE, multi-token prediction, language data augmentation, on-policy distillation
-(`GKD`), and preference/RLVR alignment (`ORPO`, `SimPO`, `DPO`, `GRPO`/`Dr. GRPO`/`DAPO`/`GSPO`/`CISPO`)
-to the engineer. See [MODERN_TRAINING.md](MODERN_TRAINING.md).
-
-Added on 2026-12-20 by the engineer, on the owner's instruction that each topic own the modules its
-subject lives in and that obsolete phases be revised. This topic owns the tier `modules/language`.
-Phases 8 to 11 each named between five and fifteen units under one criterion; each keeps its first
-unit and the rest are phases 12 to 24, one unit of work and one criterion each. QK-Clip comes here
-from TRAINING_ENGINE as phase 16: it rescales the query and key weights of an attention head from
-the logits that head reports, which is a property of the model and not of an optimizer.
+The owner selected inline execution for phases 8 to 10 on 2026-12-19 and delegated the composable
+block options and data formats to the engineer (see [MODERN_TRAINING.md](MODERN_TRAINING.md)).
+This topic owns the tier `modules/language`.
 
 ## Literature review
 
-None.
+- Ainslie et al. (2023), grouped-query attention; Dehghani et al. (2023), query and key
+  normalisation; Zhang and Sennrich (2019), RMSNorm; Shazeer (2020), SwiGLU; Peng et al. (2023),
+  YaRN context extension.
+- Devlin et al. (2019), masked-token pretraining, for the decision model.
 
 ## Design
 
@@ -156,6 +151,9 @@ warm-up, and one weight bound to two places (the embedding table and the output 
   ruling of 2026-10-11.
 - **`sushiai inference` continues a prompt** for a model whose task is
   `next_token_generation`; the prompt is the data block of `eval.json`.
+- **The torch reference is torch's own modules.** `tools/reference/export_decoder_reference.py`
+  drives `TransformerEncoder` and writes tensors; no reference model source is in the
+  repository. `test_decoder_reference.cpp` holds phases 2, 4 and 5 to them.
 
 ### What phase 7 decided and left open
 
@@ -202,37 +200,40 @@ Ruled by the owner on 2026-10-11: the weights are exported to SushiEngine and ru
 model is small enough for inference on a phone; an academic counterpart is the reference. The
 phase is planned and waits until vision and the phases before it are finished.
 
+### Set aside
+
+| Feature | Why it is not planned |
+| --- | --- |
+| Multi-head latent attention, mHC and attention residuals | Compress caches and residual streams of models far larger than the 10 to 30 million parameters trained here |
+| Auxiliary-loss-free mixture of experts and multi-token prediction | Raise scaling efficiency this scale does not reach |
+| Logit caps, gated attention and value residuals | Single-recipe variants with no measured gain at this scale |
+| QK-Clip | Guards long Muon runs of very large models |
+| BPE-dropout, NEFTune, fill-in-the-middle and span corruption | Regularisers and formats of general language-model fine-tuning |
+| Preference and reward alignment (DPO, ORPO, SimPO, GRPO and its variants, on-policy distillation) | Aligns assistant models; neither the decision model nor the small decoder needs it |
+
 ## Phases
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | Gather and scatter-add, the integer leaf, `Embedding`. Ends when: A gradient check on an engine passes | building |
-| 2 | Layer normalisation, the causal mask, `LayerNorm`, the attention and transformer blocks. Ends when: One block's forward pass equals the reference's | building |
-| 3 | The tokenizer, the vocabulary file, the windowed reader. Ends when: A text encodes and decodes to itself; a window batch has the stated roles | building |
-| 4 | The objective, clipping, parameter groups, the schedule, weight tying. Ends when: The model's loss and one update equal the reference's, then it overfits one batch | building |
-| 5 | Generation with the key and value cache. Ends when: Greedy generation from imported weights equals the reference's tokens | building |
-| 6 | The decision model below: the encoder, the typed heads, calibration. Ends when: A model trained on a labelled set answers each question type, and its expected calibration error on a held-out split is under a stated bound | building |
-| 7 | Mixture of experts: a top-k router, the dispatch and the gather of expert outputs, the balance term. Ends when: A block with experts trains on one machine and its balance term keeps every expert in use | building |
-| 8 | Norm and feed-forward choice in TransformerBlock: the norm key (layer_norm, rms_norm, dyt), the ffn key (gelu, swiglu, geglu), layer_scale and drop_path, over nn layers. Done when: a model file without the keys builds the block of phase 2 unchanged and a Llama-style block equals its reference forward and backward tensors | planned |
-| 9 | Auxiliary-loss-free mixture of experts: bias balancing, shared experts and the router Z-loss. Done when: every expert stays in use on a fixture with no balance term in the loss | planned |
-| 10 | PackedTokenDataset: documents packed into full windows with document ids, position ids and a block-diagonal mask. Done when: a packed window carries no gradient across a document boundary | planned |
-| 11 | NextTokenObjective options: ignore_index, token_weights, label smoothing, the token-probability form (DFT) and the Z-loss. Done when: a token under ignore_index receives no gradient and each option passes its gradient check | planned |
-| 12 | Attention heads: kv_heads for grouped and multi-query attention, qk_norm, window_size, the attention and final logit caps, attn_gate and value_residual, each with its incremental cache. Done when: each option equals its reference tensors and greedy generation with the cache equals generation without it | planned |
-| 13 | Rotary positions through NN::RotaryTurn with the YaRN ramp (B-85). Done when: a rotated score depends on the offset of two positions alone and a YaRN block equals its reference at twice its training length | planned |
-| 14 | Multi-head latent attention (attn_type mla) with the latent cache. Done when: its forward and backward tensors equal the reference and the cache holds the latent and the rotary key only | planned |
-| 15 | Residual streams and checkpointed blocks: the residual key (mhc, attn_res) and the checkpoint key. Done when: each stream equals its reference and a checkpointed block's gradients equal the unchecked ones | planned |
-| 16 | QK-Clip: a recorder that rescales a head's query and key rows when the maximum logit that head reports passes tau. Done when: a head pushed past tau is under it after one update and no other parameter changes | planned |
-| 17 | Multi-token prediction heads. Done when: the heads pass their gradient check and at weight 0 the loss and gradients equal those without them | planned |
-| 18 | Collators for infilling and masking: FIMTransform, MaskedLMCollator and SpanCorruptionCollator. Done when: each draws the same windows for one seed and labels every unmasked token with the ignore index | planned |
-| 19 | InstructionDataset and PreferenceDataset. Done when: every prompt token of an instruction batch carries the ignore index and a preference batch has its four roles | planned |
-| 20 | BPE-dropout in the tokenizer and NEFTune noise on the embedding. Done when: text encoded with dropout decodes to its source bytes and the noise is absent in evaluation | planned |
-| 21 | CorpusAudit: exact and near duplicates, overlap between splits and token-length percentiles. Done when: an audit of a fixture holding one of each fault names each | planned |
-| 22 | Preference objectives: DPO, ORPO and SimPO. Done when: each passes its gradient check and widens the margin between chosen and rejected on a fixture | planned |
-| 23 | Verifiable-reward objectives: GroupPolicyObjective (GRPO, Dr. GRPO, DAPO, GSPO, CISPO) with RewardVerifier, the entropy-collapse guard and sushiai align. Done when: the verified reward rises on a fixture while the policy's entropy stays above its floor | planned |
-| 24 | On-policy distillation (GKD) over DistillationObjective with live student rollouts. Done when: the student's divergence from the teacher falls on rollouts it generated itself | planned |
+| 1 | Gather and scatter-add, the integer leaf and `Embedding`. Done when: a gradient check on an engine passes | verified |
+| 2 | Layer normalisation, the causal mask, `LayerNorm` and the attention and transformer blocks. Done when: one block's forward pass equals the reference's | verified |
+| 3 | The tokenizer, the vocabulary file and the windowed reader. Done when: a text encodes and decodes to itself and a window batch has the stated roles | verified |
+| 4 | The objective, clipping, parameter groups, the schedule and weight tying. Done when: the model's loss and one update equal the reference's, then it overfits one batch | building |
+| 5 | Generation with the key and value cache. Done when: greedy generation from imported weights equals the reference's tokens | verified |
+| 6 | The decision model below: the encoder, the typed heads and calibration. Done when: a model trained on a labelled set answers each question type and its expected calibration error on a held-out split is under a stated bound | building |
+| 7 | Mixture of experts: a top-k router, the dispatch and gather of expert outputs and the balance term. Done when: a block with experts trains on one machine and its balance term keeps every expert in use | verified |
+| 8 | Norm and feed-forward choice in `TransformerBlock`: `norm` (`layer_norm`, `rms_norm`), `ffn` (`gelu`, `swiglu`, `geglu`), `layer_scale` and `drop_path`, over `nn` layers. Waits on: [ADAPTATION](../ADAPTATION/README.md) phases 4 and 5. Done when: a model file without the keys builds the block of phase 2 unchanged and a Llama-style block equals its reference forward and backward tensors | planned |
+| 9 | `PackedTokenDataset`: documents packed into full windows with document ids, position ids and a block-diagonal mask. Done when: a packed window carries no gradient across a document boundary | planned |
+| 10 | `NextTokenObjective` options: `ignore_index`, `token_weights` and label smoothing. Done when: a token under `ignore_index` receives no gradient and each option passes its gradient check | planned |
+| 11 | Attention head options: `kv_heads` for grouped and multi-query attention, `qk_norm` and `window_size`, each with its incremental cache. Done when: each option equals its reference tensors and greedy generation with the cache equals generation without it | planned |
+| 12 | Rotary positions through `NN::RotaryTurn` with the YaRN ramp (B-85). Waits on: ADAPTATION phase 5. Done when: a rotated score depends on the offset of two positions alone and a YaRN block equals its reference at twice its training length | planned |
+| 13 | Checkpointed blocks: the `checkpoint` key. Waits on: [GRAPH_CAPABILITIES](../GRAPH_CAPABILITIES/README.md) phase 4. Done when: a checkpointed block's gradients equal the unchecked ones | planned |
+| 14 | `MaskedLMCollator` for the decision model's pretraining. Done when: it draws the same masks for one seed and labels every unmasked token with the ignore index | planned |
+| 15 | `InstructionDataset`. Waits on: 10. Done when: every prompt token of an instruction batch carries the ignore index | planned |
+| 16 | `CorpusAudit`: exact and near duplicates, overlap between splits and token-length percentiles. Done when: an audit of a fixture holding one of each fault names each | planned |
 
 The first training run is a model of 10 to 30 million parameters on a small corpus, chosen so
-that an epoch takes hours on one RTX 3080 Ti with 12 GB. Phases 8 to 11 are specified in
+that an epoch takes hours on one RTX 3080 Ti with 12 GB. Phases 8 to 16 are specified in
 [MODERN_TRAINING.md](MODERN_TRAINING.md) (inline execution).
 
 ### Work

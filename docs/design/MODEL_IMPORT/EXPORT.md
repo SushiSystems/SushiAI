@@ -1,7 +1,7 @@
 # Export
 
-**Status:** Phase 10 building, phases 11 to 13 planned; the rulings of 2026-11-24 are recorded in
-section 9 of `docs/agent/2026_11_24_MODEL_EXPORT/SPEC.md`
+Detail page for [MODEL_IMPORT](README.md) phases 10 to 13. The rulings of 2026-11-24 are recorded
+in section 9 of `docs/agent/2026_11_24_MODEL_EXPORT/SPEC.md`.
 
 `sushiai import` turns another framework's files into `model.json`, `weights.sushi` and
 `train.json`. Export is the other direction through the same door: `sushiai export` writes a

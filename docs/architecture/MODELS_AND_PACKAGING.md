@@ -48,8 +48,9 @@ applications/programs/source/train.cpp  (no type names; never edited again)
    |                             and the readers from the vision registration
    +-- Train::ObjectiveRegistry  "cross_entropy" and the other train rows, then
    |                             the vision and language rows
-   +-- Optim::K_OPTIMIZER_REGISTRY "adamw", "adopt", "composite", "lion",
-                                 "muon", "musgd", "sgd"
+   +-- Optim::K_OPTIMIZER_REGISTRY "adamw", "adopt", "composite", "lamb",
+                                 "lion", "muon", "musgd", "sgd",
+                                 "schedule_free_adamw", "schedule_free_sgd"
 ```
 
 Three of the four are objects a program fills by calling a `register_*` function of each tier it

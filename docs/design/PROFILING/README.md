@@ -52,12 +52,12 @@ A record of one profiled run answers three questions:
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | The `profile` module, its options and the SushiProfiler package | built |
-| 2 | Zones and periods in training, inference, compilation and the eager session; the library's own timing removed | built |
-| 3 | Graph labels and node origins from lowering | built |
-| 4 | The programs' `--profile` session and `sa profile` | built |
-| 5 | SushiRuntime and SushiBLAS consumed as packages | built |
-| 6 | Where a YOLOv5n step goes, written up from two records | planned |
+| 1 | The `profile` module, its options and the SushiProfiler package. Done when: a build with `SA_ENABLE_PROFILER` off references no SushiProfiler symbol | built |
+| 2 | Zones and periods in training, inference, compilation and the eager session, with the library's own timing removed. Done when: a record of a run splits each period into its data, host, copy, device and optimizer zones | built |
+| 3 | Graph labels and node origins from lowering. Done when: each device span of a record names its graph role and IR node | built |
+| 4 | The programs' `--profile` session and `sa profile`. Done when: a profiled run writes a record that `sa profile` reads, and a run without the flag opens no session | built |
+| 5 | SushiRuntime and SushiBLAS consumed as packages. Done when: `sa build` configures with their `find_package` configs and no sibling checkout | built |
+| 6 | Where a YOLOv5n step goes, written up from two records. Done when: the report names the three largest host and device costs of a step with their measured shares | planned |
 
 ## Open questions
 

@@ -6,7 +6,7 @@ Phase 8 of [DATASETS](README.md).
 
 A model whose input is not square, such as ByteTrack's YOLOX-X at 800 by 1440, ran inference
 through the letterbox and the plain resize, which already take a height and a width. The
-training transforms did not. `AugmentOptions`, `TrainingSettings` and `ValidationSettings` held
+training transforms did not. `AugmentOptions` and the validation settings held
 one side, the mosaic canvas was `2s` by `2s`, the load fitted the long side to `s`, and the
 `default` row of the pipeline table refused an input that was not square. The Ultralytics
 importer wrote a square input and divided both sides of an anchor by one side, and an `imgsz`
@@ -27,8 +27,7 @@ bit.
   `int(uniform(b, 2s - b))`, `b = (s + 1) / 2`, in the reference's order: row, then column. A
   square size makes the same draws as before.
 - **The warp already took an output size**, so it reduces the canvas to `h` by `w` unchanged.
-- **The pipelines carry the size.** `TrainingSettings::image_size`,
-  `ValidationSettings::image_size` and `AugmentOptions::image_size` are `ImageSize`;
+- **The pipeline carries the size.** `AugmentOptions::image_size` is an `ImageSize`;
   `validate_mosaic_size` checks each side against `K_MAX_MOSAIC_IMAGE_SIZE`. The `default` row
   takes the input size as it is. `square_size(side)` builds the square case.
 - **Rectangular batches stay long-side.** `RectangleSettings::image_size` is the long side the

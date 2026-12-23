@@ -138,8 +138,8 @@ SushiBLAS's `SB_BUILD_TESTS` does. Each module's tests build an object library f
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | The module tree, the split of `vision/detect`, `vision/importers` and `vision/training` | built |
-| 2 | The build of the training parity tests | built |
+| 1 | The module tree and the split of `vision/detect`, `vision/importers` and `vision/training`. Done when: the layering check passes and a build with vision switched off compiles no vision unit | built |
+| 2 | The build of the training parity tests. Done when: they build under `sa test` and skip without their data | built |
 
 ### Work
 
