@@ -21,8 +21,8 @@ pytestmark = pytest.mark.medium
 
 K_GROUPS = {
     "Project": ["build", "test", "run", "clean", "package", "docs"],
-    "Models": ["train", "lr-find", "inspect", "inference", "import", "export", "tokenize",
-               "profile", "demo"],
+    "Models": ["train", "lr-find", "inspect", "audit", "inference", "import", "export", "prune",
+               "quantize", "tokenize", "profile", "demo"],
     "Diagnostics": ["config", "env", "setup", "doctor", "link", "unlink"],
     "Records": ["backlog", "design", "map"],
 }
@@ -32,13 +32,17 @@ K_FORWARDED_PROGRAMS = {
     "train": "sushiai_train",
     "lr-find": "sushiai_lr_find",
     "inspect": "sushiai_inspect",
+    "audit": "sushiai_audit",
     "inference": "sushiai_inference",
     "import": "sushiai_import",
     "export": "sushiai_export",
+    "prune": "sushiai_prune",
+    "quantize": "sushiai_quantize",
     "tokenize": "sushiai_tokenize",
 }
-K_FORWARDING_LINES = [("train",), ("lr-find",), ("inspect",), ("inference",), ("import",),
-                      ("export",), ("tokenize",), ("demo", "mlp")]
+K_FORWARDING_LINES = [("train",), ("lr-find",), ("inspect",), ("audit",), ("inference",),
+                      ("import",), ("export",), ("prune",), ("quantize",),
+                      ("tokenize",), ("demo", "mlp")]
 
 K_EXAMPLES = {
     "build": "sa build --type release",

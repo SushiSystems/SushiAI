@@ -170,8 +170,8 @@ which run every edge through the memory gate, and the compile runs `hardware_thr
 prints and writes the report.
 
 `test` and `run` take the tree from `--type` and `--sanitize`. The commands that forward their
-arguments to a program, `train`, `lr-find`, `inspect`, `inference`, `import`, `tokenize` and
-`demo`, would take any option of their own as the program's, so they read the default tree.
+arguments to a program, `train`, `lr-find`, `inspect`, `audit`, `inference`, `import`, `prune`,
+`quantize`, `tokenize` and `demo`, would take any option of their own as the program's, so they read the default tree.
 `clean` removes the build trees its filters select, and only with `--yes`; the rest of `build/`
 stays.
 

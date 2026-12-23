@@ -51,6 +51,9 @@ K_EXPORT_TARGET = "sushiai_export"
 K_TOKENIZE_TARGET = "sushiai_tokenize"
 K_LR_FIND_TARGET = "sushiai_lr_find"
 K_INSPECT_TARGET = "sushiai_inspect"
+K_AUDIT_TARGET = "sushiai_audit"
+K_PRUNE_TARGET = "sushiai_prune"
+K_QUANTIZE_TARGET = "sushiai_quantize"
 K_API_XML = "build/docs/api-site/xml"
 K_FORWARDING = {
     "allow_extra_args": True,
@@ -386,21 +389,43 @@ def inspect(ctx: typer.Context) -> None:
 
 
 @app.command(
+    "audit",
+    rich_help_panel=K_MODELS,
+    epilog="sa audit train.json",
+    context_settings=K_FORWARDING,
+)
+def audit(ctx: typer.Context) -> None:
+    """Check the data a training file names for faults, on the host.
+
+    Usage: sa audit <train.json>. It reads every file and batch of the data and
+    validation splits and reports corrupt files, boxes of no size or past their
+    image, values that are not finite, class skew, channel statistics and files
+    both splits hold. Exit code 2 means it found a fault. Arguments are
+    forwarded verbatim to the program, --help included once it is built.
+    """
+    _show_page_while_unbuilt(ctx, K_AUDIT_TARGET)
+    raise typer.Exit(
+        project_svc.run_app(_toolbox(), K_AUDIT_TARGET, "SushiAI Audit", list(ctx.args)))
+
+
+@app.command(
     "inference",
     rich_help_panel=K_MODELS,
     epilog="sa inference applications/examples/heavy_mlp/model.json model.sushi "
            "applications/examples/heavy_mlp/eval.json\n"
-           "sa inference model.json model.sushi eval.json --profile profile.json",
+           "sa inference model.json model.sushi eval.json --profile profile.json\n"
+           "sa inference model.json model.sushi held_out.json --calibrate calibrated.sushi",
     context_settings=K_FORWARDING,
 )
 def inference(ctx: typer.Context) -> None:
     """Evaluate a trained checkpoint over a dataset.
 
     Usage: sa inference <model.json> <model.sushi> <eval.json> [--profile
-    <profile.json>]. The data is a positional argument because the
-    architecture file carries no data block. --profile records the run with
-    SushiProfiler. Arguments are forwarded verbatim to the program, --help
-    included once it is built.
+    <profile.json>] [--calibrate <out.sushi>]. The data is a positional argument
+    because the architecture file carries no data block. --profile records the
+    run with SushiProfiler; --calibrate fits a classifier's temperature and
+    writes it with the weights. Arguments are forwarded verbatim to the program,
+    --help included once it is built.
     """
     _show_page_while_unbuilt(ctx, K_INFERENCE_TARGET)
     raise typer.Exit(
@@ -432,7 +457,8 @@ def import_model(ctx: typer.Context) -> None:
     "export",
     rich_help_panel=K_MODELS,
     epilog="sa export onnx models/lenet/model.json models/lenet/weights.sushi --output exported\n"
-           "sa export weights torch model.json weights.sushi --output model.pth",
+           "sa export weights torch model.json weights.sushi --output model.pth\n"
+           "sa export --merge-adapters model.json run.sushi --training train.json -o merged.sushi",
     context_settings=K_FORWARDING,
 )
 def export_model(ctx: typer.Context) -> None:
@@ -441,13 +467,56 @@ def export_model(ctx: typer.Context) -> None:
     Usage: sa export <format> <model.json> [<weights.sushi>] --output
     <directory> [--training <train.json>] [--name <stem>] [--force], with onnx,
     caffe or darknet as the format; or sa export weights <safetensors|torch>
-    <model.json> <weights.sushi> --output <file> [--map <map.json>] [--force].
+    <model.json> <weights.sushi> --output <file> [--map <map.json>] [--force];
+    or sa export --merge-adapters <model.json> <weights.sushi> --training
+    <train.json> --output <merged.sushi> [--adapter <adapter.sushi>] [--force].
     Arguments are forwarded verbatim to the program, --help included once it
     is built.
     """
     _show_page_while_unbuilt(ctx, K_EXPORT_TARGET)
     raise typer.Exit(
         project_svc.run_app(_toolbox(), K_EXPORT_TARGET, "SushiAI Export", list(ctx.args)))
+
+
+@app.command(
+    "prune",
+    rich_help_panel=K_MODELS,
+    epilog="sa prune model.json run.sushi --sparsity 0.5 --output pruned\n"
+           "sa prune model.json run.sushi --sparsity 0.5 --output pruned --training train.json",
+    context_settings=K_FORWARDING,
+)
+def prune(ctx: typer.Context) -> None:
+    """Drop the lowest ranked channels of a model and write the smaller one.
+
+    Usage: sa prune <model.json> <weights.sushi> --sparsity <share> --output
+    <directory> [--training <train.json>] [--batches <n>] [--stage <k>
+    --stages <n>] [--force]. Channels are ranked by the norm of their weight,
+    or by |w dL/dw| over the data of the training file. Arguments are
+    forwarded verbatim to the program, --help included once it is built.
+    """
+    _show_page_while_unbuilt(ctx, K_PRUNE_TARGET)
+    raise typer.Exit(
+        project_svc.run_app(_toolbox(), K_PRUNE_TARGET, "SushiAI Prune", list(ctx.args)))
+
+
+@app.command(
+    "quantize",
+    rich_help_panel=K_MODELS,
+    epilog="sa quantize model.json run.sushi --training train.json --output quantised.sushi",
+    context_settings=K_FORWARDING,
+)
+def quantize(ctx: typer.Context) -> None:
+    """Fit the integer grids of float weights from data, without training them.
+
+    Usage: sa quantize <model.json> <weights.sushi> --training <train.json>
+    --output <quantised.sushi> [--force]. The training file's "quantization"
+    block states the grids and its data calibrates the activation scales.
+    Arguments are forwarded verbatim to the program, --help included once it
+    is built.
+    """
+    _show_page_while_unbuilt(ctx, K_QUANTIZE_TARGET)
+    raise typer.Exit(
+        project_svc.run_app(_toolbox(), K_QUANTIZE_TARGET, "SushiAI Quantize", list(ctx.args)))
 
 
 @app.command(
