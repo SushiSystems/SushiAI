@@ -149,9 +149,7 @@ jobs:
           restore-keys: |
             ccache-linux-icpx-release-${{ hashFiles('sushiai/**/CMakeLists.txt', 'sushiai/cmake/**') }}-
             ccache-linux-icpx-release-
-      - name: sa build -D CMAKE_C_COMPILER=icx -D CMAKE_CXX_FLAGS=-fsycl
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa build -D CMAKE_C_COMPILER=icx -D CMAKE_CXX_FLAGS=-fsycl
-      # Saved even when a later step fails or times out, so the next run starts warm.
+      - name: sa build -D CMAKE_C_COMPILER=icx        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa build -D CMAKE_C_COMPILER=icx      # Saved even when a later step fails or times out, so the next run starts warm.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always()
         with:
@@ -303,9 +301,7 @@ jobs:
             ccache-linux-icpx-asan-${{ hashFiles('sushiai/**/CMakeLists.txt', 'sushiai/cmake/**') }}-
             ccache-linux-icpx-asan-
       # Release, because SushiRuntime turns ThreadSanitizer on for its own debug builds.
-      - name: sa build --sanitize address-undefined -D CMAKE_C_COMPILER=icx -D CMAKE_CXX_FLAGS=-fsycl
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa build --sanitize address-undefined -D CMAKE_C_COMPILER=icx -D CMAKE_CXX_FLAGS=-fsycl
-      # Saved even when a later step fails or times out, so the next run starts warm.
+      - name: sa build --sanitize address-undefined -D CMAKE_C_COMPILER=icx        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa build --sanitize address-undefined -D CMAKE_C_COMPILER=icx      # Saved even when a later step fails or times out, so the next run starts warm.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always()
         with:
@@ -389,9 +385,7 @@ jobs:
             ccache-linux-icpx-tsan-${{ hashFiles('sushiai/**/CMakeLists.txt', 'sushiai/cmake/**') }}-
             ccache-linux-icpx-tsan-
       # RelWithDebInfo, so SushiRuntime instruments its own threads as well.
-      - name: sa build --type relwithdebinfo --sanitize thread -D CMAKE_C_COMPILER=icx -D CMAKE_CXX_FLAGS=-fsycl
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa build --type relwithdebinfo --sanitize thread -D CMAKE_C_COMPILER=icx -D CMAKE_CXX_FLAGS=-fsycl
-      # Saved even when a later step fails or times out, so the next run starts warm.
+      - name: sa build --type relwithdebinfo --sanitize thread -D CMAKE_C_COMPILER=icx        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa build --type relwithdebinfo --sanitize thread -D CMAKE_C_COMPILER=icx      # Saved even when a later step fails or times out, so the next run starts warm.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always()
         with:
