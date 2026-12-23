@@ -23,7 +23,7 @@
 
 /**
  * @file detection_run_check.cpp
- * @brief Implements the check of a dataset and a run plan that both detection training loops run.
+ * @brief Implements the check of a dataset and a run plan that every detection run makes.
  * @author Mustafa Garip
  */
 
@@ -33,7 +33,7 @@
 
 #include <SushiAI/data/roles.hpp>
 #include <SushiAI/data/target.hpp>
-#include <SushiAI/failure/check.hpp>
+#include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/role_match.hpp>
 #include <SushiAI/vision/training/truth_from_roles.hpp>
 
@@ -74,7 +74,11 @@ namespace SushiAI::Vision::Training
         SA_TRY_ASSIGN(const std::vector<Data::TargetDescription> roles,
                       describe_truth_roles(boxes->sample_shape.dim(0), subject.classes));
 
-        return Train::match_roles(roles, dataset);
+        SA_TRY(Train::match_roles(roles, dataset));
+        Train::ObjectiveLeaves changing;
+        if (subject.reads_sample_weight)
+            changing.accept(Data::K_ROLE_SAMPLE_WEIGHT);
+        return Train::match_roles(changing, dataset);
     }
 
 } // namespace SushiAI::Vision::Training

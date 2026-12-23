@@ -36,11 +36,12 @@
 #include <utility>
 
 #include <SushiAI/config/section_reader.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/seam/seam.hpp>
+#include <SushiAI/train/row_mask.hpp>
 #include <SushiAI/vision/detect/free/free_task.hpp>
 #include <SushiAI/vision/training/free_branch_weights.hpp>
+#include <SushiAI/vision/training/free_class_loss_choice.hpp>
 #include <SushiAI/vision/training/free_loss_gains.hpp>
 #include <SushiAI/vision/training/free_model_facts.hpp>
 
@@ -56,7 +57,7 @@ namespace SushiAI::Vision::Training
 
         /** @brief Holds how many keys the section may hold. */
         constexpr std::size_t K_KEY_COUNT =
-            1 + K_FREE_LOSS_GAIN_KEYS.size() + K_FREE_BRANCH_WEIGHT_KEYS.size();
+            3 + K_FREE_LOSS_GAIN_KEYS.size() + K_FREE_BRANCH_WEIGHT_KEYS.size();
 
         /** @brief Returns "type", every gain key and every branch weight key. */
         [[nodiscard]] std::array<std::string_view, K_KEY_COUNT> list_keys() noexcept
@@ -64,6 +65,8 @@ namespace SushiAI::Vision::Training
             std::array<std::string_view, K_KEY_COUNT> keys{};
             std::size_t at = 0;
             keys[at++] = K_TYPE_KEY;
+            keys[at++] = Train::K_SAMPLE_WEIGHT_KEY;
+            keys[at++] = K_FREE_CLASS_LOSS_KEY;
             for (const std::string_view key : K_FREE_LOSS_GAIN_KEYS)
                 keys[at++] = key;
             for (const std::string_view key : K_FREE_BRANCH_WEIGHT_KEYS)
@@ -89,6 +92,8 @@ namespace SushiAI::Vision::Training
         SA_TRY_ASSIGN(Detect::Free::FreeTask task, Detect::Free::read_free_task(given.task));
         SA_TRY_ASSIGN(const FreeLossGains gains, read_free_loss_gains(attributes));
         SA_TRY_ASSIGN(const FreeBranchWeights weights, read_free_branch_weights(attributes));
+        SA_TRY_ASSIGN(std::shared_ptr<const FreeClassLoss> class_loss,
+                      read_free_class_loss(attributes));
         SA_TRY_ASSIGN(FreeModelFacts facts,
                       derive_free_model_facts(given.input_sample, given.outputs));
 
@@ -97,8 +102,17 @@ namespace SushiAI::Vision::Training
                    "the data spans {} classes, but the model's score ports hold {}",
                    given.classes, facts.classes);
 
+        bool reads_sample_weight = false;
+        if (attributes.has(Train::K_SAMPLE_WEIGHT_KEY))
+        {
+            const std::string where = Config::member_of(K_SECTION, Train::K_SAMPLE_WEIGHT_KEY);
+            SA_TRY_ASSIGN(const Config::Value& stated,
+                          attributes.at(Train::K_SAMPLE_WEIGHT_KEY, where));
+            SA_TRY_ASSIGN(reads_sample_weight, stated.as_bool(where));
+        }
+
         return FreeObjective::make(std::move(facts), std::move(task), given.batch, gains,
-                                   weights);
+                                   std::move(class_loss), weights, reads_sample_weight);
     }
 
     Result<std::unique_ptr<Train::Objective>> make_free_objective(

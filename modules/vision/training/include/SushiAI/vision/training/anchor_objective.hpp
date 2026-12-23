@@ -128,6 +128,9 @@ namespace SushiAI::Vision::Training
              */
             [[nodiscard]] std::string leaf_role(std::size_t head) const noexcept;
 
+            /** @brief Returns true when each image's loss is scaled by its 'sample_weight'. */
+            [[nodiscard]] bool reads_sample_weight() const noexcept;
+
             /** @brief Returns the size the truth's pixel corners are divided by. */
             [[nodiscard]] Detect::Anchor::NetworkSize network() const noexcept;
 
@@ -139,6 +142,9 @@ namespace SushiAI::Vision::Training
 
             /** @brief Returns the rule that computes the deltas and the cost. */
             [[nodiscard]] const HeadDeltaRule& rule() const noexcept;
+
+            /** @brief Returns what the rule states: HeadDeltaRule::gradient_reduction(). */
+            [[nodiscard]] Optim::GradientReduction gradient_reduction() const noexcept;
 
         private:
             /** @brief Stores a description make() has checked. */

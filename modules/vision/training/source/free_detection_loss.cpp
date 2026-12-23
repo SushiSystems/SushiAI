@@ -184,11 +184,18 @@ namespace SushiAI::Vision::Training
                 SushiRuntime::span<const ValueID>(corners.data(), corners.size()));
         }
 
+        /** @brief Holds both `[B, H, W, 1]` overlaps of a predicted and a target box. */
+        struct Overlap
+        {
+            Traced iou;      /**< Intersection over union. */
+            Traced complete; /**< CIoU. */
+        };
+
         /**
-         * @brief Returns the `[B, H, W, 1]` CIoU of @p predicted against @p target.
+         * @brief Returns the IoU and the CIoU of @p predicted against @p target.
          * @pre Every row of both is a box of positive height, so no division reads a zero.
          */
-        Traced complete_iou(const Graph::GraphBuilder& builder, const Traced& predicted,
+        Overlap compare_boxes(const Graph::GraphBuilder& builder, const Traced& predicted,
                             ValueID target)
         {
             const Corners p = split_corners(builder, predicted);
@@ -229,7 +236,7 @@ namespace SushiAI::Vision::Training
 
             const Traced penalty =
                 builder.add(builder.div(rho2, c2), builder.mul(v, alpha));
-            return builder.sub(iou, penalty);
+            return Overlap{iou, builder.sub(iou, penalty)};
         }
 
         /** @brief Returns `a + b`, or @p b alone when @p a is K_NO_VALUE. */
@@ -250,7 +257,8 @@ namespace SushiAI::Vision::Training
                                                      const Graph::Graph& graph,
                                                      const FreeModelFacts& facts,
                                                      const FreeLossValues& values,
-                                                     const FreeLossGains& gains) noexcept
+                                                     const FreeLossGains& gains,
+                                                     const FreeClassLoss& class_loss) noexcept
     {
         SA_FATAL_IF(!validate_free_loss_gains(gains).is_ok(),
                     "The free detection loss reads gains validate_free_loss_gains() refuses");
@@ -279,18 +287,29 @@ namespace SushiAI::Vision::Training
         ValueID class_sum = Graph::K_NO_VALUE;
         for (const FreeLevelLossValues& level : values.levels)
         {
-            const Traced cross_entropy = builder.sub(builder.softplus(level.scores),
-                                                     builder.mul(level.scores,
-                                                                 level.target_scores));
-            SA_TRY_ASSIGN(class_sum, accumulate_term(builder, class_sum,
-                                                     sum_all(builder, graph, cross_entropy)));
-
             const Traced distances =
                 emit_distribution_expectation(builder, graph, level.boxes, values.projection);
             const Traced guarded = builder.select(
                 level.box_mask, decode_boxes(builder, distances, level.anchor_points),
                 level.safe_boxes);
-            const Traced ciou = complete_iou(builder, guarded, level.target_boxes);
+            const Overlap overlap = compare_boxes(builder, guarded, level.target_boxes);
+            const Traced ciou = overlap.complete;
+
+            ValueID quality = Graph::K_NO_VALUE;
+            if (class_loss.reads_quality())
+            {
+                const Shape shape = graph.value(level.boxes).shape;
+                SA_TRY_ASSIGN(quality,
+                              builder.reshape(builder.stop_gradient(overlap.iou),
+                                              Shape{shape[0], shape[1], shape[2]}));
+            }
+            Traced classes = class_loss.emit(builder, graph, level.scores, level.target_scores,
+                                             quality);
+            if (level.score_weights != Graph::K_NO_VALUE)
+                classes = builder.mul(classes, level.score_weights);
+            SA_TRY_ASSIGN(class_sum,
+                          accumulate_term(builder, class_sum, sum_all(builder, graph, classes)));
+
             const Traced miss = builder.sub(builder.constant_like(ciou, 1.0), ciou);
             const Traced box_error = builder.mul(miss, level.normalized_weight);
             SA_TRY_ASSIGN(terms.box, accumulate_term(builder, terms.box,

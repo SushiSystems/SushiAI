@@ -35,6 +35,8 @@
 #include <string_view>
 #include <utility>
 
+#include <SushiAI/data/roles.hpp>
+#include <SushiAI/data/target.hpp>
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/shape/shape.hpp>
@@ -114,6 +116,8 @@ namespace SushiAI::Vision::Training
                     return &level.distribution_weights;
                 case FreeLeafKind::AnchorPoints:
                     return &level.anchor_points;
+                case FreeLeafKind::ScoreWeights:
+                    return &level.score_weights;
                 case FreeLeafKind::AnchorStrides:
                 case FreeLeafKind::TargetScoresSum:
                     break;
@@ -124,34 +128,45 @@ namespace SushiAI::Vision::Training
 
     Result<FreeObjective> FreeObjective::make(FreeModelFacts facts, Detect::Free::FreeTask task,
                                               std::int64_t batch, FreeLossGains gains,
-                                              FreeBranchWeights weights) noexcept
+                                              std::shared_ptr<const FreeClassLoss> class_loss,
+                                              FreeBranchWeights weights,
+                                              bool reads_sample_weight) noexcept
     {
+        SA_FAIL_IF(class_loss == nullptr, StatusCode::InvalidDescription,
+                   "an anchor-free objective needs a class loss");
         SA_TRY(validate_free_loss_gains(gains));
         SA_TRY(validate_free_branch_weights(weights));
         SA_TRY_ASSIGN(const FreeAssignmentStage stage,
-                      FreeAssignmentStage::make(facts, task, batch));
+                      FreeAssignmentStage::make(facts, task, batch, FreeBranch::OneToMany,
+                                                reads_sample_weight));
 
         std::vector<FreeLeaf> leaves = stage.leaves();
         if (facts.has_one_to_one)
         {
             SA_TRY_ASSIGN(const FreeAssignmentStage one_to_one,
-                          FreeAssignmentStage::make(facts, task, batch, FreeBranch::OneToOne));
+                          FreeAssignmentStage::make(facts, task, batch, FreeBranch::OneToOne,
+                                                    reads_sample_weight));
             leaves.insert(leaves.end(), one_to_one.leaves().begin(), one_to_one.leaves().end());
         }
         return Result<FreeObjective>(FreeObjective(std::move(facts), std::move(task), batch,
-                                                   gains, weights, std::move(leaves)));
+                                                   gains, std::move(class_loss), weights,
+                                                   std::move(leaves), reads_sample_weight));
     }
 
     FreeObjective::FreeObjective(FreeModelFacts facts, Detect::Free::FreeTask task,
                                  std::int64_t batch, FreeLossGains gains,
+                                 std::shared_ptr<const FreeClassLoss> class_loss,
                                  FreeBranchWeights weights,
-                                 std::vector<FreeLeaf> stage_leaves) noexcept
+                                 std::vector<FreeLeaf> stage_leaves,
+                                 bool reads_sample_weight) noexcept
         : facts_(std::move(facts)),
           task_(std::move(task)),
           batch_(batch),
           gains_(gains),
+          class_loss_(std::move(class_loss)),
           weights_(weights),
-          stage_leaves_(std::move(stage_leaves))
+          stage_leaves_(std::move(stage_leaves)),
+          reads_sample_weight_(reads_sample_weight)
     {
 
     }
@@ -163,6 +178,12 @@ namespace SushiAI::Vision::Training
         {
             if (reads_leaf(leaf.kind))
                 leaves.add(leaf.role, builder.input(leaf.shape, leaf.role, DType::Float32));
+        }
+        if (reads_sample_weight_)
+        {
+            leaves.require(Data::TargetDescription{
+                std::string(Data::K_ROLE_SAMPLE_WEIGHT), Shape{}, DType::Float32, 0});
+            leaves.accept(Data::K_ROLE_SAMPLE_WEIGHT);
         }
 
         if (facts_.reg_max > 1)
@@ -249,7 +270,7 @@ namespace SushiAI::Vision::Training
         if (facts_.reg_max > 1)
             values.projection = leaves.at(K_FREE_PROJECTION_ROLE);
 
-        return emit_free_detection_loss(builder, graph, facts_, values, gains_);
+        return emit_free_detection_loss(builder, graph, facts_, values, gains_, *class_loss_);
     }
 
     Result<NN::ModelOutputs> FreeObjective::declare_metric_values(
@@ -327,6 +348,11 @@ namespace SushiAI::Vision::Training
     const FreeLossGains& FreeObjective::gains() const noexcept
     {
         return gains_;
+    }
+
+    bool FreeObjective::reads_sample_weight() const noexcept
+    {
+        return reads_sample_weight_;
     }
 
     const FreeBranchWeights& FreeObjective::branch_weights() const noexcept

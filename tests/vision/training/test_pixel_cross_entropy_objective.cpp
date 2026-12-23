@@ -73,6 +73,7 @@
 #include <SushiAI/train/metrics.hpp>
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/objective_context.hpp>
+#include <SushiAI/train/ohem_objective.hpp>
 #include <SushiAI/train/steps.hpp>
 #include <SushiAI/train/sum_objective.hpp>
 #include <SushiAI/train/trainer.hpp>
@@ -712,6 +713,22 @@ TEST_F(Medium_PixelCrossEntropyObjectiveEndToEnd, TheCrossEntropyAndItsGradientE
 
     // The gradient is (softmax - one_hot) / kept on a kept pixel and zero on an ignored one.
     expect_elements_near(found.gradient, cross_entropy_gradient_on_host(logits, labels));
+}
+
+/** @brief Tests that mining every pixel gives the pixel cross entropy itself. */
+TEST_F(Medium_PixelCrossEntropyObjectiveEndToEnd, ItsRowLossesAverageToItsLoss)
+{
+    SA_ASSERT_OK_AND_ASSIGN(
+        std::unique_ptr<Vision::Training::PixelCrossEntropyObjective> pixels,
+        Vision::Training::PixelCrossEntropyObjective::make(K_HOST_EXTENTS, K_IGNORE));
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Train::OhemObjective> objective,
+                            Train::OhemObjective::make(std::move(pixels), 1.0));
+    const std::vector<double> logits = make_logits();
+    const std::vector<std::int32_t> labels = mask_labels();
+
+    SA_ASSERT_OK_AND_ASSIGN(const Found found, run_step(backend(), *objective, logits, labels));
+
+    EXPECT_NEAR(found.loss, cross_entropy_on_host(logits, labels), K_TOLERANCE);
 }
 
 /** @brief Tests that a sum feeds both terms: the loss and its gradient are the weighted sums. */

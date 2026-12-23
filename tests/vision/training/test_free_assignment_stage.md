@@ -24,6 +24,16 @@ Rows, each failing with `InvalidDescription`: a `reg_max` of 0 ("got 0 and 2"), 
 A raw-distance stage lists 19 leaves: the target scores of level 0 first, the box mask of level 1
 in position 3, and the sum last with the shape `[1]`. It lists no distribution weights.
 
+### AWeighingStageScalesEachImagesTargets
+
+A stage made to weigh, given image weights 0.5 and 2, scales the normalised box weight of each
+image's anchors (0.5 / 3 and 2 / 3) and the L1 scale, leaves `target_scores_sum` at 3, and fills a
+`free.score_weights.level1` leaf with 0.5 over image 0 and 2 over image 1.
+
+### AStageNotMadeToWeighRefusesImageWeights
+
+A truth holding image weights fails with `InvalidDescription` on a stage made without them.
+
 ### AOneToOneStageNamesItsLeavesApart
 
 A stage for the one-to-one branch lists 19 leaves, the first `free.one_to_one.target_scores.level0`

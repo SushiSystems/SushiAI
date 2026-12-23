@@ -14,11 +14,11 @@ endif()
 sushiai_add_test_program(OWNER vision/training
     SOURCES
         compile_anchor_head.cpp
+        compile_detection_step.cpp
         compile_free_loss_terms.cpp
         test_anchor_bias_init.cpp
         test_anchor_objective.cpp
         test_anchor_objective_factory.cpp
-        test_anchor_training_loop.cpp
         test_anchor_training_step.cpp
         test_best_shape_head_delta_rule.cpp
         test_detection_run_check.cpp
@@ -27,10 +27,13 @@ sushiai_add_test_program(OWNER vision/training
         test_dice_targets.cpp
         test_distribution_expectation_graph.cpp
         test_distribution_focal_loss.cpp
+        test_focal_tversky_objective.cpp
         test_free_assignment_stage.cpp
         test_free_batch_decoder.cpp
         test_free_bias_init.cpp
         test_free_branch_weights.cpp
+        test_free_class_loss.cpp
+        test_free_class_loss_choice.cpp
         test_free_detection_loss.cpp
         ../../support/free_detection_loss_host.cpp
         ../../support/test_free_detection_loss_host.cpp
@@ -38,17 +41,16 @@ sushiai_add_test_program(OWNER vision/training
         test_free_model_facts.cpp
         test_free_objective.cpp
         test_free_objective_factory.cpp
-        test_free_training_loop.cpp
         test_free_training_step.cpp
         test_head_delta_loss.cpp
         test_head_delta_rule.cpp
         test_head_delta_rule_choice.cpp
+        test_multi_scale_section.cpp
         test_pixel_cross_entropy_objective.cpp
         test_pixel_extents.cpp
         test_pixel_labels.cpp
         test_pixel_losses.cpp
         test_pixel_targets.cpp
-        test_run_progress.cpp
         test_segmentation_metrics.cpp
         test_shape_ratio_head_delta_rule.cpp
         test_truth_from_roles.cpp

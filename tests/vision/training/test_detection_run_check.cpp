@@ -43,9 +43,6 @@
 #include <SushiAI/data/roles.hpp>
 #include <SushiAI/data/target.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
-#include <SushiAI/optim/rate_schedule.hpp>
-#include <SushiAI/optim/step_schedule.hpp>
-#include <SushiAI/optim/step_schedule_section.hpp>
 #include <SushiAI/vision/training/detection_run_check.hpp>
 #include <SushiAI/vision/training/truth_from_roles.hpp>
 
@@ -53,7 +50,6 @@ using namespace SushiAI;
 using Vision::Training::check_detection_run;
 using Vision::Training::DetectionRunPlan;
 using Vision::Training::DetectionRunSubject;
-using Vision::Training::make_detection_run_plan;
 
 namespace
 {
@@ -173,29 +169,6 @@ TEST(Small_DetectionRunCheck, AcceptsADatasetTheSubjectCanRead)
     SA_EXPECT_OK(check_detection_run(dataset, make_subject(), DetectionRunPlan{}));
 }
 
-/** @brief Tests that the plan copies the four fields of a loop's options. */
-TEST(Small_DetectionRunCheck, ThePlanCopiesTheFieldsOfTheOptions)
-{
-    struct Options
-    {
-        std::int64_t epochs = 4;
-        const Optim::RateSchedule* schedule = nullptr;
-        std::int64_t first_epoch = 2;
-        std::size_t first_batch = 1;
-    };
-
-    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Optim::RateSchedule> schedule,
-                            Optim::make_rate_schedule(Optim::StepSchedule{}));
-    Options options;
-    options.schedule = schedule.get();
-
-    const DetectionRunPlan plan = make_detection_run_plan(options);
-    EXPECT_EQ(plan.epochs, 4);
-    EXPECT_EQ(plan.first_epoch, 2);
-    EXPECT_EQ(plan.first_batch, 1u);
-    EXPECT_EQ(plan.schedule, schedule.get());
-}
-
 /** @brief Tests that no epoch and a negative first epoch are refused, naming the run. */
 TEST_P(Small_DetectionRunCheckEpochs, EpochsTheRunCannotUseAreRefusedNamingTheRun)
 {
@@ -263,4 +236,19 @@ TEST(Small_DetectionRunCheck, RolesOverAnotherClassCountAreRefused)
 
     SA_EXPECT_FAILURE(check_detection_run(dataset, subject, DetectionRunPlan{}),
                       StatusCode::Incompatible, "'stub'", "'classes'", "was compiled for");
+}
+
+/** @brief Tests that a weighed dataset is read by a loss that weighs and refused otherwise. */
+TEST(Small_DetectionRunCheck, SampleWeightsNeedALossThatReadsThem)
+{
+    std::vector<Data::TargetDescription> roles = truth_roles();
+    roles.push_back(Data::TargetDescription{std::string(Data::K_ROLE_SAMPLE_WEIGHT), Shape{},
+                                            DType::Float32, 0});
+    const DescribedDataset dataset(K_BATCHES, K_BATCH, std::move(roles));
+    DetectionRunSubject weighing = make_subject();
+    weighing.reads_sample_weight = true;
+
+    SA_EXPECT_OK(check_detection_run(dataset, weighing, DetectionRunPlan{}));
+    SA_EXPECT_FAILURE(check_detection_run(dataset, make_subject(), DetectionRunPlan{}),
+                      StatusCode::InvalidDescription, "sample_weight");
 }

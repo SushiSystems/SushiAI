@@ -6,7 +6,7 @@ Suites: `Medium_AnchorTrainingStep` and `Small_AnchorTrainingStep`.
 Tests `AnchorTrainingStep` of `anchor_training_step.hpp` on a two-head case: a model with a stem,
 a biased running-mean norm and two heads of 14 channels (`head.0` finer than `head.1`), a batch of
 2, an SGD optimizer and a truth of boxes. The cases that train run on the CPU SYCL device through
-`EngineTest`, so they are medium. The six refusals below are decided before a task is launched, so
+`EngineTest`, so they are medium. The seven refusals below are decided before a task is launched, so
 they run in `Small_AnchorTrainingStep` on a `HostExecutionBackend`. `test_detection_truth_check.cpp` tests why a truth is refused;
 the step calls those checks.
 
@@ -59,3 +59,22 @@ An objective that names `head.9` fails in `make` with `InvalidDescription` namin
 These three refuse in `Train::TrainingStep`, not in the anchor step. They run on the host backend
 because that backend is the seam `layers/train` offers for them (REPORT.md, decision 78); no change to
 `Train::TrainingStep` is made.
+
+### ARestoredRunCountIsTheCountOfBothParts
+
+`restore_run_count(4)` sets the run count of the part before the host stage and of the step to 4,
+and one run takes both to 5. A second restore then fails with `InvalidDescription`, "before its
+first run" and "run 5".
+
+### FourEqualMicroBatchesMoveTheWeightsOfOneBatch
+
+Two models of one seed: one step runs once, and one made for 4 batches per update runs the same
+batch four times and calls `apply_update()`. The four runs change no bias, and the update leaves
+the biases of both heads and the stem weight where the one-batch step leaves them, within
+`K_UPDATE_TOLERANCE`: the Darknet rule's gradient is a mean, so the accumulator takes the mean.
+The buffers of the normalisation are not compared, since they blend once per batch.
+
+### ApplyingAnUpdateOfAOneBatchStepIsRefused
+
+`apply_update()` on a step of one batch per update fails with `InvalidDescription`, "waits for an
+update". It is refused before any task, on the host backend.

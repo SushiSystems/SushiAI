@@ -32,6 +32,8 @@
 #include <cstdint>
 #include <utility>
 
+#include <SushiAI/data/roles.hpp>
+#include <SushiAI/data/target.hpp>
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/shape/shape.hpp>
@@ -146,6 +148,12 @@ namespace SushiAI::Vision::Training
 
             leaves.add(role, builder.input(shape, role, DType::Float32));
         }
+        if (reads_sample_weight())
+        {
+            leaves.require(Data::TargetDescription{
+                std::string(Data::K_ROLE_SAMPLE_WEIGHT), Shape{}, DType::Float32, 0});
+            leaves.accept(Data::K_ROLE_SAMPLE_WEIGHT);
+        }
     }
 
     Result<Train::LossTrace> AnchorObjective::loss(
@@ -227,6 +235,11 @@ namespace SushiAI::Vision::Training
         return std::string(K_LEAF_PREFIX) + heads_[head].output;
     }
 
+    bool AnchorObjective::reads_sample_weight() const noexcept
+    {
+        return !heads_.empty() && heads_.front().training.sample_weight;
+    }
+
     Detect::Anchor::NetworkSize AnchorObjective::network() const noexcept
     {
         return network_;
@@ -245,6 +258,11 @@ namespace SushiAI::Vision::Training
     const HeadDeltaRule& AnchorObjective::rule() const noexcept
     {
         return *rule_;
+    }
+
+    Optim::GradientReduction AnchorObjective::gradient_reduction() const noexcept
+    {
+        return rule_->gradient_reduction();
     }
 
 } // namespace SushiAI::Vision::Training

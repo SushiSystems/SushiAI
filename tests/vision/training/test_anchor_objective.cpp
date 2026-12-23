@@ -41,6 +41,7 @@
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/data/dataset.hpp>
+#include <SushiAI/data/roles.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/graph/builder.hpp>
 #include <SushiAI/graph/host_evaluator.hpp>
@@ -163,6 +164,29 @@ TEST(Small_AnchorObjective, DeclaresOneLeafPerHeadInTheShapeOfItsOutput)
     EXPECT_EQ(coarse.dtype, DType::Float32);
     EXPECT_FALSE(fine.requires_grad);
     EXPECT_FALSE(coarse.requires_grad);
+}
+
+/** @brief Tests that only a weighing objective asks the data for its sample weights. */
+TEST(Small_AnchorObjective, AWeighingObjectiveAcceptsTheSampleWeightRole)
+{
+    SA_ASSERT_OK_AND_ASSIGN(
+        const AnchorObjective weighing,
+        AnchorObjective::make(network(), two_head_layout(), heads_with(0, [](AnchorHead& head)
+        {
+            head.training.sample_weight = true;
+        })));
+    SA_ASSERT_OK_AND_ASSIGN(const AnchorObjective plain,
+                            AnchorObjective::make(network(), two_head_layout(), two_heads()));
+    Graph::Graph weighing_graph;
+    Graph::Graph plain_graph;
+    Train::ObjectiveLeaves weighing_leaves;
+    Train::ObjectiveLeaves plain_leaves;
+
+    weighing.declare(GraphBuilder(weighing_graph), weighing_leaves);
+    plain.declare(GraphBuilder(plain_graph), plain_leaves);
+
+    EXPECT_TRUE(weighing_leaves.accepts(Data::K_ROLE_SAMPLE_WEIGHT));
+    EXPECT_FALSE(plain_leaves.accepts(Data::K_ROLE_SAMPLE_WEIGHT));
 }
 
 /**

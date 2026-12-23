@@ -127,72 +127,6 @@ A section with the key `label_smoothing` fails with `InvalidDescription`, "objec
 `name` is "anchor_delta". With a null task it fails with `InvalidDescription`,
 "the objective block" and "'task'".
 
-## test_anchor_training_loop.cpp
-
-Suites: `Medium_AnchorTrainingLoop`.
-
-Tests `run_anchor_training` in
-`modules/vision/training/include/SushiAI/vision/training/anchor_training_loop.hpp` and
-`AnchorTrainingStep::restore_run_count`. The fixture is an `EngineTest`. It builds a model of
-one convolution published as "head" over an [8, 8, 3] input, an `AnchorObjective` of one head
-with two anchors and 2 classes on a 4 by 4 grid, an SGD made with the rate 0.2 and the
-`AnchorTrainingStep` over them. Its dataset, named "truths", holds three batches of two seeded
-images with the three truth roles of `describe_truth_roles(2, 2)`.
-
-### EachUpdateTakesTheRateOfItsIteration
-
-With a `StepSchedule` of base rate 0.1 that halves at the updates 2 and 5, a run of two epochs
-calls `on_update` six times. Call i reports the epoch i / 3 + 1, the batch i modulo 3, the
-iteration i + 1 and the rates 0.1, 0.05, 0.05, 0.05, 0.025, 0.025. The report states 6
-updates and a last rate of 0.025, which is also the optimizer's rate, and its first and last
-costs equal those of the first and last call. The optimizer's step count is 6 and the
-training step's compile count is 1.
-
-### ACosineScheduleSetsTheRateOfEachUpdate
-
-With a `CosineSchedule` of base rate 0.1, 6 total iterations and a final rate of 0.01, each of
-the six updates reports the rate `rate_at` gives its iteration, and the report's last rate is
-`rate_at(6)`.
-
-### ARunWithoutAScheduleKeepsTheOptimizersRate
-
-A run without options reports 3 updates and a last rate of 0.2, and the optimizer's rate
-stays 0.2.
-
-### ADatasetTheStepCannotReadIsRefusedBeforeAnyUpdate
-
-The run fails with `Incompatible` for batches of three images ("'truths'", "batch of 3",
-"declared for 2"), and with `InvalidDescription` for a dataset of no batch ("'truths'",
-"no batches") and for one whose only role is `labels` ("'truths'", "'boxes'"). The
-optimizer's step count stays 0.
-
-### OptionsARunCannotUseAreRefused
-
-The run fails for 0 epochs. The optimizer's step count and the step's run count stay 0.
-
-### ARunStartsAtTheEpochAndTheBatchItsOptionsState
-
-With two epochs, `first_epoch` 3 and `first_batch` 2, over a dataset that records each
-`begin_epoch`, the run makes 4 updates and begins the epochs 3 and 4. The first call reports
-the epoch 1 and the batch 2, and the second the epoch 2 and the batch 0.
-
-### AStartTheDatasetLacksIsRefused
-
-`first_epoch` -1 fails with `InvalidDescription`, "epoch index" and "-1". `first_batch` 3
-fails with `Incompatible`, "batch 3", "'truths'" and "3 batches". The optimizer's step count
-stays 0.
-
-### ARestoredRunCountIsTheCountOfBothParts
-
-The step's run count starts at 0. After `restore_run_count(4)` it is 4, and so is the run
-count of the part before the host stage. After a run of three batches both are 7. A second
-`restore_run_count` then fails with `InvalidDescription`, "before its first run" and "run 7".
-
-### ACallbackThatThrowsEndsTheRunAsAFailure
-
-With an `on_update` that throws `std::runtime_error("stop here")`, the run returns a failure
-whose message holds "stop here", and the optimizer's step count is 1.
-
 ## test_head_delta_loss.cpp
 
 Suites: `Medium_HeadDeltaLoss`.
@@ -441,6 +375,19 @@ A `Train::TrainingStep` made with no host stage reports `has_host_stage()` false
 `lead()`. `run` with host work fails with `InvalidDescription` and "without a host stage",
 the work is not called and the run count stays 0.
 
+### ARestoredRunCountIsTheCountOfBothParts
+
+A restored run count of 4 counts in both parts of the step, and a second restore is refused.
+
+### FourEqualMicroBatchesMoveTheWeightsOfOneBatch
+
+Four equal batches accumulated under the Darknet rule change weights only at `apply_update()`, and
+as one batch of them would: their mean.
+
+### ApplyingAnUpdateOfAOneBatchStepIsRefused
+
+A step of one batch per update refuses `apply_update()`.
+
 ## test_pixel_cross_entropy_objective.cpp
 
 Suites: `Medium_SegmentOverfit`, in `sushiai_vision_tests`.
@@ -617,7 +564,7 @@ Label 99 on the padding row passes.
 
 Suites: `Small_DetectionRunCheck`.
 
-Tests `check_detection_run` and `make_detection_run_plan` in
+Tests `check_detection_run` in
 `modules/vision/training/include/SushiAI/vision/training/detection_run_check.hpp`. A stub dataset
 states three batches of two images and the three truth roles over 2 slots and 3 classes; it
 cannot be read, since the check reads no batch. The subject is named "A test run".
@@ -625,11 +572,6 @@ cannot be read, since the check reads no batch. The subject is named "A test run
 ### AcceptsADatasetTheSubjectCanRead
 
 The stub passes with a default plan.
-
-### ThePlanCopiesTheFieldsOfTheOptions
-
-A plan made from options of 4 epochs, first epoch 2, first batch 1 and a schedule holds the
-same four values.
 
 ### EpochsTheRunCannotUseAreRefusedNamingTheRun
 
@@ -657,32 +599,11 @@ A stub that publishes only a labels role is `InvalidDescription` naming 'boxes'.
 
 A subject of 4 classes against roles of 3 fails the role match.
 
-## test_run_progress.cpp
-
-Suites: `Small_RunProgress`.
-
-Tests `report_run_progress` and `notify_guarded` in
-`modules/vision/training/include/SushiAI/vision/training/run_progress.hpp` with a progress type
-declared in the test.
-
-### AnEmptyCallbackSucceeds
-
-An empty callback and an empty function both succeed.
-
-### TheCallbackReceivesTheProgressOnce
-
-The callback runs once and sees the update 7 it was handed.
-
-### AThrowOfTheCallbackBecomesAFailure
-
-A callback that throws `std::runtime_error` yields a failed status whose message contains the
-text of the exception.
-
 ## test_free_training_step.cpp
 
 Suites: `Medium_FreeTrainingStep`, `Medium_FreeTrainingZones`.
 
-`free_two_level_case.hpp` holds the two-level model, its step and the seeded inputs and truth that this file and `test_free_training_loop.cpp` share. The `Medium_FreeTrainingZones` case, compiled only when `SA_ENABLE_PROFILER` is on, runs one anchor-free step of the two-level model under a
+`free_two_level_case.hpp` holds the two-level model, its step and the seeded inputs and truth this file reads. The `Medium_FreeTrainingZones` case, compiled only when `SA_ENABLE_PROFILER` is on, runs one anchor-free step of the two-level model under a
 SushiProfiler session that follows `train.step`, and reads the record.
 
 ### AStepPutsReadbackAssignAndLossInItsPeriod
@@ -693,6 +614,14 @@ record holds one period, and its SushiAI zones are exactly `copy.input`, `device
 `Runtime` and `BLAS`, share the period and are left out by `sushiai_zones_of`. The case skips itself
 when `SA_PROFILE_LEVEL` is 0.
 
+### ARestoredRunCountIsTheCountOfBothParts
+
+A restored run count of 4 counts in both parts of the step.
+
+### FourEqualMicroBatchesMoveTheWeightsOfAFourfoldBatch
+
+Four equal batches accumulated move every weight four times as far as one batch: the sum.
+
 ## Test pages
 
 The files below have a page beside them that says what each case pins.
@@ -700,12 +629,12 @@ The files below have a page beside them that says what each case pins.
 | Test file | Page |
 | --- | --- |
 | `compile_anchor_head.cpp` | [`compile_anchor_head.md`](compile_anchor_head.md) |
+| `compile_detection_step.cpp` | [`compile_detection_step.md`](compile_detection_step.md) |
 | `test_head_delta_rule.cpp` | [`test_head_delta_rule.md`](test_head_delta_rule.md) |
 | `test_best_shape_head_delta_rule.cpp` | [`test_best_shape_head_delta_rule.md`](test_best_shape_head_delta_rule.md) |
 | `test_shape_ratio_head_delta_rule.cpp` | [`test_shape_ratio_head_delta_rule.md`](test_shape_ratio_head_delta_rule.md) |
 | `test_head_delta_rule_choice.cpp` | [`test_head_delta_rule_choice.md`](test_head_delta_rule_choice.md) |
 | `test_free_objective_factory.cpp` | [`test_free_objective_factory.md`](test_free_objective_factory.md) |
-| `test_free_training_loop.cpp` | [`test_free_training_loop.md`](test_free_training_loop.md) |
 | `test_anchor_objective.cpp` | [`test_anchor_objective.md`](test_anchor_objective.md) |
 | `test_anchor_objective_factory.cpp` | [`test_anchor_objective_factory.md`](test_anchor_objective_factory.md) |
 | `test_detection_run_check.cpp` | [`test_detection_run_check.md`](test_detection_run_check.md) |
@@ -714,7 +643,6 @@ The files below have a page beside them that says what each case pins.
 | `test_dice_objective.cpp` | [`test_dice_objective.md`](test_dice_objective.md) |
 | `test_pixel_targets.cpp` | [`test_pixel_targets.md`](test_pixel_targets.md) |
 | `test_dice_targets.cpp` | [`test_dice_targets.md`](test_dice_targets.md) |
-| `test_run_progress.cpp` | [`test_run_progress.md`](test_run_progress.md) |
 | `test_pixel_extents.cpp` | [`test_pixel_extents.md`](test_pixel_extents.md) |
 | `test_segmentation_metrics.cpp` | [`test_segmentation_metrics.md`](test_segmentation_metrics.md) |
 | `test_truth_from_roles.cpp` | [`test_truth_from_roles.md`](test_truth_from_roles.md) |
@@ -726,8 +654,33 @@ The files below have a page beside them that says what each case pins.
 | `test_free_batch_decoder.cpp` | [`test_free_batch_decoder.md`](test_free_batch_decoder.md) |
 | `test_free_assignment_stage.cpp` | [`test_free_assignment_stage.md`](test_free_assignment_stage.md) |
 | `test_free_training_step.cpp` | [`test_free_training_step.md`](test_free_training_step.md) |
-| `test_anchor_training_loop.cpp` | [`test_anchor_training_loop.md`](test_anchor_training_loop.md) |
 | `test_anchor_training_step.cpp` | [`test_anchor_training_step.md`](test_anchor_training_step.md) |
 | `test_pixel_cross_entropy_objective.cpp` | [`test_pixel_cross_entropy_objective.md`](test_pixel_cross_entropy_objective.md) |
 | `test_pixel_labels.cpp` | [`test_pixel_labels.md`](test_pixel_labels.md) |
 | `compile_free_loss_terms.cpp` | [`compile_free_loss_terms.md`](compile_free_loss_terms.md) |
+
+## test_multi_scale_section.cpp
+
+Suites: `Small_MultiScaleSection`.
+
+Tests the "multi_scale" section and the draw of sizes.
+
+### ReadsTheSizesAndDefaultsEveryToTen
+
+Two sizes are read in order, height before width, and `every` is 10 when the section states none.
+
+### ReadsNothingFromANullSection
+
+A null section reads as no schedule.
+
+### RefusesARepeatedSize, RefusesNoSize, RefusesASizeOfThreeExtents, RefusesAnEveryOfZero
+
+Each returns `InvalidDescription` naming the fault.
+
+### DrawsOneSizeForTheBatchesOfOneBlock
+
+With `every` 3, the first and last batch of each of eight blocks draw one index.
+
+### CountsTheBatchesEachSizeWasDrawnFor
+
+`count_batches_per_size` over 20 batches equals the draws of those batches counted one by one.

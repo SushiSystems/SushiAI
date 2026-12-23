@@ -41,17 +41,24 @@
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
+#include <SushiAI/optim/gradient_reduction.hpp>
 #include <SushiAI/optim/optimizer.hpp>
+#include <SushiAI/train/batch_step_factory.hpp>
 #include <SushiAI/train/buffer_update_recorder.hpp>
 #include <SushiAI/train/training_graph.hpp>
 #include <SushiAI/train/training_step.hpp>
 #include <SushiAI/vision/detect/ground_truth.hpp>
+#include <SushiAI/vision/training/detection_step.hpp>
 #include <SushiAI/vision/training/free_assignment_stage.hpp>
 #include <SushiAI/vision/training/free_loss_terms.hpp>
 #include <SushiAI/vision/training/free_objective.hpp>
 
 namespace SushiAI::Vision::Training
 {
+    /** @brief Holds what an update makes of the batches: the anchor-free loss is a sum. */
+    inline constexpr Optim::GradientReduction K_FREE_GRADIENT_REDUCTION =
+        Optim::GradientReduction::Sum;
+
     /**
      * @brief Owns a training step that stops after the ports of the head, so the host
      *        assigns the targets from the forward pass the step differentiates: the one-to-many
@@ -59,28 +66,26 @@ namespace SushiAI::Vision::Training
      * @pre The backend, the pool and the optimizer outlive the step.
      * @see docs/agent/2026_10_25_ULTRALYTICS_DETECTORS/PLAN.md, section 4.
      */
-    class FreeTrainingStep final
+    class FreeTrainingStep final : public DetectionStep
     {
         public:
             /**
-             * @brief Compiles the step around its host stage and resolves that stage's tensors.
-             * @param built Built with @p objective and bound into @p training_pool.
-             * @param options Its host stage is replaced by the ports and the leaves.
-             * @return The step; InvalidDescription for a port or a leaf with no value or
-             *         tensor; Incompatible for one not float32 or not of its size; or the
-             *         refusal of the stage or the compilation.
+             * @brief Compiles the step of @p objective over @p built, bound into @p training_pool.
+             * @param options Its step.host_stage and reduction are replaced by the objective's.
+             * @return InvalidDescription for a port or a leaf with no value or tensor;
+             *         Incompatible for one not float32 or of another size; or a compile failure.
              */
             [[nodiscard]] static Result<std::unique_ptr<FreeTrainingStep>> make(
                 ExecutionBackend& backend, const FreeObjective& objective,
                 const Train::TrainingGraph& built, Graph::TensorPool& training_pool,
                 Optim::Optimizer& optimizer, std::vector<Train::BufferUpdateSlot> updates,
-                Train::TrainingStepOptions options = {}) noexcept;
+                Train::BatchStepOptions options = {}) noexcept;
 
             FreeTrainingStep(const FreeTrainingStep&) = delete;
             FreeTrainingStep& operator=(const FreeTrainingStep&) = delete;
             FreeTrainingStep(FreeTrainingStep&&) = delete;
             FreeTrainingStep& operator=(FreeTrainingStep&&) = delete;
-            ~FreeTrainingStep() = default;
+            ~FreeTrainingStep() override = default;
 
             /**
              * @brief Runs the step up to the ports, assigns @p truth, writes every leaf, then
@@ -106,29 +111,37 @@ namespace SushiAI::Vision::Training
             /** @brief Returns the weight of the one-to-many loss the next run() writes. */
             [[nodiscard]] float one_to_many_weight() const noexcept;
 
+            /**
+             * @brief Applies the update of the batches run since the last one.
+             * @return Success; InvalidDescription for a step with an update of its own at
+             *         one batch per update, or with no batch run since the last one; or the
+             *         failure of the replay.
+             */
+            [[nodiscard]] Status apply_update() noexcept override;
+
             /** @brief Returns the training step, for its counters. */
-            [[nodiscard]] const Train::TrainingStep& training() const noexcept;
+            [[nodiscard]] const Train::StagedBatchStep& training() const noexcept override;
 
             /** @brief Returns how many times run() has finished, counted from a restored count. */
-            [[nodiscard]] std::size_t run_count() const noexcept;
+            [[nodiscard]] std::size_t run_count() const noexcept override;
 
             /**
              * @brief Sets the run count of both parts of the step to that of a saved run.
              * @return What Train::TrainingStep::restore_run_count() returns.
              */
-            [[nodiscard]] Status restore_run_count(std::size_t count) noexcept;
+            [[nodiscard]] Status restore_run_count(std::size_t count) noexcept override;
 
             /**
              * @brief Returns the input a dataset must publish to feed the step's input leaf.
              * @return The extents of the leaf past its batch axis and its element type, or
              *         InvalidDescription for a leaf of rank 0.
              */
-            [[nodiscard]] Result<Data::InputDescription> input_description() const noexcept;
+            [[nodiscard]] Result<Data::InputDescription> input_description() const noexcept override;
 
             /** @brief Returns the objective that describes the ports and the leaves. */
             [[nodiscard]] const FreeObjective& objective() const noexcept;
 
-            /** @brief Returns the optimizer whose update run() applies. */
+            /** @brief Returns the optimizer whose update run() or apply_update() applies. */
             [[nodiscard]] Optim::Optimizer& optimizer() noexcept;
 
         private:
@@ -157,7 +170,7 @@ namespace SushiAI::Vision::Training
             /** @brief Takes the parts make() built; the tensor lists are filled by make(). */
             FreeTrainingStep(ExecutionBackend& backend, FreeObjective objective,
                              std::vector<Branch> branches, Graph::TensorPool& pool,
-                             SushiBLAS::Tensor& input) noexcept;
+                             SushiBLAS::Tensor& input, Optim::Optimizer& optimizer) noexcept;
 
             /**
              * @brief Names every port of each copy and every declared leaf.
@@ -201,7 +214,10 @@ namespace SushiAI::Vision::Training
             Graph::TensorPool* pool_;
 
             /// @brief Replays the step around the host stage; never null once make() returns.
-            std::unique_ptr<Train::TrainingStep> training_;
+            std::unique_ptr<Train::StagedBatchStep> training_;
+
+            /// @brief The optimizer whose update the step applies; not owned.
+            Optim::Optimizer* optimizer_;
 
             /// @brief Points at the input leaf of the training graph, which its pool owns.
             SushiBLAS::Tensor* input_;

@@ -41,6 +41,7 @@
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
+#include <SushiAI/train/batch_fed.hpp>
 #include <SushiAI/train/metrics.hpp>
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/objective_context.hpp>
@@ -73,7 +74,7 @@ namespace SushiAI::Vision::Training
      * The loss is emit_soft_dice(). It reads one probability per pixel through
      * K_TAKE_ALONG, so no one-hot leaf is held. README.md states what the leaves cost.
      */
-    class DiceObjective final : public Train::Objective
+    class DiceObjective final : public Train::Objective, public Train::BatchFed
     {
         public:
             /**
@@ -121,9 +122,6 @@ namespace SushiAI::Vision::Training
             [[nodiscard]] Status feed(const Data::Batch& batch,
                                       const Train::ObjectiveLeaves& leaves,
                                       Graph::TensorPool& pool) const override;
-
-            /** @brief Returns true: a batch alone fills the leaves. */
-            [[nodiscard]] bool is_fed_by_batch() const noexcept override { return true; }
 
             /** @brief Appends "mean_iou" and "pixel_accuracy" with measure_segmentation(). */
             [[nodiscard]] Status measure(const Train::StepView& step,

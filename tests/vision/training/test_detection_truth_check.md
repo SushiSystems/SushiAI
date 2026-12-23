@@ -39,3 +39,12 @@ ports". Each fails with `InvalidDescription` naming the row and the label; the f
 ### APaddingRowMayHoldAnyLabel
 
 A label of 99 on the padding row passes, since no step reads it.
+
+### ImageWeightsForALossThatIgnoresThemAreRefused
+
+A truth holding one weight per image passes for a loss that reads `sample_weight` and fails with
+`InvalidDescription`, naming the role, for one that does not.
+
+### AnImageWeightCountOtherThanTheBatchIsRefused
+
+One weight more than the images fails with `Incompatible`.

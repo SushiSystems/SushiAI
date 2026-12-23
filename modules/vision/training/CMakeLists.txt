@@ -10,7 +10,6 @@ sushiai_add_module(NAME training TIER vision
         source/anchor_bias_init.cpp
         source/anchor_objective.cpp
         source/anchor_objective_factory.cpp
-        source/anchor_training_loop.cpp
         source/anchor_training_step.cpp
         source/best_shape_head_delta_rule.cpp
         source/detection_run_check.cpp
@@ -19,25 +18,27 @@ sushiai_add_module(NAME training TIER vision
         source/dice_targets.cpp
         source/distribution_expectation_graph.cpp
         source/distribution_focal_loss.cpp
+        source/focal_tversky_objective.cpp
         source/free_assignment_stage.cpp
         source/free_batch_decoder.cpp
         source/free_bias_init.cpp
         source/free_branch_weights.cpp
+        source/free_class_loss_choice.cpp
         source/free_detection_loss.cpp
         source/free_loss_gains.cpp
         source/free_model_facts.cpp
         source/free_objective.cpp
         source/free_objective_factory.cpp
-        source/free_training_loop.cpp
         source/free_training_step.cpp
         source/head_delta_loss.cpp
         source/head_delta_rule_choice.cpp
+        source/multi_scale_section.cpp
         source/pixel_cross_entropy_objective.cpp
         source/pixel_labels.cpp
         source/pixel_losses.cpp
         source/pixel_objective.cpp
         source/pixel_targets.cpp
-        source/run_progress.cpp
+        source/region_leaves.cpp
         source/segmentation_metrics.cpp
         source/shape_ratio_head_delta_rule.cpp
         source/truth_from_roles.cpp

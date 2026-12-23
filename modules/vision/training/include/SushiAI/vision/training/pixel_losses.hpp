@@ -72,4 +72,25 @@ namespace SushiAI::Vision::Training
                                                const Graph::Graph& graph, Graph::ValueID logits,
                                                const DiceOperands& operands) noexcept;
 
+    /** @brief Holds the weights of the Tversky index and the focusing exponent of its miss. */
+    struct TverskyWeights
+    {
+        double false_positive = 0.3; /**< alpha, the weight of predicted mass outside a class. */
+        double false_negative = 0.7; /**< beta, the weight of the class's missed pixels. */
+        double gamma = 4.0 / 3.0;    /**< A class's miss is raised to 1 / gamma. */
+    };
+
+    /**
+     * @brief Emits the sum over classes of weight[c] * (1 - TI[c])^(1 / gamma), TI[c] being
+     *        I / (I + alpha (P - I) + beta (Y - I) + eps / 2) over softmax(logits).
+     * @param logits [R, C] scores of a real floating type, which the real operands share.
+     * @pre As emit_soft_dice(); alpha and beta at least 0 and gamma above 0.
+     * @return The id of a 1-element value; the failure of an emission the builder refuses.
+     */
+    [[nodiscard]] Graph::Traced emit_focal_tversky(const Graph::GraphBuilder& builder,
+                                                   const Graph::Graph& graph,
+                                                   Graph::ValueID logits,
+                                                   const DiceOperands& operands,
+                                                   const TverskyWeights& weights) noexcept;
+
 } // namespace SushiAI::Vision::Training

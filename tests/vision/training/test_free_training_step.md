@@ -44,7 +44,7 @@ refusal belongs to `check_truth_layout`.
 
 ### TheInputDescriptionIsTheLeafPastItsBatchAxis
 
-`input_description` of the two-level step is `[8, 8, 3]` of `Float32`: the extents of the batch leaf past its batch axis and its element type, which `run_free_training` matches a dataset against.
+`input_description` of the two-level step is `[8, 8, 3]` of `Float32`: the extents of the batch leaf past its batch axis and its element type, which a detection run matches a dataset against.
 
 ### MakeRefusesAPoolWithoutTheInputLeaf
 
@@ -64,3 +64,15 @@ weights, so the relation holds with the copy as well. The terms are the graph's 
 Only in a profiled build of level 1 or above. One step's `copy.input`, `device.run`,
 `host.assign` and `host.readback` zones fall in the period that opened it, in the groups `copy`,
 `device` and `host`. The loss is read from the step's own graph, so no `host.loss` zone exists.
+
+### ARestoredRunCountIsTheCountOfBothParts
+
+`restore_run_count(4)` sets the run count of the part before the host stage to 4, and one run
+takes it and the step's to 5.
+
+### FourEqualMicroBatchesMoveTheWeightsOfAFourfoldBatch
+
+A step made for 4 batches per update runs the seeded batch four times, changes no weight until
+`apply_update()`, and then moves every state entry four times as far as a one-batch step of the
+same seed, within 256 float32 unit roundoffs: the anchor-free loss grows with the batch, so the
+accumulator adds the gradients, which is what one batch of four copies would give.

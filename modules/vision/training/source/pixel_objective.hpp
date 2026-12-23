@@ -31,6 +31,7 @@
 
 #include <cstdint>
 #include <string_view>
+#include <SushiRuntime/core/span.hpp>
 #include <SushiAI/config/value.hpp>
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/failure/result.hpp>
@@ -99,11 +100,13 @@ namespace SushiAI::Vision::Training::Detail
                                                           std::string_view context);
 
     /**
-     * @brief Reads K_IGNORE_INDEX_KEY, the only key of @p attributes, or the default.
+     * @brief Reads K_IGNORE_INDEX_KEY of @p attributes, or returns the default.
+     * @param own_keys Keys the caller reads itself, which this function allows.
      * @return Segment::K_DEFAULT_IGNORE_INDEX when the key is absent; InvalidDescription for
-     *         another key, or for a value that is not a whole number an int32 holds.
+     *         a key in neither list, or for a value that is not a whole number an int32 holds.
      */
-    [[nodiscard]] Result<std::int32_t> read_ignore_index(const Config::Value& attributes,
-                                                         std::string_view context);
+    [[nodiscard]] Result<std::int32_t> read_ignore_index(
+        const Config::Value& attributes, std::string_view context,
+        SushiRuntime::span<const std::string_view> own_keys = {});
 
 } // namespace SushiAI::Vision::Training::Detail

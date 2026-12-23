@@ -57,6 +57,12 @@ namespace SushiAI::Vision::Training
             [[nodiscard]] Result<Detect::Anchor::HeadCost> compute(
                 const HeadDeltaBatch& batch,
                 SushiRuntime::span<Detect::Anchor::HeadDelta> deltas) const override;
+
+            /** @brief Returns Mean: a Darknet delta is not scaled by the batch. */
+            [[nodiscard]] Optim::GradientReduction gradient_reduction() const noexcept override
+            {
+                return Optim::GradientReduction::Mean;
+            }
     };
 
 } // namespace SushiAI::Vision::Training

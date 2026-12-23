@@ -17,3 +17,7 @@ reg_max 1 the predicted box is the target moved by 0.1, so the two aspect ratios
 aspect term and its derivative are 0, and holding alpha constant changes nothing. At reg_max 4
 the aspect ratios differ, so that check sets the box gain to 0 and covers the class and
 distribution terms.
+
+`AQualityLossReadsTheIouWithoutAGradientThroughIt` builds the loss with a `class_loss` of
+`varifocal`: the class term must equal the varifocal terms over the host IoU of anchor 0, and the
+box gradient must equal the one of the default class loss, so the IoU carries no gradient.

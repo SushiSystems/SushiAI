@@ -64,6 +64,7 @@ namespace SushiAI::Vision::Training
         AnchorPoints,        /**< `[B, H, W, 2]` cell centres in grid units. */
         AnchorStrides,       /**< `[B, H, W, 4]` the level's stride. */
         TargetScoresSum,     /**< `[1]` the sum of all target scores, at least 1. */
+        ScoreWeights,        /**< `[B, H, W, C]` the image weight; only when weighing. */
     };
 
     /** @brief Names the copy of the head a stage assigns: one-to-many or one-to-one. */
@@ -113,7 +114,8 @@ namespace SushiAI::Vision::Training
              */
             [[nodiscard]] static Result<FreeAssignmentStage> make(
                 const FreeModelFacts& facts, const Detect::Free::FreeTask& task,
-                std::int64_t batch, FreeBranch branch = FreeBranch::OneToMany) noexcept;
+                std::int64_t batch, FreeBranch branch = FreeBranch::OneToMany,
+                bool weighs_images = false) noexcept;
 
             /** @brief Returns every leaf, each kind over the levels in order, the sum last. */
             [[nodiscard]] const std::vector<FreeLeaf>& leaves() const noexcept;
@@ -151,7 +153,7 @@ namespace SushiAI::Vision::Training
             /** @brief Stores checked extents and builds the leaf list. */
             FreeAssignmentStage(const FreeModelFacts& facts,
                                 Detect::Free::TaskAlignedAssigner assigner, std::int64_t batch,
-                                FreeBranch branch);
+                                FreeBranch branch, bool weighs_images);
 
             /** @brief Writes the anchor points, the strides and the anchor leaves of the levels. */
             [[nodiscard]] Status prepare_anchors();
@@ -165,6 +167,9 @@ namespace SushiAI::Vision::Training
 
             /** @brief Writes the predicted pixel boxes and the score probabilities. */
             [[nodiscard]] Status decode_predictions();
+
+            /** @brief Scales the targets of each image by the weight @p truth gives it. */
+            [[nodiscard]] Status apply_image_weights(const Detect::GroundTruthBatch& truth);
 
             /** @brief Returns the joined array and its channels for a per-level @p kind. */
             [[nodiscard]] SushiRuntime::span<const float> joined_source(
@@ -208,7 +213,11 @@ namespace SushiAI::Vision::Training
             Detect::Free::TargetLeaves targets_;
             /// @brief Holds the DFL bin weights of the last assign(); empty at reg_max 1.
             std::vector<float> distribution_weights_;
+            /// @brief Holds `[B, A, C]` class loss weights of the last assign(), when weighing.
+            std::vector<float> score_weights_;
             /// @brief Holds every leaf the step declares.
             std::vector<FreeLeaf> leaves_;
+            /// @brief Holds whether the stage scales each image's targets by its weight.
+            bool weighs_images_ = false;
     };
 } // namespace SushiAI::Vision::Training

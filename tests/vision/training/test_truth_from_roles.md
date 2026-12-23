@@ -77,3 +77,15 @@ call wrote before. The header promises that a failure leaves the truth untouched
 A batch allocated on the engine and filled with the same values gives the same boxes, labels and
 valid bytes. This is the one case that needs a device: it checks `truth_from_roles` reads the
 tensors of a batch into the views.
+
+### ASampleWeightRoleGivesEachImageItsWeight
+
+A batch also carrying `sample_weight` `[2]` gives the truth the weights 0.25 and 3.
+
+### ABatchWithoutSampleWeightsClearsTheHeldOnes
+
+A batch without the role empties the weights a reused truth held.
+
+### SampleWeightsOfAnotherImageCountAreRefused
+
+Three weights beside two images fail with `Incompatible`, naming `sample_weight`.

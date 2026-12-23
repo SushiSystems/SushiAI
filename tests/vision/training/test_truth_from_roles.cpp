@@ -398,3 +398,41 @@ TEST_F(Medium_TruthFromRoles, TheTensorsOfABatchReachTheTruth)
     EXPECT_EQ(truth.labels, (std::vector<std::int64_t>{4, 0, 2, 0, 0, 1}));
     EXPECT_EQ(truth.valid, (std::vector<std::uint8_t>{1, 0, 1, 0, 0, 1}));
 }
+
+TEST(Small_TruthFromHostRoles, ASampleWeightRoleGivesEachImageItsWeight)
+{
+    const HostRoles held;
+    const std::vector<float> weights = {0.25f, 3.0f};
+    std::vector<HostRole> roles = held.roles();
+    roles.push_back(
+        {std::string(Data::K_ROLE_SAMPLE_WEIGHT), {K_IMAGES}, DType::Float32, weights.data()});
+    GroundTruthBatch truth;
+
+    SA_EXPECT_OK(truth_from_host_roles(roles, truth));
+
+    EXPECT_EQ(truth.weights, weights);
+}
+
+TEST(Small_TruthFromHostRoles, ABatchWithoutSampleWeightsClearsTheHeldOnes)
+{
+    const HostRoles held;
+    GroundTruthBatch truth;
+    truth.weights = {0.5f, 0.5f};
+
+    SA_EXPECT_OK(truth_from_host_roles(held.roles(), truth));
+
+    EXPECT_TRUE(truth.weights.empty());
+}
+
+TEST(Small_TruthFromHostRoles, SampleWeightsOfAnotherImageCountAreRefused)
+{
+    const HostRoles held;
+    const std::vector<float> weights = {1.0f, 1.0f, 1.0f};
+    std::vector<HostRole> roles = held.roles();
+    roles.push_back({std::string(Data::K_ROLE_SAMPLE_WEIGHT), {K_IMAGES + 1}, DType::Float32,
+                     weights.data()});
+    GroundTruthBatch truth;
+
+    SA_EXPECT_FAILURE(truth_from_host_roles(roles, truth), StatusCode::Incompatible,
+                      "sample_weight", "same images");
+}

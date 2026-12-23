@@ -23,7 +23,7 @@
 
 /**
  * @file free_two_level_case.hpp
- * @brief Declares the two-level anchor-free model the free step and loop tests share.
+ * @brief Declares the two-level anchor-free model the free step tests run.
  * @author Mustafa Garip
  */
 
@@ -55,6 +55,7 @@
 #include <SushiAI/seeded_noise/host_noise.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/tensor_values/tensor_values.hpp>
+#include <SushiAI/train/batch_step_factory.hpp>
 #include <SushiAI/train/buffer_update_recorder.hpp>
 #include <SushiAI/train/objective_context.hpp>
 #include <SushiAI/train/steps.hpp>
@@ -63,12 +64,13 @@
 #include <SushiAI/vision/detect/free/free_task.hpp>
 #include <SushiAI/vision/detect/free/head_contract.hpp>
 #include <SushiAI/vision/detect/ground_truth.hpp>
+#include <SushiAI/vision/training/free_class_loss_choice.hpp>
 #include <SushiAI/vision/training/free_loss_gains.hpp>
 #include <SushiAI/vision/training/free_model_facts.hpp>
 #include <SushiAI/vision/training/free_objective.hpp>
 #include <SushiAI/vision/training/free_training_step.hpp>
 
-/** @brief Holds the two-level anchor-free model the free step and loop tests share. */
+/** @brief Holds the two-level anchor-free model the free step tests run. */
 namespace SushiAI::FreeTwoLevelTest
 {
     /** @brief Holds the images per step. */
@@ -189,7 +191,8 @@ namespace SushiAI::FreeTwoLevelTest
     struct TwoLevelCase
     {
         /** @brief Builds everything the step is made from and sets @c ready on success. */
-        void prepare(SushiAI::ExecutionBackend& backend, bool one_to_one = false)
+        void prepare(SushiAI::ExecutionBackend& backend, bool one_to_one = false,
+                     std::size_t batches_per_update = 1)
         {
             const Shape batch_shape{K_BATCH, K_NETWORK_SIDE, K_NETWORK_SIDE, 3};
 
@@ -204,9 +207,10 @@ namespace SushiAI::FreeTwoLevelTest
                     Shape{K_NETWORK_SIDE, K_NETWORK_SIDE, 3}, outputs));
             SA_ASSERT_OK_AND_ASSIGN(
                 objective,
-                Vision::Training::FreeObjective::make(std::move(facts),
-                                                      Vision::Detect::Free::FreeTask{}, K_BATCH,
-                                                      Vision::Training::FreeLossGains{}));
+                Vision::Training::FreeObjective::make(
+                    std::move(facts), Vision::Detect::Free::FreeTask{}, K_BATCH,
+                    Vision::Training::FreeLossGains{},
+                    Vision::Training::make_assigned_class_loss().value()));
 
             SA_ASSERT_OK_AND_ASSIGN(built,
                                     Train::build_training_graph(*model, *objective, batch_shape));
@@ -228,10 +232,12 @@ namespace SushiAI::FreeTwoLevelTest
             options.learning_rate = K_LEARNING_RATE;
             SA_ASSERT_OK_AND_ASSIGN(optimizer, Optim::SGD::make(backend, slots, options));
 
+            Train::BatchStepOptions step_options;
+            step_options.batches_per_update = batches_per_update;
             SA_ASSERT_OK_AND_ASSIGN(
-                step, Vision::Training::FreeTrainingStep::make(backend, *objective, built,
-                                                               *training_pool, *optimizer,
-                                                               std::move(updates)));
+                step, Vision::Training::FreeTrainingStep::make(
+                          backend, *objective, built, *training_pool, *optimizer,
+                          std::move(updates), step_options));
             ready = true;
         }
 

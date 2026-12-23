@@ -104,6 +104,13 @@ namespace
      */
     constexpr double K_REBUILT_TOLERANCE = 16.0 * TestSupport::unit_roundoff<float>();
 
+    /**
+     * @brief Holds the bound of a weight after an update of four summed gradients against four
+     *        times the change of one: the change is scaled from values each off by one unit
+     *        roundoff of a weight below 8, so 256 unit roundoffs bound the difference.
+     */
+    constexpr double K_SUM_TOLERANCE = 256.0 * TestSupport::unit_roundoff<float>();
+
     /** @brief Runs two steps of @p model on the seeded inputs and the fixture truth. */
     void run_two_steps(TwoLevelCase& model, SushiBLAS::Engine& engine,
                        std::vector<FreeLossTerms>& terms)
@@ -377,3 +384,57 @@ TEST_F(Medium_FreeTrainingZones, AStepPutsReadbackAssignAndLossInItsPeriod)
     EXPECT_EQ(groups, expected);
 }
 #endif
+
+/** @brief Tests that a restored run count is the count of both parts of the step. */
+TEST_F(Medium_FreeTrainingStep, ARestoredRunCountIsTheCountOfBothParts)
+{
+    TwoLevelCase model;
+    model.prepare(backend());
+    ASSERT_TRUE(model.ready);
+    SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor inputs, seeded_inputs(*engine));
+
+    SA_EXPECT_OK(model.step->restore_run_count(4));
+    ASSERT_NE(model.step->training().lead(), nullptr);
+    EXPECT_EQ(model.step->training().lead()->run_count(), 4u);
+
+    SA_EXPECT_OK(model.step->run(inputs, make_truth()));
+    EXPECT_EQ(model.step->training().lead()->run_count(), 5u);
+    EXPECT_EQ(model.step->run_count(), 5u);
+}
+
+/** @brief Tests that four equal micro batches move the weights four times as far as one. */
+TEST_F(Medium_FreeTrainingStep, FourEqualMicroBatchesMoveTheWeightsOfAFourfoldBatch)
+{
+    TwoLevelCase single;
+    single.prepare(backend());
+    ASSERT_TRUE(single.ready);
+    TwoLevelCase accumulated;
+    accumulated.prepare(backend(), false, 4);
+    ASSERT_TRUE(accumulated.ready);
+    SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor inputs, seeded_inputs(*engine));
+    const std::vector<std::vector<double>> start = accumulated.weights();
+
+    SA_EXPECT_OK(single.step->run(inputs, make_truth()));
+    for (int micro = 0; micro < 4; ++micro)
+        SA_EXPECT_OK(accumulated.step->run(inputs, make_truth()));
+    expect_weights_equal(accumulated.weights(), start);
+
+    SA_EXPECT_OK(accumulated.step->apply_update());
+
+    const std::vector<std::vector<double>> once = single.weights();
+    const std::vector<std::vector<double>> summed = accumulated.weights();
+    ASSERT_EQ(summed.size(), once.size());
+    double moved = 0.0;
+    for (std::size_t entry = 0; entry < summed.size(); ++entry)
+    {
+        ASSERT_EQ(summed[entry].size(), once[entry].size());
+        for (std::size_t i = 0; i < summed[entry].size(); ++i)
+        {
+            const double wanted = start[entry][i] + 4.0 * (once[entry][i] - start[entry][i]);
+            EXPECT_NEAR(summed[entry][i], wanted, K_SUM_TOLERANCE)
+                << "entry " << entry << " element " << i;
+        }
+        moved = std::fmax(moved, largest_move(start[entry], summed[entry]));
+    }
+    EXPECT_GT(moved, K_MOVED);
+}

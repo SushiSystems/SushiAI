@@ -44,6 +44,7 @@
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/objective_context.hpp>
 #include <SushiAI/vision/detect/free/free_task.hpp>
+#include <SushiAI/vision/training/free_class_loss_choice.hpp>
 #include <SushiAI/vision/training/free_loss_gains.hpp>
 #include <SushiAI/vision/training/free_loss_terms.hpp>
 #include <SushiAI/vision/training/free_model_facts.hpp>
@@ -73,7 +74,7 @@ namespace
         FreeModelFacts facts =
             Vision::Training::derive_free_model_facts(given.input_sample, given.outputs).value();
         return FreeObjective::make(std::move(facts), Vision::Detect::Free::FreeTask{}, K_BATCH,
-                                   gains)
+                                   gains, Vision::Training::make_assigned_class_loss().value())
             .value();
     }
 

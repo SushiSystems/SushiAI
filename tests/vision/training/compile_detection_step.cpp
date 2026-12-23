@@ -1,5 +1,5 @@
 /**************************************************************************/
-/* run_progress.cpp                                                       */
+/* compile_detection_step.cpp                                             */
 /**************************************************************************/
 /*                          This file is part of:                         */
 /*                                 SushiAI                                */
@@ -19,29 +19,27 @@
 /* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or        */
 /* implied. See the License for the specific language governing           */
 /* permissions and limitations under the License.                         */
+/**************************************************************************/
 
 /**
- * @file run_progress.cpp
- * @brief Implements the guarded call of a detection run's progress callback.
+ * @file compile_detection_step.cpp
+ * @brief Checks at compile time that both detection steps are DetectionSteps.
  * @author Mustafa Garip
  */
 
-#include <SushiAI/vision/training/run_progress.hpp>
+#include <type_traits>
 
-#include <SushiAI/seam/seam.hpp>
+#include <SushiAI/vision/training/anchor_training_step.hpp>
+#include <SushiAI/vision/training/detection_step.hpp>
+#include <SushiAI/vision/training/free_training_step.hpp>
 
-namespace SushiAI::Vision::Training
-{
-    Status notify_guarded(const std::function<void()>& notify) noexcept
-    {
-        if (!notify)
-            return Status();
+using namespace SushiAI;
 
-        return ::SushiAI::Detail::guard(::SushiAI::Detail::SeamPhase::Execute, [&]()
-        {
-            notify();
-            return Status();
-        });
-    }
-
-} // namespace SushiAI::Vision::Training
+static_assert(std::is_base_of<Vision::Training::DetectionStep,
+                              Vision::Training::AnchorTrainingStep>::value,
+              "an anchor step is a DetectionStep");
+static_assert(std::is_base_of<Vision::Training::DetectionStep,
+                              Vision::Training::FreeTrainingStep>::value,
+              "an anchor-free step is a DetectionStep");
+static_assert(std::is_abstract<Vision::Training::DetectionStep>::value,
+              "a DetectionStep is an interface");

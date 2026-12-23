@@ -43,11 +43,11 @@
 #include <SushiAI/allocation/host_copy.hpp>
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/execution/execution.hpp>
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/profile/profile.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/shape/tensor_shape.hpp>
+#include <SushiAI/train/batch_step_factory.hpp>
 #include <SushiAI/train/feed.hpp>
 #include <SushiAI/vision/detect/free/distribution_expectation.hpp>
 #include <SushiAI/vision/training/detection_truth_check.hpp>
@@ -117,7 +117,7 @@ namespace SushiAI::Vision::Training
         ExecutionBackend& backend, const FreeObjective& objective,
         const Train::TrainingGraph& built, Graph::TensorPool& training_pool,
         Optim::Optimizer& optimizer, std::vector<Train::BufferUpdateSlot> updates,
-        Train::TrainingStepOptions options) noexcept
+        Train::BatchStepOptions options) noexcept
     {
         SA_FAIL_IF(built.spec.inputs == Graph::K_NO_VALUE
                        || !training_pool.is_bound(built.spec.inputs),
@@ -134,7 +134,8 @@ namespace SushiAI::Vision::Training
         {
             SA_TRY_ASSIGN(FreeAssignmentStage stage,
                           FreeAssignmentStage::make(objective.facts(), objective.task(),
-                                                    objective.batch(), kind));
+                                                    objective.batch(), kind,
+                                                    objective.reads_sample_weight()));
             branches.push_back(Branch{std::move(stage), {}, {}, {}, {}, {}});
         }
         SushiBLAS::Tensor& input = training_pool.tensor(built.spec.inputs);
@@ -144,13 +145,16 @@ namespace SushiAI::Vision::Training
                                                      [&]()
         {
             return std::unique_ptr<FreeTrainingStep>(new FreeTrainingStep(
-                backend, objective, std::move(branches), training_pool, input));
+                backend, objective, std::move(branches), training_pool, input, optimizer));
         }));
 
-        SA_TRY_ASSIGN(options.host_stage, step->describe_host_stage(built));
+        SA_TRY_ASSIGN(options.step.host_stage, step->describe_host_stage(built));
+
+        // The anchor-free loss is a sum over the batch, so micro batches add up.
+        options.reduction = K_FREE_GRADIENT_REDUCTION;
         SA_TRY_ASSIGN(step->training_,
-                      Train::TrainingStep::make(backend, built.graph, training_pool, optimizer,
-                                                std::move(updates), std::move(options)));
+                      Train::make_batch_step(backend, built.graph, training_pool, optimizer,
+                                             std::move(updates), std::move(options)));
         SA_TRY(step->resolve_tensors(built));
 
         return std::move(step);
@@ -158,12 +162,14 @@ namespace SushiAI::Vision::Training
 
     FreeTrainingStep::FreeTrainingStep(ExecutionBackend& backend, FreeObjective objective,
                                        std::vector<Branch> branches, Graph::TensorPool& pool,
-                                       SushiBLAS::Tensor& input) noexcept
+                                       SushiBLAS::Tensor& input,
+                                       Optim::Optimizer& optimizer) noexcept
         : backend_(&backend),
           objective_(std::move(objective)),
           branches_(std::move(branches)),
           pool_(&pool),
           training_(),
+          optimizer_(&optimizer),
           input_(&input),
           one_to_many_weight_(objective_.branch_weights().start)
     {
@@ -330,6 +336,7 @@ namespace SushiAI::Vision::Training
     Status FreeTrainingStep::check_truth(const Detect::GroundTruthBatch& truth) const
     {
         SA_TRY(check_truth_layout(truth, objective_.batch(), "ports were traced for"));
+        SA_TRY(check_truth_weights(truth, objective_.reads_sample_weight()));
 
         return check_truth_labels(truth, objective_.facts().classes, "the model");
     }
@@ -422,7 +429,7 @@ namespace SushiAI::Vision::Training
 
         // The ports are read before the rest of the step may reuse their storage.
         SA_ZONE("device", "run");
-        SA_TRY(training_->run([this, &truth]() -> Status
+        SA_TRY(training_->run_staged([this, &truth]() -> Status
         {
             return feed_leaves(truth);
         }));
@@ -446,7 +453,12 @@ namespace SushiAI::Vision::Training
         return one_to_many_weight_;
     }
 
-    const Train::TrainingStep& FreeTrainingStep::training() const noexcept
+    Status FreeTrainingStep::apply_update() noexcept
+    {
+        return training_->update();
+    }
+
+    const Train::StagedBatchStep& FreeTrainingStep::training() const noexcept
     {
         return *training_;
     }
@@ -480,7 +492,7 @@ namespace SushiAI::Vision::Training
 
     Optim::Optimizer& FreeTrainingStep::optimizer() noexcept
     {
-        return training_->optimizer();
+        return *optimizer_;
     }
 
 } // namespace SushiAI::Vision::Training

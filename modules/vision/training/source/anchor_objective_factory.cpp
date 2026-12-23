@@ -36,7 +36,6 @@
 #include <utility>
 #include <vector>
 
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/failure/status.hpp>

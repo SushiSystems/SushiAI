@@ -108,6 +108,8 @@ namespace SushiAI::Vision::Training
             input.network = batch.network;
             input.assignments = SushiRuntime::span<const Detect::Anchor::TargetAssignment>(
                 assignments.data(), assignments.size());
+            input.weights = SushiRuntime::span<const float>(batch.truth->weights.data(),
+                                                            batch.truth->weights.size());
 
             SA_TRY(Detect::Anchor::build_objectness_targets(input, targets));
             SA_TRY_ASSIGN(const Detect::Anchor::ShapeRatioLoss loss,

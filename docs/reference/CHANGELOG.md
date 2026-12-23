@@ -6,11 +6,15 @@
 - 2026-12-23 — layers: Moved each `NN::make_*` layer factory to its layer's header, which a caller now includes, a breaking change (`modules/layers/nn/include/SushiAI/nn/layer_registry.hpp`).
 - 2026-12-23 — core: Read factory keys through `SectionReader`, so an unknown or absent key is refused in one wording (`modules/core/config/include/SushiAI/config/section_reader.hpp`).
 - 2026-12-23 — train: Added `Train::can_share_update`, which multi-scale training asks in place of testing for SAM (`modules/layers/train/include/SushiAI/train/batch_step_factory.hpp`).
+- 2026-12-23 — vision: Added the `focal_tversky` segmentation objective, which shares the leaves of `dice` (`modules/vision/training/include/SushiAI/vision/training/focal_tversky_objective.hpp`).
+- 2026-12-23 — vision: Added `class_loss` (`varifocal`, `mal`) to the anchor-free objective, which `FreeObjective::make` now takes, a breaking change (`modules/vision/training/include/SushiAI/vision/training/free_class_loss.hpp`).
 - 2026-12-23 — vision: Added the ViT and ConvNeXt blocks and the `vit_tiny` and `convnext_tiny` model files (`modules/vision/blocks/include/SushiAI/vision/blocks/vit_block.hpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.27.1 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — vision: Removed `TrainingPipeline`, `TrainingMaskPipeline` and the stage accessors only they read, a breaking change (`modules/vision/imaging/include/SushiAI/vision/imaging/transform_chain.hpp`).
+- 2026-12-23 — vision: Took `Train::BatchStepOptions` in both detection step factories in place of `TrainingStepOptions` (`modules/vision/training/include/SushiAI/vision/training/anchor_training_step.hpp`).
 - 2026-12-23 — optim: Added Schedule-Free AdamW and SGD, whose averaged weights the run validates and writes (`modules/core/optim/include/SushiAI/optim/schedule_free_adamw.hpp`).
 - 2026-12-23 — optim: Added the LAMB optimizer as the `"lamb"` registry row, with a clamped weight norm in its trust ratio (`modules/core/optim/include/SushiAI/optim/lamb.hpp`).
+- 2026-12-23 — vision: Added `DetectionStep`, the interface the anchor and anchor-free steps share (`detection_step.hpp`).
 - 2026-12-23 — nn: Added `unit_rows`, the one row normalisation of cosine heads and contrastive logits (`unit_rows.hpp`).
 - 2026-12-23 — config: Added `SectionReader::read_optional`, the one reader of optional members (`section_reader.hpp`).
 - 2026-12-23 — train: Moved objective feeding into `BatchFed`; `is_fed_by_batch` follows from it (`batch_fed.hpp`).
@@ -55,6 +59,7 @@
 - 2026-12-23 — distribution: Registered the replica kernel with `register_host_kernel()`, whose views the calling thread may read and write (`replica_kernel.cpp`).
 - 2026-12-23 — nn: Fixed `residual_depth` and `zero_residual_norm` doing nothing on a model with no marked residual branch; `initialize` now refuses them (B-249, `init.hpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.26.0 with the other repositories of the stack (`cli/pyproject.toml`).
+- 2026-12-23 — vision: Added `"sample_weight": true` to both detection objectives, which scales each image's loss by the batch role `sample_weight` (`head_training_options.hpp`, `free_objective.hpp`).
 - 2026-12-23 — distribution: Added the run length to a replica position, so a replica run closes its closing epochs (B-254, `replica_position.hpp`).
 - 2026-12-23 — data: Added `list_sources`, so `sushiai audit` names the file faults of every source of a mixture (B-256, `dataset_registry.hpp`).
 - 2026-12-23 — imaging: Moved the reference stage order into one unit that the pipeline and the preset share (B-258, `reference_order.hpp`).
@@ -75,6 +80,7 @@
 - 2026-12-22 — datasets: Added `sample_weights`, csv's `weight_column` and `WeightedCollator`, which publish `sample_weight` (`weighted_collator.hpp`).
 - 2026-12-22 — data: Added `audit_dataset`, `find_shared_files`, a dataset row's file auditor and `TargetDescription::ignored_class` (`dataset_audit.hpp`).
 - 2026-12-22 — vision: Added `audit_vision_split`, `audit_sample_list` and `list_section_samples` (`split_audit.hpp`).
+- 2026-12-22 — vision: Removed `run_anchor_training`, `run_free_training`, their loop types, `run_progress.hpp` and the schedule of the detection run check; drive the steps from your own loop (`modules/vision/training/`).
 - 2026-12-22 — train: Added `make_batch_step` and the staged run of `BatchStep`, and gave the detection steps a count of batches per update; `training()` returns a `BatchStep` (`batch_step_factory.hpp`).
 - 2026-12-22 — optim: Added `GradientReduction`, which `GradientAccumulator::make` and `HeadDeltaRule::gradient_reduction` take, to release the mean or the sum of a run of batches (`gradient_reduction.hpp`).
 - 2026-12-22 — optim: Added a warmup start rate and a decay scale to a parameter group, `warmup_initial_lr` and `decay_scale` (`parameter_group.hpp`).

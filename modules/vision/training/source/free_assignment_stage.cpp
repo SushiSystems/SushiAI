@@ -54,12 +54,13 @@ namespace SushiAI::Vision::Training
         using Detect::Free::FeatureLevel;
 
         /** @brief Holds the per-level kinds in the order the leaf list gives them. */
-        constexpr std::array<FreeLeafKind, 10> K_LEVEL_KINDS = {
+        constexpr std::array<FreeLeafKind, 11> K_LEVEL_KINDS = {
             FreeLeafKind::TargetScores,     FreeLeafKind::BoxMask,
             FreeLeafKind::NormalizedWeight, FreeLeafKind::TargetBoxes,
             FreeLeafKind::TargetDistances,  FreeLeafKind::L1Scale,
             FreeLeafKind::SafeBoxes,        FreeLeafKind::DistributionWeights,
-            FreeLeafKind::AnchorPoints,     FreeLeafKind::AnchorStrides};
+            FreeLeafKind::AnchorPoints,     FreeLeafKind::AnchorStrides,
+            FreeLeafKind::ScoreWeights};
 
         /** @brief Returns the word a leaf role names @p kind by. */
         std::string_view kind_name(FreeLeafKind kind) noexcept
@@ -88,6 +89,8 @@ namespace SushiAI::Vision::Training
                     return "anchor_strides";
                 case FreeLeafKind::TargetScoresSum:
                     return "target_scores_sum";
+                case FreeLeafKind::ScoreWeights:
+                    return "score_weights";
             }
             return "unknown";
         }
@@ -99,6 +102,7 @@ namespace SushiAI::Vision::Training
             switch (kind)
             {
                 case FreeLeafKind::TargetScores:
+                case FreeLeafKind::ScoreWeights:
                     return classes;
                 case FreeLeafKind::NormalizedWeight:
                     return 1;
@@ -142,11 +146,20 @@ namespace SushiAI::Vision::Training
         {
             return SushiRuntime::span<float>(data.data(), data.size());
         }
+
+        /** @brief Scales each image's part of @p values by its weight. */
+        void weigh_images(const std::vector<float>& weights, std::vector<float>& values) noexcept
+        {
+            const std::size_t width = values.size() / weights.size();
+            for (std::size_t index = 0; index < values.size(); ++index)
+                values[index] *= weights[index / width];
+        }
     } // namespace
 
     Result<FreeAssignmentStage> FreeAssignmentStage::make(const FreeModelFacts& facts,
                                                           const FreeTask& task,
-                                                          std::int64_t batch, FreeBranch branch) noexcept
+                                                          std::int64_t batch, FreeBranch branch,
+                                                          bool weighs_images) noexcept
     {
         SA_FAIL_IF(branch == FreeBranch::OneToOne && !facts.has_one_to_one,
                    StatusCode::InvalidDescription,
@@ -191,7 +204,7 @@ namespace SushiAI::Vision::Training
 
         SA_TRY_ASSIGN(Detect::Free::TaskAlignedAssigner assigner,
                       Detect::Free::TaskAlignedAssigner::make(config));
-        FreeAssignmentStage stage(facts, std::move(assigner), batch, branch);
+        FreeAssignmentStage stage(facts, std::move(assigner), batch, branch, weighs_images);
         SA_TRY(stage.prepare_anchors());
 
         return Result<FreeAssignmentStage>(std::move(stage));
@@ -199,9 +212,10 @@ namespace SushiAI::Vision::Training
 
     FreeAssignmentStage::FreeAssignmentStage(const FreeModelFacts& facts,
                                              Detect::Free::TaskAlignedAssigner assigner,
-                                             std::int64_t batch, FreeBranch branch)
+                                             std::int64_t batch, FreeBranch branch,
+                                             bool weighs_images)
         : reg_max_(facts.reg_max), classes_(facts.classes), batch_(batch),
-          assigner_(std::move(assigner))
+          assigner_(std::move(assigner)), weighs_images_(weighs_images)
     {
         const FreeLevelFacts& finest = facts.levels.front();
         image_height_ = static_cast<float>(finest.height * finest.stride);
@@ -218,6 +232,8 @@ namespace SushiAI::Vision::Training
         for (const FreeLeafKind kind : K_LEVEL_KINDS)
         {
             if (kind == FreeLeafKind::DistributionWeights && reg_max_ == 1)
+                continue;
+            if (kind == FreeLeafKind::ScoreWeights && !weighs_images_)
                 continue;
             const std::int64_t channels = kind_channels(kind, classes_, reg_max_);
             for (std::size_t level = 0; level < levels_.size(); ++level)
@@ -280,6 +296,7 @@ namespace SushiAI::Vision::Training
         geometry.image_height = image_height_;
         geometry.image_width = image_width_;
         SA_TRY(Detect::Free::build_target_leaves(assignment_, geometry, targets_));
+        SA_TRY(apply_image_weights(truth));
 
         if (reg_max_ == 1)
             return Status();
@@ -288,6 +305,26 @@ namespace SushiAI::Vision::Training
         return Detect::Free::fill_distribution_weights(view(targets_.target_distances),
                                                        view(targets_.normalized_weight), reg_max_,
                                                        view(distribution_weights_));
+    }
+
+    Status FreeAssignmentStage::apply_image_weights(const Detect::GroundTruthBatch& truth)
+    {
+        if (weighs_images_)
+        {
+            score_weights_.assign(static_cast<std::size_t>(batch_ * anchors_ * classes_), 1.0f);
+        }
+        if (truth.weights.empty())
+            return Status();
+        SA_FAIL_IF(!weighs_images_ ||
+                       truth.weights.size() != static_cast<std::size_t>(batch_),
+                   StatusCode::InvalidDescription,
+                   "the truth holds {} image weights; a stage of {} images made to weigh them "
+                   "reads one each", truth.weights.size(), batch_);
+
+        weigh_images(truth.weights, score_weights_);
+        weigh_images(truth.weights, targets_.normalized_weight);
+        weigh_images(truth.weights, targets_.l1_scale);
+        return Status();
     }
 
     Status FreeAssignmentStage::join_levels(SushiRuntime::span<const FreeLevelViews> levels)
@@ -415,6 +452,8 @@ namespace SushiAI::Vision::Training
                 return view(anchor_leaves_.points);
             case FreeLeafKind::AnchorStrides:
                 return view(anchor_leaves_.strides);
+            case FreeLeafKind::ScoreWeights:
+                return view(score_weights_);
             case FreeLeafKind::TargetScoresSum:
                 break;
         }

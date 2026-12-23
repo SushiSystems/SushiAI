@@ -68,12 +68,16 @@ namespace SushiAI::Vision::Training
                 batch.network, deltas[head]));
         }
 
+        const SushiRuntime::span<const float> weights(batch.truth->weights.data(),
+                                                      batch.truth->weights.size());
         Detect::Anchor::HeadCost sum;
         for (std::size_t head = 0; head < batch.heads.size(); ++head)
         {
             const AnchorHead& described = batch.heads[head];
             const Detect::Anchor::HeadCost cost = Detect::Anchor::measure_head_cost(
-                deltas[head], described.shape, described.options, described.training);
+                deltas[head], described.shape, described.options, described.training, weights);
+            // The cost reads the unweighted delta; the gradient carries the weight itself.
+            Detect::Anchor::weigh_head_delta(deltas[head], weights);
 
             sum.total += cost.total;
             sum.box += cost.box;

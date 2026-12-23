@@ -67,6 +67,7 @@
 #include <SushiAI/optim/sgd.hpp>
 #include <SushiAI/seeded_noise/host_noise.hpp>
 #include <SushiAI/tensor_values/tensor_values.hpp>
+#include <SushiAI/train/batch_step_factory.hpp>
 #include <SushiAI/train/buffer_update_recorder.hpp>
 #include <SushiAI/train/steps.hpp>
 #include <SushiAI/train/trainer.hpp>
@@ -320,11 +321,13 @@ namespace
         }
 
         /** @brief Makes the step over the prepared parts; @c step stays null on a failure. */
-        void make_step(SushiAI::ExecutionBackend& backend)
+        void make_step(SushiAI::ExecutionBackend& backend, std::size_t batches_per_update = 1)
         {
+            Train::BatchStepOptions step_options;
+            step_options.batches_per_update = batches_per_update;
             SA_ASSERT_OK_AND_ASSIGN(
                 step, AnchorTrainingStep::make(backend, *objective, built, *training_pool,
-                                               *optimizer, std::move(updates)));
+                                               *optimizer, std::move(updates), step_options));
         }
 
         /** @brief Returns the float32 elements of the output the step published as @p name. */
@@ -715,4 +718,73 @@ TEST_F(Small_AnchorTrainingStep, AStepWithoutAHostStageRefusesHostWork)
                       StatusCode::InvalidDescription, "without a host stage");
     EXPECT_FALSE(is_called);
     EXPECT_EQ(step->step().run_count(), 0u);
+}
+
+/** @brief Tests that a restored run count is the count of both parts of the step. */
+TEST_F(Medium_AnchorTrainingStep, ARestoredRunCountIsTheCountOfBothParts)
+{
+    TwoHeadCase model;
+    model.prepare(backend(), two_heads("head.0", "head.1"));
+    ASSERT_TRUE(model.ready);
+    model.make_step(backend());
+    ASSERT_NE(model.step, nullptr);
+    SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor inputs, seeded_inputs(*engine));
+
+    SA_EXPECT_OK(model.step->restore_run_count(4));
+    ASSERT_NE(model.step->training().lead(), nullptr);
+    EXPECT_EQ(model.step->training().lead()->run_count(), 4u);
+    EXPECT_EQ(model.step->run_count(), 4u);
+
+    SA_EXPECT_OK(model.step->run(inputs, make_truth()));
+    EXPECT_EQ(model.step->training().lead()->run_count(), 5u);
+    EXPECT_EQ(model.step->run_count(), 5u);
+
+    SA_EXPECT_FAILURE(model.step->restore_run_count(2), StatusCode::InvalidDescription,
+                      "before its first run", "run 5");
+}
+
+/** @brief Tests that four equal micro batches under the Darknet rule move weights as one. */
+TEST_F(Medium_AnchorTrainingStep, FourEqualMicroBatchesMoveTheWeightsOfOneBatch)
+{
+    TwoHeadCase single;
+    single.prepare(backend(), two_heads("head.0", "head.1"));
+    ASSERT_TRUE(single.ready);
+    single.make_step(backend());
+    ASSERT_NE(single.step, nullptr);
+
+    TwoHeadCase accumulated;
+    accumulated.prepare(backend(), two_heads("head.0", "head.1"));
+    ASSERT_TRUE(accumulated.ready);
+    accumulated.make_step(backend(), 4);
+    ASSERT_NE(accumulated.step, nullptr);
+
+    SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor inputs, seeded_inputs(*engine));
+    const std::vector<double> before = accumulated.state_values("fine.bias");
+
+    SA_EXPECT_OK(single.step->run(inputs, make_truth()));
+    for (int micro = 0; micro < 4; ++micro)
+        SA_EXPECT_OK(accumulated.step->run(inputs, make_truth()));
+    EXPECT_EQ(accumulated.state_values("fine.bias"), before) << "a micro batch updated";
+
+    SA_EXPECT_OK(accumulated.step->apply_update());
+
+    expect_updates_near(accumulated.state_values("fine.bias"), single.state_values("fine.bias"));
+    expect_updates_near(accumulated.state_values("coarse.bias"),
+                        single.state_values("coarse.bias"));
+    expect_updates_near(accumulated.state_values("stem.weight"),
+                        single.state_values("stem.weight"));
+    EXPECT_GT(largest_difference(single.state_values("fine.bias"), before), K_MOVED);
+}
+
+/** @brief Tests that a step of one batch per update has no update to apply. */
+TEST_F(Small_AnchorTrainingStep, ApplyingAnUpdateOfAOneBatchStepIsRefused)
+{
+    TwoHeadCase model;
+    model.prepare(backend(), two_heads("head.0", "head.1"));
+    ASSERT_TRUE(model.ready);
+    model.make_step(backend());
+    ASSERT_NE(model.step, nullptr);
+
+    SA_EXPECT_FAILURE(model.step->apply_update(), StatusCode::InvalidDescription,
+                      "waits for an update");
 }

@@ -31,6 +31,7 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string_view>
 #include <vector>
 
@@ -44,6 +45,7 @@
 #include <SushiAI/vision/detect/free/free_task.hpp>
 #include <SushiAI/vision/training/free_assignment_stage.hpp>
 #include <SushiAI/vision/training/free_branch_weights.hpp>
+#include <SushiAI/vision/training/free_class_loss.hpp>
 #include <SushiAI/vision/training/free_detection_loss.hpp>
 #include <SushiAI/vision/training/free_loss_gains.hpp>
 #include <SushiAI/vision/training/free_loss_terms.hpp>
@@ -87,6 +89,7 @@ namespace SushiAI::Vision::Training
             /**
              * @brief Checks the description and builds the objective.
              * @param batch Images per step, B.
+             * @param class_loss Emits the class terms of each level; never null.
              * @param weights Mix the two losses; read only when the model has a one-to-one copy.
              * @return The objective, or the refusal of FreeAssignmentStage::make(),
              *         validate_free_loss_gains() or validate_free_branch_weights().
@@ -95,7 +98,9 @@ namespace SushiAI::Vision::Training
                                                             Detect::Free::FreeTask task,
                                                             std::int64_t batch,
                                                             FreeLossGains gains,
-                                                            FreeBranchWeights weights = {}) noexcept;
+                                                            std::shared_ptr<const FreeClassLoss> class_loss,
+                                                            FreeBranchWeights weights = {},
+                                                            bool reads_sample_weight = false) noexcept;
 
             /**
              * @brief Declares one float32 leaf per stage leaf the loss reads, the projection
@@ -153,11 +158,15 @@ namespace SushiAI::Vision::Training
             /** @brief Returns the weights that mix the two losses. */
             [[nodiscard]] const FreeBranchWeights& branch_weights() const noexcept;
 
+            /** @brief Returns true when each image's loss is scaled by its 'sample_weight'. */
+            [[nodiscard]] bool reads_sample_weight() const noexcept;
+
         private:
             /** @brief Stores a description make() has checked. */
             FreeObjective(FreeModelFacts facts, Detect::Free::FreeTask task, std::int64_t batch,
-                          FreeLossGains gains, FreeBranchWeights weights,
-                          std::vector<FreeLeaf> stage_leaves) noexcept;
+                          FreeLossGains gains, std::shared_ptr<const FreeClassLoss> class_loss,
+                          FreeBranchWeights weights, std::vector<FreeLeaf> stage_leaves,
+                          bool reads_sample_weight) noexcept;
 
             /**
              * @brief Emits the loss of one copy of the head over its ports and its leaves.
@@ -181,11 +190,16 @@ namespace SushiAI::Vision::Training
             /// @brief Holds the factor of each loss term.
             FreeLossGains gains_;
 
+            /// @brief Holds the class terms of the loss, never null.
+            std::shared_ptr<const FreeClassLoss> class_loss_;
+
             /// @brief Holds the weights that mix the two losses.
             FreeBranchWeights weights_;
 
             /// @brief Holds every leaf the assignment stages fill, one-to-many first.
             std::vector<FreeLeaf> stage_leaves_;
+            /// @brief Holds whether the loss reads 'sample_weight'.
+            bool reads_sample_weight_ = false;
     };
 
     /**

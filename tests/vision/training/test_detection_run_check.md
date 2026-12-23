@@ -3,23 +3,15 @@
 
 Suites: `Small_DetectionRunCheck` and `Small_DetectionRunCheckEpochs`.
 
-Tests `check_detection_run` and `make_detection_run_plan` of `detection_run_check.hpp`, the check
-that both detection training loops run before the first update. The dataset is a stub that
+Tests `check_detection_run` of `detection_run_check.hpp`, the check that every detection run
+makes before its first update. The dataset is a stub that
 publishes its facts and cannot be read: 3 batches of 2 images over the three truth roles for two
 slots and three classes. The subject is a run named "A test run" whose batch origin is "heads
 were declared for". No case needs a device.
 
-The loops' own files keep one case each that shows a refused run changes nothing (no update, no
-run counted). The refusals themselves are decided here.
-
 ### AcceptsADatasetTheSubjectCanRead
 
 A dataset of the subject's batch and roles passes with a default plan.
-
-### ThePlanCopiesTheFieldsOfTheOptions
-
-A loop's options with 4 epochs, a step schedule, first epoch 2 and first batch 1 give a plan that
-holds the same four fields, the schedule by address.
 
 ### EpochsTheRunCannotUseAreRefusedNamingTheRun
 
@@ -50,3 +42,8 @@ A dataset whose only role is the labels fails with `InvalidDescription` naming `
 
 A subject of four classes over a dataset of three fails with `Incompatible` naming `'stub'`,
 `'labels'` and "was compiled for".
+
+### SampleWeightsNeedALossThatReadsThem
+
+A dataset publishing `sample_weight` passes for a subject that reads it and is refused, naming the
+role, for one that does not.

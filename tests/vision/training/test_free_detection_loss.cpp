@@ -26,6 +26,8 @@
  * @author Mustafa Garip
  */
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -36,6 +38,7 @@
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiAI/autograd/backward.hpp>
 #include <SushiAI/autograd/gradcheck.hpp>
+#include <SushiAI/config/value.hpp>
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/engine_fixture/engine_test.hpp>
@@ -47,6 +50,8 @@
 #include <SushiAI/seeded_noise/host_noise.hpp>
 #include <SushiAI/tensor_values/tensor_values.hpp>
 #include <SushiAI/vision/detect/free/distribution_targets.hpp>
+#include <SushiAI/vision/training/free_class_loss.hpp>
+#include <SushiAI/vision/training/free_class_loss_choice.hpp>
 #include <SushiAI/vision/training/free_detection_loss.hpp>
 #include <SushiAI/vision/training/free_loss_gains.hpp>
 #include <SushiAI/vision/training/free_loss_terms.hpp>
@@ -176,13 +181,41 @@ namespace
         return point;
     }
 
+    /** @brief Returns the class loss the "objective" text @p text states. */
+    std::shared_ptr<const Vision::Training::FreeClassLoss> class_loss_of(const char* text)
+    {
+        return Vision::Training::read_free_class_loss(
+                   Config::parse_json(text, "<test>").value())
+            .value();
+    }
+
+    /** @brief Returns the IoU the graph reads for anchor 0 at the raw distances of @p point. */
+    double positive_iou(SushiRuntime::span<const double> point)
+    {
+        const Leaves leaves;
+        const double epsilon = 1e-7;
+        const double x1 = leaves.anchor_points[0] - point[0];
+        const double y1 = leaves.anchor_points[1] - point[1];
+        const double x2 = leaves.anchor_points[0] + point[2];
+        const double y2 = leaves.anchor_points[1] + point[3];
+        const double tx1 = leaves.target_boxes[0];
+        const double ty1 = leaves.target_boxes[1];
+        const double tx2 = leaves.target_boxes[2];
+        const double ty2 = leaves.target_boxes[3];
+        const double inter = std::max(0.0, std::min(x2, tx2) - std::max(x1, tx1)) *
+                             std::max(0.0, std::min(y2, ty2) - std::max(y1, ty1));
+        const double area = (x2 - x1) * (y2 - y1 + epsilon) +
+                            (tx2 - tx1) * (ty2 - ty1 + epsilon);
+        return inter / (area - inter + epsilon);
+    }
+
     /** @brief Holds the loss over FLOAT64 box and score parameters, compiled with its gradient. */
     class LossProbe
     {
         public:
             /** @brief Builds, differentiates and compiles the loss of @p reg_max on @p backend. */
             LossProbe(SushiAI::ExecutionBackend& backend, std::int64_t reg_max,
-                      const FreeLossGains& gains)
+                      const FreeLossGains& gains, const char* class_loss = "{}")
                 : pool_(backend.engine()), reg_max_(reg_max), gains_(gains),
                   leaves_(make_leaves(reg_max))
             {
@@ -213,7 +246,8 @@ namespace
 
                 // Every leaf above matches the facts it is declared from, so nothing is refused.
                 terms_ = Vision::Training::emit_free_detection_loss(
-                    builder, graph_, make_facts(reg_max), values, gains).value();
+                    builder, graph_, make_facts(reg_max), values, gains,
+                    *class_loss_of(class_loss)).value();
 
                 const std::vector<ValueID> wrt = {level.boxes, level.scores};
                 // The graph is fixed here, so a refusal is a defect: value() stops the test.
@@ -387,7 +421,8 @@ TEST(Small_FreeDetectionLoss, TheTotalIsOneElementAndTheOptionalTermsAreAbsent)
 
     SA_ASSERT_OK_AND_ASSIGN(const FreeLossTermIDs terms,
                             Vision::Training::emit_free_detection_loss(
-                                builder, graph, make_facts(1), values, FreeLossGains{}));
+                                builder, graph, make_facts(1), values, FreeLossGains{},
+                                *class_loss_of("{}")));
 
     EXPECT_EQ(graph.value(terms.total).shape, Shape{1});
     EXPECT_EQ(terms.distribution, Graph::K_NO_VALUE);
@@ -451,4 +486,32 @@ TEST_F(Medium_FreeDetectionLossEndToEnd, TheClassAndDistributionGradientMatchesA
     const Autograd::GradCheckResult result = check_gradient(probe, make_point(4));
 
     EXPECT_TRUE(result.passed) << result.to_string();
+}
+
+/** @brief Tests that varifocal reads the IoU of the positive with no gradient through it. */
+TEST_F(Medium_FreeDetectionLossEndToEnd, AQualityLossReadsTheIouWithoutAGradientThroughIt)
+{
+    LossProbe assigned(backend(), 1, FreeLossGains{});
+    LossProbe varifocal(backend(), 1, FreeLossGains{},
+                        R"({"class_loss": {"type": "varifocal"}})");
+    ASSERT_TRUE(assigned.ready());
+    ASSERT_TRUE(varifocal.ready());
+
+    const std::vector<double> point = make_point(1);
+    varifocal.value(point);
+    const double q = positive_iou(point);
+    double classes = q * (std::log1p(std::exp(K_SCORES[0])) - K_SCORES[0] * q);
+    for (std::size_t at = 1; at < K_SCORES.size(); ++at)
+    {
+        const double p = 1.0 / (1.0 + std::exp(-K_SCORES[at]));
+        classes += 0.75 * p * p * std::log1p(std::exp(K_SCORES[at]));
+    }
+    EXPECT_NEAR(varifocal.term(varifocal.terms().classes), classes, K_VALUE_TOLERANCE);
+
+    std::vector<double> expected(point.size());
+    std::vector<double> actual(point.size());
+    assigned.gradient(point, expected);
+    varifocal.gradient(point, actual);
+    for (std::size_t at = 0; at < K_RAW_DISTANCES.size(); ++at)
+        EXPECT_NEAR(actual[at], expected[at], K_VALUE_TOLERANCE) << "box value " << at;
 }

@@ -63,6 +63,7 @@ namespace SushiAI::Vision::Training
 
         /** @brief Holds the form of the valid role: [N, M] float32. */
         constexpr RoleForm K_VALID_FORM{Data::K_ROLE_VALID, 2, DType::Float32};
+        constexpr RoleForm K_WEIGHTS_FORM{Data::K_ROLE_SAMPLE_WEIGHT, 1, DType::Float32};
 
         /** @brief Returns the extents of @p role as "[2, 3, 4]". */
         std::string list_extents(const HostRole& role)
@@ -139,6 +140,31 @@ namespace SushiAI::Vision::Training
         }
 
         /** @brief Checks that each of the @p rows values of the valid role is 0 or 1. */
+        /**
+         * @brief Reads the `[B]` 'sample_weight' role into @p weights, or empties it when the
+         *        batch carries none.
+         */
+        Status read_weights(const std::vector<HostRole>& roles, const HostRole& boxes,
+                            std::vector<float>& weights)
+        {
+            if (find_host_role(roles, Data::K_ROLE_SAMPLE_WEIGHT) == nullptr)
+            {
+                weights.clear();
+                return Status();
+            }
+
+            SA_TRY_ASSIGN(const HostRole* const stated, find_role(roles, K_WEIGHTS_FORM));
+            SA_FAIL_IF(stated->extents[0] != boxes.extents[0], StatusCode::Incompatible,
+                       "The role '{}' holds {}, but the role '{}' holds {}; both must hold the "
+                       "same images",
+                       Data::K_ROLE_SAMPLE_WEIGHT, list_extents(*stated), Data::K_ROLE_BOXES,
+                       list_extents(boxes));
+
+            const float* const first = static_cast<const float*>(stated->values);
+            weights.assign(first, first + stated->extents[0]);
+            return Status();
+        }
+
         Status check_flags(const float* flags, std::size_t rows, std::size_t slots)
         {
             for (std::size_t row = 0; row < rows; ++row)
@@ -195,6 +221,7 @@ namespace SushiAI::Vision::Training
         truth.max_boxes = boxes->extents[1];
         truth.boxes.assign(corners, corners + rows * static_cast<std::size_t>(K_TRUTH_BOX_VALUES));
         truth.labels.assign(indices, indices + rows);
+        SA_TRY(read_weights(roles, *boxes, truth.weights));
         truth.valid.resize(rows);
         for (std::size_t row = 0; row < rows; ++row)
             truth.valid[row] = static_cast<std::uint8_t>(flags[row] != 0.0f);

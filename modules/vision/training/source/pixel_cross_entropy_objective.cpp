@@ -95,6 +95,27 @@ namespace SushiAI::Vision::Training
         return trace;
     }
 
+    Result<Train::RowLosses> PixelCrossEntropyObjective::row_losses(
+        const Graph::GraphBuilder& builder, const Graph::Graph&,
+        const NN::ModelOutputs& outputs, const Train::ObjectiveLeaves& leaves) const
+    {
+        SA_TRY_ASSIGN(const Graph::ValueID rows,
+                      Detail::emit_pixel_rows(builder, outputs, extents_,
+                                              K_PIXEL_CROSS_ENTROPY_TYPE));
+
+        // A label outside [0, classes), the ignore index, picks nothing and weighs nothing.
+        const Graph::Traced picked = builder.take_along(builder.log_softmax(rows),
+                                                        leaves.at(K_PIXEL_TARGETS_LEAF));
+
+        Train::RowLosses result;
+        SA_TRY_ASSIGN(result.values, builder.scale(picked, -1.0));
+        SA_TRY_ASSIGN(result.weights, builder.reshape(leaves.at(K_PIXEL_WEIGHTS_LEAF),
+                                                      Shape{extents_.pixels()}));
+        result.kept.add(Detail::K_PIXEL_ROWS_VALUE, rows);
+
+        return result;
+    }
+
     Result<NN::ModelOutputs> PixelCrossEntropyObjective::declare_metric_values(
         const Graph::GraphBuilder& builder, const NN::ModelOutputs& outputs,
         const Train::LossTrace& trace) const

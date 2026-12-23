@@ -29,6 +29,7 @@
 
 #include "pixel_objective.hpp"
 
+#include <algorithm>
 #include <limits>
 #include <string>
 #include <utility>
@@ -152,13 +153,21 @@ namespace SushiAI::Vision::Training::Detail
     }
 
     Result<std::int32_t> read_ignore_index(const Config::Value& attributes,
-                                           std::string_view context)
+                                           std::string_view context,
+                                           SushiRuntime::span<const std::string_view> own_keys)
     {
         for (const std::string& key : attributes.keys())
         {
-            SA_FAIL_IF(key != K_IGNORE_INDEX_KEY, StatusCode::InvalidDescription,
-                       "{} states the key '{}', but the only key it reads is '{}'", context,
-                       key, K_IGNORE_INDEX_KEY);
+            const bool own = std::find(own_keys.begin(), own_keys.end(), key) != own_keys.end();
+            if (key == K_IGNORE_INDEX_KEY || own)
+                continue;
+
+            std::string read = "'" + std::string(K_IGNORE_INDEX_KEY) + "'";
+            for (const std::string_view other : own_keys)
+                read += ", '" + std::string(other) + "'";
+            SA_FAIL_IF(true, StatusCode::InvalidDescription,
+                       "{} states the key '{}', but the keys it reads are {}", context, key,
+                       read);
         }
 
         if (!attributes.has(K_IGNORE_INDEX_KEY))

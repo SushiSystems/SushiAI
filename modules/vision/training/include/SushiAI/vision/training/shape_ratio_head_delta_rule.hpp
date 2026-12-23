@@ -75,6 +75,12 @@ namespace SushiAI::Vision::Training
                 const HeadDeltaBatch& batch,
                 SushiRuntime::span<Detect::Anchor::HeadDelta> deltas) const override;
 
+            /** @brief Returns Sum: the level losses are scaled by the batch. */
+            [[nodiscard]] Optim::GradientReduction gradient_reduction() const noexcept override
+            {
+                return Optim::GradientReduction::Sum;
+            }
+
         private:
             /// @brief Assigns the truths of a batch to the slots of one level.
             Detect::Anchor::ShapeRatioAssignment assignment_;

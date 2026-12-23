@@ -38,6 +38,7 @@
 using namespace SushiAI;
 using Vision::Detect::GroundTruthBatch;
 using Vision::Training::check_truth_labels;
+using Vision::Training::check_truth_weights;
 using Vision::Training::check_truth_layout;
 
 namespace
@@ -165,4 +166,23 @@ TEST(Small_DetectionTruthCheck, APaddingRowMayHoldAnyLabel)
     truth.labels[3] = 99;
 
     SA_EXPECT_OK(check_truth_labels(truth, K_CLASSES, "the ports"));
+}
+
+TEST(Small_DetectionTruthCheck, ImageWeightsForALossThatIgnoresThemAreRefused)
+{
+    GroundTruthBatch truth = make_truth();
+    truth.weights.assign(static_cast<std::size_t>(truth.batch), 1.0f);
+
+    SA_EXPECT_OK(check_truth_weights(truth, true));
+    SA_EXPECT_FAILURE(check_truth_weights(truth, false), StatusCode::InvalidDescription,
+                      "sample_weight");
+}
+
+TEST(Small_DetectionTruthCheck, AnImageWeightCountOtherThanTheBatchIsRefused)
+{
+    GroundTruthBatch truth = make_truth();
+    truth.weights.assign(static_cast<std::size_t>(truth.batch) + 1, 1.0f);
+
+    SA_EXPECT_FAILURE(check_truth_weights(truth, true), StatusCode::Incompatible,
+                      "image weights");
 }

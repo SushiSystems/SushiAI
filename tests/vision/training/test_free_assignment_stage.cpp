@@ -441,6 +441,50 @@ INSTANTIATE_TEST_SUITE_P(
                       "level 0 score 3"}),
     [](const ::testing::TestParamInfo<NonFinitePort>& info) { return ::SushiAI::Test::parameter_name(info.param.name); });
 
+TEST(Small_VisionTrainingFreeAssignmentStage, AWeighingStageScalesEachImagesTargets)
+{
+    Result<FreeAssignmentStage> made = FreeAssignmentStage::make(
+        make_facts(1), Vision::Detect::Free::FreeTask{}, K_BATCH,
+        Vision::Training::FreeBranch::OneToMany, true);
+    ASSERT_TRUE(made.status().is_ok());
+    FreeAssignmentStage stage = std::move(made.value());
+    const Ports ports = make_ports(1);
+    std::array<FreeLevelViews, 2> views;
+    for (std::size_t level = 0; level < views.size(); ++level)
+    {
+        views[level].boxes = SushiRuntime::span<const float>(ports.boxes[level].data(),
+                                                             ports.boxes[level].size());
+        views[level].scores = SushiRuntime::span<const float>(ports.scores[level].data(),
+                                                              ports.scores[level].size());
+    }
+    Vision::Detect::GroundTruthBatch truth = make_truth();
+    truth.weights = {0.5f, 2.0f};
+
+    SA_EXPECT_OK(stage.assign(
+        SushiRuntime::span<const FreeLevelViews>(views.data(), views.size()), truth));
+
+    const Vision::Detect::Free::TargetLeaves& targets = stage.targets();
+    EXPECT_NEAR(targets.normalized_weight[K_ANCHOR_A], 0.5f / 3.0f, K_TOLERANCE);
+    EXPECT_NEAR(targets.normalized_weight[K_ANCHORS + K_ANCHOR_C], 2.0f / 3.0f, K_TOLERANCE);
+    EXPECT_NEAR(targets.l1_scale[K_ANCHOR_A * 4], 0.5f / 48.0f, K_TOLERANCE);
+    EXPECT_NEAR(targets.target_scores_sum[0], 3.0f, 3.0f * K_TOLERANCE);
+    const std::size_t leaf = find_leaf(stage, "free.score_weights.level1");
+    ASSERT_LT(leaf, stage.leaves().size());
+    std::vector<float> values(static_cast<std::size_t>(K_BATCH) * 2 * 2 * 2, -1.0f);
+    SA_EXPECT_OK(stage.write_leaf(leaf, SushiRuntime::span<float>(values.data(), values.size())));
+    EXPECT_EQ(values, (std::vector<float>{0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f,
+                                          2.0f, 2.0f, 2.0f, 2.0f, 2.0f, 2.0f, 2.0f, 2.0f}));
+}
+
+TEST(Small_VisionTrainingFreeAssignmentStage, AStageNotMadeToWeighRefusesImageWeights)
+{
+    Vision::Detect::GroundTruthBatch truth = make_truth();
+    truth.weights = {1.0f, 1.0f};
+
+    SA_EXPECT_FAILURE(assign_over(make_ports(1), truth), StatusCode::InvalidDescription,
+                      "image weights");
+}
+
 TEST(Small_VisionTrainingFreeAssignmentStage, AcceptsANonFinitePaddingRow)
 {
     const Ports ports = make_ports(1);

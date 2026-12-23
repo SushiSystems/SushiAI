@@ -48,6 +48,16 @@ namespace SushiAI::Vision::Training
                                             std::int64_t batch, std::string_view declared_for) noexcept;
 
     /**
+     * @brief Checks that @p truth holds image weights only for a loss that reads them, one each.
+     * @param truth A truth that passed check_truth_layout().
+     * @param reads_weights Whether the objective of the step reads 'sample_weight'.
+     * @return Success, InvalidDescription for weights a loss would ignore, or Incompatible for a
+     *         count other than the images of the truth.
+     */
+    [[nodiscard]] Status check_truth_weights(const Detect::GroundTruthBatch& truth,
+                                             bool reads_weights) noexcept;
+
+    /**
      * @brief Checks that every valid row of @p truth names a class below @p classes.
      * @param truth A truth that passed check_truth_layout().
      * @param classes Classes the model holds.

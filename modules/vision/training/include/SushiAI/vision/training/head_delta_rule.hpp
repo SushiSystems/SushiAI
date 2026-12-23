@@ -34,6 +34,7 @@
 
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/optim/gradient_reduction.hpp>
 #include <SushiAI/vision/detect/anchor/anchor_layout.hpp>
 #include <SushiAI/vision/detect/anchor/head_cost.hpp>
 #include <SushiAI/vision/detect/anchor/head_delta.hpp>
@@ -79,6 +80,12 @@ namespace SushiAI::Vision::Training
             [[nodiscard]] virtual Result<Detect::Anchor::HeadCost> compute(
                 const HeadDeltaBatch& batch,
                 SushiRuntime::span<Detect::Anchor::HeadDelta> deltas) const = 0;
+
+            /**
+             * @brief States how the gradients of several batches of this rule's loss combine
+             *        into the gradient of one batch of their images.
+             */
+            [[nodiscard]] virtual Optim::GradientReduction gradient_reduction() const noexcept = 0;
 
         protected:
             /** @brief Constructs the base of a rule. */

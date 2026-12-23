@@ -41,8 +41,10 @@
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
+#include <SushiAI/train/batch_fed.hpp>
 #include <SushiAI/train/metrics.hpp>
 #include <SushiAI/train/objective.hpp>
+#include <SushiAI/train/row_loss_source.hpp>
 #include <SushiAI/train/objective_context.hpp>
 #include <SushiAI/train/step_view.hpp>
 #include <SushiAI/vision/segment/ignore_index.hpp>
@@ -67,7 +69,8 @@ namespace SushiAI::Vision::Training
      * The loss reads one log-probability per pixel through K_TAKE_ALONG, so no one-hot
      * leaf is held and no product of the extents is indexed. README.md states what the two leaves cost.
      */
-    class PixelCrossEntropyObjective final : public Train::Objective
+    class PixelCrossEntropyObjective final : public Train::Objective, public Train::BatchFed,
+                                             public Train::RowLossSource
     {
         public:
             /**
@@ -103,6 +106,12 @@ namespace SushiAI::Vision::Training
              *      else stops the process.
              * @return The INT64 [N * H * W] value under K_PIXEL_CLASSES_VALUE.
              */
+            /** @brief Emits each pixel's loss, for a hard example miner. */
+            [[nodiscard]] Result<Train::RowLosses> row_losses(
+                const Graph::GraphBuilder& builder, const Graph::Graph& graph,
+                const NN::ModelOutputs& outputs,
+                const Train::ObjectiveLeaves& leaves) const override;
+
             [[nodiscard]] Result<NN::ModelOutputs> declare_metric_values(
                 const Graph::GraphBuilder& builder, const NN::ModelOutputs& outputs,
                 const Train::LossTrace& trace) const override;
@@ -115,9 +124,6 @@ namespace SushiAI::Vision::Training
             [[nodiscard]] Status feed(const Data::Batch& batch,
                                       const Train::ObjectiveLeaves& leaves,
                                       Graph::TensorPool& pool) const override;
-
-            /** @brief Returns true: a batch alone fills the leaves. */
-            [[nodiscard]] bool is_fed_by_batch() const noexcept override { return true; }
 
             /** @brief Appends "mean_iou" and "pixel_accuracy" with measure_segmentation(). */
             [[nodiscard]] Status measure(const Train::StepView& step,

@@ -1,5 +1,5 @@
 /**************************************************************************/
-/* run_progress.hpp                                                       */
+/* region_leaves.hpp                                                      */
 /**************************************************************************/
 /*                          This file is part of:                         */
 /*                                 SushiAI                                */
@@ -19,43 +19,43 @@
 /* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or        */
 /* implied. See the License for the specific language governing           */
 /* permissions and limitations under the License.                         */
+/**************************************************************************/
 
 /**
- * @file run_progress.hpp
- * @brief Declares the delivery of one update's progress to the callback of a detection run.
+ * @file region_leaves.hpp
+ * @brief Declares the four leaves the region-overlap objectives share, for this module alone.
  * @author Mustafa Garip
  */
 
 #pragma once
 
-#include <functional>
+#include <cstdint>
 
+#include <SushiAI/data/dataset.hpp>
+#include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/graph/builder.hpp>
+#include <SushiAI/graph/tensor_pool.hpp>
+#include <SushiAI/train/objective.hpp>
+#include <SushiAI/vision/training/pixel_extents.hpp>
+#include <SushiAI/vision/training/pixel_losses.hpp>
 
-namespace SushiAI::Vision::Training
+namespace SushiAI::Vision::Training::Detail
 {
-    /**
-     * @brief Calls @p notify and turns a throw of it into a failure.
-     * @param notify The call to make; an empty function succeeds without a call.
-     * @return Success, or the failure the throw of @p notify became.
-     */
-    [[nodiscard]] Status notify_guarded(const std::function<void()>& notify) noexcept;
+    /** @brief Declares the leaves fill_dice_targets() writes and requires the mask role. */
+    void declare_region_leaves(const Graph::GraphBuilder& builder, Train::ObjectiveLeaves& leaves,
+                               const PixelExtents& extents, DType dtype);
 
     /**
-     * @brief Hands @p progress to @p callback, when it holds one, and guards its throw.
-     * @tparam Progress The progress type of one detection engine.
-     * @param callback Receives the progress; may be empty.
-     * @param progress What one update produced.
-     * @return Success, or the failure the throw of @p callback became.
+     * @brief Writes the leaves from the mask role of @p batch with fill_dice_targets().
+     * @return InvalidDescription for a batch with no mask role, or what the fill refuses.
      */
-    template <typename Progress>
-    [[nodiscard]] Status report_run_progress(
-        const std::function<void(const Progress&)>& callback, const Progress& progress) noexcept
-    {
-        if (!callback)
-            return Status();
+    [[nodiscard]] Status feed_region_leaves(const Data::Batch& batch,
+                                            const Train::ObjectiveLeaves& leaves,
+                                            Graph::TensorPool& pool, std::int64_t classes,
+                                            std::int32_t ignore_index);
 
-        return notify_guarded([&callback, &progress]() { callback(progress); });
-    }
+    /** @brief Returns the operands of the leaves declare_region_leaves() added. */
+    [[nodiscard]] DiceOperands region_operands(const Train::ObjectiveLeaves& leaves);
 
-} // namespace SushiAI::Vision::Training
+} // namespace SushiAI::Vision::Training::Detail

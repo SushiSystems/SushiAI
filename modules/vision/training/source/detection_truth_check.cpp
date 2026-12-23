@@ -30,8 +30,6 @@
 
 #include <cstddef>
 
-#include <SushiAI/failure/check.hpp>
-
 namespace SushiAI::Vision::Training
 {
     namespace
@@ -58,6 +56,21 @@ namespace SushiAI::Vision::Training
                    "box values; it holds {}, {} and {}",
                    batch, truth.max_boxes, rows, rows, rows * K_BOX_VALUES, truth.labels.size(),
                    truth.valid.size(), truth.boxes.size());
+
+        return Status();
+    }
+
+    Status check_truth_weights(const Detect::GroundTruthBatch& truth,
+                               bool reads_weights) noexcept
+    {
+        SA_FAIL_IF(!reads_weights && !truth.weights.empty(), StatusCode::InvalidDescription,
+                   "The truth holds {} image weights, but the loss does not read "
+                   "'sample_weight'",
+                   truth.weights.size());
+        SA_FAIL_IF(!truth.weights.empty() &&
+                       truth.weights.size() != static_cast<std::size_t>(truth.batch),
+                   StatusCode::Incompatible, "A truth of {} images holds {} image weights",
+                   truth.batch, truth.weights.size());
 
         return Status();
     }

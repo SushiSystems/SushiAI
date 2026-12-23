@@ -77,6 +77,11 @@ On an engine, a 2 by 3 map of four classes with two ignored pixels gives a loss 
 cross entropy and a gradient equal to `(softmax - one_hot) / kept` on a kept pixel and zero on an
 ignored one, each to 256 float32 unit roundoffs.
 
+### ItsRowLossesAverageToItsLoss
+
+An `OhemObjective` that keeps every pixel gives the pixel cross entropy itself, so the pixel
+rows and weights it mines are the loss's own.
+
 ### AWeightedSumOfBothLossesEqualsTheHostComputation
 
 A weighted sum of the two objectives gives a loss and a gradient equal to the host computation.

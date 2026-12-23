@@ -33,6 +33,7 @@
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/graph/builder.hpp>
 #include <SushiAI/graph/ir.hpp>
+#include <SushiAI/vision/training/free_class_loss.hpp>
 #include <SushiAI/vision/training/free_loss_gains.hpp>
 #include <SushiAI/vision/training/free_model_facts.hpp>
 
@@ -52,6 +53,7 @@ namespace SushiAI::Vision::Training
         Graph::ValueID safe_boxes = Graph::K_NO_VALUE;     /**< Leaf, 4 channels. */
         Graph::ValueID distribution_weights = Graph::K_NO_VALUE; /**< Leaf; reg_max above 1. */
         Graph::ValueID anchor_points = Graph::K_NO_VALUE;  /**< Leaf, 2 channels, grid units. */
+        Graph::ValueID score_weights = Graph::K_NO_VALUE;  /**< Leaf, C channels; optional. */
     };
 
     /** @brief Holds every value the loss reads. */
@@ -67,7 +69,7 @@ namespace SushiAI::Vision::Training
     {
         Graph::ValueID total = Graph::K_NO_VALUE;        /**< Gained terms times the batch. */
         Graph::ValueID box = Graph::K_NO_VALUE;          /**< Sum of (1 - CIoU) * weight. */
-        Graph::ValueID classes = Graph::K_NO_VALUE;      /**< Cross-entropy over the score sum. */
+        Graph::ValueID classes = Graph::K_NO_VALUE;      /**< Class terms over the score sum. */
         Graph::ValueID distribution = Graph::K_NO_VALUE; /**< DFL; K_NO_VALUE at reg_max 1. */
         Graph::ValueID l1 = Graph::K_NO_VALUE;           /**< L1; K_NO_VALUE at l1_gain 0. */
     };
@@ -82,6 +84,7 @@ namespace SushiAI::Vision::Training
      */
     [[nodiscard]] Result<FreeLossTermIDs> emit_free_detection_loss(
         const Graph::GraphBuilder& builder, const Graph::Graph& graph,
-        const FreeModelFacts& facts, const FreeLossValues& values, const FreeLossGains& gains) noexcept;
+        const FreeModelFacts& facts, const FreeLossValues& values, const FreeLossGains& gains,
+        const FreeClassLoss& class_loss) noexcept;
 
 } // namespace SushiAI::Vision::Training

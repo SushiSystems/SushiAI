@@ -67,3 +67,8 @@ A head of height 0 fails naming `head.0` and `[2, 0, 4]`. A network of width 0 f
 Rows: a head of no classes ("at least one class") and a head with a box weight of -1 ("box weight
 of an anchor head"). Each fails with `InvalidDescription` and names its reason; the earlier
 version of the second row asserted the code alone.
+
+### AWeighingObjectiveAcceptsTheSampleWeightRole
+
+With a head whose training options set `sample_weight`, `declare` accepts the role
+`sample_weight`, and an objective without it does not.

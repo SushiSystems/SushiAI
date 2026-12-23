@@ -104,6 +104,18 @@ TEST(Small_FreeObjectiveFactory, TheBranchWeightKeysAreKeysOfTheSection)
     EXPECT_EQ(objective.branch_weights().end, 0.2f);
 }
 
+/** @brief Tests that a section stating sample_weight makes the objective ask for it. */
+TEST(Small_FreeObjectiveFactory, ASectionWithSampleWeightReadsTheWeights)
+{
+    const Config::Value section =
+        section_from(R"({"type": "anchor_free", "sample_weight": true})");
+
+    SA_ASSERT_OK_AND_ASSIGN(const FreeObjective objective,
+                            Vision::Training::build_free_objective(make_context(), section));
+
+    EXPECT_TRUE(objective.reads_sample_weight());
+}
+
 /** @brief Tests that a type other than the anchor-free one is refused. */
 TEST(Small_FreeObjectiveFactory, ASectionOfAnotherTypeIsRefused)
 {
@@ -174,4 +186,18 @@ TEST(Small_FreeObjectiveFactory, TheRegistryEntryPrefixesARefusalWithItsContext)
                           given, section_from(R"({"type": "anchor_free"})"),
                           "the objective block"),
                       StatusCode::InvalidDescription, "the objective block", "'task'");
+}
+
+/** @brief Tests that "class_loss" is accepted and an unknown loss is refused by its key. */
+TEST(Small_FreeObjectiveFactory, TheClassLossMemberIsReadAndChecked)
+{
+    SA_EXPECT_OK(Vision::Training::build_free_objective(
+        make_context(),
+        section_from(R"({"type": "anchor_free", "class_loss": {"type": "mal"}})")));
+    SA_EXPECT_FAILURE(
+        Vision::Training::build_free_objective(
+            make_context(),
+            section_from(R"({"type": "anchor_free", "class_loss": {"type": "dice"}})"))
+            .status(),
+        StatusCode::InvalidDescription, "objective.class_loss 'type'");
 }

@@ -45,6 +45,7 @@
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
 #include <SushiAI/optim/optimizer.hpp>
+#include <SushiAI/train/batch_step_factory.hpp>
 #include <SushiAI/train/buffer_update_recorder.hpp>
 #include <SushiAI/train/training_graph.hpp>
 #include <SushiAI/train/training_step.hpp>
@@ -52,6 +53,7 @@
 #include <SushiAI/vision/detect/anchor/head_delta.hpp>
 #include <SushiAI/vision/detect/ground_truth.hpp>
 #include <SushiAI/vision/training/anchor_objective.hpp>
+#include <SushiAI/vision/training/detection_step.hpp>
 
 namespace SushiAI::Vision::Training
 {
@@ -61,14 +63,12 @@ namespace SushiAI::Vision::Training
      * @pre The backend, the pool and the optimizer outlive the step.
      * @see docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md, section 4.8.
      */
-    class AnchorTrainingStep final
+    class AnchorTrainingStep final : public DetectionStep
     {
         public:
             /**
-             * @brief Compiles the step around its host stage and resolves that stage's tensors.
-             * @param built The graph build_training_graph() made with @p objective, already
-             *        bound into @p training_pool by bind_parameters().
-             * @param options Its host stage is replaced by the heads and the delta leaves.
+             * @brief Compiles the step of @p objective over @p built, bound into @p training_pool.
+             * @param options Its step.host_stage and reduction are replaced by the objective's.
              * @return The step; InvalidDescription for a head or a leaf the graph lacks;
              *         Incompatible for one that is not float32 or not of its head's size.
              */
@@ -76,13 +76,13 @@ namespace SushiAI::Vision::Training
                 ExecutionBackend& backend, const AnchorObjective& objective,
                 const Train::TrainingGraph& built, Graph::TensorPool& training_pool,
                 Optim::Optimizer& optimizer, std::vector<Train::BufferUpdateSlot> updates,
-                Train::TrainingStepOptions options = {}) noexcept;
+                Train::BatchStepOptions options = {}) noexcept;
 
             AnchorTrainingStep(const AnchorTrainingStep&) = delete;
             AnchorTrainingStep& operator=(const AnchorTrainingStep&) = delete;
             AnchorTrainingStep(AnchorTrainingStep&&) = delete;
             AnchorTrainingStep& operator=(AnchorTrainingStep&&) = delete;
-            ~AnchorTrainingStep() = default;
+            ~AnchorTrainingStep() override = default;
 
             /**
              * @brief Runs the step up to its heads, feeds each delta, then runs the rest.
@@ -106,37 +106,45 @@ namespace SushiAI::Vision::Training
              */
             [[nodiscard]] Result<const SushiBLAS::Tensor*> output(std::string_view name) const noexcept;
 
+            /**
+             * @brief Applies the update of the batches run since the last one.
+             * @return Success; InvalidDescription for a step with an update of its own at
+             *         one batch per update, or with no batch run since the last one; or the
+             *         failure of the replay.
+             */
+            [[nodiscard]] Status apply_update() noexcept override;
+
             /** @brief Returns the training step, for its counters. */
-            [[nodiscard]] const Train::TrainingStep& training() const noexcept;
+            [[nodiscard]] const Train::StagedBatchStep& training() const noexcept override;
 
             /** @brief Returns how many times run() has finished, counted from a restored count. */
-            [[nodiscard]] std::size_t run_count() const noexcept;
+            [[nodiscard]] std::size_t run_count() const noexcept override;
 
             /**
              * @brief Sets the run count of both parts of the step to that of a saved run.
              * @param count What run_count() of the saved run returned.
              * @return What Train::TrainingStep::restore_run_count() returns.
              */
-            [[nodiscard]] Status restore_run_count(std::size_t count) noexcept;
+            [[nodiscard]] Status restore_run_count(std::size_t count) noexcept override;
 
             /**
              * @brief Returns the input a dataset must publish to feed the step's input leaf.
              * @return The extents of the leaf past its batch axis and its element type, or
              *         InvalidDescription for a leaf of rank 0.
              */
-            [[nodiscard]] Result<Data::InputDescription> input_description() const noexcept;
+            [[nodiscard]] Result<Data::InputDescription> input_description() const noexcept override;
 
             /** @brief Returns the objective that describes the heads. */
             [[nodiscard]] const AnchorObjective& objective() const noexcept;
 
-            /** @brief Returns the optimizer whose update run() applies. */
+            /** @brief Returns the optimizer whose update run() or apply_update() applies. */
             [[nodiscard]] Optim::Optimizer& optimizer() noexcept;
 
         private:
             /** @brief Takes the parts make() built; the tensor lists are filled by make(). */
             AnchorTrainingStep(ExecutionBackend& backend, AnchorObjective objective,
                                NN::ModelOutputs outputs, Graph::TensorPool& pool,
-                               SushiBLAS::Tensor& input) noexcept;
+                               SushiBLAS::Tensor& input, Optim::Optimizer& optimizer) noexcept;
 
             /**
              * @brief Names the head and the delta leaf of every head, in head order.
@@ -174,9 +182,12 @@ namespace SushiAI::Vision::Training
             /// @brief Holds the tensor of every value of the training graph; not owned.
             Graph::TensorPool* pool_;
 
-            /// @brief Replays forward, backward and the update around the host stage; never
-            ///        null once make() returns.
-            std::unique_ptr<Train::TrainingStep> training_;
+            /// @brief Replays forward and backward around the host stage, and the update;
+            ///        never null once make() returns.
+            std::unique_ptr<Train::StagedBatchStep> training_;
+
+            /// @brief The optimizer whose update the step applies; not owned.
+            Optim::Optimizer* optimizer_;
 
             /// @brief Points at the input leaf of the training graph, which its pool owns.
             SushiBLAS::Tensor* input_;

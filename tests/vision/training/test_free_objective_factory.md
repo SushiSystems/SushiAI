@@ -39,3 +39,12 @@ A context that states 0 classes builds an objective of the 2 classes of the port
 ### TheRegistryEntryBuildsTheObjective, TheRegistryEntryPrefixesARefusalWithItsContext
 
 `make_free_objective` returns an objective named `K_FREE_OBJECTIVE_TYPE`; for a context without a task the failure holds the context "the objective block" and "'task'".
+
+### ASectionWithSampleWeightReadsTheWeights
+
+`"sample_weight": true` gives an objective that reads the role `sample_weight`.
+
+### TheClassLossMemberIsReadAndChecked
+
+A `class_loss` of `mal` builds the objective, and one of `dice` fails naming
+`objective.class_loss 'type'`.

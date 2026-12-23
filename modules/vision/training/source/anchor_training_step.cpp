@@ -47,6 +47,7 @@
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/profile/profile.hpp>
 #include <SushiAI/shape/tensor_shape.hpp>
+#include <SushiAI/train/batch_step_factory.hpp>
 #include <SushiAI/train/feed.hpp>
 #include <SushiAI/vision/detect/anchor/head_options.hpp>
 #include <SushiAI/vision/training/detection_truth_check.hpp>
@@ -92,7 +93,7 @@ namespace SushiAI::Vision::Training
         ExecutionBackend& backend, const AnchorObjective& objective,
         const Train::TrainingGraph& built, Graph::TensorPool& training_pool,
         Optim::Optimizer& optimizer, std::vector<Train::BufferUpdateSlot> updates,
-        Train::TrainingStepOptions options) noexcept
+        Train::BatchStepOptions options) noexcept
     {
         SA_FAIL_IF(built.spec.inputs == Graph::K_NO_VALUE
                        || !training_pool.is_bound(built.spec.inputs),
@@ -108,7 +109,7 @@ namespace SushiAI::Vision::Training
                                                      [&]()
         {
             std::unique_ptr<AnchorTrainingStep> made(new AnchorTrainingStep(
-                backend, objective, built.outputs, training_pool, input));
+                backend, objective, built.outputs, training_pool, input, optimizer));
             made->heads_.reserve(head_count);
             made->leaves_.reserve(head_count);
             made->deltas_.resize(head_count);
@@ -117,12 +118,13 @@ namespace SushiAI::Vision::Training
             return made;
         }));
 
-        SA_TRY_ASSIGN(options.host_stage, step->describe_host_stage(built));
-        const Train::HostStage stage = options.host_stage;
+        SA_TRY_ASSIGN(options.step.host_stage, step->describe_host_stage(built));
+        const Train::HostStage stage = options.step.host_stage;
 
+        options.reduction = objective.gradient_reduction();
         SA_TRY_ASSIGN(step->training_,
-                      Train::TrainingStep::make(backend, built.graph, training_pool, optimizer,
-                                                std::move(updates), std::move(options)));
+                      Train::make_batch_step(backend, built.graph, training_pool, optimizer,
+                                             std::move(updates), std::move(options)));
 
         for (std::size_t head = 0; head < head_count; ++head)
             SA_TRY(step->resolve_head(head, stage));
@@ -132,12 +134,14 @@ namespace SushiAI::Vision::Training
 
     AnchorTrainingStep::AnchorTrainingStep(ExecutionBackend& backend, AnchorObjective objective,
                                            NN::ModelOutputs outputs, Graph::TensorPool& pool,
-                                           SushiBLAS::Tensor& input) noexcept
+                                           SushiBLAS::Tensor& input,
+                                           Optim::Optimizer& optimizer) noexcept
         : backend_(&backend),
           objective_(std::move(objective)),
           outputs_(std::move(outputs)),
           pool_(&pool),
           training_(),
+          optimizer_(&optimizer),
           input_(&input),
           heads_(),
           leaves_(),
@@ -206,6 +210,7 @@ namespace SushiAI::Vision::Training
         const std::vector<AnchorHead>& heads = objective_.heads();
 
         SA_TRY(check_truth_layout(truth, heads.front().shape.batch, "heads were declared for"));
+        SA_TRY(check_truth_weights(truth, objective_.reads_sample_weight()));
 
         for (const AnchorHead& head : heads)
             SA_TRY(check_truth_labels(truth, head.options.num_classes, head.output));
@@ -280,7 +285,8 @@ namespace SushiAI::Vision::Training
         // The deltas come from the heads of the pass the rest of the step differentiates.
         {
             SA_ZONE("device", "run");
-            SA_TRY(training_->run([this, &truth]() { return feed_deltas(truth); }));
+            SA_TRY(training_->run_staged(
+                [this, &truth]() { return feed_deltas(truth); }));
         }
 
         return cost_;
@@ -300,7 +306,12 @@ namespace SushiAI::Vision::Training
                                                                    deltas_.size());
     }
 
-    const Train::TrainingStep& AnchorTrainingStep::training() const noexcept
+    Status AnchorTrainingStep::apply_update() noexcept
+    {
+        return training_->update();
+    }
+
+    const Train::StagedBatchStep& AnchorTrainingStep::training() const noexcept
     {
         return *training_;
     }
@@ -334,7 +345,7 @@ namespace SushiAI::Vision::Training
 
     Optim::Optimizer& AnchorTrainingStep::optimizer() noexcept
     {
-        return training_->optimizer();
+        return *optimizer_;
     }
 
 } // namespace SushiAI::Vision::Training

@@ -40,7 +40,7 @@ namespace SushiAI::Vision::Training
 {
     namespace
     {
-        /** @brief Names the rank of the [R, C] scores both losses read. */
+        /** @brief Names the rank of the [R, C] scores the losses read. */
         constexpr std::int32_t K_ROWS_RANK = 2;
 
         /**
@@ -69,6 +69,63 @@ namespace SushiAI::Vision::Training
                         dtype_name(held.dtype), held.shape.to_string(),
                         dtype_name(graph.value(logits).dtype), shape.to_string());
         }
+        /** @brief Keeps the base of a fractional power above 0, so its gradient stays finite. */
+        constexpr double K_SMALLEST_MISS = 1e-7;
+
+        /** @brief Holds the [C] sums both region losses read. */
+        struct RegionStatistics
+        {
+            Graph::ValueID hits = Graph::K_NO_VALUE; /**< I, the probability of the true class. */
+            Graph::ValueID mass = Graph::K_NO_VALUE; /**< P, the probability over kept rows. */
+        };
+
+        /** @brief Stops the process unless every operand fits @p shape, [R, C]. */
+        void require_region_operands(const Graph::Graph& graph, Graph::ValueID logits,
+                                     const DiceOperands& operands, const Shape& shape)
+        {
+            require_operand(graph, logits, operands.kept, Shape{shape[0], 1}, "kept");
+            require_operand(graph, logits, operands.class_pixels, Shape{shape[1]},
+                            "class_pixels");
+            require_operand(graph, logits, operands.class_weights, Shape{shape[1]},
+                            "class_weights");
+        }
+
+        /** @brief Emits the per-class sums of softmax(logits) over the rows of @p shape. */
+        [[nodiscard]] Result<RegionStatistics> emit_region_statistics(
+            const Graph::GraphBuilder& builder, Graph::ValueID logits,
+            const DiceOperands& operands, const Shape& shape) noexcept
+        {
+            const std::int64_t rows = shape[0];
+            const std::int64_t classes = shape[1];
+            SA_TRY_ASSIGN(const Graph::ValueID probabilities, builder.softmax(logits));
+
+            // An ignored label is outside [0, classes): the pixel adds nothing to any class.
+            SA_TRY_ASSIGN(const Graph::ValueID picked,
+                          builder.take_along(probabilities, operands.labels));
+            SA_TRY_ASSIGN(const Graph::ValueID column, builder.reshape(picked, Shape{rows, 1}));
+
+            RegionStatistics region;
+            SA_TRY_ASSIGN(region.hits,
+                          builder.reshape(
+                              builder.scatter_add_rows(column, operands.labels, classes),
+                              Shape{classes}));
+            // kept transposed times the probabilities sums each class over the kept rows alone.
+            SA_TRY_ASSIGN(region.mass,
+                          builder.reshape(
+                              builder.matmul(operands.kept, probabilities, true, false),
+                              Shape{classes}));
+            return region;
+        }
+
+        /** @brief Emits the sum of @p misses times @p class_weights. */
+        [[nodiscard]] Graph::Traced emit_class_mean(const Graph::GraphBuilder& builder,
+                                                    Graph::ValueID misses,
+                                                    Graph::ValueID class_weights,
+                                                    std::int64_t classes) noexcept
+        {
+            SA_TRY_ASSIGN(const Graph::ValueID weighted, builder.mul(misses, class_weights));
+            return builder.sum_rows(builder.reshape(weighted, Shape{classes, 1}));
+        }
     } // namespace
 
     Graph::Traced emit_pixel_cross_entropy(const Graph::GraphBuilder& builder,
@@ -91,36 +148,57 @@ namespace SushiAI::Vision::Training
                                  Graph::ValueID logits, const DiceOperands& operands) noexcept
     {
         const Shape shape = require_rows(graph, logits, "soft Dice");
-        const std::int64_t rows = shape[0];
         const std::int64_t classes = shape[1];
-        require_operand(graph, logits, operands.kept, Shape{rows, 1}, "kept");
-        require_operand(graph, logits, operands.class_pixels, Shape{classes}, "class_pixels");
-        require_operand(graph, logits, operands.class_weights, Shape{classes}, "class_weights");
+        require_region_operands(graph, logits, operands, shape);
+        SA_TRY_ASSIGN(const RegionStatistics region,
+                      emit_region_statistics(builder, logits, operands, shape));
 
-        SA_TRY_ASSIGN(const Graph::ValueID probabilities, builder.softmax(logits));
-
-        // An ignored label is outside [0, classes): the pixel adds nothing to any class.
-        SA_TRY_ASSIGN(const Graph::ValueID picked,
-                      builder.take_along(probabilities, operands.labels));
-        SA_TRY_ASSIGN(const Graph::ValueID column, builder.reshape(picked, Shape{rows, 1}));
-        SA_TRY_ASSIGN(const Graph::ValueID hits,
-                      builder.reshape(builder.scatter_add_rows(column, operands.labels, classes),
-                                      Shape{classes}));
-
-        // kept transposed times the probabilities sums each class over the kept rows alone.
-        SA_TRY_ASSIGN(const Graph::ValueID mass,
-                      builder.reshape(builder.matmul(operands.kept, probabilities, true, false),
-                                      Shape{classes}));
         SA_TRY_ASSIGN(const Graph::ValueID denominators,
-                      builder.add(builder.add(mass, operands.class_pixels),
-                                  builder.constant_like(mass, K_DICE_EPSILON)));
+                      builder.add(builder.add(region.mass, operands.class_pixels),
+                                  builder.constant_like(region.mass, K_DICE_EPSILON)));
         SA_TRY_ASSIGN(const Graph::ValueID ratios,
-                      builder.div(builder.scale(hits, 2.0), denominators));
+                      builder.div(builder.scale(region.hits, 2.0), denominators));
         SA_TRY_ASSIGN(const Graph::ValueID misses,
                       builder.sub(builder.constant_like(ratios, 1.0), ratios));
-        SA_TRY_ASSIGN(const Graph::ValueID weighted, builder.mul(misses, operands.class_weights));
 
-        return builder.sum_rows(builder.reshape(weighted, Shape{classes, 1}));
+        return emit_class_mean(builder, misses, operands.class_weights, classes);
+    }
+
+    Graph::Traced emit_focal_tversky(const Graph::GraphBuilder& builder,
+                                     const Graph::Graph& graph, Graph::ValueID logits,
+                                     const DiceOperands& operands,
+                                     const TverskyWeights& weights) noexcept
+    {
+        const Shape shape = require_rows(graph, logits, "focal Tversky loss");
+        const std::int64_t classes = shape[1];
+        require_region_operands(graph, logits, operands, shape);
+        SA_TRY_ASSIGN(const RegionStatistics region,
+                      emit_region_statistics(builder, logits, operands, shape));
+
+        // I + alpha (P - I) + beta (Y - I), written so each operand is read once.
+        SA_TRY_ASSIGN(const Graph::ValueID weighted_masses,
+                      builder.add(builder.scale(region.mass, weights.false_positive),
+                                  builder.scale(operands.class_pixels, weights.false_negative)));
+        SA_TRY_ASSIGN(const Graph::ValueID denominators,
+                      builder.add(builder.add(weighted_masses,
+                                              builder.scale(region.hits,
+                                                            1.0 - weights.false_positive -
+                                                                weights.false_negative)),
+                                  builder.constant_like(region.mass, K_DICE_EPSILON / 2.0)));
+        SA_TRY_ASSIGN(const Graph::ValueID ratios, builder.div(region.hits, denominators));
+        SA_TRY_ASSIGN(Graph::ValueID misses,
+                      builder.sub(builder.constant_like(ratios, 1.0), ratios));
+
+        // At gamma 1 the miss is left as it is, so the loss equals Dice at alpha = beta = 0.5.
+        if (weights.gamma != 1.0)
+        {
+            SA_TRY_ASSIGN(misses,
+                          builder.pow(builder.maximum(
+                                          misses, builder.constant_like(misses, K_SMALLEST_MISS)),
+                                      1.0 / weights.gamma));
+        }
+
+        return emit_class_mean(builder, misses, operands.class_weights, classes);
     }
 
 } // namespace SushiAI::Vision::Training

@@ -12,8 +12,8 @@ of `docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md`.
 The delta itself and its reported cost belong to `vision/detect`, part `anchor/`
 (`compute_head_delta`, `measure_head_cost`). This module only carries them into a graph.
 
-It also owns the two objectives of semantic segmentation, `pixel_cross_entropy` and `dice`,
-which a batch alone can feed and `Train::Trainer` therefore drives. Their intent is
+It also owns the three objectives of semantic segmentation, `pixel_cross_entropy`, `dice` and
+`focal_tversky`, which a batch alone can feed and `Train::Trainer` therefore drives. Their intent is
 `docs/design/DATASETS/README.md`, section "Segmentation".
 
 ## Depends on
@@ -39,15 +39,17 @@ which a batch alone can feed and `Train::Trainer` therefore drives. Their intent
 | `<SushiAI/vision/training/free_assignment_stage.hpp>` | `FreeLeafKind`, `FreeLeaf`, `FreeLevelViews`, `FreeAssignmentStage` |
 | `<SushiAI/vision/training/free_batch_decoder.hpp>` | `FreeLevelLogits`, `FreeBatchDecoder` |
 | `<SushiAI/vision/training/free_detection_loss.hpp>` | `FreeLossValues`, `FreeLossTermIDs`, `emit_free_detection_loss` |
+| `<SushiAI/vision/training/free_class_loss.hpp>` | `FreeClassLoss` |
+| `<SushiAI/vision/training/free_class_loss_choice.hpp>` | `K_FREE_CLASS_LOSS_KEY`, `make_assigned_class_loss`, `read_free_class_loss` |
 | `<SushiAI/vision/training/free_loss_terms.hpp>` | `FreeLossTerms` |
 | `<SushiAI/vision/training/free_loss_gains.hpp>` | `FreeLossGains`, `K_FREE_LOSS_GAIN_KEYS`, `validate_free_loss_gains`, `read_free_loss_gains` |
 | `<SushiAI/vision/training/free_objective.hpp>` | `K_FREE_OBJECTIVE_TYPE`, `K_FREE_PROJECTION_ROLE`, `K_FREE_BOX_VALUE`, `K_FREE_CLASSES_VALUE`, `K_FREE_DISTRIBUTION_VALUE`, `K_FREE_L1_VALUE`, `FreeObjective`, `add_free_loss_metrics` |
 | `<SushiAI/vision/training/free_objective_factory.hpp>` | `build_free_objective`, `make_free_objective` |
 | `<SushiAI/vision/training/free_training_step.hpp>` | `FreeTrainingStep` |
-| `<SushiAI/vision/training/free_training_loop.hpp>` | `FreeProgress`, `FreeUpdateHook`, `FreeLoopOptions`, `FreeRunReport`, `run_free_training` |
 | `<SushiAI/vision/training/free_model_facts.hpp>` | `FreeLevelPorts`, `FreeLevelFacts`, `FreeModelFacts`, `derive_free_model_facts` |
 | `<SushiAI/vision/training/free_bias_init.hpp>` | `free_class_bias`, `initialize_free_biases` |
 | `<SushiAI/vision/training/anchor_head.hpp>` | `AnchorHead` |
+| `<SushiAI/vision/training/multi_scale_section.hpp>` | `K_MULTI_SCALE_SECTION`, `TrainingSize`, `MultiScaleSchedule`, `read_multi_scale_section`, `draw_size_index`, `count_batches_per_size` |
 | `<SushiAI/vision/training/head_delta_rule.hpp>` | `HeadDeltaBatch`, `HeadDeltaRule` |
 | `<SushiAI/vision/training/head_delta_rule_choice.hpp>` | `choose_head_delta_rule` |
 | `<SushiAI/vision/training/best_shape_head_delta_rule.hpp>` | `BestShapeHeadDeltaRule` |
@@ -55,19 +57,19 @@ which a batch alone can feed and `Train::Trainer` therefore drives. Their intent
 | `<SushiAI/vision/training/anchor_objective.hpp>` | `AnchorHead`, `AnchorObjective` |
 | `<SushiAI/vision/training/anchor_objective_factory.hpp>` | `build_anchor_objective`, `make_anchor_objective` |
 | `<SushiAI/vision/training/anchor_training_step.hpp>` | `AnchorTrainingStep` |
-| `<SushiAI/vision/training/anchor_training_loop.hpp>` | `AnchorProgress`, `AnchorProgressCallback`, `AnchorUpdateHook`, `AnchorLoopOptions`, `AnchorRunReport`, `run_anchor_training` |
+| `<SushiAI/vision/training/detection_step.hpp>` | `DetectionStep`, the update, counters and input both detection steps answer for |
 | `<SushiAI/vision/training/truth_from_roles.hpp>` | `K_TRUTH_BOX_VALUES`, `describe_truth_roles`, `HostRole`, `truth_from_host_roles`, `truth_from_roles` |
 | `<SushiAI/vision/training/detection_truth_check.hpp>` | `check_truth_layout`, `check_truth_labels` |
-| `<SushiAI/vision/training/detection_run_check.hpp>` | `DetectionRunSubject`, `DetectionRunPlan`, `make_detection_run_plan`, `check_detection_run` |
-| `<SushiAI/vision/training/run_progress.hpp>` | `notify_guarded`, `report_run_progress` |
+| `<SushiAI/vision/training/detection_run_check.hpp>` | `DetectionRunSubject`, `DetectionRunPlan`, `check_detection_run` |
 | `<SushiAI/vision/training/pixel_extents.hpp>` | `PixelExtents` |
 | `<SushiAI/vision/training/pixel_labels.hpp>` | `validate_pixel_label_values`, `validate_pixel_labels` |
 | `<SushiAI/vision/training/pixel_targets.hpp>` | `fill_pixel_targets` |
 | `<SushiAI/vision/training/dice_targets.hpp>` | `DiceLeaves`, `fill_dice_targets` |
-| `<SushiAI/vision/training/pixel_losses.hpp>` | `K_DICE_EPSILON`, `emit_pixel_cross_entropy`, `DiceOperands`, `emit_soft_dice` |
+| `<SushiAI/vision/training/pixel_losses.hpp>` | `K_DICE_EPSILON`, `emit_pixel_cross_entropy`, `DiceOperands`, `emit_soft_dice`, `TverskyWeights`, `emit_focal_tversky` |
 | `<SushiAI/vision/training/segmentation_metrics.hpp>` | `K_MEAN_IOU_METRIC`, `K_PIXEL_ACCURACY_METRIC`, `K_PIXEL_CLASSES_VALUE`, `measure_segmentation` |
 | `<SushiAI/vision/training/pixel_cross_entropy_objective.hpp>` | `K_PIXEL_CROSS_ENTROPY_TYPE`, `K_PIXEL_TARGETS_LEAF`, `K_PIXEL_WEIGHTS_LEAF`, `PixelCrossEntropyObjective`, `make_pixel_cross_entropy_objective` |
 | `<SushiAI/vision/training/dice_objective.hpp>` | `K_DICE_TYPE`, the five `K_DICE_*_LEAF` names, `DiceObjective`, `make_dice_objective` |
+| `<SushiAI/vision/training/focal_tversky_objective.hpp>` | `K_FOCAL_TVERSKY_TYPE`, `FocalTverskyObjective`, `make_focal_tversky_objective` |
 
 
 `FreeObjective`, objective type `anchor_free`, trains the one-to-many ports of an anchor-free
@@ -89,11 +91,34 @@ it is published by and, for the one-to-one copy, under that name with `.one_to_o
 two weight leaves, and `declare_metric_values` reads them from the trace it is handed, so the
 objective holds no state between the two calls; an evaluation graph passes an empty trace and
 gets no term. The double oracle of the loss, `evaluate_free_detection_loss`, is a test helper in
-`tests/support/free_detection_loss_host.hpp`. `run_free_training` matches the dataset against
-`FreeTrainingStep::input_description()` with `Train::match_input` before it checks the run, then
-drives the step over the epochs, and a fresh run without weights starts the head's last biases. The stage and `FreeBatchDecoder`
+`tests/support/free_detection_loss_host.hpp`. A run matches the dataset against
+`FreeTrainingStep::input_description()` with `Train::match_input` before its first batch, and a
+fresh run without weights starts the head's last biases. The stage and `FreeBatchDecoder`
 return `InvalidDescription` on a NaN or an infinity in a port value or a valid truth box, naming the
 level and index.
+
+The class term of each level comes from a `FreeClassLoss`, which the section's `class_loss`
+chooses; `emit_free_detection_loss` divides the sum of every level's terms by `target_scores_sum`
+whichever it is.
+
+| `class_loss.type` | Positive anchor | Negative anchor | Keys (default) |
+| --- | --- | --- | --- |
+| `bce` (or no `class_loss`) | cross entropy against the task-aligned score | cross entropy against 0 | none |
+| `varifocal` | `q` times the cross entropy against `q` | `alpha p^gamma` times the cross entropy against 0 | `alpha` (0.75), `gamma` (2) |
+| `mal` | cross entropy against `q^gamma` | `p^gamma` times the cross entropy against 0, no gradient through `p^gamma` | `gamma` (1.5) |
+
+`p` is the sigmoid of the logit and `q` the IoU of the anchor's decoded box with its target box,
+with no gradient through it. A positive whose box does not overlap keeps `q` at 1e-7, so it stays a
+positive. `varifocal` uses the terms of `Train::make_varifocal_terms`; `mal` is DEIM's
+matchability-aware loss. Both branches of a model with a one-to-one copy use the same loss.
+
+`"sample_weight": true` in either detection section scales each image's terms by the `[B]`
+float32 role `sample_weight`, and the objective then declares that role, so data publishing it
+under a section without the key is refused. `truth_from_roles` copies it into
+`GroundTruthBatch::weights`. An anchor objective multiplies the image's part of every delta and
+of the cost; an anchor-free one multiplies the image's class cross entropy, box and distribution
+weights and L1 scale. No normaliser counts the weights: `target_scores_sum` and the assignment
+counts stay as they were, so a batch of weights 0.5 has half the loss of a batch of weights 1.
 
 `AnchorObjective` computes each batch's deltas and cost through a `HeadDeltaRule` chosen once from
 the task's `assignment`: `best_shape` gives `BestShapeHeadDeltaRule`, which runs `compute_head_delta`
@@ -197,18 +222,16 @@ or a box against the image; `AnchorTrainingStep::run` and `validate_head_truth` 
 | `tests/vision/training/test_head_delta_loss.cpp` | The four nodes, the root under autograd, the refusals |
 | `tests/vision/training/test_anchor_objective.cpp` | The leaves, the summed root, the summed cost, the refusals |
 | `tests/vision/training/test_anchor_objective_factory.cpp` | The heads from the published shapes, the options from the section, the refusals |
-| `tests/vision/training/test_anchor_training_loop.cpp` | The rate of each update over two epochs, a run without a schedule, a run that starts at a later epoch and batch, the run count of both passes restored once, the refusals, a callback that throws |
 | `tests/vision/training/test_truth_from_roles.cpp` | The three descriptions, the copy with a tolerance of zero, the storage kept between batches, the refusals |
 | `tests/vision/training/test_detection_truth_check.cpp` | The batch, row count and array sizes of a truth, a label outside the classes by row and holder, a padding row left unchecked |
-| `tests/vision/training/test_detection_run_check.cpp` | The epochs, the first batch, the batch size and the roles of a run, and the plan copied from loop options. Reads no batch |
-| `tests/vision/training/test_run_progress.cpp` | An empty callback, one call with the progress, a throw returned as a failure |
+| `tests/vision/training/test_detection_run_check.cpp` | The epochs, the first batch, the batch size and the roles of a run. Reads no batch |
 | `tests/vision/training/test_pixel_targets.cpp` | The label check, the indices and weights of the cross entropy, the five Dice leaves, a mask with no kept pixel, the refusals and that a refused fill writes nothing. Needs an engine |
 | `tests/vision/training/test_pixel_cross_entropy_objective.cpp`, `test_dice_objective.cpp`, `test_pixel_extents.cpp` | What `make` keeps and refuses, that 54 and 55 images of 512 by 512 over 150 classes are both accepted, the leaves, the nodes of both losses, both factories and what they refuse |
 | `tests/vision/training/test_segmentation_metrics.cpp` | Mean IoU and pixel accuracy of one step from its class value by hand, 4100 classes, and the steps refused. Needs an engine |
 | `tests/vision/training/test_pixel_cross_entropy_objective.cpp` (root) | Both losses and their gradients at the logits against the host, a mask of ignored pixels alone, a label out of bounds |
 | `tests/vision/training/test_pixel_cross_entropy_objective.cpp` (root) | Two convolutions and a `SegmentHead` fitting one batch through `Train::Trainer` |
 | `tests/vision/training/test_head_delta_loss.cpp` (root) | The gradient at the head on an engine |
-| `tests/vision/training/test_anchor_training_step.cpp` (root) | The leaves fed, a bias after one step, a running mean blended once, the refusals |
+| `tests/vision/training/test_anchor_training_step.cpp` (root) | The leaves fed, a bias after one step, a running mean blended once, the run count restored, an accumulated update against one over the whole batch, the refusals |
 
 ## The objective from the files
 
@@ -231,56 +254,36 @@ the `anchor` row `Vision::register_objectives` adds.
 The head shapes come from `Train::list_output_shapes` over the probe graph, which
 `AnchorTrainingStep` needs anyway and which is traced with no engine.
 
-## The loop
+## How a detection run drives a step
 
-`run_anchor_training` and `run_free_training` mark one `train.step` period before the read of each
-batch and time `data.read`, `host.feed` for the truth of a batch and `optim.schedule` for the rate.
-The steps add `copy.input`, `device.run` and `host.readback`, `host.assign` and `host.loss` for
-their host stage; `FreeAssignmentStage::assign` is `host.assign`. The module names `profile`
-privately.
+The module holds no epoch loop. `sushiai train` drives both steps through the loop every run
+takes (`applications/programs`, `run_detection`): it reads a batch, copies its roles into a
+`GroundTruthBatch` with `truth_from_roles`, calls `AnchorTrainingStep::run` or
+`FreeTrainingStep::run`, and applies the schedule, the checkpoints and the validation around
+them. The steps add the `copy.input`, `device.run`, `host.readback`, `host.assign` and
+`host.loss` profile zones for their host stage; `FreeAssignmentStage::assign` is `host.assign`.
+The module names `profile` privately.
 
-`run_anchor_training(step, dataset, options)` drives an `AnchorTrainingStep` for
-`options.epochs` passes. It is a second loop beside `Train::Trainer`, which stays the loop of
-every objective that a batch alone can feed: `Trainer::run_step` asks the objective to fill its
-leaves and reads a loss tensor, while an anchor update runs two passes and takes a
-`GroundTruthBatch`.
-
-Before the first update it checks the epochs, the batch count and the batch size against the
-heads, then matches the roles of `describe_truth_roles` once, with the slot
-count the dataset's `boxes` role states. For each batch it calls `Dataset::read`,
-`truth_from_roles`, `Optim::apply_step_schedule` when `options.schedule` is set, and
-`AnchorTrainingStep::run`, then hands an `AnchorProgress` to `options.on_update` and then to
-`options.after_update`. One `Batch` and one `GroundTruthBatch` serve the whole run. A callback
-that throws ends the run as a failure; `after_update` returns a `Status`, and a failed one ends
-the run with that status, which is how a caller writes a checkpoint after an update and refuses
-to go on when the write fails. `FreeLoopOptions` has the same two members.
-
-A resumed run sets `options.first_epoch` and `options.first_batch`. The first pass calls
-`Data::begin_epoch` with `first_epoch` and reads from `first_batch` on; each later pass takes
-the next epoch index and starts at batch 0. `AnchorProgress::epoch` still counts the passes of
-this call from 1. A negative `first_epoch` is `InvalidDescription` and a `first_batch` the
-dataset lacks is `Incompatible`.
-
-`AnchorTrainingStep::run_count()` returns the run count of the training pass, and
-`restore_run_count(count)` sets the count of both passes, which `run` advances together. A
-model with dropout draws a mask in each pass, so both need the count of the saved run.
+`make` takes the batches one update reads. At 1 every `run` updates; above 1 the step compiles
+the update as a plan of its own (`Train::make_batch_step`), each `run` adds the gradients of its
+batch, and `apply_update()` applies them. How the batches combine follows the loss: the
+Darknet delta of `best_shape` averages over images, so their mean is taken, while `shape_ratio`
+and the anchor-free loss scale with the batch, so their sum is taken, as the reference recipes
+accumulate. `run_count()` counts the batches run, and `restore_run_count(count)` sets the count
+of every plan, which a resumed run needs for a model with dropout.
 
 ## What the two detection engines share
 
 The anchor and the anchor-free engine differ in the cost they report and in how a step turns
-outputs into leaves. Three checks do not differ, and each lives in one file that both use.
+outputs into leaves. Two checks do not differ, and each lives in one file that both use.
 
 - `check_truth_layout` and `check_truth_labels` are the truth checks of `AnchorTrainingStep::run`
   and `FreeTrainingStep::run`. The caller passes the batch it was built for, the words that say
   what fixed it, and for the labels the class count and the name of what holds it: a head's
   output for the anchor step, "the ports" for the free step.
-- `check_detection_run` is the check of `run_anchor_training` and `run_free_training` before the
-  first update. A `DetectionRunSubject` carries the batch and class count of the model and the
-  words of the messages; a `DetectionRunPlan`, made from either loop's options by
-  `make_detection_run_plan`, carries the epochs, the start and the schedule.
-- `report_run_progress` hands one update's progress to the loop's callback and returns a throw
-  of it as a failure. It is a template over the progress type, so each engine keeps its own
-  `AnchorProgress` or `FreeProgress`.
+- `check_detection_run` is the check of every detection run before its first update. A
+  `DetectionRunSubject` carries the batch and class count of the model and the words of the
+  messages; a `DetectionRunPlan` carries the epochs and the start.
 
 ## The per-pixel objectives
 
@@ -388,3 +391,24 @@ pixels in one work-item because it has one right-hand column. `SUM_ALONG` of `PU
 other form `docs/design/GRAPH_CAPABILITIES/GRAPH.md` (G6) names, parallel over `R * C` elements
 at the cost of an `[R, C]` device value. Neither was timed: no build has run since the two forms
 exist, so the scatter-add stays and the choice is open until a run measures both.
+
+### focal_tversky
+
+The Tversky index weighs the two kinds of error apart, and the exponent raises the weight of the
+classes the model still misses (Abraham and Khan, 2019):
+
+```
+TI[c]   = I[c] / (I + alpha (P - I) + beta (class_pixels - I) + 1e-6 / 2)
+loss    = SUM_ROWS(class_weights * max(1 - TI, 1e-7) ^ (1 / gamma))
+```
+
+| Key | Symbol | Default |
+| --- | --- | --- |
+| `false_positive_weight` | alpha | 0.3 |
+| `false_negative_weight` | beta | 0.7 |
+| `gamma` | gamma | 4/3 |
+| `ignore_index` | | 255 |
+
+`I`, `P`, the leaves and their fill are those of `dice`; the objective declares the same four leaves
+through the same code. At `alpha = beta = 0.5` and `gamma = 1` the loss equals `dice`: the miss is
+then left without the clamp and the power. Both weights 0, or a gamma of at most 0, are refused.
