@@ -33,7 +33,6 @@
 #include <string>
 #include <utility>
 
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/graph/lowering.hpp>
 #include <SushiAI/profile/profile.hpp>

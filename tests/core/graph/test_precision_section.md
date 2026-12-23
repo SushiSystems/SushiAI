@@ -48,7 +48,7 @@ Suite `Small_PrecisionSectionRefusal`, eight rows. Each returns `InvalidDescript
 | `AnObjectWithoutAType` | `{"loss_scaling": true}` | "has no 'type'" |
 | `ATypeThatIsNoString` | `{"type": 16}` | "must be a string" |
 | `AnUnknownTypeInAnObject` | `{"type": "bf16"}` | "precision 'type' is 'bf16'" |
-| `StochasticRounding` | an fp16 object with `stochastic_rounding` | "the key 'stochastic_rounding'" |
+| `StochasticRounding` | an fp16 object with `stochastic_rounding` | "does not accept 'stochastic_rounding'" |
 
 ## TheNameIsTheOneAFileSpells
 

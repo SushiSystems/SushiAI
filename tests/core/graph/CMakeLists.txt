@@ -18,6 +18,7 @@ sushiai_add_test_program(OWNER graph
         lowering/test_mask.cpp
         lowering/test_matmul.cpp
         lowering/test_norm.cpp
+        lowering/test_quantize.cpp
         lowering/test_random.cpp
         lowering/test_row_index.cpp
         lowering/test_rule.cpp
@@ -30,6 +31,7 @@ sushiai_add_test_program(OWNER graph
         test_cast_insertion.cpp
         test_compiled_step.cpp
         test_dropout_mask.cpp
+        test_fake_quant_grid.cpp
         test_fusion.cpp
         test_fusion_section.cpp
         test_fusion_selector.cpp

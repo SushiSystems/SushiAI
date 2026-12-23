@@ -43,7 +43,7 @@ namespace SushiAI
         namespace
         {
             /** @brief Lists every operation HostEvaluator computes, with its rule. */
-            constexpr std::array<Detail::HostRuleEntry, 48> K_HOST_RULES = {{
+            constexpr std::array<Detail::HostRuleEntry, 51> K_HOST_RULES = {{
                 {Ops::K_ZERO.id, &Detail::host_zero},
                 {Ops::K_CONSTANT.id, &Detail::host_constant},
                 {Ops::K_CAST.id, &Detail::host_cast},
@@ -77,6 +77,9 @@ namespace SushiAI
                 {Ops::K_BROADCAST_MUL.id, &Detail::host_broadcast_mul},
                 {Ops::K_BROADCAST_DIV.id, &Detail::host_broadcast_div},
                 {Ops::K_SUM_ALONG.id, &Detail::host_sum_along},
+                {Ops::K_FAKE_QUANTIZE.id, &Detail::host_fake_quantize},
+                {Ops::K_FAKE_QUANTIZE_MASK.id, &Detail::host_fake_quantize},
+                {Ops::K_FAKE_QUANTIZE_STEP.id, &Detail::host_fake_quantize},
                 {Ops::K_RESHAPE.id, &Detail::host_reshape},
                 {Ops::K_TRANSPOSE.id, &Detail::host_transpose},
                 {Ops::K_GATHER_ROWS.id, &Detail::host_gather_rows},

@@ -36,7 +36,6 @@
 
 #include <SushiBLAS/blas/blas.hpp>
 
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/seam/seam.hpp>
 

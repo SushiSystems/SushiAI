@@ -13,6 +13,7 @@ sushiai_add_module(NAME graph TIER core
         source/cast_insertion.cpp
         source/compiled_step.cpp
         source/dropout_mask.cpp
+        source/fake_quant_grid.cpp
         source/fusion.cpp
         source/fusion_section.cpp
         source/fusion_selector.cpp
@@ -21,6 +22,7 @@ sushiai_add_module(NAME graph TIER core
         source/host_evaluation/linalg.cpp
         source/host_evaluation/loss.cpp
         source/host_evaluation/norm.cpp
+        source/host_evaluation/quantize.cpp
         source/host_evaluation/shape.cpp
         source/host_evaluation/spatial.cpp
         source/host_evaluator.cpp
@@ -32,6 +34,7 @@ sushiai_add_module(NAME graph TIER core
         source/lowering/fused.cpp
         source/lowering/loss.cpp
         source/lowering/mask.cpp
+        source/lowering/quantize.cpp
         source/lowering/matmul.cpp
         source/lowering/norm.cpp
         source/lowering/random.cpp
@@ -45,6 +48,6 @@ sushiai_add_module(NAME graph TIER core
         source/rematerialise_section.cpp
         source/tensor_pool.cpp
     PUBLIC_DEPENDS allocation config dtype execution failure ops seam shape
-    PRIVATE_DEPENDS device_kernels profile
+    PRIVATE_DEPENDS device_kernels hash profile
     EXTERNAL_PUBLIC SushiRuntime::api SushiRuntime::core SushiLog::text
     EXTERNAL_PRIVATE_LINKS ${SA_PROFILER_LINKS})

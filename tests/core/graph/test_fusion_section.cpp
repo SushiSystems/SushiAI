@@ -136,7 +136,7 @@ INSTANTIATE_TEST_SUITE_P(
     Values, Small_FusionSectionRefusal,
     testing::Values(
         RefusedRow{"AString", R"("off")", "must be a boolean or an object"},
-        RefusedRow{"AnUnknownKey", R"({"forms": []})", "the key 'forms'"},
+        RefusedRow{"AnUnknownKey", R"({"forms": []})", "does not accept 'forms'"},
         RefusedRow{"EnabledThatIsNoBoolean", R"({"enabled": 1})", "fusion 'enabled'"},
         RefusedRow{"DisabledThatIsNoArray", R"({"disabled": "gemm+bias"})",
                    "fusion 'disabled'"},

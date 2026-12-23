@@ -544,6 +544,59 @@ namespace SushiAI
             return broadcast(Ops::K_BROADCAST_DIV.id, x, vector, side, "broadcast_div");
         }
 
+        Traced GraphBuilder::fake_quantize(const Traced& x, const Traced& scale,
+                                           const FakeQuantGrid& grid) const noexcept
+        {
+            return quantization(Ops::K_FAKE_QUANTIZE.id, x, scale, grid, "fake_quantize");
+        }
+
+        Traced GraphBuilder::fake_quantize_mask(const Traced& x, const Traced& scale,
+                                                const FakeQuantGrid& grid) const noexcept
+        {
+            return quantization(Ops::K_FAKE_QUANTIZE_MASK.id, x, scale, grid,
+                                "fake_quantize_mask");
+        }
+
+        Traced GraphBuilder::fake_quantize_step(const Traced& x, const Traced& scale,
+                                                const FakeQuantGrid& grid) const noexcept
+        {
+            return quantization(Ops::K_FAKE_QUANTIZE_STEP.id, x, scale, grid,
+                                "fake_quantize_step");
+        }
+
+        Traced GraphBuilder::quantization(OpID op, const Traced& operand, const Traced& step,
+                                          const FakeQuantGrid& grid,
+                                          std::string_view what) const
+        {
+            SA_TRY_ASSIGN(const ValueID x, operand);
+            SA_TRY_ASSIGN(const ValueID scale, step);
+
+            // The descriptions are copied; declaring the result grows the value table.
+            const Shape shape = graph_->value(x).shape;
+            const DType dtype = graph_->value(x).dtype;
+            const Value& scales = graph_->value(scale);
+
+            SA_REFUSE_IF(*this, !is_real_float(dtype) || scales.dtype != dtype,
+                         "{} needs a floating tensor and a scale of its type; got {} and {}",
+                         what, dtype_name(dtype), dtype_name(scales.dtype));
+            SA_REFUSE_IF(*this, grid.q_min >= grid.q_max || grid.zero_point < grid.q_min ||
+                                    grid.zero_point > grid.q_max,
+                         "{}'s grid needs q_min < q_max and a zero point inside it; got {}, {} "
+                         "and {}", what, grid.q_min, grid.q_max, grid.zero_point);
+            const std::int64_t expected =
+                grid.axis == QuantAxis::PerTensor ? 1
+                : shape.rank() == 0               ? 0
+                : grid.axis == QuantAxis::Leading ? shape[0]
+                                                  : shape[shape.rank() - 1];
+            SA_REFUSE_IF(*this, scales.shape.rank() != 1 || scales.shape[0] != expected,
+                         "{}'s scale must be [{}] against {}; got {}", what, expected,
+                         shape.to_string(), scales.shape.to_string());
+
+            const ValueID out = declare_like(x, shape, dtype, Lifetime::Activation, what);
+            graph_->add_node(op, {x, scale}, {out}, fake_quant_attributes(grid));
+            return out;
+        }
+
         Traced GraphBuilder::sum_along(const Traced& operand, Shape kept,
                                        BroadcastSide side) const noexcept
         {

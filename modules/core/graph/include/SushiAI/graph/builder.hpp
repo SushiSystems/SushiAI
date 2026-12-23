@@ -39,6 +39,7 @@
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure/result.hpp>
+#include <SushiAI/graph/fake_quant_grid.hpp>
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/graph/traced.hpp>
 
@@ -350,6 +351,25 @@ namespace SushiAI
                  */
                 [[nodiscard]] Traced sum_along(const Traced& x, Shape kept,
                                                BroadcastSide side) const noexcept;
+
+                /**
+                 * @brief Emits @c K_FAKE_QUANTIZE: @p x rounded onto @p grid times @p scale.
+                 *
+                 * Its gradient passes where the grid does not clamp; @p scale takes the learned
+                 * step size gradient of Esser et al. times the grid's gradient scale.
+                 * @param scale [1] per tensor, else the size of the grid's axis; @p x's dtype.
+                 * @return The result, shaped and typed like @p x, or InvalidDescription.
+                 */
+                [[nodiscard]] Traced fake_quantize(const Traced& x, const Traced& scale,
+                                                   const FakeQuantGrid& grid) const noexcept;
+
+                /** @brief Emits @c K_FAKE_QUANTIZE_MASK, one where @p grid does not clamp. */
+                [[nodiscard]] Traced fake_quantize_mask(const Traced& x, const Traced& scale,
+                                                        const FakeQuantGrid& grid) const noexcept;
+
+                /** @brief Emits @c K_FAKE_QUANTIZE_STEP, each entry's step size gradient. */
+                [[nodiscard]] Traced fake_quantize_step(const Traced& x, const Traced& scale,
+                                                        const FakeQuantGrid& grid) const noexcept;
 
                 /**
                  * @brief Emits @c K_CAUSAL_MASK: @p scores with every entry above the diagonal of
@@ -931,6 +951,10 @@ namespace SushiAI
                  */
                 Traced broadcast(OpID op, const Traced& x, const Traced& vector, BroadcastSide side,
                                  std::string_view what) const;
+
+                /** @brief Declares a fake quantisation node of @p op after checking operands. */
+                Traced quantization(OpID op, const Traced& x, const Traced& scale,
+                                    const FakeQuantGrid& grid, std::string_view what) const;
 
                 /**
                  * @brief Returns InvalidDescription, without marking the graph, when @p a and

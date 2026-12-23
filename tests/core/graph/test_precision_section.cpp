@@ -142,7 +142,7 @@ INSTANTIATE_TEST_SUITE_P(
         RefusedRow{"ATypeThatIsNoString", R"({"type": 16})", "must be a string"},
         RefusedRow{"AnUnknownTypeInAnObject", R"({"type": "bf16"})", "precision 'type' is 'bf16'"},
         RefusedRow{"StochasticRounding", R"({"type": "fp16", "stochastic_rounding": true})",
-                   "the key 'stochastic_rounding'"}),
+                   "does not accept 'stochastic_rounding'"}),
     [](const testing::TestParamInfo<RefusedRow>& info) { return std::string(info.param.name); });
 
 /** @brief Tests that a section names itself as a training file spells its precision. */

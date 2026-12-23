@@ -37,8 +37,8 @@ namespace SushiAI
     {
         /**
          * @brief Returns output @p index of the SplitMix64 sequence seeded with @p state.
-         * @return finalise(state + (index + 1) * 0x9E3779B97F4A7C15), which for one state maps
-         *         distinct indices to distinct values.
+         * @return splitmix64_mix(state + (index + 1) * K_SPLITMIX64_INCREMENT), which for one
+         *         state maps distinct indices to distinct values.
          */
         [[nodiscard]] std::uint64_t splitmix64_at(std::uint64_t state,
                                                   std::uint64_t index) noexcept;

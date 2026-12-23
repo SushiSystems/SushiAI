@@ -28,6 +28,7 @@
  */
 
 #include <SushiAI/graph/dropout_mask.hpp>
+#include <SushiAI/hash/splitmix64.hpp>
 
 #include <cstdint>
 
@@ -35,29 +36,9 @@ namespace SushiAI
 {
     namespace Graph
     {
-        namespace
-        {
-            /** @brief Holds the SplitMix64 increment, the golden ratio in 64 bits. */
-            constexpr std::uint64_t K_INCREMENT = 0x9E3779B97F4A7C15ull;
-
-            /** @brief Holds the first multiplier of the SplitMix64 finaliser. */
-            constexpr std::uint64_t K_FIRST_MULTIPLIER = 0xBF58476D1CE4E5B9ull;
-
-            /** @brief Holds the second multiplier of the SplitMix64 finaliser. */
-            constexpr std::uint64_t K_SECOND_MULTIPLIER = 0x94D049BB133111EBull;
-
-            /** @brief Scrambles one 64-bit value with the SplitMix64 finaliser. */
-            [[nodiscard]] constexpr std::uint64_t finalise(std::uint64_t value) noexcept
-            {
-                value = (value ^ (value >> 30)) * K_FIRST_MULTIPLIER;
-                value = (value ^ (value >> 27)) * K_SECOND_MULTIPLIER;
-                return value ^ (value >> 31);
-            }
-        } // namespace
-
         std::uint64_t splitmix64_at(std::uint64_t state, std::uint64_t index) noexcept
         {
-            return finalise(state + (index + 1u) * K_INCREMENT);
+            return Hash::splitmix64_mix(state + (index + 1u) * Hash::K_SPLITMIX64_INCREMENT);
         }
 
         std::uint64_t dropout_site_seed(std::uint64_t seed, std::uint64_t site) noexcept

@@ -24,7 +24,7 @@ The module declares `failure`, `dtype`, `shape`, `ops`, `seam`, `execution`, `al
 `config` as a public dependency; `compiled_step.hpp` and `fusion_selector.hpp` include
 `execution_backend.hpp`, and the three section headers include `config/value.hpp`. It names
 `profile` privately, for the `compile` zones of `compiled_step.cpp`, and SushiProfiler with it;
-no header of the module includes either.
+no header of the module includes either. `hash` is private too, for the splitmix64 finaliser.
 
 ## Public entry points
 
@@ -37,6 +37,7 @@ Each header is named by its include path under `include/`.
 | `SushiAI/graph/cast_insertion.hpp` | `CastOptions`, `InsertedCast`, `CastReport`, `insert_casts`, `DTypeMismatch`, `find_dtype_mismatches`, `describe` |
 | `SushiAI/graph/compiled_step.hpp` | `CompiledStep`, with its `compile` and `run`, and `check_compilable` |
 | `SushiAI/graph/dropout_mask.hpp` | `splitmix64_at`, `dropout_site_seed` |
+| `SushiAI/graph/fake_quant_grid.hpp` | `QuantAxis`, `FakeQuantGrid`, `fake_quant_attributes`, `read_fake_quant_grid` |
 | `SushiAI/graph/fusion.hpp` | `FusedForm`, `fused_form_name`, `fused_form_from_name`, `fused_form_op`, `fused_form_of`, `FusionDecline`, `FusionOptions`, `FusedSubtree`, `DeclinedFusion`, `FusionReport`, `fuse` |
 | `SushiAI/graph/fusion_section.hpp` | `K_FUSION_SECTION`, `FusionSection`, with its `options`, `read_fusion_section` |
 | `SushiAI/graph/fusion_selector.hpp` | `FusionQuery`, `FusionChoice`, `FusionSelector`, `DeviceFusionSelector`, with `for_backend(const ExecutionBackend&)`, `FusionSelection` |
@@ -68,6 +69,7 @@ Each header is named by its include path under `include/`.
 | `SushiAI/graph/lowering/elementwise.hpp` | `K_ELEMENTWISE_LOWERINGS` |
 | `SushiAI/graph/lowering/fused.hpp` | `K_FUSED_LOWERINGS` |
 | `SushiAI/graph/lowering/mask.hpp` | `K_MASK_LOWERINGS` |
+| `SushiAI/graph/lowering/quantize.hpp` | `lower_fake_quantize`, `K_QUANTIZE_LOWERINGS` |
 | `SushiAI/graph/lowering/matmul.hpp` | `K_MATMUL_LOWERINGS` |
 | `SushiAI/graph/lowering/loss.hpp` | `K_LOSS_LOWERINGS` |
 | `SushiAI/graph/lowering/norm.hpp` | `K_NORM_LOWERINGS` |
@@ -128,11 +130,11 @@ Each seam keeps the default behaviour: a `TensorPool` built over an `Engine` all
 - `HostEvaluator(graph)` computes a graph on the host with no engine. `write(leaf, elements)`
   fills a leaf, `run()` evaluates the nodes in insertion order and `read(value)` returns a value's
   elements. Every value is held as double, so the result is the host reference of the graph, not
-  the rounding of a device run. It has a rule for 47 operations: ZERO, CONSTANT, CAST to float32
+  the rounding of a device run. It has a rule for 51 operations: ZERO, CONSTANT, CAST to float32
   or float64, ADD, SUB, MUL, DIV, MAXIMUM, SQRT, LOG, POW, SCALE, EXP, LESS_EQUAL, SELECT, GELU, SILU, RELU, ABS, SOFTPLUS, MATMUL, BIAS_ADD, SUM_ROWS,
   SCATTER_ADD_ROWS, CAUSAL_MASK, TAKE_ALONG, PUT_ALONG, ARGMAX_ROWS, BROADCAST_ADD, BROADCAST_SUB,
   BROADCAST_MUL, BROADCAST_DIV, SUM_ALONG,
-  RESHAPE, GATHER_ROWS, SLICE_CHANNELS, CONCAT_CHANNELS, CHANNEL_AFFINE, LOG_SOFTMAX, NLL_LOSS, LAYER_NORM,
+  FAKE_QUANTIZE, FAKE_QUANTIZE_MASK, FAKE_QUANTIZE_STEP, RESHAPE, TRANSPOSE, GATHER_ROWS, SLICE_CHANNELS, CONCAT_CHANNELS, CHANNEL_AFFINE, LOG_SOFTMAX, NLL_LOSS, LAYER_NORM,
   BATCHNORM2D, BATCHNORM_FOLD, IM2COL, DEPTHWISE_CONV2D, MAXPOOL2D and UPSAMPLE2D. A
   convolution has no node of its own: the builder emits IM2COL, MATMUL, BIAS_ADD and RESHAPE. `run()` returns `Unsupported` for any other operation, and
   `host_evaluates(op)` says beforehand whether it has a rule. The rules live under
@@ -298,6 +300,15 @@ value and nothing adds a `[T, T]` value to each matrix of a batch. The lowering 
 scratch of the node in the operand's type, filled on the host when the node is lowered. The
 lowering bounds the fill below by the lowest finite value of the operand's type, so a HALF mask
 holds -65504 and never minus infinity.
+
+## Fake quantisation
+
+`fake_quantize(x, scale, grid)` writes `(clamp(round(x / s) + z, q_min, q_max) - z) * s`, rounding
+ties to even. The grid is a `FakeQuantGrid` in the node's attributes: the integer range, the zero
+point, the axis that shares one scale (the whole tensor, the first axis or the last) and the factor
+on the scale's gradient. The scale is a leaf of shape `[1]` or of the axis's size in `x`'s type.
+`fake_quantize_mask` and `fake_quantize_step` are the two terms the backward rule emits; the three
+share one `execute_broadcast` kernel, so they read the grid the same way.
 Its backward rule emits the same node over
 the gradient with a fill of zero. Neither operation narrows under `MixedPrecisionPolicy`.
 

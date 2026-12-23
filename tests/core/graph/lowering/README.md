@@ -12,6 +12,7 @@ The test sources kept in this folder. The suite prefix of a case gives its ctest
 | `test_fused.cpp` | Tests the fused lowering table and the GEMM row with a bias and a ReLU epilogue. |
 | `test_loss.cpp` | Tests the loss lowerings: log-softmax and cross-entropy stay finite and exact far below the batch maximum. |
 | `test_mask.cpp` | Tests the causal mask lowering on a device: a HALF mask holds the lowest finite value. |
+| `test_quantize.cpp` | Tests the fake quantisation's value, mask and step kernels against rounding on the host. |
 | `test_matmul.cpp` | Tests the matmul, bias add and sum rows lowerings on a device, with the softmax and the product's gradient of the attention operations. |
 | `test_norm.cpp` | Tests the normalization lowering table. |
 | `test_random.cpp` | Tests the shape rule and the emitted IR of DROPOUT, its row of the lowering table, and the masks its lowered step draws on an engine. |

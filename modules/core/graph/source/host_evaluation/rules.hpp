@@ -196,6 +196,8 @@ namespace SushiAI
             [[nodiscard]] Status host_broadcast_mul(const HostNodeContext& context) noexcept;
             /** @brief Writes the operand over a vector broadcast along the side in flag 0. */
             [[nodiscard]] Status host_broadcast_div(const HostNodeContext& context) noexcept;
+            /** @brief Writes the value, the mask or the step term of a fake quantisation. */
+            [[nodiscard]] Status host_fake_quantize(const HostNodeContext& context) noexcept;
             /** @brief Writes the operand summed down to the shape kept on the side in flag 0. */
             [[nodiscard]] Status host_sum_along(const HostNodeContext& context) noexcept;
 

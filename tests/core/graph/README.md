@@ -11,6 +11,7 @@ Each test file has a page beside it that says what its cases pin.
 | `test_buffer_update_recorder.cpp` | [`test_buffer_update_recorder.md`](test_buffer_update_recorder.md) |
 | `test_compiled_step.cpp` | [`test_compiled_step.md`](test_compiled_step.md) |
 | `test_dropout_mask.cpp` | [`test_dropout_mask.md`](test_dropout_mask.md) |
+| `test_fake_quant_grid.cpp` | [`test_fake_quant_grid.md`](test_fake_quant_grid.md) |
 | `test_fusion.cpp` | [`test_fusion.md`](test_fusion.md) |
 | `test_fusion_section.cpp` | [`test_fusion_section.md`](test_fusion_section.md) |
 | `test_fusion_selector.cpp` | [`test_fusion_selector.md`](test_fusion_selector.md) |
