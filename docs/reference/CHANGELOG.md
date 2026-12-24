@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-25 — tests: Added an hour to the timeout of each `medium` and `large` shard for the first compile of its kernels on a CPU device (`cmake/SushiAITestProgram.cmake`).
 - 2026-12-25 — programs: Left the `quantization` block of a training file out of the Taylor ranking of `sushiai prune`, which ran over scales no weight file supplies (`pruning_run.cpp`).
 - 2026-12-25 — programs: Drew the adapter parameters a weight file leaves out before `sushiai inference` and a resumed run load it, so an unfitted scale is refused every time (`omitted_entries.hpp`).
 - 2026-12-24 — programs: Loaded weights into a model of another class count, the `fresh_weights` records starting as in a new run (`applications/programs/source/run_start.cpp`).

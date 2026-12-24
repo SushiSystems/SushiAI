@@ -54,7 +54,7 @@ sushiai_add_tier_test_programs()
 # of the line, and without it "compiles : 12" would satisfy a bare "...: 1".
 # The demo reads MNIST, so it exists only in a build with the vision domain.
 if(TARGET sushiai_demo_mlp)
-    sushiai_test_timeout(120 demo_timeout)
+    sushiai_device_test_timeout(120 demo_timeout)
     add_test(NAME Medium_Demo.MLPRunsAndReportsOneCompile
         COMMAND sushiai_demo_mlp
             --epochs 1 --batches 2 --batch-size 8 --hidden 16

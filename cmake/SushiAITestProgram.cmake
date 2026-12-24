@@ -61,6 +61,13 @@ set(SUSHIAI_SIZE_GROUPS
     "Medium_|medium|10|${SUSHIAI_SHARD_CASES_MEDIUM}"
     "Large_|large|120|${SUSHIAI_SHARD_CASES_LARGE}")
 
+# The seconds a test that reaches a device gets on top for the first compile of its kernels, in a
+# plain and in a sanitized program alike. A CPU device compiles a kernel in the process that first
+# runs it, and the persistent kernel cache keeps it for the next one. The medium cases draw 115 MB
+# of compiled kernels, which one shard may have to compile alone: about 15 minutes on four cores of
+# a Ryzen 7600X and 33 on a hosted CI runner, by the rates measured on 2026-12-24.
+set(SUSHIAI_KERNEL_COMPILE_SECONDS 3600)
+
 # Where each shard writes its per-case GoogleTest XML; the time reader reads the folder, so the
 # per-case limits of the testing skill still apply to a case run inside a shard.
 set(SUSHIAI_GTEST_RESULTS_DIR "${CMAKE_BINARY_DIR}/test_results/gtest")
@@ -145,19 +152,31 @@ function(sushiai_quarantined_patterns program prefix result)
     set(${result} "${patterns}" PARENT_SCOPE)
 endfunction()
 
+# Sets `result` to the CTest timeout of a test that reaches a device and whose cases a plain build
+# stops after `seconds`.
+function(sushiai_device_test_timeout seconds result)
+    sushiai_test_timeout(${seconds} scaled)
+    math(EXPR timeout "${scaled} + ${SUSHIAI_KERNEL_COMPILE_SECONDS}")
+    set(${result} ${timeout} PARENT_SCOPE)
+endfunction()
+
 # Registers one CTest test that runs `program` with `filter`, as shard `index` of `shards`
 # (GoogleTest splits the filtered cases round-robin by GTEST_TOTAL_SHARDS and GTEST_SHARD_INDEX).
 # It writes its per-case XML under SUSHIAI_GTEST_RESULTS_DIR. The shuffle and its seed reach it
 # through GTEST_SHUFFLE and GTEST_RANDOM_SEED of the caller's environment, and a death test starts
 # its child outside the sharding, so both keep working inside a shard.
 function(sushiai_add_shard_test program name filter labels timeout index shards)
-    sushiai_test_timeout(${timeout} scaled_timeout)
+    if("small" IN_LIST labels)
+        sushiai_test_timeout(${timeout} shard_timeout)
+    else()
+        sushiai_device_test_timeout(${timeout} shard_timeout)
+    endif()
     add_test(NAME ${name}
         COMMAND ${program} --gtest_filter=${filter}
             --gtest_output=xml:${SUSHIAI_GTEST_RESULTS_DIR}/${name}.xml)
     set_tests_properties(${name} PROPERTIES
         LABELS "${labels}"
-        TIMEOUT ${scaled_timeout}
+        TIMEOUT ${shard_timeout}
         ENVIRONMENT "GTEST_TOTAL_SHARDS=${shards};GTEST_SHARD_INDEX=${index}")
     # A large shard runs on the real accelerator, of which the resource file CTest gets holds one
     # slot each, so two large shards never share one.

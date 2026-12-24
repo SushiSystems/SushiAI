@@ -19,8 +19,8 @@ A case's suite prefix gives its size, which is its ctest label and sets its time
 `Small_` is `small` (1 s), `Medium_` is `medium` (10 s) and `Large_` is `large` (120 s), as in
 `cli/tests/conftest.py`. A small case uses one process and no device, a medium one a CPU SYCL device,
 threads or files, and a large one a real GPU or a run longer than medium allows. A suite without one
-of these prefixes fails the configure. The ctest timeout of a shard is the case timeout times the
-cases of the shard, and only detects a hang. The limit a case is
+of these prefixes fails the configure. The ctest timeout of a shard only detects a hang; "Shards"
+below says how it is made up. The limit a case is
 held to is the budget of the time reader of the sushicore package: 0.1 s for a `small` case and 5 s for a
 `medium` case after the shared fixture. The cases of a size named in `SUSHIAI_QUARANTINED_TESTS` run
 in a test of their own with the label `quarantined` beside the size.
@@ -36,8 +36,13 @@ shards, so every case runs in exactly one. N is the case count of the size divid
 one shard holds, rounded up and at least 1: `SUSHIAI_SHARD_CASES_SMALL` (300), `_MEDIUM` (25) and
 `_LARGE` (1), each with its reason in the cmake file. The count comes from the `TEST`, `TEST_F`,
 `TEST_P`, `TYPED_TEST` and `TYPED_TEST_P` declarations in the program's sources, so a
-parametrised suite counts once and N is a floor. A shard's timeout is the size's timeout times the
-cases it holds.
+parametrised suite counts once and N is a floor.
+
+A shard's timeout is the size's timeout times the cases it holds, four times that under a
+sanitizer. A `medium` or `large` shard gets an hour on top (`SUSHIAI_KERNEL_COMPILE_SECONDS`): a
+CPU device compiles each kernel in the process that first runs it, and with an empty kernel cache
+one shard may compile them all. A case that ran over its budget for that reason is run again alone,
+with its kernels in the cache.
 
 Each shard writes its cases to `test_results/gtest/<shard>.xml` in the build tree.
 The time reader reads those files with `--cases <folder>`, so the per-case limits apply to
