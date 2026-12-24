@@ -204,30 +204,9 @@ README names the commands. None of them is a preset: each model is the JSON its 
 ### Training on a cluster
 
 A `cluster` section trains one model over several machines. Only a distributed build
-reads it; any other build refuses the file and names the flag that builds it.
-
-```bash
-sa build --distributed
-```
-
-On each worker machine, start `sushiai_worker` with the master's training file. `--master` and
-`--name` are required, and the other flags are SushiRuntime's worker flags, which
-SushiRuntime's distributed guide (`DISTRIBUTED_GUIDE.md`) describes:
-
-```bash
-sushiai_worker train.json --master <host>:<port> --name <machine>
-```
-
-`--name` is the `worker` of one replica in the section. On the master, start
-`sushiai_train train.json`. Replica 0 stays on the master. A restored `resume` checkpoint
-also restores the replay counter of the cluster run.
-
-The master waits until every worker the section names has attached, or until the section's
-`attach_timeout_ms` passes (60000 by default, raised to the largest `wait_ms` of its `wait`
-rules). A worker still missing then ends the run with `DeviceFailed` naming it when a replica on
-it is `fail`; a `local` or `wait` replica goes as its rule says. A `local` replica runs on the master's
-hardware, so the file is refused unless it states version 3 or later and `"deterministic": false`,
-naming both keys.
+(`sa build --distributed`) reads it; any other build refuses the file and names the flag that builds
+it. [Training on a cluster](TRAINING_ON_A_CLUSTER.md) describes the section, `sushiai_worker` and
+what a run does when a worker is missing, lost or slow.
 
 ### Resuming a run
 

@@ -14,6 +14,7 @@ the manual.
 | [Models and packaging](architecture/MODELS_AND_PACKAGING.md) | The model file, its driver, the registries, checkpoints and packaging |
 | [CLI guide](guides/CLI_GUIDE.md) | The `sa` commands that build, test, run and diagnose |
 | [Running models](guides/RUNNING_MODELS.md) | `sushiai train`, `inference`, `import`, `export` and `tokenize` |
+| [Training on a cluster](guides/TRAINING_ON_A_CLUSTER.md) | The `cluster` section, `sushiai_worker` and what a run does without one of its workers |
 | [Finding a learning rate](guides/FINDING_A_LEARNING_RATE.md) | `sushiai lr-find`: the sweep, what it prints and what it leaves out |
 | [Fine-tuning with adapters](guides/FINE_TUNING_WITH_ADAPTERS.md) | The `adapters` block of a training file and `sushiai export --merge-adapters` |
 | [Distilling a model](guides/DISTILLING_A_MODEL.md) | The `teacher` block, the `distillation` objective and weak and strong views |

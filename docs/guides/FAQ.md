@@ -59,6 +59,12 @@ sushiai train applications/examples/heavy_mlp/train.json
 Before a long run, you can [inspect it](INSPECTING_A_RUN.md) or
 [find a learning rate](FINDING_A_LEARNING_RATE.md).
 
+## Can I train one model on several machines?
+
+Yes, with a distributed build. The training file states which machine computes which rows of a
+batch, and each of them runs `sushiai_worker`. [Training on a cluster](TRAINING_ON_A_CLUSTER.md)
+gives the steps.
+
 ## Does it support mixed precision?
 
 Yes. Pass `--precision mixed` to the demo, or set `precision` in a training file. Compute-heavy

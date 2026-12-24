@@ -118,7 +118,7 @@ cluster run with `SetupScope::Results`. A `Results` setup binds the state, a gra
 parameter, the loss and the sources of the buffer updates through `Train::bind_step_results`,
 plans no memory and holds no optimizer; the replicas run the step, and the master only reads
 what comes back. The run is described in
-[`docs/guides/RUNNING_MODELS.md`](../../docs/guides/RUNNING_MODELS.md).
+[`docs/guides/TRAINING_ON_A_CLUSTER.md`](../../docs/guides/TRAINING_ON_A_CLUSTER.md).
 
 The sections below hold the reasoning that the source files cite.
 
