@@ -63,7 +63,7 @@ namespace SushiAI
         /**
          * @brief Loads an SACP file into state, renaming each record first; strict both ways.
          * @param path The checkpoint file to read; its run-state section is not read.
-         * @param state The state whose every entry the file must supply exactly once.
+         * @param state Supplied whole; adapter entries may all be left out and keep their values.
          * @param rules The rules applied to each record name before the lookup.
          * @return FileNotFound for an unreadable file; Incompatible for a record that matches no
          *         entry, repeats, or differs in dtype or shape, and for an entry left unsupplied.
@@ -76,7 +76,7 @@ namespace SushiAI
          * @brief Loads an SACP file held in memory into state, renaming each record first.
          * @param bytes The checkpoint file; its run-state section is not read.
          * @param origin Names the bytes in a message, usually the path they came from.
-         * @param state The state whose every entry the file must supply exactly once.
+         * @param state Supplied whole; adapter entries may all be left out and keep their values.
          * @param rules The rules applied to each record name before the lookup.
          * @return What the overload above returns, except that no file is opened.
          */

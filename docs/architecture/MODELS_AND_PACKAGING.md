@@ -88,7 +88,7 @@ does not restate it.
 ### Checkpoints, split along the host/device lane
 
 `io/checkpoint_format.hpp` is the `SACP` byte stream alone: a magic, a
-version (2; version 1 still reads), the model-state records and the run-state
+version (3; versions 1 and 2 still read), the model-state records and the run-state
 records of an optimizer, each a name, a dtype, a `Shape` and a payload, every scalar
 encoded a byte at a time so the little-endian order is stated rather than
 inherited. No tensors, no engine, so its whole malformed-file surface is a
@@ -99,7 +99,8 @@ parameters and buffers alike, after the engine has run its recorded tasks, and
 `load_checkpoint` fills a state from a file. `io/import_weights.hpp` holds
 `import_weights`, which applies `RenameRule`s to record names before the lookup.
 Each returns a `Status`. A parameter the file does not supply, one the model does
-not have, a shape mismatch and a duplicated name are each refused by name.
+not have, a shape mismatch and a duplicated name are each refused by name. The parameters of the
+weight adapters may be left out, all of them together, and then keep the values the state held.
 
 Three properties are structural rather than checked beside the code:
 

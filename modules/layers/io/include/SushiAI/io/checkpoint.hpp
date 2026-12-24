@@ -80,7 +80,7 @@ namespace SushiAI
          * @brief Loads the model state of a checkpoint held in memory, strictly in both directions.
          * @param bytes The checkpoint file; its run-state section is not read.
          * @param origin Names the bytes in a message, usually the path they came from.
-         * @param state The state every entry of which the file must supply exactly once.
+         * @param state Supplied whole; adapter entries may all be left out and keep their values.
          * @return Success, or the failure of import_weights() with no rename rule.
          */
         [[nodiscard]] Status load_checkpoint(SushiRuntime::span<const std::uint8_t> bytes,
