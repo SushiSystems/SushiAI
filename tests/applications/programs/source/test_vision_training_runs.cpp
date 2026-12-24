@@ -117,7 +117,7 @@ namespace
     {
         const std::string text =
             R"({"format_version": 3, "input": {"shape": [32, 32, 3]}, "layers": [)"
-            R"({"type": "conv2d", "filters": 8, "kernel": 3, "stride": 2},)"
+            R"({"type": "conv2d", "filters": 8, "kernel": 3, "stride": 2, "padding": 1},)"
             R"({"type": "decoupled_head", "hidden": 8, "classes": )"
             + std::to_string(classes) + "}]}";
         NN::NodeRegistry registry;
