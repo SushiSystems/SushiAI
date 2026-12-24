@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-24 — config: Raised the model file format to 3, which adds the SimOTA `assignment` of a `yolox_detection` task; version 2 files read unchanged, a breaking change (`modules/core/config/include/SushiAI/config/model_config.hpp`).
 - 2026-12-24 — programs: Refused a cluster replica with `if_absent: "wait"` while `deterministic` is true, as `local` is, since a wait that runs out trains on the master, a breaking change (`training_cluster_section.hpp`).
 - 2026-12-24 — test_tree: Brought the one-step cluster run test back under the medium limit (B-169).
 - 2026-12-24 — guides: Added a page on training on a cluster (`docs/guides/TRAINING_ON_A_CLUSTER.md`).

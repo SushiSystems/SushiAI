@@ -46,7 +46,7 @@ namespace SushiAI
     namespace Config
     {
         /** @brief Holds the model-file version this build writes and the newest it reads. */
-        inline constexpr std::int64_t K_MODEL_VERSION = 2;
+        inline constexpr std::int64_t K_MODEL_VERSION = 3;
 
         /** @brief Names the fit that scales each axis of an image to the input on its own. */
         inline constexpr std::string_view K_FIT_RESIZE = "resize";

@@ -359,8 +359,8 @@ TEST(Small_ModelConfig, AModelRootThatIsNotAnObjectIsAnError)
 TEST(Small_ModelConfig, AVersionAboveTheNewestIsRefusedWithBothNumbers)
 {
     SA_EXPECT_FAILURE(model_from(R"({
-        "format_version": 3, "input": {"shape": [6]}, "layers": [{"type": "relu"}]
-    })"), StatusCode::InvalidFile, "model.json", "version 3", "version 2");
+        "format_version": 4, "input": {"shape": [6]}, "layers": [{"type": "relu"}]
+    })"), StatusCode::InvalidFile, "model.json", "version 4", "version 3");
 
     SA_EXPECT_FAILURE(model_from(R"({"sushiai_model": 2, "input": {"features": 6}, "layers": []})"),
                       StatusCode::InvalidFile, "version 2", "version 1");

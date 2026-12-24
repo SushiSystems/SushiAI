@@ -54,6 +54,9 @@ namespace SushiAI
             /** @brief Holds the only version written under @ref K_FIRST_VERSION_KEY. */
             constexpr std::int64_t K_FIRST_VERSION = 1;
 
+            /** @brief Holds the version upgrade_model_v1_to_v2() writes. */
+            constexpr std::int64_t K_SECOND_VERSION = 2;
+
             /** @brief Holds the "from" entry that means the row before. */
             constexpr std::int64_t K_PREVIOUS_ROW = -1;
 
@@ -214,7 +217,7 @@ namespace SushiAI
 
                 Value shape = Value::object({"shape"}, {Value::array({Value::integer(features)})});
                 return Value::object({std::string(K_VERSION_KEY), "input", "layers"},
-                                     {Value::integer(K_MODEL_VERSION), std::move(shape),
+                                     {Value::integer(K_SECOND_VERSION), std::move(shape),
                                       Value::array(std::move(rows))});
             }
 
@@ -741,6 +744,7 @@ namespace SushiAI
                 return parse_current_model(upgraded, origin);
             }
 
+            // A version 2 document reads as it stands: version 3 only adds an optional task key.
             return parse_current_model(root, origin);
         }
 

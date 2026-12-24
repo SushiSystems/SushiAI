@@ -7,13 +7,13 @@ the reader and the `ModelSpec` it produces, and `modules/core/config/source/mode
 holds the schema. `write_model` in `model_writer.hpp` writes a `ModelSpec` back as the text of a
 model file, for the import step of `docs/design/MODEL_IMPORT/README.md`; a person writes the others.
 
-The current version is 2.
+The current version is 3.
 
-## A version 2 file
+## A version 3 file
 
 ```json
 {
-    "format_version": 2,
+    "format_version": 3,
     "input": { "shape": [28, 28, 1] },
     "defaults": {
         "conv2d": { "stride": 1, "padding": 1, "use_bias": true }
@@ -40,7 +40,7 @@ by that layer's factory.
 
 | Key | Required | Holds |
 | --- | --- | --- |
-| `format_version` | Yes | The integer `2` |
+| `format_version` | Yes | The integer `3` |
 | `input` | Yes | An object: `shape`, and optionally `dtype`, `fit` and `normalise` |
 | `inputs` | No | An object that maps a name to `{ "shape": [...], "dtype": ... }`: extra inputs a row reads beside `input` |
 | `layers` | Yes | A list of at least one layer object, called rows below |
@@ -189,6 +189,10 @@ graph cannot say: the score threshold, the suppression and the assigner's settin
 their strides, `reg_max` and the class count come from the `detect` row and the traced shapes.
 `applications/examples/yolov8n/model.json` carries one.
 
+A `yolox_detection` task may state `assignment`, the SimOTA settings a training run uses:
+`center_radius` (2.5), `candidate_topk` (10) and `iou_weight` (3.0). Version 3 defines the key.
+The detect README lists the task under `yolox/yolox_task.hpp`.
+
 A version 1 file may not carry `task`.
 
 ## Building a model
@@ -197,7 +201,7 @@ Two functions build a parsed file. Both take the `ModelSpec` the reader returns.
 
 | Function | Declared in | Builds | Returns |
 | --- | --- | --- | --- |
-| `NN::build_model` | `modules/layers/nn/include/SushiAI/nn/node_registry.hpp` | Any version 2 file | `Result<ModelGraph>` |
+| `NN::build_model` | `modules/layers/nn/include/SushiAI/nn/node_registry.hpp` | Any file the reader accepts | `Result<ModelGraph>` |
 | `NN::build_layer_stack` | `modules/layers/nn/include/SushiAI/nn/layer_registry.hpp` | A chain | `Result<LayerStack>` |
 
 `build_model` makes one node per row and names it by the row's index, so the state of row 3 is
@@ -252,6 +256,7 @@ A `ModelSpec` filled in code is checked as a parsed one is. Both builders treat 
 | --- | --- | --- | --- |
 | 1 | `sushiai_model` | Before 0.1.0, untagged | The first format: `input.features` and a chain of `layers` |
 | 2 | `format_version` | v0.1.0 | `input.shape` replaces `input.features`; adds `from`, `defaults` and `outputs`; the version key becomes `format_version` |
+| 3 | `format_version` | Unreleased | Adds the optional `assignment` object to the `yolox_detection` task |
 
 `task` joined version 2 after its other keys, before version 2 shipped in v0.1.0, so the version
 number did not change. A file without `task` reads as it did. A build from before the key
@@ -260,7 +265,8 @@ that build reports `task` as an unknown key.
 
 ## Reading an older or a newer file
 
-The reader accepts version 1 and upgrades it in memory with `upgrade_model_v1_to_v2`. No file on
+A version 2 file reads as it stands, because version 3 only adds an optional key. The reader
+accepts version 1 and upgrades it in memory with `upgrade_model_v1_to_v2`. No file on
 disk is rewritten. The step makes three changes:
 
 - `"sushiai_model": 1` becomes `"format_version": 2`.
@@ -275,7 +281,7 @@ The reader refuses these, and each message names the file:
 
 | File states | Message names |
 | --- | --- |
-| `format_version` above 2 | The file's version and version 2 |
+| `format_version` above 3 | The file's version and version 3 |
 | `format_version` 1 or lower | `format_version` and `sushiai_model`, the key a version 1 file uses |
 | `sushiai_model` other than 1 | The stated number and version 1 |
 | Neither key | Both keys |

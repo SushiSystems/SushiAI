@@ -421,7 +421,7 @@ TEST(Small_ModelWriter, LeavesOutTheFromAndTheOutputsTheParserFillsIn)
 
     EXPECT_EQ(text,
               "{\n"
-              "    \"format_version\": 2,\n"
+              "    \"format_version\": 3,\n"
               "    \"input\": {\n"
               "        \"shape\": [28, 28, 1]\n"
               "    },\n"
@@ -449,7 +449,7 @@ TEST(Small_ModelWriter, WritesTypeThenFromThenTheAttributesAndTheOutputsLast)
     SA_ASSERT_OK_AND_ASSIGN(const std::string text, write_model(model));
     EXPECT_EQ(text,
               "{\n"
-              "    \"format_version\": 2,\n"
+              "    \"format_version\": 3,\n"
               "    \"input\": {\n"
               "        \"shape\": [8]\n"
               "    },\n"

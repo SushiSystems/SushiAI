@@ -271,7 +271,7 @@ not open" and the file name.
 
 The cases from AVersionOneDocumentParsesToTheSameSpecAsItsVersionTwoRewrite to
 AMalformedOutputIsAnError cover the two versions of the model document that
-`Config::parse_model` reads. `Config::K_MODEL_VERSION` is 2. A version 1 document carries the key
+`Config::parse_model` reads. `Config::K_MODEL_VERSION` is 3. A version 1 document carries the key
 `sushiai_model` and an `input` of `features`. A version 2 document carries `format_version`,
 an `input` of `shape`, an optional `from` on each row, and the optional top-level keys
 `defaults` and `outputs`. Both parse to one `Config::ModelSpec`, in which every row holds its
@@ -339,7 +339,7 @@ the one output is row 4 with no port and no name.
 ## AVersionOneDocumentFillsTheInputShapeAndTheFeatureCount
 
 `K_GOOD_MODEL`, a version 1 document of 6 features, parses to `input_shape` [6],
-whose `num_elements()` is 6. The case also asserts that `Config::K_MODEL_VERSION` is 2.
+whose `num_elements()` is 6.
 
 ## AVersionTwoInputShapeKeepsItsRankAndCountsItsElements
 
