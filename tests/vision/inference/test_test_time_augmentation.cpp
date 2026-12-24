@@ -27,6 +27,7 @@
  * @author Mustafa Garip
  */
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 #include <utility>
