@@ -30,7 +30,10 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <string_view>
+
+#include <SushiRuntime/core/span.hpp>
 
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/nn/model_state.hpp>
@@ -44,13 +47,13 @@ namespace SushiAI::Vision::Training
     /**
      * @brief Sets the last box bias of every level to 1 and the last class bias to
      *        free_class_bias(), on each copy @p facts holds, by writing the host storage.
-     * @param head_prefix The dotted name the detect row's state hangs under, such as "23".
+     * @param only Name patterns with '*'; when not empty, a bias matching none is left as is.
      * @pre NN::initialize() has run; this overwrites only the biases it names.
-     * @return InvalidDescription naming the entry that is absent, not float32, not of the
-     *         channels @p facts gives, or without storage; @p state is unchanged then.
+     * @return InvalidDescription for a bias under @p head_prefix that is absent, not float32,
+     *         misshapen or without storage; @p state is unchanged then.
      */
-    [[nodiscard]] Status initialize_free_biases(const FreeModelFacts& facts,
-                                                std::string_view head_prefix,
-                                                NN::ModelState& state) noexcept;
+    [[nodiscard]] Status initialize_free_biases(
+        const FreeModelFacts& facts, std::string_view head_prefix, NN::ModelState& state,
+        SushiRuntime::span<const std::string> only = {}) noexcept;
 
 } // namespace SushiAI::Vision::Training

@@ -38,6 +38,7 @@
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiAI/allocation/host_copy.hpp>
+#include <SushiAI/optim/name_pattern.hpp>
 #include <SushiAI/shape/tensor_shape.hpp>
 #include <SushiAI/vision/detect/anchor/head_options.hpp>
 
@@ -236,7 +237,8 @@ namespace SushiAI::Vision::Training
 
     Status initialize_anchor_biases(const Detect::Anchor::AnchorTask& task,
                                     const std::vector<AnchorBiasHead>& heads,
-                                    NN::ModelState& state) noexcept
+                                    NN::ModelState& state,
+                                    SushiRuntime::span<const std::string> only) noexcept
     {
         SA_FAIL_IF(heads.size() != task.layout.head_anchors.size(),
                    StatusCode::InvalidDescription,
@@ -249,6 +251,8 @@ namespace SushiAI::Vision::Training
             SA_FAIL_IF(heads[head].stride < 1, StatusCode::InvalidDescription,
                        "head {} has the stride {}; it must be at least 1", head,
                        heads[head].stride);
+            if (!only.empty() && !Optim::matches_any_pattern(only, heads[head].bias))
+                continue;
             SA_TRY(plan_write(state, heads[head],
                               static_cast<std::int64_t>(task.layout.head_anchors[head].size()),
                               task.num_classes, writes));

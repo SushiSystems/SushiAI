@@ -37,6 +37,7 @@
 #include <SushiBLAS/core/common.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiAI/allocation/host_copy.hpp>
+#include <SushiAI/optim/name_pattern.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/shape/tensor_shape.hpp>
@@ -48,6 +49,9 @@ namespace SushiAI::Vision::Training
     {
         /** @brief Holds the box sides each position predicts a distribution for. */
         constexpr std::int64_t K_BOX_SIDES = 4;
+
+        /** @brief Names the biases a caller narrows the write to; empty writes every one. */
+        using Only = SushiRuntime::span<const std::string>;
 
         /** @brief Holds one validated write: a bias tensor and the value it starts from. */
         struct BiasWrite
@@ -69,8 +73,11 @@ namespace SushiAI::Vision::Training
 
         /** @brief Checks entry @p name of @p state and records the write of @p value. */
         Status plan_write(NN::ModelState& state, const std::string& name, std::int64_t channels,
-                          double value, std::vector<BiasWrite>& writes)
+                          double value, Only only, std::vector<BiasWrite>& writes)
         {
+            if (!only.empty() && !Optim::matches_any_pattern(only, name))
+                return Status();
+
             const Result<SushiBLAS::Tensor*> found = state.tensor(name);
             SA_FAIL_IF(!found.has_value(), StatusCode::InvalidDescription,
                        "the model state has no entry '{}', which the detect head's last "
@@ -93,13 +100,14 @@ namespace SushiAI::Vision::Training
         /** @brief Records the box and class writes of one copy's branches at @p level. */
         Status plan_copy(NN::ModelState& state, const FreeModelFacts& facts,
                          std::string_view prefix, std::string_view box_branch,
-                         std::string_view class_branch, std::size_t level,
+                         std::string_view class_branch, std::size_t level, Only only,
                          std::vector<BiasWrite>& writes)
         {
             SA_TRY(plan_write(state, bias_name(prefix, box_branch, level),
-                              K_BOX_SIDES * facts.reg_max, Detect::Free::K_DETECT_BOX_BIAS, writes));
+                              K_BOX_SIDES * facts.reg_max, Detect::Free::K_DETECT_BOX_BIAS, only,
+                              writes));
             return plan_write(state, bias_name(prefix, class_branch, level), facts.classes,
-                              free_class_bias(facts.classes, facts.levels[level].stride),
+                              free_class_bias(facts.classes, facts.levels[level].stride), only,
                               writes);
         }
     } // namespace
@@ -110,18 +118,19 @@ namespace SushiAI::Vision::Training
     }
 
     Status initialize_free_biases(const FreeModelFacts& facts, std::string_view head_prefix,
-                                  NN::ModelState& state) noexcept
+                                  NN::ModelState& state, Only only) noexcept
     {
         std::vector<BiasWrite> writes;
         for (std::size_t level = 0; level < facts.levels.size(); ++level)
         {
             SA_TRY(plan_copy(state, facts, head_prefix, Detect::Free::K_DETECT_BOX_BRANCH,
-                             Detect::Free::K_DETECT_CLASS_BRANCH, level, writes));
+                             Detect::Free::K_DETECT_CLASS_BRANCH, level, only, writes));
             if (facts.has_one_to_one)
             {
                 SA_TRY(plan_copy(state, facts, head_prefix,
                                  Detect::Free::K_DETECT_ONE_TO_ONE_BOX_BRANCH,
-                                 Detect::Free::K_DETECT_ONE_TO_ONE_CLASS_BRANCH, level, writes));
+                                 Detect::Free::K_DETECT_ONE_TO_ONE_CLASS_BRANCH, level, only,
+                                 writes));
             }
         }
 

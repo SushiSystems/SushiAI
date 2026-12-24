@@ -235,6 +235,21 @@ INSTANTIATE_TEST_SUITE_P(
                       CopyRow{2, "one2one_", "Level2OneToOne"}),
     [](const ::testing::TestParamInfo<CopyRow>& info) { return ::SushiAI::Test::parameter_name(info.param.name); });
 
+/** @brief Tests that a pattern narrows the write to the class biases of both copies. */
+TEST_F(Medium_TrainingFreeBiasInit, APatternNarrowsTheWriteToTheBiasesItMatches)
+{
+    TracedHead traced;
+    ASSERT_TRUE(SushiAI::Test::status_is_ok(trace_head(backend(), traced)));
+    flush();
+    const std::vector<std::string> only = {"*cv3.*"};
+
+    SA_EXPECT_OK(initialize_free_biases(traced.facts, K_PREFIX, *traced.state, only));
+
+    expect_bias(*traced.state, "23.cv2.0.2.bias", 0.0);
+    expect_bias(*traced.state, "23.cv3.0.2.bias", free_class_bias(K_CLASSES, 8));
+    expect_bias(*traced.state, "23.one2one_cv3.0.2.bias", free_class_bias(K_CLASSES, 8));
+}
+
 /** @brief Tests that a prefix the state lacks is refused by entry and changes nothing. */
 TEST_F(Small_TrainingFreeBiasInit, RefusesAPrefixTheStateLacks)
 {

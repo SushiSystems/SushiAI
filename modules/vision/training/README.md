@@ -37,7 +37,7 @@ It also owns the three objectives of semantic segmentation, `pixel_cross_entropy
 | `<SushiAI/vision/training/head_delta_loss.hpp>` | `emit_head_delta_loss` |
 | `<SushiAI/vision/training/distribution_expectation_graph.hpp>` | `emit_distribution_expectation` |
 | `<SushiAI/vision/training/distribution_focal_loss.hpp>` | `emit_distribution_focal_loss` |
-| `<SushiAI/vision/training/anchor_bias_init.hpp>` | `AnchorBiasHead`, `derive_anchor_bias_heads`, `initialize_anchor_biases` |
+| `<SushiAI/vision/training/anchor_bias_init.hpp>` | `AnchorBiasHead`, `derive_anchor_bias_heads`, `initialize_anchor_biases`, which `*` patterns narrow to some biases |
 | `<SushiAI/vision/training/free_assignment_stage.hpp>` | `FreeLeafKind`, `FreeLeaf`, `FreeLevelViews`, `FreeAssignmentStage` |
 | `<SushiAI/vision/training/free_batch_decoder.hpp>` | `FreeLevelLogits`, `FreeBatchDecoder` |
 | `<SushiAI/vision/training/free_detection_loss.hpp>` | `FreeLossValues`, `FreeLossTermIDs`, `emit_free_detection_loss` |
@@ -60,7 +60,7 @@ It also owns the three objectives of semantic segmentation, `pixel_cross_entropy
 | `<SushiAI/vision/training/yolox_objective_factory.hpp>` | `build_yolox_objective`, `make_yolox_objective` |
 | `<SushiAI/vision/training/yolox_host_assignment.hpp>` | `YoloxHostAssignment` |
 | `<SushiAI/vision/training/free_model_facts.hpp>` | `FreeLevelPorts`, `FreeLevelFacts`, `FreeModelFacts`, `derive_free_model_facts` |
-| `<SushiAI/vision/training/free_bias_init.hpp>` | `free_class_bias`, `initialize_free_biases` |
+| `<SushiAI/vision/training/free_bias_init.hpp>` | `free_class_bias`, `initialize_free_biases`, which `*` patterns narrow to some biases |
 | `<SushiAI/vision/training/anchor_head.hpp>` | `AnchorHead` |
 | `<SushiAI/vision/training/multi_scale_section.hpp>` | `K_MULTI_SCALE_SECTION`, `TrainingSize`, `MultiScaleSchedule`, `read_multi_scale_section`, `draw_size_index`, `count_batches_per_size` |
 | `<SushiAI/vision/training/head_delta_rule.hpp>` | `HeadDeltaBatch`, `HeadDeltaRule` |

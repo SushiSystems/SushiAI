@@ -348,6 +348,25 @@ TEST_F(Small_AnchorBiasInitState, AnEntryOfTheWrongExtentLeavesEveryBiasUnchange
     EXPECT_EQ(read_entry(state, "0.bias"), (std::vector<double>(14, K_START)));
 }
 
+/** @brief Tests that only the heads whose bias matches a pattern are started. */
+TEST_F(Small_AnchorBiasInitState, APatternNarrowsTheWriteToTheHeadsItMatches)
+{
+    SA_ASSERT_OK_AND_ASSIGN(
+        NN::ModelState state,
+        NN::ModelState::from_entries(backend.engine(), {make_entry("0.bias", 1, Shape{14}),
+                                                        make_entry("2.bias", 2, Shape{14})}));
+    start_entry(state, "0.bias");
+    start_entry(state, "2.bias");
+    const std::vector<AnchorBiasHead> heads = {AnchorBiasHead{"0.bias", 4},
+                                               AnchorBiasHead{"2.bias", 8}};
+    const std::vector<std::string> only = {"2.*"};
+
+    SA_EXPECT_OK(initialize_anchor_biases(task_of_the_cases(), heads, state, only));
+
+    EXPECT_EQ(read_entry(state, "0.bias"), (std::vector<double>(14, K_START)));
+    expect_biases_equal(read_entry(state, "2.bias"), expected_bias(8));
+}
+
 /** @brief Tests that an entry the state does not hold is refused and named. */
 TEST_F(Small_AnchorBiasInitState, AnAbsentEntryIsRefusedAndNamed)
 {

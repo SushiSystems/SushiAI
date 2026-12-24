@@ -37,3 +37,8 @@ planned first, is still 5.
 
 A class bias held as float64 fails with `InvalidDescription` naming `'p.cv3.0.2.bias'` and "is not
 float32". The box bias is still 5.
+
+### APatternNarrowsTheWriteToTheBiasesItMatches
+
+With `*cv3.*`, the class biases of both copies get the class bias of their stride and the box bias
+of level 0 keeps its zero.

@@ -22,3 +22,7 @@ differs from the task's are refused.
 The state cases run in `Small_AnchorBiasInitState` on the engine of a `HostExecutionBackend`, which
 holds the storage `NN::ModelState::from_entries` allocates, so no device is reached. That backend is
 the seam the records name as a host entry view of the state (REPORT.md, decision 78).
+
+### APatternNarrowsTheWriteToTheHeadsItMatches
+
+With `2.*`, the bias of the second head is raised and the first keeps its values.

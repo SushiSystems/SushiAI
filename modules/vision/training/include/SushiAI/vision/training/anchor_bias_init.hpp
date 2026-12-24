@@ -33,6 +33,8 @@
 #include <string>
 #include <vector>
 
+#include <SushiRuntime/core/span.hpp>
+
 #include <SushiAI/config/model_config.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
@@ -68,15 +70,14 @@ namespace SushiAI::Vision::Training
         const Detect::Anchor::AnchorTask& task, const std::vector<Train::OutputShape>& outputs) noexcept;
 
     /**
-     * @brief Adds the objectness and class biases to every anchor slot of every head, by
-     *        writing the host storage.
-     * @pre NN::initialize() has run; the entries it adds to keep the value that run gave them,
-     *      which is zero for a bias, so a second call adds again.
+     * @brief Adds the objectness and class biases to every anchor slot of every head, or of
+     *        each head whose bias matches a '*' pattern of a non-empty @p only.
+     * @pre NN::initialize() has run; a bias holds zero then, and a second call adds again.
      * @return InvalidDescription naming the entry that is absent, not float32, not of the
      *         channels the task gives, or without storage; @p state is unchanged then.
      */
-    [[nodiscard]] Status initialize_anchor_biases(const Detect::Anchor::AnchorTask& task,
-                                                  const std::vector<AnchorBiasHead>& heads,
-                                                  NN::ModelState& state) noexcept;
+    [[nodiscard]] Status initialize_anchor_biases(
+        const Detect::Anchor::AnchorTask& task, const std::vector<AnchorBiasHead>& heads,
+        NN::ModelState& state, SushiRuntime::span<const std::string> only = {}) noexcept;
 
 } // namespace SushiAI::Vision::Training
