@@ -61,7 +61,7 @@ in a training file.
 | --- | --- | --- |
 | `listen` | yes | The address the master listens on, as text. The module checks that it is not empty; the runtime's cluster reads its grammar |
 | `secret_file` | yes | The file that holds the cluster's secret. A relative path resolves against the training file's directory, as `model` does. The module does not open it |
-| `attach_timeout_ms` | no | How long the master waits for every worker to attach, in milliseconds, above 0; 60000 (`K_DEFAULT_ATTACH_TIMEOUT`) when absent. A larger `wait_ms` of a replica raises it |
+| `attach_timeout_ms` | no | How long the master waits for every worker to attach, in milliseconds, from 1 to 31536000000, one year; 60000 (`K_DEFAULT_ATTACH_TIMEOUT`) when absent. A larger `wait_ms` of a replica raises it |
 | `step_timeout_ms` | no | How long a replica's step may be out on a worker without a byte from it, in milliseconds, from 1 to 86400000, the longest deadline a placement rule takes; 1800000 (`K_DEFAULT_STEP_TIMEOUT`) when absent. A worker's first step also compiles the model's kernels for its device, which took 124 s on the CPU of a Ryzen 5 7600X |
 | `replicas` | yes | A list with at least one entry. Entry `k` is replica `k` |
 
@@ -71,7 +71,7 @@ in a training file.
 | `rows` | yes | `r_k`, the rows the replica takes of each batch. Zero lets the replica sit out |
 | `micro_batch` | yes | `m_k`, the rows of one micro-batch. At least 1, and it divides `rows` |
 | `if_absent` | yes | `local`, `wait` or `fail`: what happens to the replica's task when its worker is absent |
-| `wait_ms` | with `wait` | The longest wait in milliseconds, above 0. Stated beside `local` or `fail` it is refused |
+| `wait_ms` | with `wait` | The longest wait in milliseconds, from 1 to 86400000, the longest a placement rule takes. Stated beside `local` or `fail` it is refused |
 | `priority` | no | The priority of the replica's rule, a whole number that fits an `int`; 0 when absent |
 
 `if_absent` has no default. `local` runs the replica on the master at once, and `wait` does so once

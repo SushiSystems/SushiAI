@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-25 — distribution: Refused an `attach_timeout_ms` above one year, since one the clock could not hold ended the wait at once; `wait_ms` above one day is refused by name (`cluster_section.cpp`).
 - 2026-12-25 — io: Stated in the headers and pages that a checkpoint may leave out the parameters of every weight adapter, which the loads always allowed (`checkpoint.hpp`, `import_weights.hpp`).
 - 2026-12-25 — tests: Added an hour to the timeout of each `medium` and `large` shard for the first compile of its kernels on a CPU device (`cmake/SushiAITestProgram.cmake`).
 - 2026-12-25 — programs: Left the `quantization` block of a training file out of the Taylor ranking of `sushiai prune`, which ran over scales no weight file supplies (`pruning_run.cpp`).

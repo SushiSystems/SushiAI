@@ -59,12 +59,6 @@ namespace SushiAI
             /** @brief Names the key that lists the replicas. */
             constexpr std::string_view K_REPLICAS_KEY = "replicas";
 
-            /** @brief Names the key that bounds the master's wait for its workers. */
-            constexpr std::string_view K_ATTACH_TIMEOUT_MS_KEY = "attach_timeout_ms";
-
-            /** @brief Names the key that bounds a replica's step on a worker. */
-            constexpr std::string_view K_STEP_TIMEOUT_MS_KEY = "step_timeout_ms";
-
             /** @brief Names the key of a replica that states the machine it runs on. */
             constexpr std::string_view K_WORKER_KEY = "worker";
 
@@ -80,8 +74,30 @@ namespace SushiAI
             /** @brief Names the key of a replica that states what happens without its worker. */
             constexpr std::string_view K_IF_ABSENT_KEY = "if_absent";
 
-            /** @brief Names the key of a replica that bounds a wait, in milliseconds. */
-            constexpr std::string_view K_WAIT_MS_KEY = "wait_ms";
+            /** @brief Describes a key that states a time in milliseconds, 1 at least. */
+            struct TimeKey
+            {
+                /// @brief The key.
+                std::string_view name;
+
+                /// @brief What the time bounds, as a refusal says it.
+                std::string_view bounded;
+
+                /// @brief The longest time the key takes.
+                std::chrono::milliseconds longest;
+            };
+
+            /** @brief Describes the key that bounds the master's wait for its workers. */
+            constexpr TimeKey K_ATTACH_TIMEOUT{"attach_timeout_ms", "the wait for the workers",
+                                               std::chrono::hours(24 * 365)};
+
+            /** @brief Describes the key that bounds a replica's step on a worker. */
+            constexpr TimeKey K_STEP_TIMEOUT{"step_timeout_ms", "a replica's step on a worker",
+                                             SushiRuntime::PlacementRules::K_MAX_DURATION};
+
+            /** @brief Describes the key of a replica that bounds its wait for the worker. */
+            constexpr TimeKey K_WAIT{"wait_ms", "the wait for a replica's worker",
+                                     SushiRuntime::PlacementRules::K_MAX_DURATION};
 
             /** @brief Spells the "if_absent" that runs the replica where it would run unruled. */
             constexpr std::string_view K_ABSENT_LOCAL = "local";
@@ -94,14 +110,13 @@ namespace SushiAI
 
             /** @brief Lists the keys a cluster section has. */
             constexpr std::string_view K_SECTION_KEYS[] = {K_LISTEN_KEY, K_SECRET_FILE_KEY,
-                                                           K_ATTACH_TIMEOUT_MS_KEY,
-                                                           K_STEP_TIMEOUT_MS_KEY,
-                                                           K_REPLICAS_KEY};
+                                                           K_ATTACH_TIMEOUT.name,
+                                                           K_STEP_TIMEOUT.name, K_REPLICAS_KEY};
 
             /** @brief Lists the keys a replica has. */
             constexpr std::string_view K_REPLICA_KEYS[] = {K_WORKER_KEY,    K_ROWS_KEY,
                                                            K_MICRO_BATCH_KEY, K_PRIORITY_KEY,
-                                                           K_IF_ABSENT_KEY, K_WAIT_MS_KEY};
+                                                           K_IF_ABSENT_KEY, K_WAIT.name};
 
             /** @brief Holds one replica entry as read, before the split is checked. */
             struct ReadReplica
@@ -157,32 +172,38 @@ namespace SushiAI
             }
 
             /**
-             * @brief Reads "step_timeout_ms" into @p timeout, which keeps its value without it.
-             * @return Success, or InvalidDescription for a value that is no whole number, is not
-             *         positive, or is above the longest deadline a placement rule takes.
+             * @brief Reads the member @p key of @p reader into @p time.
+             * @return Success, or InvalidDescription for an absent key, a value that is no
+             *         whole number and one outside 1 to the longest time of @p key.
              */
-            Status read_step_timeout(const Config::SectionReader& reader,
-                                     std::chrono::milliseconds& timeout)
+            Status read_time(const Config::SectionReader& reader, const TimeKey& key,
+                             std::chrono::milliseconds& time)
             {
-                if (!reader.has(K_STEP_TIMEOUT_MS_KEY))
-                    return Status();
-
-                constexpr std::int64_t K_LONGEST =
-                    SushiRuntime::PlacementRules::K_MAX_DURATION.count();
-                std::int64_t bound = 0;
-                SA_TRY(read_number(reader, K_STEP_TIMEOUT_MS_KEY, bound));
-                SA_FAIL_IF(bound <= 0 || bound > K_LONGEST, StatusCode::InvalidDescription,
-                           "{} is {}; a replica's step on a worker is bounded by 1 to {} ms",
-                           reader.member(K_STEP_TIMEOUT_MS_KEY), bound, K_LONGEST);
-                timeout = std::chrono::milliseconds(bound);
+                std::int64_t stated = 0;
+                SA_TRY(read_number(reader, key.name, stated));
+                SA_FAIL_IF(stated <= 0 || stated > key.longest.count(),
+                           StatusCode::InvalidDescription, "{} is {}; {} is bounded by 1 to {} ms",
+                           reader.member(key.name), stated, key.bounded, key.longest.count());
+                time = std::chrono::milliseconds(stated);
                 return Status();
+            }
+
+            /**
+             * @brief Reads the member @p key of @p reader into @p time, which keeps its value
+             *        without the member.
+             * @return Success, or what read_time() refuses.
+             */
+            Status read_optional_time(const Config::SectionReader& reader, const TimeKey& key,
+                                      std::chrono::milliseconds& time)
+            {
+                return reader.has(key.name) ? read_time(reader, key, time) : Status();
             }
 
             /**
              * @brief Reads "if_absent" and "wait_ms" of a replica into @p policy.
              * @return Success, or InvalidDescription for an absent "if_absent", one outside
-             *         local, wait and fail, a wait without a positive "wait_ms", and a
-             *         "wait_ms" beside local or fail.
+             *         local, wait and fail, a wait without a "wait_ms" that read_time() takes,
+             *         and a "wait_ms" beside local or fail.
              */
             Status read_absent_policy(const Config::SectionReader& reader,
                                       SushiRuntime::AbsentPolicy& policy)
@@ -191,27 +212,21 @@ namespace SushiAI
                 SA_TRY(read_text(reader, K_IF_ABSENT_KEY, stated));
 
                 const std::string if_absent = reader.member(K_IF_ABSENT_KEY);
-                const std::string wait_ms = reader.member(K_WAIT_MS_KEY);
+                const std::string wait_ms = reader.member(K_WAIT.name);
                 if (stated == K_ABSENT_WAIT)
                 {
-                    std::int64_t bound = 0;
-                    SA_FAIL_IF(!reader.has(K_WAIT_MS_KEY), StatusCode::InvalidDescription,
+                    SA_FAIL_IF(!reader.has(K_WAIT.name), StatusCode::InvalidDescription,
                                "{} is 'wait', which needs {} in milliseconds", if_absent,
                                wait_ms);
-                    SA_TRY(read_number(reader, K_WAIT_MS_KEY, bound));
-                    SA_FAIL_IF(bound <= 0, StatusCode::InvalidDescription,
-                               "{} is {}; a wait is bounded by a positive time", wait_ms, bound);
-
                     policy.action = SushiRuntime::AbsentAction::Wait;
-                    policy.bound = std::chrono::milliseconds(bound);
-                    return Status();
+                    return read_time(reader, K_WAIT, policy.bound);
                 }
 
                 SA_FAIL_IF(stated != K_ABSENT_LOCAL && stated != K_ABSENT_FAIL,
                            StatusCode::InvalidDescription,
                            "{} is '{}'; it is one of '{}', '{}', '{}'", if_absent, stated,
                            K_ABSENT_LOCAL, K_ABSENT_WAIT, K_ABSENT_FAIL);
-                SA_FAIL_IF(reader.has(K_WAIT_MS_KEY), StatusCode::InvalidDescription,
+                SA_FAIL_IF(reader.has(K_WAIT.name), StatusCode::InvalidDescription,
                            "{} is stated beside {} '{}'; only 'wait' has a bound", wait_ms,
                            if_absent, stated);
 
@@ -250,6 +265,69 @@ namespace SushiAI
                 return Status();
             }
 
+            /**
+             * @brief Refuses entry @p index of @p replicas when an earlier one names its machine.
+             * @param where The name of the entry, as a refusal says it.
+             * @return Success, or InvalidDescription naming both entries.
+             */
+            Status check_new_machine(const std::vector<ReadReplica>& replicas, std::size_t index,
+                                     std::string_view where)
+            {
+                const std::string& worker = replicas[index].worker;
+                for (std::size_t before = 0; before < index; ++before)
+                {
+                    SA_FAIL_IF(SushiRuntime::machine_names_match(replicas[before].worker, worker),
+                               StatusCode::InvalidDescription,
+                               "{} is '{}', which entry {} already names; a machine runs one "
+                               "replica",
+                               Config::member_of(where, K_WORKER_KEY), worker, before);
+                }
+                return Status();
+            }
+
+            /**
+             * @brief Reads "replicas" of @p reader into @p replicas, in the order of the list.
+             * @return Success, or InvalidDescription for an absent or empty list, an entry
+             *         read_replica() refuses and two entries on one machine.
+             */
+            Status read_replicas(const Config::SectionReader& reader,
+                                 std::vector<ReadReplica>& replicas)
+            {
+                const std::string named = reader.member(K_REPLICAS_KEY);
+                SA_TRY_ASSIGN(const Value* const listed, reader.find(K_REPLICAS_KEY));
+                SA_TRY_ASSIGN(const std::vector<Value>* const entries,
+                              Config::read_array(*listed, named));
+                SA_FAIL_IF(entries->empty(), StatusCode::InvalidDescription,
+                           "{} is empty; a cluster has at least one replica, the master", named);
+
+                replicas.resize(entries->size());
+                for (std::size_t index = 0; index < entries->size(); ++index)
+                {
+                    const std::string where = Config::entry_of(named, index);
+                    SA_TRY(read_replica((*entries)[index], where, replicas[index]));
+                    SA_TRY(check_new_machine(replicas, index, where));
+                }
+                return Status();
+            }
+
+            /**
+             * @brief Splits a batch over @p replicas.
+             * @param named The name of the list, as a refusal says it.
+             * @return The plan, or what ReplicaPlan::make refuses.
+             */
+            Result<ReplicaPlan> make_plan(const std::vector<ReadReplica>& replicas,
+                                          std::string_view named)
+            {
+                std::vector<ReplicaShare> shares;
+                shares.reserve(replicas.size());
+                for (const ReadReplica& replica : replicas)
+                    shares.push_back(replica.share);
+
+                Result<ReplicaPlan> made = ReplicaPlan::make(std::move(shares));
+                SA_TRY(SA_ANNOTATE(made.status(), "{}", named));
+                return made;
+            }
+
             /** @brief Returns the path @p text names, resolved against @p base lexically. */
             std::filesystem::path resolve(const std::filesystem::path& base,
                                           const std::string& text)
@@ -273,54 +351,14 @@ namespace SushiAI
             SA_TRY(read_text(reader, K_LISTEN_KEY, listen));
             std::string secret;
             SA_TRY(read_text(reader, K_SECRET_FILE_KEY, secret));
-
             std::chrono::milliseconds attach_timeout = K_DEFAULT_ATTACH_TIMEOUT;
-            if (reader.has(K_ATTACH_TIMEOUT_MS_KEY))
-            {
-                std::int64_t bound = 0;
-                SA_TRY(read_number(reader, K_ATTACH_TIMEOUT_MS_KEY, bound));
-                SA_FAIL_IF(bound <= 0, StatusCode::InvalidDescription,
-                           "{} is {}; the wait for the workers is bounded by a positive time",
-                           reader.member(K_ATTACH_TIMEOUT_MS_KEY), bound);
-                attach_timeout = std::chrono::milliseconds(bound);
-            }
-
+            SA_TRY(read_optional_time(reader, K_ATTACH_TIMEOUT, attach_timeout));
             std::chrono::milliseconds step_timeout = K_DEFAULT_STEP_TIMEOUT;
-            SA_TRY(read_step_timeout(reader, step_timeout));
+            SA_TRY(read_optional_time(reader, K_STEP_TIMEOUT, step_timeout));
 
-            const std::string replicas_name = reader.member(K_REPLICAS_KEY);
-            SA_TRY_ASSIGN(const Value* const listed, reader.find(K_REPLICAS_KEY));
-            SA_TRY_ASSIGN(const std::vector<Value>* const entries,
-                          Config::read_array(*listed, replicas_name));
-            SA_FAIL_IF(entries->empty(), StatusCode::InvalidDescription,
-                       "{} is empty; a cluster has at least one replica, the master",
-                       replicas_name);
-
-            std::vector<ReadReplica> read(entries->size());
-            for (std::size_t index = 0; index < entries->size(); ++index)
-            {
-                const std::string where = Config::entry_of(replicas_name, index);
-                SA_TRY(read_replica((*entries)[index], where, read[index]));
-
-                for (std::size_t before = 0; before < index; ++before)
-                {
-                    SA_FAIL_IF(SushiRuntime::machine_names_match(read[before].worker,
-                                                                 read[index].worker),
-                               StatusCode::InvalidDescription,
-                               "{} is '{}', which entry {} already names; a machine runs one "
-                               "replica",
-                               Config::member_of(where, K_WORKER_KEY), read[index].worker, before);
-                }
-            }
-
-            std::vector<ReplicaShare> shares;
-            shares.reserve(read.size());
-            for (const ReadReplica& replica : read)
-                shares.push_back(replica.share);
-
-            Result<ReplicaPlan> made = ReplicaPlan::make(std::move(shares));
-            SA_TRY(SA_ANNOTATE(made.status(), "{}", replicas_name));
-            ReplicaPlan plan = std::move(made).value();
+            std::vector<ReadReplica> read;
+            SA_TRY(read_replicas(reader, read));
+            SA_TRY_ASSIGN(ReplicaPlan plan, make_plan(read, reader.member(K_REPLICAS_KEY)));
 
             return SushiAI::Detail::guard_value(SushiAI::Detail::SeamPhase::Allocate, [&]()
             {
