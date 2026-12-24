@@ -30,6 +30,8 @@
 #include "model_records.hpp"
 
 #include <cstddef>
+#include <fstream>
+#include <ios>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -42,6 +44,7 @@
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/shape/tensor_shape.hpp>
 #include <SushiAI/io/checkpoint.hpp>
+#include <SushiAI/optim/name_pattern.hpp>
 
 namespace SushiAI::IO::Detail
 {
@@ -64,11 +67,46 @@ namespace SushiAI::IO::Detail
             return scope == RecordScope::Model || entry.adapter == (scope == RecordScope::Adapter);
         }
 
+        /** @brief Returns InvalidDescription for a pattern of @p fresh no entry matches. */
+        [[nodiscard]] Status check_fresh_patterns(const std::filesystem::path& path,
+                                                  const NN::ModelState& state,
+                                                  SushiRuntime::span<const std::string> fresh)
+        {
+            for (const std::string& pattern : fresh)
+            {
+                bool matched = false;
+                for (const NN::StateEntry& entry : state.entries())
+                    matched = matched || Optim::matches_name_pattern(pattern, entry.name);
+
+                SA_FAIL_IF(!matched, StatusCode::InvalidDescription,
+                           "'{}' is loaded with the fresh pattern '{}', which matches no entry "
+                           "of this model",
+                           path.string(), pattern);
+            }
+
+            return Status();
+        }
+
+        /** @brief Reads the payload of @p record off the stream and drops it. */
+        [[nodiscard]] Status skip_payload(CheckpointReader& reader, const TensorRecord& record)
+        {
+            SA_TRY_ASSIGN(std::vector<unsigned char> discarded,
+                          SushiAI::Detail::guard_value(SushiAI::Detail::SeamPhase::Allocate,
+                                                       [&record]()
+            {
+                return std::vector<unsigned char>(
+                    static_cast<std::size_t>(record.payload_bytes()));
+            }));
+
+            return reader.read_payload(record, discarded.data());
+        }
+
         /** @brief Returns Incompatible naming the first entry of @p scope left unsupplied. */
         [[nodiscard]] Status check_supplied(const std::filesystem::path& path,
                                             const NN::ModelState& state,
                                             const std::unordered_set<std::string>& supplied,
-                                            RecordScope scope)
+                                            RecordScope scope,
+                                            SushiRuntime::span<const std::string> fresh)
         {
             bool adapters_given = scope == RecordScope::Adapter;
             for (const NN::StateEntry& entry : state.entries())
@@ -76,9 +114,10 @@ namespace SushiAI::IO::Detail
 
             for (const NN::StateEntry& entry : state.entries())
             {
-                const bool required = entry.adapter && scope == RecordScope::Model
-                                          ? adapters_given
-                                          : is_in_scope(entry, scope);
+                const bool required = (entry.adapter && scope == RecordScope::Model
+                                           ? adapters_given
+                                           : is_in_scope(entry, scope))
+                                      && !Optim::matches_any_pattern(fresh, entry.name);
                 SA_FAIL_IF(required && supplied.count(entry.name) == 0, StatusCode::Incompatible,
                            "'{}' does not supply this model's '{}'", path.string(), entry.name);
             }
@@ -144,8 +183,10 @@ namespace SushiAI::IO::Detail
 
     Status read_model_records(CheckpointReader& reader, const std::filesystem::path& path,
                               NN::ModelState& state, SushiRuntime::span<const RenameRule> rules,
-                              RecordScope scope)
+                              RecordScope scope, SushiRuntime::span<const std::string> fresh)
     {
+        SA_TRY(check_fresh_patterns(path, state, fresh));
+
         // The renamed names the file has supplied; a name in here is never accepted twice.
         std::unordered_set<std::string> supplied;
         while (reader.read_count() < reader.count())
@@ -173,6 +214,13 @@ namespace SushiAI::IO::Detail
                 return Status();
             }));
 
+            // A fresh entry keeps what it holds, whatever shape the file's record has.
+            if (Optim::matches_any_pattern(fresh, target))
+            {
+                SA_TRY(skip_payload(reader, record));
+                continue;
+            }
+
             SA_FAIL_IF(record.dtype != tensor->dtype, StatusCode::Incompatible,
                        "'{}' holds '{}' as {}, but this model's is {}",
                        path.string(), record.name,
@@ -187,7 +235,20 @@ namespace SushiAI::IO::Detail
             SA_TRY(read_tensor_payload(reader, record, *tensor));
         }
 
-        return check_supplied(path, state, supplied, scope);
+        return check_supplied(path, state, supplied, scope, fresh);
+    }
+
+    Status read_model_file(const std::filesystem::path& path, NN::ModelState& state,
+                           SushiRuntime::span<const RenameRule> rules,
+                           SushiRuntime::span<const std::string> fresh)
+    {
+        std::ifstream in(path, std::ios::binary);
+        SA_FAIL_IF(!in, StatusCode::FileNotFound, "could not open '{}' for reading",
+                   path.string());
+        SA_TRY_ASSIGN(CheckpointReader reader, CheckpointReader::open(in));
+
+        // A run-state section follows the model records and is left unread.
+        return read_model_records(reader, path, state, rules, RecordScope::Model, fresh);
     }
 
 } // namespace SushiAI::IO::Detail

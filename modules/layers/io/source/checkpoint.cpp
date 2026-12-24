@@ -58,9 +58,10 @@ namespace SushiAI
             });
         }
 
-        Status load_checkpoint(const std::filesystem::path& path, NN::ModelState& state) noexcept
+        Status load_checkpoint(const std::filesystem::path& path, NN::ModelState& state,
+                               SushiRuntime::span<const std::string> fresh) noexcept
         {
-            return import_weights(path, state, {});
+            return Detail::read_model_file(path, state, {}, fresh);
         }
 
         Status load_checkpoint(SushiRuntime::span<const std::uint8_t> bytes,

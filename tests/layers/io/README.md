@@ -103,6 +103,19 @@ uninitialised device memory.
 A file that holds only the parameters is refused by `load_checkpoint` as `Incompatible`, and the
 message contains "running_mean".
 
+### FreshEntriesKeepTheirValuesAndMayDifferInShape
+
+A 6-8-4 checkpoint loads into a 6-8-6 model with the pattern `2.*`: the first layer holds the
+file's values and the second keeps the ones it was initialised with.
+
+### OnlyFreshEntriesMayBeAbsentFromTheFile
+
+A file of the first layer alone loads under `2.*`; under `2.weight` it is refused, naming `2.bias`.
+
+### AFreshPatternMatchingNoEntryIsRefused
+
+The pattern `9.*` is `InvalidDescription`, naming it.
+
 ## test_import_weights.cpp
 
 Suites: `Small_RenameRule`, `Small_RenameRuleStrip`, `Small_MemoryInput`, `Medium_ImportWeights`,

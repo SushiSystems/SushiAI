@@ -80,14 +80,24 @@ namespace SushiAI::IO::Detail
      * @brief Reads every model-state record of @p reader into the entries of @p scope.
      * @param path Names the file in a message.
      * @param rules The rules applied to each record name before the lookup.
-     * @return Incompatible for a record that matches no entry, repeats or differs in dtype
-     *         or shape, and for an entry of @p scope left out; InvalidFile for a file cut
-     *         short.
+     * @param fresh Name patterns of entries neither read nor required.
+     * @return InvalidDescription for a pattern matching no entry; Incompatible or
+     *         InvalidFile for a file that does not fit @p scope.
      */
     [[nodiscard]] Status read_model_records(CheckpointReader& reader,
                                             const std::filesystem::path& path,
                                             NN::ModelState& state,
                                             SushiRuntime::span<const RenameRule> rules,
-                                            RecordScope scope = RecordScope::Model);
+                                            RecordScope scope = RecordScope::Model,
+                                            SushiRuntime::span<const std::string> fresh = {});
+
+    /**
+     * @brief Opens @p path and reads its model-state records into @p state.
+     * @return FileNotFound for an unreadable file, else what read_model_records() returns.
+     */
+    [[nodiscard]] Status read_model_file(const std::filesystem::path& path,
+                                         NN::ModelState& state,
+                                         SushiRuntime::span<const RenameRule> rules,
+                                         SushiRuntime::span<const std::string> fresh);
 
 } // namespace SushiAI::IO::Detail

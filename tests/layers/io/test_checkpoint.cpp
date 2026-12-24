@@ -548,3 +548,54 @@ TEST_F(Small_CheckpointRefusal, ACheckpointWithoutBuffersIsRefusedAndNamesTheRun
     SA_EXPECT_FAILURE(IO::load_checkpoint(SaTest::as_bytes(file), "parameters.sushi", state),
                       StatusCode::Incompatible, "running_mean");
 }
+
+/** @brief Tests that fresh entries keep their values while the file supplies the rest. */
+TEST_F(Medium_Checkpoint, FreshEntriesKeepTheirValuesAndMayDifferInShape)
+{
+    const ScratchFile file("sushiai_fresh_shape.sushi");
+    using Wider = NN::Sequential<NN::Linear, NN::GELU, NN::Linear>;
+    Materialised<MLP> source(backend(), make_sequential(), 11);
+    SA_EXPECT_OK(IO::save_checkpoint(file.path(), source.state()));
+    Materialised<Wider> target(backend(), Wider(NN::Linear{6, 8}, NN::GELU{}, NN::Linear{8, 6}),
+                               22);
+    const std::vector<std::uint32_t> drawn = target.bits();
+    const std::vector<std::string> fresh = {"2.*"};
+
+    SA_EXPECT_OK(IO::load_checkpoint(file.path(), target.state(), fresh));
+
+    // The first layer holds 8 * 6 weights and 8 biases; the fresh layer follows them.
+    const std::vector<std::uint32_t> loaded = target.bits();
+    const std::vector<std::uint32_t> saved = source.bits();
+    EXPECT_EQ(std::vector<std::uint32_t>(loaded.begin(), loaded.begin() + 56),
+              std::vector<std::uint32_t>(saved.begin(), saved.begin() + 56));
+    EXPECT_EQ(std::vector<std::uint32_t>(loaded.begin() + 56, loaded.end()),
+              std::vector<std::uint32_t>(drawn.begin() + 56, drawn.end()));
+}
+
+/** @brief Tests that the file need not hold a fresh entry, and must hold every other one. */
+TEST_F(Medium_Checkpoint, OnlyFreshEntriesMayBeAbsentFromTheFile)
+{
+    const ScratchFile file("sushiai_fresh_absent.sushi");
+    using Shallow = NN::Sequential<NN::Linear>;
+    Materialised<Shallow> source(backend(), Shallow(NN::Linear{6, 8}), 11);
+    SA_EXPECT_OK(IO::save_checkpoint(file.path(), source.state()));
+    Materialised<MLP> target(backend(), make_sequential(), 22);
+
+    const std::vector<std::string> output_layer = {"2.*"};
+    SA_EXPECT_OK(IO::load_checkpoint(file.path(), target.state(), output_layer));
+    const std::vector<std::string> weight_only = {"2.weight"};
+    SA_EXPECT_FAILURE(IO::load_checkpoint(file.path(), target.state(), weight_only),
+                      StatusCode::Incompatible, "2.bias");
+}
+
+/** @brief Tests that a fresh pattern matching no entry of the model is refused. */
+TEST_F(Medium_Checkpoint, AFreshPatternMatchingNoEntryIsRefused)
+{
+    const ScratchFile file("sushiai_fresh_unknown.sushi");
+    Materialised<MLP> source(backend(), make_sequential(), 11);
+    SA_EXPECT_OK(IO::save_checkpoint(file.path(), source.state()));
+    const std::vector<std::string> fresh = {"9.*"};
+
+    SA_EXPECT_FAILURE(IO::load_checkpoint(file.path(), source.state(), fresh),
+                      StatusCode::InvalidDescription, "9.*", "matches no entry");
+}

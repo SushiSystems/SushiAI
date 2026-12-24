@@ -31,8 +31,6 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <fstream>
-#include <ios>
 #include <istream>
 #include <string>
 #include <string_view>
@@ -94,11 +92,7 @@ namespace SushiAI
         Status import_weights(const std::filesystem::path& path, NN::ModelState& state,
                               SushiRuntime::span<const RenameRule> rules) noexcept
         {
-            std::ifstream in(path, std::ios::binary);
-            SA_FAIL_IF(!in, StatusCode::FileNotFound, "could not open '{}' for reading",
-                       path.string());
-
-            return load_records(in, path, state, rules);
+            return Detail::read_model_file(path, state, rules, {});
         }
 
         Status import_weights(SushiRuntime::span<const std::uint8_t> bytes,

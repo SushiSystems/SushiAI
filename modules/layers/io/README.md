@@ -4,7 +4,8 @@
 
 The io module reads and writes model state on disk. `save_checkpoint` writes every entry of a
 `NN::ModelState`, parameters and buffers alike, in the SACP binary format. `load_checkpoint` reads such a file back and requires that every entry is supplied exactly once,
-strictly in both directions. `checkpoint_format.hpp` defines the format, with the magic word
+strictly in both directions. Its caller may name entries, as `*` patterns, that keep their values:
+their records are not read and the file need not hold them. `checkpoint_format.hpp` defines the format, with the magic word
 "SACP", format version 3, at most 4096 model-state records, 16384 run-state records and 64
 annotations per file, and names of at most 256 bytes; a reader reads versions 1 to 3 and refuses
 any other with the versions it reads. `import_weights` loads a file into a state after it

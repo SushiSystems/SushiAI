@@ -91,10 +91,13 @@ namespace SushiAI
          * @brief Loads the model state of a checkpoint, strictly in both directions.
          * @param path Checkpoint path to read from disk; its run-state section is not read.
          * @param state Every entry is supplied once; adapter entries may all be left out.
+         * @param fresh Name patterns with '*' of entries that keep their values, read from no
+         *        record; a pattern matching no entry is InvalidDescription.
          * @return Success, or the failure of import_weights() with no rename rule.
          */
-        [[nodiscard]] Status load_checkpoint(const std::filesystem::path& path,
-                                             NN::ModelState& state) noexcept;
+        [[nodiscard]] Status load_checkpoint(
+            const std::filesystem::path& path, NN::ModelState& state,
+            SushiRuntime::span<const std::string> fresh = {}) noexcept;
 
     } // namespace IO
 } // namespace SushiAI
