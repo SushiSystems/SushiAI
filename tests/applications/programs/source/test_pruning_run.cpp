@@ -31,6 +31,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -68,10 +69,25 @@ namespace
                     "distractors": 0, "seed": 5},
            "optimizer": {"type": "adamw", "learning_rate": 2e-2}, "epochs": 30)";
 
+    /** @brief Returns the training file of the original, with @p members at its end. */
+    std::string original_text(std::string_view members)
+    {
+        return std::string(R"({"sushiai_train": 7, "model": "model.json",
+                   "objective": {"type": "cross_entropy"}, "checkpoint": "original.sushi", )") +
+               std::string(K_DATA) + std::string(members) + "}";
+    }
+
     /** @brief Writes @p text to @p path. */
     void write_text(const std::filesystem::path& path, const std::string& text)
     {
         std::ofstream(path) << text;
+    }
+
+    /** @brief Returns every byte of the file at @p path. */
+    std::string read_bytes(const std::filesystem::path& path)
+    {
+        std::ifstream in(path, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
     }
 
     /** @brief Trains the file @p path on @p backend. */
@@ -165,10 +181,7 @@ TEST(Medium_PruningRun, APrunedClassifierRecoversUnderDistillation)
     const SaTest::ScratchDirectory folder("pruning_run");
     std::filesystem::create_directories(folder.path());
     write_text(folder.path() / "model.json", std::string(K_MODEL));
-    write_text(folder.path() / "train.json",
-               std::string(R"({"sushiai_train": 7, "model": "model.json",
-                   "objective": {"type": "cross_entropy"}, "checkpoint": "original.sushi", )") +
-                   std::string(K_DATA) + "}");
+    write_text(folder.path() / "train.json", original_text(""));
     write_text(folder.path() / "distill.json",
                std::string(R"({"sushiai_train": 7, "model": "pruned/model.json",
                    "weights": "pruned/weights.sushi", "objective": {"type": "distillation"},
@@ -199,4 +212,33 @@ TEST(Medium_PruningRun, APrunedClassifierRecoversUnderDistillation)
                                       folder.path() / "distilled.sushi", data);
     EXPECT_GE(original, 0.9);
     EXPECT_GE(distilled, original - 0.05);
+}
+
+/** @brief Tests that a "quantization" block of the training file changes no Taylor ranking. */
+TEST(Medium_PruningRun, AQuantisationBlockLeavesTheTaylorRankingAsItIs)
+{
+    const SaTest::ScratchDirectory folder("pruning_quantised");
+    std::filesystem::create_directories(folder.path());
+    write_text(folder.path() / "model.json", std::string(K_MODEL));
+    write_text(folder.path() / "train.json", original_text(""));
+    write_text(folder.path() / "quantised.json", original_text(R"(, "quantization": {})"));
+    HostExecutionBackend backend;
+    SA_ASSERT_OK_AND_ASSIGN(const Apps::Registries registries, Apps::compose_registries());
+    train(folder.path() / "train.json", backend);
+    Apps::PruneRequest plain;
+    plain.model = folder.path() / "model.json";
+    plain.weights = folder.path() / "original.sushi";
+    plain.output = folder.path() / "plain";
+    plain.training = folder.path() / "train.json";
+    plain.sparsity = 0.5;
+    Apps::PruneRequest quantised = plain;
+    quantised.output = folder.path() / "quantised";
+    quantised.training = folder.path() / "quantised.json";
+
+    SA_ASSERT_OK_AND_ASSIGN(const Apps::PruneReport expected,
+                            Apps::prune_model(plain, registries, backend));
+    SA_ASSERT_OK_AND_ASSIGN(const Apps::PruneReport report,
+                            Apps::prune_model(quantised, registries, backend));
+
+    EXPECT_EQ(read_bytes(report.weights), read_bytes(expected.weights));
 }

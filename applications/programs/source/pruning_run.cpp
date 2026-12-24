@@ -120,11 +120,12 @@ namespace SushiAI
                 SA_TRY_ASSIGN(Config::TrainSpec spec, Config::load_train(request.training));
                 spec.model_path = request.model;
 
-                // Every row needs a gradient, in float32 and without a loss scale.
+                // Every row needs the gradient of its own weight, in float32 and unscaled.
                 spec.precision = Config::Value();
                 spec.freeze = Config::Value();
                 spec.freeze_batchnorm = false;
                 spec.adapters = Config::Value();
+                spec.quantization = Config::Value();
                 SA_TRY_ASSIGN(const std::unique_ptr<TrainingSetup> setup,
                               TrainingSetup::make(registries, spec, model_spec, backend, 0));
                 SA_TRY(IO::load_checkpoint(request.weights, setup->state()));

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-25 — programs: Left the `quantization` block of a training file out of the Taylor ranking of `sushiai prune`, which ran over scales no weight file supplies (`pruning_run.cpp`).
 - 2026-12-25 — programs: Drew the adapter parameters a weight file leaves out before `sushiai inference` and a resumed run load it, so an unfitted scale is refused every time (`omitted_entries.hpp`).
 - 2026-12-24 — programs: Loaded weights into a model of another class count, the `fresh_weights` records starting as in a new run (`applications/programs/source/run_start.cpp`).
 - 2026-12-24 — vision: Let `initialize_anchor_biases` and `initialize_free_biases` write only the biases that name patterns match, a breaking change (`modules/vision/training/include/SushiAI/vision/training/free_bias_init.hpp`).
