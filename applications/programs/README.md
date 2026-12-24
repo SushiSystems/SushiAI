@@ -106,10 +106,10 @@ replica's result depends on: the architecture file's bytes, the objective's `typ
 the data block's `type` and its keys, the run's `seed`, the run index (`K_RUN_INDEX`, 0 for
 every run), and the `rows` and `micro_batch` of every replica. It leaves out the optimizer, the
 schedule, `epochs`, `weights`, `resume`, `checkpoint`, and the section's `listen`,
-`secret_file`, `attach_timeout_ms`, `worker`, `priority`, `if_absent` and `wait_ms`, which only
-the master reads or which name where output goes. A replica takes the length of the run from the
-position of each step, so its data closes `close_mosaic` and `close_epochs` stages in the epochs
-one machine would.
+`secret_file`, `attach_timeout_ms`, `step_timeout_ms`, `worker`, `priority`, `if_absent` and
+`wait_ms`, which do not change what a replica computes. A replica takes the length of the run from
+the position of each step, so its data closes `close_mosaic` and `close_epochs` stages in the
+epochs one machine would.
 
 `train.cpp` builds the `TrainingSetup` of a run with `SetupScope::Step` and the master of a
 cluster run with `SetupScope::Results`. A `Results` setup binds the state, a gradient per

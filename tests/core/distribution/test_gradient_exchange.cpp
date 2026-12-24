@@ -27,6 +27,7 @@
  * @author Mustafa Garip
  */
 
+#include <chrono>
 #include <cmath>
 #include <complex>
 #include <cstddef>
@@ -48,6 +49,7 @@
 #include <SushiRuntime/api/graph/node_options.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiRuntime/distributed/buffer_view.hpp>
+#include <SushiRuntime/distributed/cluster.hpp>
 #include <SushiRuntime/distributed/kernel_registry.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/allocation/host_copy.hpp>
@@ -150,8 +152,11 @@ namespace
      *        the master and replica 1 on the worker, and returns the targets after each.
      *
      * The step holds no optimizer, so every replay reads the parameters of the first.
+     * @param task_deadline Bounds, on the cluster, a task whose rule states no deadline.
      */
-    std::vector<ResultBytes> exchange_replays(std::size_t replays)
+    std::vector<ResultBytes> exchange_replays(
+        std::size_t replays,
+        std::chrono::milliseconds task_deadline = Distributed::ClusterOptions().task_deadline)
     {
         const ClusterSection section = two_replica_section();
         std::unique_ptr<ReplicaKernel> master_kernel =
@@ -165,6 +170,7 @@ namespace
             section,
             [&](Distributed::KernelRegistry& kernels) { master_kernel->register_with(kernels); },
             [&](Distributed::KernelRegistry& kernels) { worker_kernel->register_with(kernels); });
+        machines.cluster().task_deadline(task_deadline);
 
         SushiBLAS::Engine engine(machines.master_runtime());
         SushiAI::RuntimeExecutionBackend backend(machines.master_runtime(), engine);
@@ -508,6 +514,18 @@ TEST_F(Medium_GradientExchange, TwoPinnedRunsEqualEachOtherBitForBit)
     const std::vector<ResultBytes> second = exchange_replays(2);
 
     expect_same_replays(first, second);
+}
+
+/**
+ * @brief Tests that a replica's step stays out past the cluster's task deadline: a worker's first
+ *        step compiles the model's kernels, which takes longer than that deadline.
+ */
+TEST_F(Medium_GradientExchange, RegressionAReplicaStepOutlastsTheClustersTaskDeadline)
+{
+    const std::vector<ResultBytes> hurried = exchange_replays(1, std::chrono::milliseconds(1));
+    const std::vector<ResultBytes> unhurried = exchange_replays(1);
+
+    expect_same_replays(hurried, unhurried);
 }
 
 /** @brief Tests that a result pack holding each summed type crosses the fabric to the worker. */

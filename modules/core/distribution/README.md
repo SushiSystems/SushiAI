@@ -34,7 +34,7 @@ Each header is named by its include path under `include/`.
 | Header | Declares |
 | --- | --- |
 | `SushiAI/distribution/replica_plan.hpp` | `K_REPLICA_PLACEMENT_CLASS`, `ReplicaShare`, `RowPositions`, `ReplicaPlan` |
-| `SushiAI/distribution/cluster_section.hpp` | `K_CLUSTER_KEY`, `ClusterSection` |
+| `SushiAI/distribution/cluster_section.hpp` | `K_CLUSTER_KEY`, `K_DEFAULT_ATTACH_TIMEOUT`, `K_DEFAULT_STEP_TIMEOUT`, `ClusterSection` |
 | `SushiAI/distribution/replica_draws.hpp` | `ReplicaDraws`, `replica_seed()` |
 | `SushiAI/distribution/replica_position.hpp` | `K_REPLICA_POSITION_BYTES`, `ReplicaPosition` |
 | `SushiAI/distribution/exact_sum.hpp` | `sums_exactly()`: Int32, Int64 and UInt32 results add as counts with weight 1 |
@@ -62,6 +62,7 @@ in a training file.
 | `listen` | yes | The address the master listens on, as text. The module checks that it is not empty; the runtime's cluster reads its grammar |
 | `secret_file` | yes | The file that holds the cluster's secret. A relative path resolves against the training file's directory, as `model` does. The module does not open it |
 | `attach_timeout_ms` | no | How long the master waits for every worker to attach, in milliseconds, above 0; 60000 (`K_DEFAULT_ATTACH_TIMEOUT`) when absent. A larger `wait_ms` of a replica raises it |
+| `step_timeout_ms` | no | How long a replica's step may be out on a worker without a byte from it, in milliseconds, from 1 to 86400000, the longest deadline a placement rule takes; 1800000 (`K_DEFAULT_STEP_TIMEOUT`) when absent. A worker's first step also compiles the model's kernels for its device, which took 124 s on the CPU of a Ryzen 5 7600X |
 | `replicas` | yes | A list with at least one entry. Entry `k` is replica `k` |
 
 | Key of a replica | Required | Holds |
@@ -84,7 +85,9 @@ The example below states `local`, so its file states `"deterministic": false`.
 
 The training file states version 2 to carry this section (`K_TRAIN_CLUSTER_VERSION` in
 `train_config.hpp`); a version 1 file with a `cluster` key is refused. `attach_timeout_ms` joined
-the section before any release carried it, so the file stays at version 2.
+the section before any release carried it, so the file stays at version 2. `step_timeout_ms` is a
+key of version 7; this module does not see the file's version, so it reads the key in an older file
+as well.
 
 ```json
 "cluster": {
@@ -118,7 +121,7 @@ like every other. The master's machine reports its own name, and the file and th
 | `target.machine_name` | the replica's `worker`; no label and no device part |
 | `priority` | the replica's `priority` |
 | `if_absent` | `local` gives `AbsentAction::Local`; `wait` gives `Wait` with the bound of `wait_ms`; `fail` gives `Fail` |
-| `deadline` | none, so the cluster's task deadline holds |
+| `deadline` | the section's `step_timeout_ms`, in place of the cluster's task deadline, which is 30 s unless set |
 
 A refusal by `PlacementRules::add()` comes back as `InvalidDescription` that names the replica.
 

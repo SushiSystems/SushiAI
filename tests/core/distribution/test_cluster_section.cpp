@@ -59,6 +59,7 @@ namespace
     using SushiAI::StatusCode;
     using SushiAI::Config::Value;
     using SushiAI::Distribution::ClusterSection;
+    using SushiAI::Distribution::K_DEFAULT_STEP_TIMEOUT;
     using SushiAI::Distribution::K_REPLICA_PLACEMENT_CLASS;
     using SushiAI::Distribution::ReplicaPlan;
     using SushiAI::Distribution::RowPositions;
@@ -254,6 +255,13 @@ namespace
              one_replica_text(R"({"worker": "a", "rows": 4, "micro_batch": 2,
                  "if_absent": "local", "priority": 3000000000})"),
              {"entry 0 'priority'", "3000000000"}},
+            {"AStepTimeoutOfZero",
+             R"({"listen": "a:1", "secret_file": "s", "step_timeout_ms": 0, "replicas": []})",
+             {"cluster 'step_timeout_ms'", "is 0", "1 to 86400000 ms"}},
+            {"AStepTimeoutAboveOneDay",
+             R"({"listen": "a:1", "secret_file": "s", "step_timeout_ms": 86400001,
+                 "replicas": []})",
+             {"cluster 'step_timeout_ms'", "is 86400001", "1 to 86400000 ms"}},
             {"ASectionThatIsNoObject", "[]", {"cluster", "must be an object"}},
         };
     }
@@ -381,7 +389,7 @@ TEST_P(Small_ClusterSectionReplica, AReplicaBecomesOneRule)
     EXPECT_EQ(rule.priority, row.priority);
     EXPECT_EQ(rule.if_absent.action, row.action);
     EXPECT_EQ(rule.if_absent.bound, std::chrono::milliseconds(row.bound_ms));
-    EXPECT_FALSE(rule.deadline.has_value());
+    EXPECT_EQ(rule.deadline, K_DEFAULT_STEP_TIMEOUT);
 }
 
 /** @brief Tests that the rules resolve the node of a replica to the rule of that replica. */
@@ -422,6 +430,21 @@ TEST(Small_ClusterSection, TheRulesResolveANodeOfNoClassToNoRule)
 
     EXPECT_FALSE(
         rules.resolve(SushiRuntime::PlacementClass(), 0, SushiRuntime::OperationID()).has_value());
+}
+
+/** @brief Tests that a stated "step_timeout_ms" is the deadline of every replica's rule. */
+TEST(Small_ClusterSection, TheStatedStepTimeoutIsTheDeadlineOfEveryRule)
+{
+    const std::string text = R"({"listen": "a:1", "secret_file": "s", "step_timeout_ms": 90000,
+        "replicas": [
+            {"worker": "a", "rows": 4, "micro_batch": 2, "if_absent": "fail"},
+            {"worker": "b", "rows": 4, "micro_batch": 2, "if_absent": "fail"}]})";
+    SA_ASSERT_OK_AND_ASSIGN(const ClusterSection section, read_text(text));
+    SA_ASSERT_OK_AND_ASSIGN(const SushiRuntime::PlacementRules rules, section.placement_rules());
+    ASSERT_EQ(rules.size(), 2u);
+
+    EXPECT_EQ(rules.rule(0).deadline, std::chrono::milliseconds(90000));
+    EXPECT_EQ(rules.rule(1).deadline, std::chrono::milliseconds(90000));
 }
 
 /** @brief Tests that an absolute secret file keeps its path. */

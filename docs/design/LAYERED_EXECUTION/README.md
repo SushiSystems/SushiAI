@@ -95,6 +95,8 @@ Every fact below was read from SushiRuntime's source on 2026-10-19.
 
 What the runtime adds for this run (placement rules that pin a class and key to a named worker,
 worker labels, a per-rule deadline, the two probes) is SushiRuntime's `LAYERED_EXECUTION.md`.
+Every replica's rule states a deadline of its own, the section's `step_timeout_ms`, 30 minutes when
+absent: a worker's first step compiles the model's kernels, which outlasts the 30 s.
 
 ### One step on five machines
 

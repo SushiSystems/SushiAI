@@ -62,6 +62,9 @@ namespace SushiAI
             /** @brief Names the key that bounds the master's wait for its workers. */
             constexpr std::string_view K_ATTACH_TIMEOUT_MS_KEY = "attach_timeout_ms";
 
+            /** @brief Names the key that bounds a replica's step on a worker. */
+            constexpr std::string_view K_STEP_TIMEOUT_MS_KEY = "step_timeout_ms";
+
             /** @brief Names the key of a replica that states the machine it runs on. */
             constexpr std::string_view K_WORKER_KEY = "worker";
 
@@ -92,6 +95,7 @@ namespace SushiAI
             /** @brief Lists the keys a cluster section has. */
             constexpr std::string_view K_SECTION_KEYS[] = {K_LISTEN_KEY, K_SECRET_FILE_KEY,
                                                            K_ATTACH_TIMEOUT_MS_KEY,
+                                                           K_STEP_TIMEOUT_MS_KEY,
                                                            K_REPLICAS_KEY};
 
             /** @brief Lists the keys a replica has. */
@@ -149,6 +153,28 @@ namespace SushiAI
             {
                 SA_TRY_ASSIGN(const Value* const member, reader.find(key));
                 SA_TRY_ASSIGN(field, Config::read_whole(*member, reader.member(key)));
+                return Status();
+            }
+
+            /**
+             * @brief Reads "step_timeout_ms" into @p timeout, which keeps its value without it.
+             * @return Success, or InvalidDescription for a value that is no whole number, is not
+             *         positive, or is above the longest deadline a placement rule takes.
+             */
+            Status read_step_timeout(const Config::SectionReader& reader,
+                                     std::chrono::milliseconds& timeout)
+            {
+                if (!reader.has(K_STEP_TIMEOUT_MS_KEY))
+                    return Status();
+
+                constexpr std::int64_t K_LONGEST =
+                    SushiRuntime::PlacementRules::K_MAX_DURATION.count();
+                std::int64_t bound = 0;
+                SA_TRY(read_number(reader, K_STEP_TIMEOUT_MS_KEY, bound));
+                SA_FAIL_IF(bound <= 0 || bound > K_LONGEST, StatusCode::InvalidDescription,
+                           "{} is {}; a replica's step on a worker is bounded by 1 to {} ms",
+                           reader.member(K_STEP_TIMEOUT_MS_KEY), bound, K_LONGEST);
+                timeout = std::chrono::milliseconds(bound);
                 return Status();
             }
 
@@ -259,6 +285,9 @@ namespace SushiAI
                 attach_timeout = std::chrono::milliseconds(bound);
             }
 
+            std::chrono::milliseconds step_timeout = K_DEFAULT_STEP_TIMEOUT;
+            SA_TRY(read_step_timeout(reader, step_timeout));
+
             const std::string replicas_name = reader.member(K_REPLICAS_KEY);
             SA_TRY_ASSIGN(const Value* const listed, reader.find(K_REPLICAS_KEY));
             SA_TRY_ASSIGN(const std::vector<Value>* const entries,
@@ -307,17 +336,18 @@ namespace SushiAI
                 }
 
                 return ClusterSection(std::move(listen), resolve(base, secret), attach_timeout,
-                                      std::move(plan), std::move(kept));
+                                      step_timeout, std::move(plan), std::move(kept));
             });
         }
 
         ClusterSection::ClusterSection(std::string listen_address,
                                        std::filesystem::path secret_file,
-                                       std::chrono::milliseconds attach_timeout, ReplicaPlan plan,
+                                       std::chrono::milliseconds attach_timeout,
+                                       std::chrono::milliseconds step_timeout, ReplicaPlan plan,
                                        std::vector<Replica> replicas)
             : listen_address_(std::move(listen_address)), secret_file_(std::move(secret_file)),
-              attach_timeout_(attach_timeout), plan_(std::move(plan)),
-              replicas_(std::move(replicas))
+              attach_timeout_(attach_timeout), step_timeout_(step_timeout),
+              plan_(std::move(plan)), replicas_(std::move(replicas))
         {
 
         }
@@ -374,6 +404,7 @@ namespace SushiAI
                     rule.target.machine_name = replicas_[replica].worker;
                     rule.priority = replicas_[replica].priority;
                     rule.if_absent = replicas_[replica].if_absent;
+                    rule.deadline = step_timeout_;
 
                     const SushiRuntime::Result<void> added = rules.add(std::move(rule));
                     if (!added)

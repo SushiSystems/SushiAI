@@ -52,6 +52,9 @@ namespace SushiAI
         /** @brief Holds the master's wait for its workers when "attach_timeout_ms" is absent. */
         inline constexpr std::chrono::milliseconds K_DEFAULT_ATTACH_TIMEOUT{60000};
 
+        /** @brief Bounds a replica's step on a worker when "step_timeout_ms" is absent. */
+        inline constexpr std::chrono::milliseconds K_DEFAULT_STEP_TIMEOUT{1800000};
+
         /**
          * @brief Holds a checked cluster section: where the master listens, the secret, and what
          *        each replica is, where it runs and what happens when its worker is absent.
@@ -100,8 +103,8 @@ namespace SushiAI
                 /**
                  * @brief Turns the replicas into placement rules, one per replica in order.
                  *
-                 * Rule k matches K_REPLICA_PLACEMENT_CLASS and key k, targets worker_of(k), and
-                 * carries the priority and absent policy of the replica.
+                 * Rule k sends key k of K_REPLICA_PLACEMENT_CLASS to worker_of(k), with the
+                 * replica's priority and absent policy and "step_timeout_ms" as its deadline.
                  * @return The rules, or InvalidDescription naming the replica for a rule the
                  *         runtime refuses.
                  */
@@ -123,7 +126,8 @@ namespace SushiAI
 
                 /** @brief Takes the checked parts of a section. */
                 ClusterSection(std::string listen_address, std::filesystem::path secret_file,
-                               std::chrono::milliseconds attach_timeout, ReplicaPlan plan,
+                               std::chrono::milliseconds attach_timeout,
+                               std::chrono::milliseconds step_timeout, ReplicaPlan plan,
                                std::vector<Replica> replicas);
 
                 /// @brief The address the master listens on.
@@ -134,6 +138,9 @@ namespace SushiAI
 
                 /// @brief How long the master waits for every worker to attach; positive.
                 std::chrono::milliseconds attach_timeout_;
+
+                /// @brief How long a replica's step may be out on a worker; positive.
+                std::chrono::milliseconds step_timeout_;
 
                 /// @brief The split of a batch.
                 ReplicaPlan plan_;
