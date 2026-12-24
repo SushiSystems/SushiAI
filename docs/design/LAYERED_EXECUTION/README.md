@@ -1,6 +1,6 @@
 # Layered execution
 
-**Status:** Open — phases 2-11 to be verified
+**Status:** Open — phases 6-11 to be verified
 
 **About:** SushiAI's share of the stack's layered execution: it leaves SushiBLAS's engine graph and trains one model over the owner's five machines.
 **Modules:** modules/core/execution, modules/core/distribution
@@ -325,10 +325,10 @@ makes false change in its own commit.
 | Id | Phase | State |
 | --- | --- | --- |
 | 1 | SushiAI records only on graphs it owns: `run_recorded()` and `discard_recorded()` of `modules/core/execution` replaced, the checkpoint savers and the tests that used the engine's graph moved. Files: `modules/core/execution`, `modules/layers/io`, `tests/`. Waits on: nothing. Done when: No SushiAI file calls `Engine::execute()`, `discard_recorded()` or `Engine::recorder()`, and the suites pass | verified |
-| 2 | `ReplicaPlan` and `ClusterSection`, the spec's cluster section turned into placement rules. Files: `modules/core/distribution/`. Waits on: `sushiruntime` LAYERED_EXECUTION phase 4. Done when: A test turns a five-replica section into rows, micro-batches, weights and rules, and refuses a micro-batch that does not divide its rows | building |
-| 3 | `ReplicaStep` and `ReplicaKernel`. Files: `modules/core/distribution/`. Waits on: phase 2, `sushiblas` LAYERED_EXECUTION phase 12, `sushiruntime` LAYERED_EXECUTION phase 11. Done when: One replica on `InProcessFabric` returns the gradients of a single-machine step over the same rows, bit for bit | building |
-| 4 | `GradientExchange` and `ParameterPublish` in `TrainingStep`'s recorder list. Files: `modules/core/distribution/`, `modules/layers/train/`. Waits on: phase 3, `sushiblas` LAYERED_EXECUTION phase 11, `sushiruntime` LAYERED_EXECUTION phases 10 and 12. Done when: Two replicas on `InProcessFabric` give summed gradients equal to one step over the whole batch within the test's tolerance, two pinned runs equal each other bit for bit, and a pack of every type crosses | building |
-| 5 | `sushiai_worker` and the `train` program's cluster section; `sa build --distributed`. Files: `applications/programs/`, `cli/`. Waits on: phase 4. Done when: Both programs build and a two-process run on one machine trains one step from a spec | building |
+| 2 | `ReplicaPlan` and `ClusterSection`, the spec's cluster section turned into placement rules. Files: `modules/core/distribution/`. Waits on: `sushiruntime` LAYERED_EXECUTION phase 4. Done when: A test turns a five-replica section into rows, micro-batches, weights and rules, and refuses a micro-batch that does not divide its rows | verified |
+| 3 | `ReplicaStep` and `ReplicaKernel`. Files: `modules/core/distribution/`. Waits on: phase 2, `sushiblas` LAYERED_EXECUTION phase 12, `sushiruntime` LAYERED_EXECUTION phase 11. Done when: One replica on `InProcessFabric` returns the gradients of a single-machine step over the same rows, bit for bit | verified |
+| 4 | `GradientExchange` and `ParameterPublish` in `TrainingStep`'s recorder list. Files: `modules/core/distribution/`, `modules/layers/train/`. Waits on: phase 3, `sushiblas` LAYERED_EXECUTION phase 11, `sushiruntime` LAYERED_EXECUTION phases 10 and 12. Done when: Two replicas on `InProcessFabric` give summed gradients equal to one step over the whole batch within the test's tolerance, two pinned runs equal each other bit for bit, and a pack of every type crosses | verified |
+| 5 | `sushiai_worker` and the `train` program's cluster section; `sa build --distributed`. Files: `applications/programs/`, `cli/`. Waits on: phase 4. Done when: Both programs build and a two-process run on one machine trains one step from a spec | verified |
 | 6 | Two machines, one Linux and one Windows. Files: `docs/guides/`. Waits on: phase 5. Done when: A YOLOv3-tiny step runs across the two and the guide page shows how | planned |
 | 7 | Five machines, YOLOv3-tiny. Files: `docs/guides/`, this document. Waits on: phase 6, `sushiruntime` LAYERED_EXECUTION phase 13. Done when: The step time on five machines and on the fastest one alone are measured, with the link's time separated out, and `r_k` set from each machine's rows per second | planned |
 | 8 | Decide on worker-to-worker links. Files: this document. Waits on: phase 7. Done when: The measurements of phase 7 are written here, and the runtime's phase 14 is either opened or withdrawn | planned |
