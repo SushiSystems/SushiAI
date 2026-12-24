@@ -1,6 +1,6 @@
 # Adaptation
 
-**Status:** Open — phases 3-16 to be verified
+**Status:** Open — phases 3-15 to be verified
 
 **About:** How SushiAI adapts, regularises, distils and quantises a model of any domain: parameter freezing, initialisers, shared layers, adapters, objectives and quantisation-aware training.
 **Modules:** modules/layers/nn
@@ -113,7 +113,7 @@ Dependency order: `layers/nn` before `layers/train` before `layers/io`.
 | 13 | Post-training calibration: `QuantizationCalibrator` with MinMax and percentile scales. Done when: each calibrated model's output error is under the bound its test derives from the bit width | building |
 | 14 | Structured channel pruning with distillation recovery. Waits on: 11. Done when: a pruned `ModelSpec` has the stated widths and recovers a fixture's accuracy under `DistillationObjective` | building |
 | 15 | Post-training quantisation of a float model: `sushiai quantize` fits its scales from a training file without training, and `sushiai inference --training` rounds weights and activations onto them. Waits on: 12, 13. Done when: a quantised classifier keeps the float accuracy within the test bound and unfitted scales are refused | building |
-| 16 | Weights into another class count: a `fresh_weights` list in a training file (training format 7) names records that are initialised instead of loaded; any other missing, extra or misshapen tensor still refuses the run. Done when: a one-class YOLOX checkpoint loads into a three-class model with its class convolutions fresh, and a name that matches no record is refused | building |
+| 16 | Weights into another class count: a `fresh_weights` list in a training file (training format 7) names records that are initialised instead of loaded; any other missing, extra or misshapen tensor still refuses the run. Done when: a one-class YOLOX checkpoint loads into a three-class model with its class convolutions fresh, and a name that matches no record is refused | verified |
 
 ### Work
 
