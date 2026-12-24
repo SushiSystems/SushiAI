@@ -257,11 +257,11 @@ namespace
              {"entry 0 'priority'", "3000000000"}},
             {"AStepTimeoutOfZero",
              R"({"listen": "a:1", "secret_file": "s", "step_timeout_ms": 0, "replicas": []})",
-             {"cluster 'step_timeout_ms'", "is 0", "1 to 86400000 ms"}},
+             {"step_timeout_ms", "cluster", "is 0", "1 to 86400000 ms"}},
             {"AStepTimeoutAboveOneDay",
              R"({"listen": "a:1", "secret_file": "s", "step_timeout_ms": 86400001,
                  "replicas": []})",
-             {"cluster 'step_timeout_ms'", "is 86400001", "1 to 86400000 ms"}},
+             {"step_timeout_ms", "cluster", "is 86400001", "1 to 86400000 ms"}},
             {"ASectionThatIsNoObject", "[]", {"cluster", "must be an object"}},
         };
     }
