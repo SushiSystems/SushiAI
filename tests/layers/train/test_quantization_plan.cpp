@@ -37,6 +37,7 @@
 #include <SushiAI/execution/execution_backend.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/model_text/model_text.hpp>
+#include <SushiAI/nn/init.hpp>
 #include <SushiAI/nn/lora_adapter.hpp>
 #include <SushiAI/nn/model_graph.hpp>
 #include <SushiAI/nn/model_state.hpp>
@@ -142,6 +143,7 @@ TEST_F(Medium_QuantizationFitted, RefusesAModelUntilItsScalesAreFitted)
     SA_EXPECT_OK(Train::declare_parameters(*model, Shape{4}, DType::Float32));
     SA_ASSERT_OK_AND_ASSIGN(NN::ModelState state,
                             NN::ModelState::create(backend().engine(), *model));
+    SA_EXPECT_OK(NN::initialize(backend(), state));
     SaTest::write_tensor(*SaTest::require_value(state.tensor("0.weight")),
                          std::vector<double>(12, 0.5));
     SaTest::write_tensor(*SaTest::require_value(state.tensor("1.weight")),
