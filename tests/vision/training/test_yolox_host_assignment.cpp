@@ -31,6 +31,7 @@
 #include <cstddef>
 #include <limits>
 #include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -41,8 +42,10 @@
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/vision/training/yolox_host_assignment.hpp>
+#include <tolerance.hpp>
 
 #include "yolox_one_level_case.hpp"
+#include "yolox_reference_case.hpp"
 
 namespace
 {
@@ -179,4 +182,91 @@ TEST(Small_YoloxHostAssignment, RefusesALabelPastTheClasses)
     truth.labels = {1};
 
     EXPECT_FALSE(host->check(truth).is_ok());
+}
+
+namespace
+{
+    namespace Reference = SushiAI::YoloxReferenceTest;
+
+    /**
+     * @brief Holds the absolute bound of a target, none above 8: 256 float32 unit roundoffs.
+     */
+    constexpr float K_TARGET_TOLERANCE =
+        static_cast<float>(256.0 * TestSupport::unit_roundoff<float>());
+
+    /** @brief Compares the box weights of every level of @p host with the dump's, cell for cell. */
+    ::testing::AssertionResult matched_cells_match(const YoloxHostAssignment& host,
+                                                   SushiAI::Test::ReferenceFile& reference)
+    {
+        for (std::size_t level = 0; level < Reference::K_LEVELS; ++level)
+        {
+            const std::string at = "level" + std::to_string(level);
+            const std::vector<float> actual = leaf_values(host, "yolox.box_weights." + at);
+            const std::vector<float> expected =
+                Reference::floats_of(reference, "targets." + at + ".box_weights");
+            const ::testing::AssertionResult near = SushiAI::Test::near_reference(
+                {actual.data(), actual.size()}, {expected.data(), expected.size()}, 0.0f);
+            if (!near)
+                return ::testing::AssertionFailure() << at << ": " << near.message();
+        }
+        return ::testing::AssertionSuccess();
+    }
+
+    /**
+     * @brief Compares the leaf `yolox.<name>` of every level of @p host with the dump's targets,
+     *        the host's kept on the cells the dump matches.
+     */
+    ::testing::AssertionResult targets_match(const YoloxHostAssignment& host,
+                                             SushiAI::Test::ReferenceFile& reference,
+                                             const std::string& name, float tolerance)
+    {
+        for (std::size_t level = 0; level < Reference::K_LEVELS; ++level)
+        {
+            const std::string at = "level" + std::to_string(level);
+            const std::vector<float> matched =
+                Reference::floats_of(reference, "targets." + at + ".box_weights");
+            std::vector<float> actual = leaf_values(host, "yolox." + name + "." + at);
+            const std::vector<float> expected =
+                Reference::floats_of(reference, "targets." + at + "." + name);
+            if (matched.empty() || actual.size() % matched.size() != 0)
+                return ::testing::AssertionFailure() << at << " holds " << actual.size()
+                                                     << " values";
+
+            const std::size_t width = actual.size() / matched.size();
+            for (std::size_t i = 0; i < actual.size(); ++i)
+                actual[i] *= matched[i / width];
+            const ::testing::AssertionResult near = SushiAI::Test::near_reference(
+                {actual.data(), actual.size()}, {expected.data(), expected.size()}, tolerance);
+            if (!near)
+                return ::testing::AssertionFailure() << at << ": " << near.message();
+        }
+        return ::testing::AssertionSuccess();
+    }
+} // namespace
+
+/** @brief Tests that SimOTA matches the cells YOLOX matches, on every level. */
+TEST(Medium_YoloxHostAssignmentReference, MatchesTheCellsTheReferenceMatches)
+{
+    SA_OPEN_REFERENCE_OR_SKIP(reference, Reference::K_FILE);
+    SA_ASSERT_OK_AND_ASSIGN(const YoloxObjective objective, Reference::make_objective());
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<YoloxHostAssignment> host,
+                            YoloxHostAssignment::make(objective));
+
+    SA_EXPECT_OK(Reference::assign(*host, reference));
+
+    EXPECT_TRUE(matched_cells_match(*host, reference));
+}
+
+/** @brief Tests that the box and class targets of the matched cells equal YOLOX's. */
+TEST(Medium_YoloxHostAssignmentReference, FillsTheTargetsTheReferenceComputes)
+{
+    SA_OPEN_REFERENCE_OR_SKIP(reference, Reference::K_FILE);
+    SA_ASSERT_OK_AND_ASSIGN(const YoloxObjective objective, Reference::make_objective());
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<YoloxHostAssignment> host,
+                            YoloxHostAssignment::make(objective));
+
+    SA_EXPECT_OK(Reference::assign(*host, reference));
+
+    EXPECT_TRUE(targets_match(*host, reference, "box_targets", K_TARGET_TOLERANCE));
+    EXPECT_TRUE(targets_match(*host, reference, "class_targets", K_TARGET_TOLERANCE));
 }

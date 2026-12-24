@@ -68,6 +68,7 @@ sushiai_add_test_program(OWNER vision/training
     DEPENDS
         engine_fixture
         failure_expectations
+        reference_files
         seeded_noise
         tensor_values
         vision/blocks

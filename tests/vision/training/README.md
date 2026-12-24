@@ -622,6 +622,13 @@ A restored run count of 4 counts in both parts of the step.
 
 Four equal batches accumulated move every weight four times as far as one batch: the sum.
 
+## The YOLOX reference dump
+
+`fixtures/yolox_loss/` holds what `tools/reference/export_yolox_loss_reference.py` writes from YOLOX
+0.3.0: `MANIFEST.json`, which is tracked, and `loss.sacp`, which is not. `yolox_reference_case.hpp`
+reads the dump for the reference cases of `test_yolox_host_assignment.cpp` and
+`test_yolox_objective.cpp`, which skip without it.
+
 ## Test pages
 
 The files below have a page beside them that says what each case pins.

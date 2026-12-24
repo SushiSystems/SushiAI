@@ -1,0 +1,960 @@
+{
+  "format_version": 1,
+  "generator": "tools/reference/export_yolox_loss_reference.py",
+  "yolox_version": "0.3.0",
+  "torch_version": "2.14.1+cpu",
+  "python_version": "3.11.15",
+  "seed": 0,
+  "files": [
+    {
+      "name": "loss.sacp",
+      "location": "fixture_folder",
+      "sha256": "8f674881bcb5a8bcb72390d2a05a45b9bdb6973d2a0c95a44c91be0d7fea69ff",
+      "size_bytes": 35691,
+      "context": {
+        "seed": 0
+      },
+      "tensors": [
+        {
+          "name": "ports.level0.boxes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            8,
+            8,
+            4
+          ],
+          "original_shape": [
+            3,
+            4,
+            8,
+            8
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "drawn from the seed",
+          "min": -0.49752795696258545,
+          "max": 1.9996763467788696,
+          "mean": 0.7475181183156868
+        },
+        {
+          "name": "ports.level0.objectness",
+          "dtype": "float32",
+          "shape": [
+            3,
+            8,
+            8,
+            1
+          ],
+          "original_shape": [
+            3,
+            1,
+            8,
+            8
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "drawn from the seed",
+          "min": -2.9776642322540283,
+          "max": 3.114617347717285,
+          "mean": -0.0548072419478558
+        },
+        {
+          "name": "ports.level0.classes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            8,
+            8,
+            3
+          ],
+          "original_shape": [
+            3,
+            3,
+            8,
+            8
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "drawn from the seed",
+          "min": -2.7393507957458496,
+          "max": 3.72510027885437,
+          "mean": 0.04835181130632312
+        },
+        {
+          "name": "ports.level1.boxes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            4,
+            4,
+            4
+          ],
+          "original_shape": [
+            3,
+            4,
+            4,
+            4
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "drawn from the seed",
+          "min": -0.4781506061553955,
+          "max": 1.9714415073394775,
+          "mean": 0.7498602339377006
+        },
+        {
+          "name": "ports.level1.objectness",
+          "dtype": "float32",
+          "shape": [
+            3,
+            4,
+            4,
+            1
+          ],
+          "original_shape": [
+            3,
+            1,
+            4,
+            4
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "drawn from the seed",
+          "min": -2.2042393684387207,
+          "max": 2.4283289909362793,
+          "mean": -0.016252537170657888
+        },
+        {
+          "name": "ports.level1.classes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            4,
+            4,
+            3
+          ],
+          "original_shape": [
+            3,
+            3,
+            4,
+            4
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "drawn from the seed",
+          "min": -2.586533784866333,
+          "max": 2.747387170791626,
+          "mean": -0.0953137824156632
+        },
+        {
+          "name": "ports.level2.boxes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            2,
+            2,
+            4
+          ],
+          "original_shape": [
+            3,
+            4,
+            2,
+            2
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "drawn from the seed",
+          "min": -0.4516195058822632,
+          "max": 1.9276758432388306,
+          "mean": 0.7281254505117735
+        },
+        {
+          "name": "ports.level2.objectness",
+          "dtype": "float32",
+          "shape": [
+            3,
+            2,
+            2,
+            1
+          ],
+          "original_shape": [
+            3,
+            1,
+            2,
+            2
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "drawn from the seed",
+          "min": -2.5036189556121826,
+          "max": 1.0331887006759644,
+          "mean": -0.24073444058497748
+        },
+        {
+          "name": "ports.level2.classes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            2,
+            2,
+            3
+          ],
+          "original_shape": [
+            3,
+            3,
+            2,
+            2
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "drawn from the seed",
+          "min": -2.7194015979766846,
+          "max": 1.8748772144317627,
+          "mean": -0.23315227818157938
+        },
+        {
+          "name": "truth.boxes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            3,
+            4
+          ],
+          "original_shape": [
+            3,
+            3,
+            4
+          ],
+          "layout": "as_is",
+          "source": "K_TRUTH",
+          "min": 0.0,
+          "max": 60.0,
+          "mean": 13.222222222222221
+        },
+        {
+          "name": "truth.labels",
+          "dtype": "int64",
+          "shape": [
+            3,
+            3
+          ],
+          "original_shape": [
+            3,
+            3
+          ],
+          "layout": "as_is",
+          "source": "K_TRUTH",
+          "min": 0.0,
+          "max": 2.0,
+          "mean": 0.4444444444444444
+        },
+        {
+          "name": "truth.valid",
+          "dtype": "int32",
+          "shape": [
+            3,
+            3
+          ],
+          "original_shape": [
+            3,
+            3
+          ],
+          "layout": "as_is",
+          "source": "K_TRUTH",
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.4444444444444444
+        },
+        {
+          "name": "targets.level0.box_weights",
+          "dtype": "float32",
+          "shape": [
+            3,
+            8,
+            8,
+            1
+          ],
+          "original_shape": [
+            3,
+            8,
+            8,
+            1
+          ],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_assignments",
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.036458333333333336
+        },
+        {
+          "name": "targets.level0.box_targets",
+          "dtype": "float32",
+          "shape": [
+            3,
+            8,
+            8,
+            4
+          ],
+          "original_shape": [
+            3,
+            8,
+            8,
+            4
+          ],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_assignments",
+          "min": 0.0,
+          "max": 7.5,
+          "mean": 0.11979166666666667
+        },
+        {
+          "name": "targets.level0.class_targets",
+          "dtype": "float32",
+          "shape": [
+            3,
+            8,
+            8,
+            3
+          ],
+          "original_shape": [
+            3,
+            8,
+            8,
+            3
+          ],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_assignments",
+          "min": 0.0,
+          "max": 0.44492390751838684,
+          "mean": 0.004362199248539077
+        },
+        {
+          "name": "targets.level1.box_weights",
+          "dtype": "float32",
+          "shape": [
+            3,
+            4,
+            4,
+            1
+          ],
+          "original_shape": [
+            3,
+            4,
+            4,
+            1
+          ],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_assignments",
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.0625
+        },
+        {
+          "name": "targets.level1.box_targets",
+          "dtype": "float32",
+          "shape": [
+            3,
+            4,
+            4,
+            4
+          ],
+          "original_shape": [
+            3,
+            4,
+            4,
+            4
+          ],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_assignments",
+          "min": 0.0,
+          "max": 3.75,
+          "mean": 0.15104166666666666
+        },
+        {
+          "name": "targets.level1.class_targets",
+          "dtype": "float32",
+          "shape": [
+            3,
+            4,
+            4,
+            3
+          ],
+          "original_shape": [
+            3,
+            4,
+            4,
+            3
+          ],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_assignments",
+          "min": 0.0,
+          "max": 0.5090526938438416,
+          "mean": 0.008457843421234025
+        },
+        {
+          "name": "targets.level2.box_weights",
+          "dtype": "float32",
+          "shape": [
+            3,
+            2,
+            2,
+            1
+          ],
+          "original_shape": [
+            3,
+            2,
+            2,
+            1
+          ],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_assignments",
+          "min": 0.0,
+          "max": 1.0,
+          "mean": 0.08333333333333333
+        },
+        {
+          "name": "targets.level2.box_targets",
+          "dtype": "float32",
+          "shape": [
+            3,
+            2,
+            2,
+            4
+          ],
+          "original_shape": [
+            3,
+            2,
+            2,
+            4
+          ],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_assignments",
+          "min": 0.0,
+          "max": 1.75,
+          "mean": 0.08333333333333333
+        },
+        {
+          "name": "targets.level2.class_targets",
+          "dtype": "float32",
+          "shape": [
+            3,
+            2,
+            2,
+            3
+          ],
+          "original_shape": [
+            3,
+            2,
+            2,
+            3
+          ],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_assignments",
+          "min": 0.0,
+          "max": 0.34395065903663635,
+          "mean": 0.009554184973239899
+        },
+        {
+          "name": "with_l1.loss.total",
+          "dtype": "float32",
+          "shape": [
+            1
+          ],
+          "original_shape": [],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_losses",
+          "min": 27.024446487426758,
+          "max": 27.024446487426758,
+          "mean": 27.024446487426758
+        },
+        {
+          "name": "with_l1.loss.box",
+          "dtype": "float32",
+          "shape": [
+            1
+          ],
+          "original_shape": [],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_losses",
+          "min": 0.8552783727645874,
+          "max": 0.8552783727645874,
+          "mean": 0.8552783727645874
+        },
+        {
+          "name": "with_l1.loss.objectness",
+          "dtype": "float32",
+          "shape": [
+            1
+          ],
+          "original_shape": [],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_losses",
+          "min": 18.223064422607422,
+          "max": 18.223064422607422,
+          "mean": 18.223064422607422
+        },
+        {
+          "name": "with_l1.loss.classes",
+          "dtype": "float32",
+          "shape": [
+            1
+          ],
+          "original_shape": [],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_losses",
+          "min": 2.585040330886841,
+          "max": 2.585040330886841,
+          "mean": 2.585040330886841
+        },
+        {
+          "name": "with_l1.loss.l1",
+          "dtype": "float32",
+          "shape": [
+            1
+          ],
+          "original_shape": [],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_losses",
+          "min": 1.939948320388794,
+          "max": 1.939948320388794,
+          "mean": 1.939948320388794
+        },
+        {
+          "name": "with_l1.gradient.level0.boxes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            8,
+            8,
+            4
+          ],
+          "original_shape": [
+            3,
+            4,
+            8,
+            8
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": -0.24548731744289398,
+          "max": 0.19797053933143616,
+          "mean": -0.001289440328643347
+        },
+        {
+          "name": "with_l1.gradient.level0.objectness",
+          "dtype": "float32",
+          "shape": [
+            3,
+            8,
+            8,
+            1
+          ],
+          "original_shape": [
+            3,
+            1,
+            8,
+            8
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": -0.05776684731245041,
+          "max": 0.08704470843076706,
+          "mean": 0.04094337222583514
+        },
+        {
+          "name": "with_l1.gradient.level0.classes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            8,
+            8,
+            3
+          ],
+          "original_shape": [
+            3,
+            3,
+            8,
+            8
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": -0.008569508790969849,
+          "max": 0.06669895350933075,
+          "mean": 0.001197312091638499
+        },
+        {
+          "name": "with_l1.gradient.level1.boxes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            4,
+            4,
+            4
+          ],
+          "original_shape": [
+            3,
+            4,
+            4,
+            4
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": -0.27686282992362976,
+          "max": 0.26045334339141846,
+          "mean": -0.0018220039006943505
+        },
+        {
+          "name": "with_l1.gradient.level1.objectness",
+          "dtype": "float32",
+          "shape": [
+            3,
+            4,
+            4,
+            1
+          ],
+          "original_shape": [
+            3,
+            1,
+            4,
+            4
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": -0.08187542110681534,
+          "max": 0.08354201167821884,
+          "mean": 0.03931743370291466
+        },
+        {
+          "name": "with_l1.gradient.level1.classes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            4,
+            4,
+            3
+          ],
+          "original_shape": [
+            3,
+            3,
+            4,
+            4
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": -0.002388878259807825,
+          "max": 0.08502935618162155,
+          "mean": 0.0029236262812951785
+        },
+        {
+          "name": "with_l1.gradient.level2.boxes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            2,
+            2,
+            4
+          ],
+          "original_shape": [
+            3,
+            4,
+            2,
+            2
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": -0.09090909361839294,
+          "max": 0.20940345525741577,
+          "mean": 0.007922516049196323
+        },
+        {
+          "name": "with_l1.gradient.level2.objectness",
+          "dtype": "float32",
+          "shape": [
+            3,
+            2,
+            2,
+            1
+          ],
+          "original_shape": [
+            3,
+            1,
+            2,
+            2
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": -0.055484458804130554,
+          "max": 0.06704851239919662,
+          "mean": 0.034709251136519015
+        },
+        {
+          "name": "with_l1.gradient.level2.classes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            2,
+            2,
+            3
+          ],
+          "original_shape": [
+            3,
+            3,
+            2,
+            2
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": 0.0,
+          "max": 0.06926164776086807,
+          "mean": 0.004326115051905314
+        },
+        {
+          "name": "without_l1.loss.total",
+          "dtype": "float32",
+          "shape": [
+            1
+          ],
+          "original_shape": [],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_losses",
+          "min": 25.084497451782227,
+          "max": 25.084497451782227,
+          "mean": 25.084497451782227
+        },
+        {
+          "name": "without_l1.loss.box",
+          "dtype": "float32",
+          "shape": [
+            1
+          ],
+          "original_shape": [],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_losses",
+          "min": 0.8552783727645874,
+          "max": 0.8552783727645874,
+          "mean": 0.8552783727645874
+        },
+        {
+          "name": "without_l1.loss.objectness",
+          "dtype": "float32",
+          "shape": [
+            1
+          ],
+          "original_shape": [],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_losses",
+          "min": 18.223064422607422,
+          "max": 18.223064422607422,
+          "mean": 18.223064422607422
+        },
+        {
+          "name": "without_l1.loss.classes",
+          "dtype": "float32",
+          "shape": [
+            1
+          ],
+          "original_shape": [],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_losses",
+          "min": 2.585040330886841,
+          "max": 2.585040330886841,
+          "mean": 2.585040330886841
+        },
+        {
+          "name": "without_l1.loss.l1",
+          "dtype": "float32",
+          "shape": [
+            1
+          ],
+          "original_shape": [],
+          "layout": "as_is",
+          "source": "YOLOXHead.get_losses",
+          "min": 0.0,
+          "max": 0.0,
+          "mean": 0.0
+        },
+        {
+          "name": "without_l1.gradient.level0.boxes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            8,
+            8,
+            4
+          ],
+          "original_shape": [
+            3,
+            4,
+            8,
+            8
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": -0.15457822382450104,
+          "max": 0.10706145316362381,
+          "mean": -0.0008159554466449966
+        },
+        {
+          "name": "without_l1.gradient.level0.objectness",
+          "dtype": "float32",
+          "shape": [
+            3,
+            8,
+            8,
+            1
+          ],
+          "original_shape": [
+            3,
+            1,
+            8,
+            8
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": -0.05776684731245041,
+          "max": 0.08704470843076706,
+          "mean": 0.04094337222583514
+        },
+        {
+          "name": "without_l1.gradient.level0.classes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            8,
+            8,
+            3
+          ],
+          "original_shape": [
+            3,
+            3,
+            8,
+            8
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": -0.008569508790969849,
+          "max": 0.06669895350933075,
+          "mean": 0.001197312091638499
+        },
+        {
+          "name": "without_l1.gradient.level1.boxes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            4,
+            4,
+            4
+          ],
+          "original_shape": [
+            3,
+            4,
+            4,
+            4
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": -0.18595373630523682,
+          "max": 0.1695442646741867,
+          "mean": -0.000875034078489989
+        },
+        {
+          "name": "without_l1.gradient.level1.objectness",
+          "dtype": "float32",
+          "shape": [
+            3,
+            4,
+            4,
+            1
+          ],
+          "original_shape": [
+            3,
+            1,
+            4,
+            4
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": -0.08187542110681534,
+          "max": 0.08354201167821884,
+          "mean": 0.03931743370291466
+        },
+        {
+          "name": "without_l1.gradient.level1.classes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            4,
+            4,
+            3
+          ],
+          "original_shape": [
+            3,
+            3,
+            4,
+            4
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": -0.002388878259807825,
+          "max": 0.08502935618162155,
+          "mean": 0.0029236262812951785
+        },
+        {
+          "name": "without_l1.gradient.level2.boxes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            2,
+            2,
+            4
+          ],
+          "original_shape": [
+            3,
+            4,
+            2,
+            2
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": -0.019081570208072662,
+          "max": 0.11849436908960342,
+          "mean": 0.004134637303650379
+        },
+        {
+          "name": "without_l1.gradient.level2.objectness",
+          "dtype": "float32",
+          "shape": [
+            3,
+            2,
+            2,
+            1
+          ],
+          "original_shape": [
+            3,
+            1,
+            2,
+            2
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": -0.055484458804130554,
+          "max": 0.06704851239919662,
+          "mean": 0.034709251136519015
+        },
+        {
+          "name": "without_l1.gradient.level2.classes",
+          "dtype": "float32",
+          "shape": [
+            3,
+            2,
+            2,
+            3
+          ],
+          "original_shape": [
+            3,
+            3,
+            2,
+            2
+          ],
+          "layout": "nchw_to_nhwc",
+          "source": "torch.autograd, backward of the total",
+          "min": 0.0,
+          "max": 0.06926164776086807,
+          "mean": 0.004326115051905314
+        }
+      ]
+    }
+  ]
+}
