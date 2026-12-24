@@ -277,6 +277,37 @@ The names are those `yolox_head_contract.hpp` fixes and `model.json` publishes. 
 tested by `tools/tests/test_export_yolox_reference.py`. The exporter exits 1 with one line on stderr
 on any failure, 0 otherwise.
 
+## export_yolox_loss_reference.py
+
+Runs the loss of YOLOX 0.3.0 on head outputs drawn from a seed and writes what it computes, the
+reference of the cases of `tests/vision/training/test_yolox_host_assignment.cpp` and
+`test_yolox_objective.cpp` that skip without it. It needs no checkpoint and no image. The package is installed into `sushiai-yolo26-ref` without its dependency pins, which would
+replace the environment's own packages:
+
+```
+conda run -n sushiai-yolo26-ref pip install --no-deps yolox==0.3.0 loguru tabulate win32_setctime
+conda run -n sushiai-yolo26-ref python tools/reference/export_yolox_loss_reference.py tests
+```
+
+The input is three images of 64 pixels, the levels 8, 4 and 2 cells wide at strides 8, 16 and 32,
+three classes, three boxes on the first image, one on the second and none on the third.
+
+| Argument | Meaning |
+| --- | --- |
+| `TESTS_DIR` | The `tests/` folder; the two files go to `vision/training/fixtures/yolox_loss/` below it |
+| `--seed N` | Seed of the head outputs; default 0 |
+
+| File | Contents |
+| --- | --- |
+| `loss.sacp` | `ports.level<l>.<role>`, `truth.*`, the matched cells and their box and class targets, and, with the L1 term and without it, the loss, its four terms and the gradient of every port |
+| `MANIFEST.json` | The versions, the seed, the file's SHA-256 and size and per tensor its shape and range |
+
+Git tracks `MANIFEST.json` alone, so the test skips on a machine that has not run the exporter. The
+loss, the assignment and the gradients come from `YOLOXHead.get_output_and_grid`, `get_losses`,
+`get_assignments` and torch's backward; the box term is YOLOX's divided by its gain of 5. The
+torch-free parts are tested by `tools/tests/test_export_yolox_loss_reference.py`. The exporter exits
+1 with one line on stderr on any failure, 0 otherwise.
+
 ## export_yolox_onnx_reference.py
 
 Runs a YOLOX ONNX file on the CPU and writes the detections it makes on letterboxed images, the
