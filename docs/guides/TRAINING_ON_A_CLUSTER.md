@@ -71,6 +71,11 @@ The first step on a worker compiles the model's kernels for its device. On the C
 from an earlier start. `SYCL_CACHE_PERSISTENT=1` in the worker's environment keeps them on its disk;
 `sa run` sets it.
 
+A worker outlives the run. When the master ends, the worker logs the master as lost and dials the
+same address again, so the next `sushiai_train` with this training file finds it waiting with its
+kernels compiled. Ctrl+C stops it. A worker started with `--no-reconnect` serves one master and then
+ends with exit code 5.
+
 ## When a worker is missing, lost or slow
 
 | Event | What the run does |
