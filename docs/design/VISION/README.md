@@ -1,6 +1,6 @@
 # Vision
 
-**Status:** Open — phases 1-4, 10 to be verified
+**Status:** Open — phases 1-4 to be verified
 **About:** How SushiAI trains and runs detection, segmentation and classification models on images, as the first domain.
 **Modules:** `modules/vision/blocks`, `modules/vision/detect`, `modules/vision/segment`, `modules/vision/inference`, `modules/vision/training`, `modules/vision/registration`, `modules/vision/c_api`
 
@@ -37,7 +37,7 @@ one, and for each topic to own the modules its subject lives in:
 | Tier rule | No module of `vision` includes a header of `modules/language`, nor the reverse ([DOMAIN_MODULES](../DOMAIN_MODULES/README.md)). A unit both domains need goes to `layers/nn` or `layers/train` |
 | Backbone model files | `applications/examples/vit_tiny` and `convnext_tiny` ship with a `model.json` and no training file (2026-12-23) |
 | Loss-changing roles | A detection run refuses data publishing `soft_labels` or `sample_weight`, since no detection objective reads them (2026-12-22, backlog B-257) |
-| YOLOX training | Phase 10. Its design is written ahead of its code, in this document, with no page of its own |
+| YOLOX training | Phase 10. Its design is in this document, with no page of its own |
 
 ## Literature review
 
@@ -159,7 +159,7 @@ refuses that task, has no objectness term and assigns by task alignment.
 | 7 | Detection quality: the IoU quality target of varifocal, the matchability-aware loss, small-target-aware assignment and the ProgLoss schedule between the two heads of YOLO26. Done when: each term passes its gradient check and a small target below the floor still receives a positive match | verified |
 | 8 | FocalTverskyObjective beside dice. Done when: it passes its gradient check and equals dice at alpha = beta = 0.5, gamma = 1 | verified |
 | 9 | WeightedBoxFusion in vision/detect and the detection and classification evaluators over flipped and scaled views. Done when: fusing one view returns its boxes unchanged and fusing a view with its flip equals the host reference | verified |
-| 10 | YOLOX training: a `yolox` objective with SimOTA assignment, on a two-pass step shared with the anchor-free unit. Done when: its loss terms and port gradients equal a YOLOX reference dump on a fixed input, anchor-free runs report the losses they reported before, and a small YOLOX model file halves its loss on one batch | building |
+| 10 | YOLOX training: a `yolox` objective with SimOTA assignment, on a two-pass step shared with the anchor-free unit. Done when: its loss terms and port gradients equal a YOLOX reference dump on a fixed input, anchor-free runs report the losses they reported before, and a small YOLOX model file halves its loss on one batch | verified |
 
 ## Open questions
 
