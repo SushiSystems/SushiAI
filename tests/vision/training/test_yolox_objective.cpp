@@ -98,9 +98,9 @@ namespace
         "format_version": 2,
         "input": { "shape": [32, 32, 3] },
         "layers": [
-            { "type": "conv2d", "filters": 16, "kernel": 3, "stride": 2 },
+            { "type": "conv2d", "filters": 16, "kernel": 3, "stride": 2, "padding": 1 },
             { "type": "silu" },
-            { "type": "conv2d", "filters": 16, "kernel": 3, "stride": 2 },
+            { "type": "conv2d", "filters": 16, "kernel": 3, "stride": 2, "padding": 1 },
             { "type": "silu" },
             { "type": "decoupled_head", "classes": 2, "hidden": 16 }
         ],
