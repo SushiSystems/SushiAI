@@ -45,6 +45,9 @@ namespace
     /** @brief Holds the members of a replica that falls back to the master. */
     constexpr const char* K_LOCAL = R"("if_absent": "local")";
 
+    /** @brief Holds the members of a replica that falls back to the master after a wait. */
+    constexpr const char* K_WAIT = R"("if_absent": "wait", "wait_ms": 250)";
+
     /**
      * @brief Returns the training file of @p version whose second replica states the members
      *        @p absent, with @p extra before its "model" key.
@@ -126,11 +129,27 @@ TEST(Small_TrainingClusterSection, ALocalFallbackIsReadWhenTheRunIsNotDeterminis
     SA_EXPECT_OK(Apps::read_training_cluster(spec));
 }
 
-/** @brief Tests that "wait" and "fail" are read under "deterministic": true. */
-TEST(Small_TrainingClusterSection, WaitAndFailAreReadUnderADeterministicRun)
+/** @brief Tests that "wait", which ends on the master, is refused naming both keys. */
+TEST(Small_TrainingClusterSection, RegressionAWaitIsRefusedUnderADeterministicRun)
 {
-    SA_EXPECT_OK(Apps::read_training_cluster(
-        spec_of(training_text(3, "", R"("if_absent": "fail")"))));
-    SA_EXPECT_OK(Apps::read_training_cluster(
-        spec_of(training_text(3, "", R"("if_absent": "wait", "wait_ms": 250)"))));
+    const Config::TrainSpec spec = spec_of(training_text(3, "", K_WAIT));
+
+    SA_EXPECT_FAILURE(Apps::read_training_cluster(spec), StatusCode::InvalidDescription,
+                      "replica 1", "'if_absent': 'wait'", "'deterministic'");
+}
+
+/** @brief Tests that "wait" is read when the file states "deterministic": false. */
+TEST(Small_TrainingClusterSection, AWaitIsReadWhenTheRunIsNotDeterministic)
+{
+    const Config::TrainSpec spec = spec_of(training_text(3, R"("deterministic": false,)", K_WAIT));
+
+    SA_EXPECT_OK(Apps::read_training_cluster(spec));
+}
+
+/** @brief Tests that "fail" is read under "deterministic": true. */
+TEST(Small_TrainingClusterSection, FailIsReadUnderADeterministicRun)
+{
+    const Config::TrainSpec spec = spec_of(training_text(3, "", R"("if_absent": "fail")"));
+
+    SA_EXPECT_OK(Apps::read_training_cluster(spec));
 }

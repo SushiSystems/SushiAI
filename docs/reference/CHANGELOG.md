@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-24 — programs: Refused a cluster replica with `if_absent: "wait"` while `deterministic` is true, as `local` is, since a wait that runs out trains on the master, a breaking change (`training_cluster_section.hpp`).
 - 2026-12-24 — test_tree: Brought the one-step cluster run test back under the medium limit (B-169).
 - 2026-12-24 — guides: Added a page on training on a cluster (`docs/guides/TRAINING_ON_A_CLUSTER.md`).
 - 2026-12-24 — programs: Made `sushiai_worker` join with the section's `secret_file` when `--secret-file` names no other, so the documented command reaches a master on another machine (`worker_join_options.cpp`).

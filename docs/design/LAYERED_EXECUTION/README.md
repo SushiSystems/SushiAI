@@ -189,11 +189,11 @@ accumulate in their own type; integers add exactly, wrap, and refuse a weight ot
 
 #### Faults
 
-A worker lost mid-step has its replica task returned to the master, which runs it, unless the
-spec's rule says `wait` or `fail`. A worker whose model differs from the master's cannot take a
-replica task: the replica kernel's operation name carries the fingerprint of the model and its
-pack layouts (`sushiai.replica:<fingerprint>`), so its `OperationID` differs and the master never
-sees it advertised.
+A worker lost mid-step has its replica task returned to the master. Under `local` the master runs it
+at once, under `wait` once the rule's bound has passed, and `fail` ends the run. A worker whose model
+differs from the master's cannot take a replica task: the replica kernel's operation name carries the
+fingerprint of the model and its pack layouts (`sushiai.replica:<fingerprint>`), so its
+`OperationID` differs and the master never sees it advertised.
 
 #### Repeatability
 
@@ -205,10 +205,13 @@ run and the sum's order is fixed:
 - every replica's seeded draws take the seed, the replica index and the run index;
 - `ordered_sum()` adds in replica order and its kernel writes the order down.
 
-A rule with `if_absent = local` lets a lost worker's replica run on the master, which is other
-hardware, so from that step the run is not repeatable and the master logs one WARN naming the
-replica and the step. A spec that must repeat writes `wait` or `fail`. Against a single-machine
-run over the whole batch the result is equal within a tolerance, never bitwise.
+A rule with `if_absent = local`, or `wait` once its bound has passed, lets a lost worker's replica
+run on the master, which is other hardware, so from that step the run is not repeatable and the
+master logs one WARN naming the replica and the step. A spec that must repeat writes `fail`:
+`read_training_cluster` refuses the other two while the file's `deterministic` is true. It refuses
+`wait` when the file is read, because a cluster run writes its checkpoint only at its end and a run
+ended at the step whose wait ran out would lose every step before it. Against a single-machine run
+over the whole batch the result is equal within a tolerance, never bitwise.
 
 #### Machines on two operating systems
 

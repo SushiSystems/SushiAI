@@ -80,8 +80,9 @@ from an earlier start. `SYCL_CACHE_PERSISTENT=1` in the worker's environment kee
 | A step is out longer than `step_timeout_ms` (1800000) without a byte from the worker | The master takes the step back and sends it once more. After a second miss `fail` ends the run, and `wait` and `local` run the replica on the master |
 
 A replica that ran on the master ran on other hardware, so the run is not repeatable from that step
-on, and the master logs one warning with the replica and the step. A file that states `local` is
-refused unless it states version 3 or later and `"deterministic": false`; the refusal names both keys.
+on, and the master logs one warning with the replica and the step. A file that states `local` or
+`wait` is refused unless it states version 3 or later and `"deterministic": false`; the refusal names
+both keys.
 
 ## What a cluster run leaves out
 

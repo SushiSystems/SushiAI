@@ -106,10 +106,19 @@ key `'if_absent'` and the key `'deterministic'`.
 
 The same section in a version 3 file with `"deterministic": false` is read.
 
-### WaitAndFailAreReadUnderADeterministicRun
+### RegressionAWaitIsRefusedUnderADeterministicRun
 
-A section whose second replica states `fail`, or `wait` with `wait_ms` 250, is read under the
-default.
+A section whose second replica states `wait` with `wait_ms` 250 is refused under the default, since
+the replica runs on the master once the wait has passed. The message names replica 1, the value
+`'wait'` and the key `'deterministic'`.
+
+### AWaitIsReadWhenTheRunIsNotDeterministic
+
+The same section in a version 3 file with `"deterministic": false` is read.
+
+### FailIsReadUnderADeterministicRun
+
+A section whose second replica states `fail` is read under the default.
 
 ## source/test_training_replica_model.cpp
 

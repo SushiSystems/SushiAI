@@ -30,6 +30,7 @@
 #include "training_cluster_section.hpp"
 
 #include <cstddef>
+#include <string_view>
 #include <SushiRuntime/placement/placement_rule.hpp>
 #include <SushiAI/failure/status.hpp>
 
@@ -37,6 +38,29 @@ namespace SushiAI
 {
     namespace Apps
     {
+        namespace
+        {
+            /**
+             * @brief Returns the "if_absent" of @p action and when it runs a replica on the
+             *        master's device, as a refusal says it; empty for "fail", which never does.
+             */
+            [[nodiscard]] std::string_view master_fallback(
+                SushiRuntime::AbsentAction action) noexcept
+            {
+                switch (action)
+                {
+                    case SushiRuntime::AbsentAction::Local:
+                        return "'local', which runs a lost worker's replica on the master's device";
+                    case SushiRuntime::AbsentAction::Wait:
+                        return "'wait', which runs a lost worker's replica on the master's device "
+                               "once its 'wait_ms' has passed";
+                    case SushiRuntime::AbsentAction::Fail:
+                        break;
+                }
+                return {};
+            }
+        } // namespace
+
         Result<Distribution::ClusterSection> read_training_cluster(const Config::TrainSpec& spec)
         {
             SA_TRY_ASSIGN(Distribution::ClusterSection section,
@@ -47,14 +71,12 @@ namespace SushiAI
             const std::size_t count = section.plan().replica_count();
             for (std::size_t replica = 0; replica < count; ++replica)
             {
-                SA_FAIL_IF(section.absent_policy_of(replica).action
-                               == SushiRuntime::AbsentAction::Local,
-                           StatusCode::InvalidDescription,
-                           "'cluster' replica {} states 'if_absent': 'local', which runs a lost "
-                           "worker's replica on the master's device, and 'deterministic' is true; "
-                           "state 'deterministic': false in a version 3 file, or use 'wait' or "
-                           "'fail'",
-                           replica);
+                const std::string_view fallback =
+                    master_fallback(section.absent_policy_of(replica).action);
+                SA_FAIL_IF(!fallback.empty(), StatusCode::InvalidDescription,
+                           "'cluster' replica {} states 'if_absent': {}, and 'deterministic' is "
+                           "true; state 'deterministic': false in a version 3 file, or use 'fail'",
+                           replica, fallback);
             }
             return section;
         }

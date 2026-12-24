@@ -39,11 +39,11 @@ namespace SushiAI
     namespace Apps
     {
         /**
-         * @brief Reads the cluster section of @p spec, refusing "if_absent": "local" while
-         *        "deterministic" is true.
+         * @brief Reads the cluster section of @p spec, refusing an "if_absent" other than "fail"
+         *        while "deterministic" is true.
          *
-         * A local fallback runs on the master's device, whose bits differ. ClusterSection
-         * does not know "deterministic", so this function checks the pair.
+         * "local", and "wait" once it runs out, use the master's device, whose bits differ.
+         * ClusterSection does not know "deterministic", so this function checks the pair.
          * @return The section, or InvalidDescription naming both keys and the replica.
          */
         [[nodiscard]] Result<Distribution::ClusterSection> read_training_cluster(
