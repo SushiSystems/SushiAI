@@ -84,7 +84,8 @@ namespace
         std::vector<unsigned char> parameters(kernel.parameter_layout().size_bytes());
         std::vector<unsigned char> results(kernel.result_layout().size_bytes());
         const ReplicaPosition position = ReplicaPosition::at_step(step, 1);
-        std::uint64_t words[3] = {position.epoch, position.batch_index, position.step};
+        std::uint64_t words[4] = {position.epoch, position.batch_index, position.step,
+                                  position.run_epochs};
         const Distributed::BufferView inputs[2] = {{parameters.data(), parameters.size()},
                                                    {words, sizeof(words)}};
         const Distributed::BufferView outputs[1] = {{results.data(), results.size()}};
