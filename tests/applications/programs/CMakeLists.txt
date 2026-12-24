@@ -60,7 +60,8 @@ if(SA_ENABLE_DISTRIBUTED)
         source/test_training_cluster_section.cpp
         source/test_training_replica_model.cpp
         source/test_training_setup.cpp
-        source/test_worker_arguments.cpp)
+        source/test_worker_arguments.cpp
+        source/test_worker_join_options.cpp)
     list(APPEND SUSHIAI_PROGRAM_TEST_CLUSTER_DEPENDS distribution)
 endif()
 

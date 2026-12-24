@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-24 — programs: Made `sushiai_worker` join with the section's `secret_file` when `--secret-file` names no other, so the documented command reaches a master on another machine (`worker_join_options.cpp`).
 - 2026-12-24 — distribution: Bounded a replica's step by the new `step_timeout_ms` of the `cluster` section, 30 minutes when absent, instead of the 30 s a worker's first step outlasts (`cluster_section.hpp`).
 - 2026-12-23 — vision: Removed `ValidationPipeline`, `ValidationSettings`, `Imaging::Sample` and `RecentPartners`, which only their tests used, a breaking change (`modules/vision/imaging/include/SushiAI/vision/imaging/sample_loading.hpp`).
 - 2026-12-23 — layers: Moved each `NN::make_*` layer factory to its layer's header, which a caller now includes, a breaking change (`modules/layers/nn/include/SushiAI/nn/layer_registry.hpp`).

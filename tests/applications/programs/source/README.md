@@ -73,6 +73,7 @@ The test sources kept in this folder. The suite prefix of a case gives its ctest
 | `test_weights_import.cpp` | Tests the containers a weights import reads and that a failed import writes no file. |
 | `test_work_sharing_setting.cpp` | Tests that apply_work_sharing hands a training file's sharing to the engine. |
 | `test_worker_arguments.cpp` | Tests read_worker_arguments, which sorts the command line of sushiai_worker. |
+| `test_worker_join_options.cpp` | Tests worker_join_options(), which takes the secret of the training file. |
 | `tiny_run_files.hpp` | Declares the training file the split-step tests share over the tiny run's model. |
 | `validated_tiny_run.hpp` | Declares the engine fixture the validation pass tests share over the tiny run. |
 | `tiny_yolo_files.hpp` | Declares the tiny_yolo files and runs the program tests share. |

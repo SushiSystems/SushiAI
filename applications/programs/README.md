@@ -72,7 +72,7 @@ the ones SushiRuntime's worker agent defines.
 | `detection_report.hpp`, `detection_report.cpp` | `run_detection_report`, the batch loop the three reports share (read, step, decode, print, mean average precision), and the checks and printing lines they share |
 | `domains_language.cpp` | The language rows and the `next_token_generation` report; compiled when `SA_BUILD_LANGUAGE` is on |
 | `domains_vision_none.cpp`, `domains_language_none.cpp` | No row; compiled when their domain is off |
-| `cluster_training.hpp`, `cluster_training.cpp`, `cluster_run.cpp`, `master_cluster.cpp`, `served_kernel.cpp`, `training_replica_model.cpp`, `replica_tensors.cpp`, `worker_arguments.cpp` | Training a cluster section over its replicas and serving a replica; compiled when `SA_ENABLE_DISTRIBUTED` is on |
+| `cluster_training.hpp`, `cluster_training.cpp`, `cluster_run.cpp`, `master_cluster.cpp`, `served_kernel.cpp`, `training_replica_model.cpp`, `replica_tensors.cpp`, `worker_arguments.cpp`, `worker_join_options.cpp` | Training a cluster section over its replicas and serving a replica; compiled when `SA_ENABLE_DISTRIBUTED` is on |
 | `master_cluster.hpp`, `cluster_worker_watch.hpp`, `in_memory_worker_watch.hpp` | The wait for a cluster's workers and its port, `WorkerWatch`: `ClusterWorkerWatch` reads a real cluster and the steady clock, `InMemoryWorkerWatch` lists workers that arrive on a clock it moves itself; compiled when `SA_ENABLE_DISTRIBUTED` is on |
 | `training_cluster_section.hpp`, `training_cluster_section.cpp` | `read_training_cluster`: reads the cluster section of a training file and refuses a replica with `if_absent: "local"` while `deterministic` is true; compiled when `SA_ENABLE_DISTRIBUTED` is on |
 | `cluster_training_none.cpp` | Refuses a cluster section and names `sa build --distributed`; compiled when it is off |
@@ -91,8 +91,10 @@ The sources in the table compile once, into the library `sushiai_program_shared`
 the program tests link that library; each program adds only its own main file. A distributed build
 compiles the cluster rows into it. `sushiai_train` then trains a `cluster` section on the master,
 and `sushiai_worker` serves the replica named by its `--name` on each worker machine; the other
-flags go to SushiRuntime's worker. The training file comes first: `-h`, `--help`, `-V` or
-`--version` there prints and exits 0, and any other flag there is refused with the usage line.
+flags go to SushiRuntime's worker. The worker joins with the section's `secret_file` when neither
+`--secret-file` nor `SR_CLUSTER_SECRET_FILE` names another. The training file comes first: `-h`,
+`--help`, `-V` or `--version` there prints and exits 0, and any other flag there is refused with
+the usage line.
 
 Before the first step the master waits until every worker the section names has attached, or until
 the attach bound passes, whichever comes first. The bound is the section's `attach_timeout_ms`,
