@@ -46,8 +46,14 @@ namespace SushiAI
         [[nodiscard]] std::string describe_start(const Config::TrainSpec& spec);
 
         /**
-         * @brief Loads the model state and, on a resume, the run state; a spec with neither
-         *        "resume" nor "weights" draws it as its "initialization" section states.
+         * @brief Reports whether the run draws weights a head's bias priors still have to start:
+         *        a new run without "weights", or one with "fresh_weights".
+         */
+        [[nodiscard]] bool draws_new_weights(const Config::TrainSpec& spec) noexcept;
+
+        /**
+         * @brief Loads the model state and, on a resume, the run state; without either file,
+         *        and for the records "fresh_weights" names, "initialization" draws it.
          * @param start Takes the seed of @p spec and, on a resume, where the saved run stood.
          * @param keepers What a resume restores beside the optimizer's state.
          * @return Incompatible for another seed, or the failure of the section or of a load.

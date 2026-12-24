@@ -70,6 +70,11 @@ without files and for `weights`, and for `resume` it restores the trained run's 
 An `initialization` section draws an orthogonal fill, and two starts of one file give the same
 bytes in every parameter.
 
+### ASpecWithFreshWeightsNamesThem, ARunDrawsNewWeightsWithoutAFileOrWithFreshPatterns
+
+`describe_start` appends the fresh patterns to the path of the weights. `draws_new_weights` holds
+without `weights` and with `fresh_weights`, and not for weights alone or a resume.
+
 ## source/test_training_setup.cpp
 
 Suites: `Medium_TrainingSetup`.

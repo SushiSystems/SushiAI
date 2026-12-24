@@ -60,7 +60,22 @@ namespace SushiAI
             if (!spec.resume.empty())
                 return "resumed from " + spec.resume.string();
 
-            return spec.weights.empty() ? std::string("initialised") : spec.weights.string();
+            if (spec.weights.empty())
+                return "initialised";
+
+            std::string description = spec.weights.string();
+            for (std::size_t index = 0; index < spec.fresh_weights.size(); ++index)
+            {
+                description.append(index == 0 ? ", initialised: " : ", ");
+                description.append(spec.fresh_weights[index]);
+            }
+            return description;
+        }
+
+        bool draws_new_weights(const Config::TrainSpec& spec) noexcept
+        {
+            return spec.resume.empty()
+                   && (spec.weights.empty() || !spec.fresh_weights.empty());
         }
 
         Status start_state(const Config::TrainSpec& spec, ExecutionBackend& backend,
@@ -89,12 +104,12 @@ namespace SushiAI
             }
             else if (!spec.weights.empty())
             {
-                // A weight file may leave the adapter parameters out, so they are drawn first.
-                if (holds_adapter(state))
+                // Adapter parameters may be absent and fresh records are not read; draw first.
+                if (holds_adapter(state) || !spec.fresh_weights.empty())
                     SA_TRY(NN::initialize(backend, state, initialisers));
 
                 SA_ZONE("io", "checkpoint");
-                SA_TRY(IO::load_checkpoint(spec.weights, state));
+                SA_TRY(IO::load_checkpoint(spec.weights, state, spec.fresh_weights));
             }
             else
             {

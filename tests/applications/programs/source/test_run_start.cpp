@@ -329,3 +329,30 @@ TEST_F(Medium_RunStart, AWrongInitializationSectionIsRefusedBesideWeights)
         Apps::start_state(fresh->spec, backend(), *fresh->state, *fresh->optimizer),
         StatusCode::InvalidDescription, "'famly'");
 }
+
+/** @brief Tests that the header names the fresh patterns behind the path of the weights. */
+TEST(Small_RunStart, ASpecWithFreshWeightsNamesThem)
+{
+    Config::TrainSpec spec;
+    spec.weights = "weights.sushi";
+    spec.fresh_weights = {"2.*", "0.bias"};
+
+    EXPECT_EQ(Apps::describe_start(spec),
+              spec.weights.string() + ", initialised: 2.*, 0.bias");
+}
+
+/** @brief Tests that a run draws new weights without a file, or with fresh patterns. */
+TEST(Small_RunStart, ARunDrawsNewWeightsWithoutAFileOrWithFreshPatterns)
+{
+    Config::TrainSpec spec;
+    EXPECT_TRUE(Apps::draws_new_weights(spec));
+
+    spec.weights = "weights.sushi";
+    EXPECT_FALSE(Apps::draws_new_weights(spec));
+    spec.fresh_weights = {"2.*"};
+    EXPECT_TRUE(Apps::draws_new_weights(spec));
+
+    spec = Config::TrainSpec{};
+    spec.resume = "run.sushi";
+    EXPECT_FALSE(Apps::draws_new_weights(spec));
+}

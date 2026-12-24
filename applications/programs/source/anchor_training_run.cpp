@@ -51,6 +51,7 @@
 
 #include "detection_run.hpp"
 #include "multi_scale_family.hpp"
+#include "run_start.hpp"
 #include "staged_family.hpp"
 
 namespace SushiAI
@@ -128,7 +129,8 @@ namespace SushiAI
                 SA_TRY_ASSIGN(const std::vector<Vision::Training::AnchorBiasHead> heads,
                               Vision::Training::derive_anchor_bias_heads(
                                   model, run.given.input_sample, task, run.given.outputs));
-                return Vision::Training::initialize_anchor_biases(task, heads, run.state);
+                return Vision::Training::initialize_anchor_biases(task, heads, run.state,
+                                                                  run.spec.fresh_weights);
             }
 
             /**
@@ -161,7 +163,7 @@ namespace SushiAI
                               run.given, run.spec.objective_attributes));
 
             // Only the first phase of a new run starts biases; a later one keeps the trained.
-            if (run.spec.resume.empty() && run.spec.weights.empty() && run.from_epoch == 1)
+            if (draws_new_weights(run.spec) && run.from_epoch == 1)
             {
                 SA_TRY(start_anchor_biases(run));
             }

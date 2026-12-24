@@ -30,6 +30,17 @@ The bias start reads the model file. With a model path that names no file, a run
 a checkpoint nor weights fails as `FileNotFound` naming the file, and a run that reads weights does
 not touch the file and succeeds.
 
+## TheAnchorRowStartsTheBiasesOfFreshRecords
+
+With `weights` and `fresh_weights`, the absent model file fails the run again: the bias start runs
+for the fresh records.
+
+## AOneClassYoloxCheckpointLoadsIntoThreeClasses
+
+A checkpoint of a one-class YOLOX model loads into a three-class one under `*.cls_preds.*`. Every
+other entry holds the checkpoint's values, and the class predictions keep the ones they were
+initialised with.
+
 ## TheAnchorRowLeavesItsBiasesAloneInALaterPhase
 
 The same absent model file under a run that starts at its second epoch, the phase behind a thaw,

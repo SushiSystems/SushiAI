@@ -56,7 +56,7 @@ the ones SushiRuntime's worker agent defines.
 | `rate_find_request.hpp`, `rate_find_program.hpp`, each with its `.cpp` | `RateFindRequest` and `read_rate_find_request`, the command line of `sushiai lr-find`; `sweep_spec`, which returns a training file without what a run writes, watches or resumes; `check_rate_find_file`; `find_rate_of_file`, which builds that file through `prepare_run`, drives a `Train::LRFinder` over a `Train::TrainerSweepStep` and returns a `RateFindOutcome`; and `print_rate_find`, the logic of `sushiai lr-find` |
 | `inspect_request.hpp`, `model_inspection.hpp`, `training_inspection.hpp`, `run_footprint.hpp`, `footprint_remedies.hpp`, `fusion_summary.hpp`, `byte_text.hpp`, each with its `.cpp` | The logic of `sushiai inspect`: `read_inspect_request`; `inspect_model` and `print_model_inspection`, the table of a model's state; `inspect_training_file`, which prepares the run through `prepare_run` on the backend it is given and runs no step, and `print_training_inspection`; `measure_footprint`, the bytes of a `RunBuild`; `suggest_remedies`, one function a remedy; `count_fused` and `count_declines` over a `Graph::FusionReport`; `byte_text` |
 | `training_audit.hpp`, `training_audit.cpp` | The logic of `sushiai audit`: `audit_training_file`, which audits the files and the batches of each split and the files both hold, `count_faults` and `print_training_audit` |
-| `run_start.hpp`, `run_start.cpp` | `start_state` and `describe_start`: a run initialised, started from `weights` or resumed, and the `IO::RunProgress` it starts at |
+| `run_start.hpp`, `run_start.cpp` | `start_state`, `describe_start` and `draws_new_weights`: a run initialised, started from `weights` or resumed, and the `IO::RunProgress` it starts at |
 | `profile_arguments.hpp`, `profile_arguments.cpp` | `read_profile_arguments`: takes the `--profile <config>` pair out of a command line, wherever it stands |
 | `profile_session.hpp`, `profile_session.cpp` | `check_profile_config`, which checks configuration text without a session, `ProfileSession` and `end_profiled_run`: reads a SushiProfiler configuration, starts a session over the runtime, binds the `train.step` and `inference.batch` timelines and, on `close()`, stops the session and hands the record to its writers; compiled when `SA_ENABLE_PROFILER` is on |
 | `profile_session_none.cpp` | `ProfileSession::open` and `check_profile_config` refuse and name `SA_ENABLE_PROFILER`; compiled when it is off |
@@ -388,6 +388,10 @@ A training file of version 7 may state `initialization`, how a run that starts f
 `weights` nor `resume` draws its parameters. `start_state` reads it on every start with
 `NN::read_init_policy`, whose keys `modules/layers/nn/README.md` lists, so a wrong section is
 refused beside `weights` too.
+
+A file with `weights` may state `fresh_weights`: `start_state` initialises the state and then
+loads every entry but those the patterns name. The `anchor` and `anchor_free` runs write their
+class and objectness bias priors to the fresh biases alone.
 
 ### Warmup and the nominal batch size
 
