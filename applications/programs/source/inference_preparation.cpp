@@ -39,6 +39,8 @@
 #include <SushiAI/profile/profile.hpp>
 #include <SushiAI/shape/shape.hpp>
 
+#include "omitted_entries.hpp"
+
 namespace SushiAI
 {
     namespace Apps
@@ -108,6 +110,7 @@ namespace SushiAI
             }
             else
             {
+                SA_TRY(draw_omitted_entries(backend, *made->state_));
                 SA_ZONE("io", "checkpoint");
                 SA_TRY(IO::load_checkpoint(request.weights_path, *made->state_));
             }

@@ -54,6 +54,7 @@ sushiai_apply_build_policy(sushiai_command_line)
 set(SUSHIAI_PROGRAM_SHARED
     source/registries.cpp source/epoch_loop.cpp source/trainer_run.cpp source/training_run.cpp
     source/inference_run.cpp source/run_start.cpp source/training_setup.cpp
+    source/omitted_entries.cpp
     source/graph_controls.cpp
     source/training_program.cpp source/inference_program.cpp source/classification_report.cpp
     source/run_preparation.cpp source/inference_preparation.cpp source/phased_training.cpp

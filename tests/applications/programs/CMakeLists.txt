@@ -100,6 +100,7 @@ sushiai_add_test_program(APPLICATION programs
         source/test_run_checkpoint_store.cpp
         source/test_run_lifecycle.cpp
         source/test_run_start.cpp
+        source/test_omitted_entries.cpp
         source/test_signal_stop_request.cpp
         source/test_trainer_run.cpp
         source/test_training_inspection.cpp

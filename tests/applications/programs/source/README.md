@@ -42,6 +42,7 @@ The test sources kept in this folder. The suite prefix of a case gives its ctest
 | `test_model_export.cpp` | Tests `sushiai export` through the registries: each format's fixture comes back. |
 | `test_model_inspection.cpp` | Tests the listing and the totals of a model's parameters and buffers. |
 | `test_model_state_entries.cpp` | Tests that model_state_entries lists the state records of a model file without an engine. |
+| `test_omitted_entries.cpp` | Tests which model states are drawn before a checkpoint is loaded into them. |
 | `test_profile_arguments.cpp` | Tests that read_profile_arguments takes the --profile pair out of a command line. |
 | `test_profile_session.cpp` | Tests that ProfileSession refuses a bad configuration naming its file and writes the record of a run that fails. |
 | `test_rate_find_program.cpp` | Tests the range test of a training file: what it builds from, measures, refuses and prints. |

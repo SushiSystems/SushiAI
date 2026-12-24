@@ -57,6 +57,7 @@ the ones SushiRuntime's worker agent defines.
 | `inspect_request.hpp`, `model_inspection.hpp`, `training_inspection.hpp`, `run_footprint.hpp`, `footprint_remedies.hpp`, `fusion_summary.hpp`, `byte_text.hpp`, each with its `.cpp` | The logic of `sushiai inspect`: `read_inspect_request`; `inspect_model` and `print_model_inspection`, the table of a model's state; `inspect_training_file`, which prepares the run through `prepare_run` on the backend it is given and runs no step, and `print_training_inspection`; `measure_footprint`, the bytes of a `RunBuild`; `suggest_remedies`, one function a remedy; `count_fused` and `count_declines` over a `Graph::FusionReport`; `byte_text` |
 | `training_audit.hpp`, `training_audit.cpp` | The logic of `sushiai audit`: `audit_training_file`, which audits the files and the batches of each split and the files both hold, `count_faults` and `print_training_audit` |
 | `run_start.hpp`, `run_start.cpp` | `start_state`, `describe_start` and `draws_new_weights`: a run initialised, started from `weights` or resumed, and the `IO::RunProgress` it starts at |
+| `omitted_entries.hpp`, `omitted_entries.cpp` | `draw_omitted_entries`: draws a state before a checkpoint that may leave out its adapter entries, or is not read for the `fresh_weights`, is loaded into it; a training run and `sushiai inference` call it |
 | `profile_arguments.hpp`, `profile_arguments.cpp` | `read_profile_arguments`: takes the `--profile <config>` pair out of a command line, wherever it stands |
 | `profile_session.hpp`, `profile_session.cpp` | `check_profile_config`, which checks configuration text without a session, `ProfileSession` and `end_profiled_run`: reads a SushiProfiler configuration, starts a session over the runtime, binds the `train.step` and `inference.batch` timelines and, on `close()`, stops the session and hands the record to its writers; compiled when `SA_ENABLE_PROFILER` is on |
 | `profile_session_none.cpp` | `ProfileSession::open` and `check_profile_config` refuse and name `SA_ENABLE_PROFILER`; compiled when it is off |
@@ -217,6 +218,11 @@ The trainer run calls it between the read of a batch and `Trainer::run_step`;
 it with `IO::load_checkpoint` in place of `NN::initialize`. The load is strict both ways: a
 record the model lacks, an entry the file lacks, and a shape or element type that differs each
 stop the run with a status that names the entry. A file without the key initialises as before.
+
+The parameters of a weight adapter are the one exception: a file may leave all of them out. They
+then hold what `NN::initialize` drew, because `draw_omitted_entries` runs before every load of a
+model with adapters, `resume` and `sushiai inference` included. A low-rank pair starts at its drawn
+values and a quantisation scale at 0, which counts as not fitted.
 
 ### Resuming a run
 

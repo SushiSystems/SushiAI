@@ -156,6 +156,8 @@ the program builds the model, the data and the adapters of the `quantization` bl
 every scale and writes weights and scales to one checkpoint. `sushiai inference --training` attaches
 the adapters before the model is traced and refuses a zero scale
 (`Train::check_quantization_fitted`), so a forgotten calibration cannot run as a rounding by zero.
+Every load draws the state of a model with adapters first (`Apps::draw_omitted_entries`), because a
+weight file may leave the scales out and they must then hold the 0 they declare.
 
 ### Export
 

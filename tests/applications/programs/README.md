@@ -67,7 +67,8 @@ A run that states views reaches a row whose report runs none; the message says t
 and "resumed from " and the path for a spec with `resume`. A run is trained and saved with its run
 state to a file in the temporary directory. `start_state` leaves the optimizer at step 0 for a spec
 without files and for `weights`, and for `resume` it restores the trained run's 16 steps.
-An `initialization` section draws an orthogonal fill, and two starts of one file give the same
+A model with a fake quantisation resumes from the file of the plain model with its input scale at 0,
+over a stale 3 written before. An `initialization` section draws an orthogonal fill, and two starts of one file give the same
 bytes in every parameter.
 
 ### ASpecWithFreshWeightsNamesThem, ARunDrawsNewWeightsWithoutAFileOrWithFreshPatterns
@@ -172,6 +173,11 @@ need data with no `fit` or no `boxes`. The cases are described in
 [`source/test_detection_report.md`](source/test_detection_report.md),
 [`source/test_detection_reports.md`](source/test_detection_reports.md) and
 [`source/test_vision_training_runs.md`](source/test_vision_training_runs.md).
+
+## source/test_omitted_entries.cpp
+
+Suite: `Medium_OmittedEntries`. The cases are listed in
+[`source/test_omitted_entries.md`](source/test_omitted_entries.md).
 
 ## source/compile_staged_family.cpp
 

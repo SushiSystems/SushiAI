@@ -14,6 +14,11 @@ A request with no hooks loads its state from the weight file, so the build is re
 A request with a fill hook that initialises the state builds with the missing weight file, and the
 hook ran once.
 
+## AnAdapterTheWeightFileLeavesOutStartsAsDeclared
+
+The state of the plain model is saved to a file. A model with a low-rank pair on every layer that
+loads that file holds the same adapter values as one that `NN::initialize` drew.
+
 ## TheWrapHookServesTheDatasetItReturns
 
 A request whose wrap hook hides the `fit` role builds a `PreparedInference` whose dataset lists no

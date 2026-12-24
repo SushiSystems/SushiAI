@@ -53,6 +53,8 @@
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/io/run_checkpoint.hpp>
+#include <SushiAI/nn/fake_quant_adapter.hpp>
+#include <SushiAI/nn/fake_quant_options.hpp>
 #include <SushiAI/nn/init.hpp>
 #include <SushiAI/nn/layers.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
@@ -87,6 +89,21 @@ namespace
     /** @brief Holds the epochs of the classification run. */
     constexpr std::int64_t K_EPOCHS = 2;
 
+    /** @brief Returns the classifier every run trains. */
+    MLP plain_model()
+    {
+        return MLP(NN::Linear{K_FEATURES, 12}, NN::ReLU{}, NN::Linear{12, K_CLASSES});
+    }
+
+    /** @brief Returns that classifier with fixed scales on the grid of its first layer. */
+    MLP quantised_model()
+    {
+        MLP model = plain_model();
+        model.layer<0>().adapter.attach(
+            std::make_unique<NN::FakeQuantAdapter>(NN::FakeQuantOptions{}));
+        return model;
+    }
+
     /**
      * @struct Pieces
      * @brief Holds what `sushiai train` builds before a run, over one engine.
@@ -100,7 +117,7 @@ namespace
         }
 
         /** @brief The model the graph is traced from. */
-        MLP model = MLP(NN::Linear{K_FEATURES, 12}, NN::ReLU{}, NN::Linear{12, K_CLASSES});
+        MLP model = plain_model();
 
         /** @brief The training graph of the model. */
         std::optional<Train::TrainingGraph> built;
@@ -128,13 +145,15 @@ namespace
     };
 
     /**
-     * @brief Builds the pieces of a classification run with initialised parameters.
+     * @brief Builds the pieces of a classification run of @p model with initialised parameters.
      * @return The pieces, or the first failure of a trace, a bind, the optimizer or the data.
      */
-    Result<std::unique_ptr<Pieces>> make_pieces(SushiAI::ExecutionBackend& backend)
+    Result<std::unique_ptr<Pieces>> make_pieces(SushiAI::ExecutionBackend& backend,
+                                                MLP model = plain_model())
     {
         SushiBLAS::Engine& engine = backend.engine();
         std::unique_ptr<Pieces> pieces = std::make_unique<Pieces>(engine);
+        pieces->model = std::move(model);
 
         SA_TRY_ASSIGN(Train::TrainingGraph built,
                       Train::build_classifier(pieces->model, K_BATCH, K_FEATURES, K_CLASSES));
@@ -264,6 +283,24 @@ TEST_F(Medium_RunStart, AResumedStartRestoresTheStepCountOfTheSavedRun)
     EXPECT_EQ(fresh->optimizer->step_count(), trained_steps);
     EXPECT_EQ(fresh->optimizer->step_count(),
               static_cast<std::uint64_t>(K_EPOCHS * K_BATCHES));
+}
+
+/** @brief Tests that a resumed start draws the scales the checkpoint of a plain run lacks. */
+TEST_F(Medium_RunStart, AResumedStartDrawsTheEntriesTheCheckpointLeavesOut)
+{
+    const SaTest::ScratchFile file("sushiai_program_runs_resume_plain.sushi");
+    SA_EXPECT_OK(train_and_save(backend(), file.path()));
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Pieces> quantised,
+                            make_pieces(backend(), quantised_model()));
+    SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor* const scale,
+                            quantised->state->tensor("0.activation_scale"));
+    SaTest::write_tensor(*scale, std::vector<double>{3.0});
+    quantised->spec.resume = file.path();
+
+    SA_EXPECT_OK(Apps::start_state(quantised->spec, backend(), *quantised->state,
+                                   *quantised->optimizer));
+
+    EXPECT_EQ(SaTest::read_tensor(*scale), std::vector<double>{0.0});
 }
 
 /** @brief Tests that the "initialization" section chooses how a start without files draws. */

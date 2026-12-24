@@ -36,25 +36,12 @@
 #include <SushiAI/nn/init_policy_reader.hpp>
 #include <SushiAI/profile/profile.hpp>
 
+#include "omitted_entries.hpp"
+
 namespace SushiAI
 {
     namespace Apps
     {
-        namespace
-        {
-            /** @brief Reports whether @p state holds a parameter a weight adapter declared. */
-            [[nodiscard]] bool holds_adapter(const NN::ModelState& state) noexcept
-            {
-                for (const NN::StateEntry& entry : state.entries())
-                {
-                    if (entry.adapter)
-                        return true;
-                }
-
-                return false;
-            }
-        } // namespace
-
         std::string describe_start(const Config::TrainSpec& spec)
         {
             if (!spec.resume.empty())
@@ -93,6 +80,7 @@ namespace SushiAI
 
             if (!spec.resume.empty())
             {
+                SA_TRY(draw_omitted_entries(backend, state, initialisers));
                 IO::RunProgress saved;
                 {
                     SA_ZONE("io", "checkpoint");
@@ -104,10 +92,7 @@ namespace SushiAI
             }
             else if (!spec.weights.empty())
             {
-                // Adapter parameters may be absent and fresh records are not read; draw first.
-                if (holds_adapter(state) || !spec.fresh_weights.empty())
-                    SA_TRY(NN::initialize(backend, state, initialisers));
-
+                SA_TRY(draw_omitted_entries(backend, state, initialisers, spec.fresh_weights));
                 SA_ZONE("io", "checkpoint");
                 SA_TRY(IO::load_checkpoint(spec.weights, state, spec.fresh_weights));
             }

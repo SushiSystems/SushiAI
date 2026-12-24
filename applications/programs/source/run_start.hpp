@@ -52,8 +52,8 @@ namespace SushiAI
         [[nodiscard]] bool draws_new_weights(const Config::TrainSpec& spec) noexcept;
 
         /**
-         * @brief Loads the model state and, on a resume, the run state; without either file,
-         *        and for the records "fresh_weights" names, "initialization" draws it.
+         * @brief Loads the model state and, on a resume, the run state; "initialization" draws
+         *        what no file supplies, "fresh_weights" and absent adapter entries included.
          * @param start Takes the seed of @p spec and, on a resume, where the saved run stood.
          * @param keepers What a resume restores beside the optimizer's state.
          * @return Incompatible for another seed, or the failure of the section or of a load.

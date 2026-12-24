@@ -30,16 +30,25 @@
 #include "inference_preparation.hpp"
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <utility>
+#include <vector>
 #include <gtest/gtest.h>
 #include <SushiAI/config/model_config.hpp>
+#include <SushiAI/config/value.hpp>
 #include <SushiAI/data/roles.hpp>
 #include <SushiAI/data/target.hpp>
 #include <SushiAI/engine_fixture/engine_test.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
+#include <SushiAI/io/checkpoint.hpp>
 #include <SushiAI/nn/init.hpp>
+#include <SushiAI/nn/model_graph.hpp>
+#include <SushiAI/nn/model_state.hpp>
+#include <SushiAI/scratch_files/scratch_file.hpp>
+#include <SushiAI/tensor_values/tensor_values.hpp>
+#include <SushiAI/train/adapter_rules.hpp>
 
 #include "prepared_inference_harness.hpp"
 #include "registries.hpp"
@@ -85,6 +94,35 @@ namespace
         files.registries = SaTest::require_value(Apps::compose_registries());
         return files;
     }
+
+    /** @brief Attaches a low-rank pair of rank 2 to every layer of @p model. */
+    Status attach_low_rank_pairs(NN::ModelGraph& model)
+    {
+        SA_TRY_ASSIGN(const Config::Value block,
+                      Config::parse_json(R"({"type": "lora", "rank": 2, "targets": ["*"]})",
+                                         "<test>"));
+        SA_TRY_ASSIGN(const Train::AdapterPlan plan, Train::read_adapter_plan(block, "adapters"));
+        return Train::attach_adapters(model, plan);
+    }
+
+    /** @brief Returns a hook that copies the values of every adapter entry into @p values. */
+    std::function<Status(NN::ModelGraph&, NN::ModelState&)> read_adapters_into(
+        std::vector<double>& values)
+    {
+        return [&values](NN::ModelGraph&, NN::ModelState& state) -> Status
+        {
+            for (const NN::StateEntry& entry : state.entries())
+            {
+                if (!entry.adapter)
+                    continue;
+                SA_TRY_ASSIGN(const SushiBLAS::Tensor* const tensor, state.tensor(entry.state));
+                const std::vector<double> read = SaTest::read_tensor(*tensor);
+                values.insert(values.end(), read.begin(), read.end());
+            }
+
+            return Status();
+        };
+    }
 } // namespace
 
 /** @brief Tests that a state left to prepare_inference() is loaded from the weight file. */
@@ -115,6 +153,38 @@ TEST_F(Medium_InferencePreparation, TheFillHookRunsOnceInPlaceOfTheWeightLoad)
 
     ASSERT_TRUE(build.has_value()) << build.status().message();
     EXPECT_EQ(calls, 1);
+}
+
+/** @brief Tests that adapter entries a weight file leaves out hold the values they declare. */
+TEST_F(Medium_InferencePreparation, AnAdapterTheWeightFileLeavesOutStartsAsDeclared)
+{
+    const SaTest::ScratchFile plain("sushiai_inference_preparation_plain.sushi");
+    const std::filesystem::path weights = plain.path();
+    const FixtureFiles files = read_fixture_files();
+    Apps::InferenceRequest saving{files.model_path, weights, files.model, files.data};
+    saving.hooks.fill_state = [](ExecutionBackend& filled, NN::ModelState& state)
+    {
+        return NN::initialize(filled, state);
+    };
+    saving.hooks.check_state = [&weights](NN::ModelGraph&, NN::ModelState& state)
+    {
+        return IO::save_checkpoint(weights, state);
+    };
+    SA_EXPECT_OK(Apps::prepare_inference(files.registries, backend(), saving));
+    std::vector<double> declared;
+    Apps::InferenceRequest drawing = saving;
+    drawing.hooks.prepare_model = attach_low_rank_pairs;
+    drawing.hooks.check_state = read_adapters_into(declared);
+    SA_EXPECT_OK(Apps::prepare_inference(files.registries, backend(), drawing));
+    std::vector<double> loaded;
+    Apps::InferenceRequest loading{files.model_path, weights, files.model, files.data};
+    loading.hooks.prepare_model = attach_low_rank_pairs;
+    loading.hooks.check_state = read_adapters_into(loaded);
+
+    SA_EXPECT_OK(Apps::prepare_inference(files.registries, backend(), loading));
+
+    EXPECT_FALSE(declared.empty());
+    EXPECT_EQ(loaded, declared);
 }
 
 /** @brief Tests that the dataset of the build is the one the wrap hook returned. */
