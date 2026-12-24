@@ -218,7 +218,7 @@ namespace
             {"AWaitBoundAboveOneDay",
              one_replica_text(R"({"worker": "a", "rows": 4, "micro_batch": 2,
                  "if_absent": "wait", "wait_ms": 86400001})"),
-             {"entry 0 'wait_ms'", "is 86400001", "1 to 86400000 ms"}},
+             {"wait_ms", "entry 0", "is 86400001", "1 to 86400000 ms"}},
             {"ABoundBesideLocal",
              one_replica_text(R"({"worker": "a", "rows": 4, "micro_batch": 2,
                  "if_absent": "local", "wait_ms": 10})"),
