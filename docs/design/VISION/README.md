@@ -110,11 +110,12 @@ of another topic, in this order:
 A `yolox` objective trains what the `yolox_detection` task describes. `anchor_free` cannot: it
 refuses that task, has no objectness term and assigns by task alignment.
 
-- **One two-pass step.** `TwoPassDetectionStep` (`training`) holds the flow `FreeTrainingStep` owns:
-  forward to the ports, host assignment, the rest, the loss terms, the update. It knows only the
+- **One two-pass step.** `TwoPassDetectionStep` (`training`) runs forward to the ports, host
+  assignment, the rest, the loss terms and the update. It knows only the
   `HostAssignment` interface: the ports to read, the leaves to write, `check`, `assign` and
   `write_leaf`. `FreeHostAssignment` and `YoloxHostAssignment` implement it.
-- **Shared units.** `Assignment` moves to `detect` and both assigners fill it; the level and stride
+- **Shared units.** `Assignment` and the level rows move to `detect` and both assigners fill
+  `Assignment`; the level and stride
   derivation moves from the YOLOX decoder to `detect/yolox`; the box intersection and union graph
   moves out of the anchor-free loss.
 - **New units.** `SimOTAAssigner` and its target leaves over plain arrays in `detect/yolox`, on the
@@ -131,8 +132,9 @@ refuses that task, has no objectness term and assigns by task alignment.
 - **Keys.** The SimOTA settings are an optional `task.assignment`, where the two sibling families
   hold theirs (model format 3; version 2 files read unchanged). `box_gain` and `l1_epochs` belong to
   the objective section.
-- **Public names.** `TwoPassDetectionStep` replaces `FreeTrainingStep`, and `Assignment` moves from
-  `detect/free` to `detect`, neither behind a wrapper: a wrapper would keep two names for one unit.
+- **Public names.** `TwoPassDetectionStep` replaces `FreeTrainingStep`, and `Assignment`,
+  `LevelPlacement`, `join_level` and `split_level` move from `detect/free` to `detect`, none
+  behind a wrapper: a wrapper would keep two names for one unit.
   The changelog line marks the change breaking.
 - **Another class count.** A `weights` load refuses any tensor of another shape, so phase 10
   fine-tunes at the checkpoint's class count. [ADAPTATION](../ADAPTATION/README.md) phase 16 loads
@@ -157,7 +159,7 @@ refuses that task, has no objectness term and assigns by task alignment.
 | 7 | Detection quality: the IoU quality target of varifocal, the matchability-aware loss, small-target-aware assignment and the ProgLoss schedule between the two heads of YOLO26. Done when: each term passes its gradient check and a small target below the floor still receives a positive match | verified |
 | 8 | FocalTverskyObjective beside dice. Done when: it passes its gradient check and equals dice at alpha = beta = 0.5, gamma = 1 | verified |
 | 9 | WeightedBoxFusion in vision/detect and the detection and classification evaluators over flipped and scaled views. Done when: fusing one view returns its boxes unchanged and fusing a view with its flip equals the host reference | verified |
-| 10 | YOLOX training: a `yolox` objective with SimOTA assignment, on a two-pass step shared with the anchor-free unit. Done when: its loss terms and port gradients equal a YOLOX reference dump on a fixed input, anchor-free runs report the losses they reported before, and a small YOLOX model file halves its loss on one batch | planned |
+| 10 | YOLOX training: a `yolox` objective with SimOTA assignment, on a two-pass step shared with the anchor-free unit. Done when: its loss terms and port gradients equal a YOLOX reference dump on a fixed input, anchor-free runs report the losses they reported before, and a small YOLOX model file halves its loss on one batch | building |
 
 ## Open questions
 

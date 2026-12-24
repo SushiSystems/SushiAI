@@ -48,7 +48,7 @@ Each test file has a page beside it that says what its cases pin.
 | `free/test_distribution_expectation.cpp` | [`free/test_distribution_expectation.md`](free/test_distribution_expectation.md) |
 | `free/test_distribution_targets.cpp` | [`free/test_distribution_targets.md`](free/test_distribution_targets.md) |
 | `free/test_free_task.cpp` | [`free/test_free_task.md`](free/test_free_task.md) |
-| `free/test_level_rows.cpp` | [`free/test_level_rows.md`](free/test_level_rows.md) |
+| `test_level_rows.cpp` | [`test_level_rows.md`](test_level_rows.md) |
 | `free/test_target_leaves.cpp` | [`free/test_target_leaves.md`](free/test_target_leaves.md) |
 | `test_box_merger_choice.cpp` | [`test_box_merger_choice.md`](test_box_merger_choice.md) |
 | `test_ground_truth.cpp` | [`test_ground_truth.md`](test_ground_truth.md) |

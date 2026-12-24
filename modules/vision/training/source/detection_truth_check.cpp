@@ -30,6 +30,8 @@
 
 #include <cstddef>
 
+#include <SushiAI/vision/detect/float_order.hpp>
+
 namespace SushiAI::Vision::Training
 {
     namespace
@@ -85,6 +87,24 @@ namespace SushiAI::Vision::Training
                        StatusCode::InvalidDescription,
                        "Truth row {} has the label {}, but {} has {} classes", row,
                        truth.labels[row], holder, classes);
+        }
+
+        return Status();
+    }
+
+    Status check_truth_finite(const Detect::GroundTruthBatch& truth) noexcept
+    {
+        for (std::size_t slot = 0; slot < truth.valid.size(); ++slot)
+        {
+            if (truth.valid[slot] == 0)
+                continue;
+
+            const SushiRuntime::span<const float> box(truth.boxes.data() + slot * K_BOX_VALUES,
+                                                      K_BOX_VALUES);
+            const std::int64_t bad = Detect::first_non_finite(box);
+            SA_FAIL_IF(bad >= 0, StatusCode::InvalidDescription,
+                       "truth slot {} has the box value {} at {}; it must be finite", slot,
+                       box[static_cast<std::size_t>(bad)], bad);
         }
 
         return Status();

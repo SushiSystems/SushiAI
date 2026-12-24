@@ -29,15 +29,19 @@
 
 #include <SushiAI/vision/inference/yolox_detection_decoder.hpp>
 
+#include <array>
 #include <cstddef>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 #include <SushiLog/text/text_format.hpp>
 
 #include <SushiAI/profile/profile.hpp>
 #include <SushiAI/vision/detect/detections_nms.hpp>
 #include <SushiAI/vision/detect/yolox/yolox_head_contract.hpp>
+#include <SushiAI/vision/detect/yolox/yolox_layout.hpp>
 
 namespace SushiAI::Vision::Inference
 {
@@ -49,19 +53,39 @@ namespace SushiAI::Vision::Inference
         /** @brief Ports published per YOLOX pyramid level: classes, boxes, objectness. */
         constexpr std::size_t K_YOLOX_PORTS_PER_LEVEL = 3;
 
-        /** @brief Looks up and validates one YOLOX output port of @p level. */
+        /** @brief Holds the three port tensors of one level, classes, boxes, objectness. */
+        using LevelTensors = std::array<const SushiBLAS::Tensor*, K_YOLOX_PORTS_PER_LEVEL>;
+
+        /** @brief Returns the port of @p level that holds @p role, which must be of rank 4. */
         [[nodiscard]] Result<const SushiBLAS::Tensor*> yolox_port(
-            const Train::EvaluationStep& step, std::size_t level, std::string_view role,
-            std::int64_t channels) noexcept
+            const Train::EvaluationStep& step, std::size_t level, std::string_view role) noexcept
         {
             const std::string name = Detect::Yolox::yolox_port_name(level, role);
             SA_TRY_ASSIGN(const SushiBLAS::Tensor* const tensor, step.output(name));
-            SA_FAIL_IF(tensor->rank != K_YOLOX_PORT_RANK ||
-                           (channels > 0 && tensor->shape[3] != channels),
-                       StatusCode::InvalidDescription,
-                       "YOLOX port '{}' has rank {} and {} channels; expected [B, H, W, C]", name,
-                       tensor->rank, tensor->rank == K_YOLOX_PORT_RANK ? tensor->shape[3] : 0);
+            SA_FAIL_IF(tensor->rank != K_YOLOX_PORT_RANK, StatusCode::InvalidDescription,
+                       "YOLOX port '{}' has rank {}; expected [B, H, W, C]", name, tensor->rank);
             return tensor;
+        }
+
+        /** @brief Returns the `[B, H, W, C]` extents of the rank-4 @p tensor. */
+        [[nodiscard]] std::array<std::int64_t, 4> extents_of(const SushiBLAS::Tensor& tensor) noexcept
+        {
+            return {tensor.shape[0], tensor.shape[1], tensor.shape[2], tensor.shape[3]};
+        }
+
+        /** @brief Returns the port tensors of level @p level of @p step. */
+        [[nodiscard]] Result<LevelTensors> level_tensors(const Train::EvaluationStep& step,
+                                                         std::size_t level) noexcept
+        {
+            LevelTensors tensors{};
+            const std::array<std::string_view, K_YOLOX_PORTS_PER_LEVEL> roles = {
+                Detect::Yolox::K_YOLOX_CLASSES, Detect::Yolox::K_YOLOX_BOXES,
+                Detect::Yolox::K_YOLOX_OBJECTNESS};
+            for (std::size_t port = 0; port < roles.size(); ++port)
+            {
+                SA_TRY_ASSIGN(tensors[port], yolox_port(step, level, roles[port]));
+            }
+            return tensors;
         }
     } // namespace
 
@@ -84,58 +108,43 @@ namespace SushiAI::Vision::Inference
                    "YOLOX model publishes {} outputs; expected 3 ports per level", outputs.size());
 
         const std::size_t count = outputs.size() / K_YOLOX_PORTS_PER_LEVEL;
-        std::vector<Detect::Yolox::YoloxLevel> bound_levels;
-        bound_levels.reserve(count);
-
-        const Shape& input = model.input_shape;
-        std::int64_t classes = 0;
-        std::int64_t published_batch = 0;
-
+        std::vector<LevelTensors> tensors;
+        std::vector<Detect::Yolox::YoloxPortExtents> extents;
         for (std::size_t level = 0; level < count; ++level)
         {
-            SA_TRY_ASSIGN(const SushiBLAS::Tensor* const scores,
-                          yolox_port(step, level, Detect::Yolox::K_YOLOX_CLASSES, 0));
-            SA_TRY_ASSIGN(
-                const SushiBLAS::Tensor* const boxes,
-                yolox_port(step, level, Detect::Yolox::K_YOLOX_BOXES,
-                           static_cast<std::int64_t>(Detect::Yolox::K_YOLOX_BOX_CHANNELS)));
-            SA_TRY_ASSIGN(
-                const SushiBLAS::Tensor* const objectness,
-                yolox_port(step, level, Detect::Yolox::K_YOLOX_OBJECTNESS,
-                           static_cast<std::int64_t>(Detect::Yolox::K_YOLOX_OBJECTNESS_CHANNELS)));
-
-            const std::int64_t height = scores->shape[1];
-            const std::int64_t width = scores->shape[2];
-            SA_FAIL_IF(height < 1 || width < 1 || input[0] % height != 0 || input[1] % width != 0 ||
-                           input[0] / height != input[1] / width,
-                       StatusCode::InvalidDescription,
-                       "YOLOX level {} is {} by {} cells; stride does not divide {} by {} input",
-                       level, height, width, input[0], input[1]);
-            SA_FAIL_IF(level != 0 && (scores->shape[3] != classes || scores->shape[0] != published_batch),
-                       StatusCode::InvalidDescription,
-                       "YOLOX level {} disagrees with level 0 on batch or class count", level);
-
-            classes = scores->shape[3];
-            published_batch = scores->shape[0];
-
-            Detect::Yolox::YoloxLevel bound;
-            bound.height = height;
-            bound.width = width;
-            bound.stride = static_cast<float>(input[0] / height);
-            SA_TRY_ASSIGN(bound.classes, readback.bind(*scores));
-            SA_TRY_ASSIGN(bound.boxes, readback.bind(*boxes));
-            SA_TRY_ASSIGN(bound.objectness, readback.bind(*objectness));
-            bound_levels.push_back(bound);
+            SA_TRY_ASSIGN(const LevelTensors held, level_tensors(step, level));
+            tensors.push_back(held);
+            extents.push_back(Detect::Yolox::YoloxPortExtents{
+                extents_of(*held[0]), extents_of(*held[1]), extents_of(*held[2])});
         }
 
-        SA_FAIL_IF(published_batch != batch_size, StatusCode::InvalidDescription,
-                   "YOLOX model publishes batches of {} images; expected {}", published_batch,
+        SA_TRY_ASSIGN(const Detect::Yolox::YoloxLayout layout,
+                      Detect::Yolox::derive_yolox_layout(
+                          model.input_shape[0], model.input_shape[1],
+                          SushiRuntime::span<const Detect::Yolox::YoloxPortExtents>(
+                              extents.data(), extents.size())));
+        SA_FAIL_IF(layout.batch != batch_size, StatusCode::InvalidDescription,
+                   "YOLOX model publishes batches of {} images; expected {}", layout.batch,
                    batch_size);
+
+        std::vector<Detect::Yolox::YoloxLevel> bound_levels;
+        bound_levels.reserve(count);
+        for (std::size_t level = 0; level < count; ++level)
+        {
+            Detect::Yolox::YoloxLevel bound;
+            bound.height = layout.levels[level].height;
+            bound.width = layout.levels[level].width;
+            bound.stride = static_cast<float>(layout.levels[level].stride);
+            SA_TRY_ASSIGN(bound.classes, readback.bind(*tensors[level][0]));
+            SA_TRY_ASSIGN(bound.boxes, readback.bind(*tensors[level][1]));
+            SA_TRY_ASSIGN(bound.objectness, readback.bind(*tensors[level][2]));
+            bound_levels.push_back(bound);
+        }
 
         task_ = parsed;
         levels_ = std::move(bound_levels);
         batch_size_ = batch_size;
-        classes_ = classes;
+        classes_ = layout.classes;
         return Status();
     }
 

@@ -5,7 +5,9 @@
 The training of a detection model whose loss the graph cannot state as one expression: the loss
 root that hands a host-computed delta to autograd, the objective of a model with anchor heads,
 the two-pass step that computes the deltas between a forward-only run and the training
-replay, and the copy of a batch's detection roles into the ground truth that step reads.
+replay, the step of the anchor-free and YOLOX detectors that stops at the ports of the head so the
+host assigns the targets, and the copy of a batch's detection roles into the ground truth those
+steps read.
 Everything is in namespace `SushiAI::Vision::Training`. The behaviour is in sections 4.6 to 4.8
 of `docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md`.
 
@@ -45,7 +47,18 @@ It also owns the three objectives of semantic segmentation, `pixel_cross_entropy
 | `<SushiAI/vision/training/free_loss_gains.hpp>` | `FreeLossGains`, `K_FREE_LOSS_GAIN_KEYS`, `validate_free_loss_gains`, `read_free_loss_gains` |
 | `<SushiAI/vision/training/free_objective.hpp>` | `K_FREE_OBJECTIVE_TYPE`, `K_FREE_PROJECTION_ROLE`, `K_FREE_BOX_VALUE`, `K_FREE_CLASSES_VALUE`, `K_FREE_DISTRIBUTION_VALUE`, `K_FREE_L1_VALUE`, `FreeObjective`, `add_free_loss_metrics` |
 | `<SushiAI/vision/training/free_objective_factory.hpp>` | `build_free_objective`, `make_free_objective` |
-| `<SushiAI/vision/training/free_training_step.hpp>` | `FreeTrainingStep` |
+| `<SushiAI/vision/training/host_assignment.hpp>` | `HostValue`, `HostAssignment` |
+| `<SushiAI/vision/training/step_losses.hpp>` | `StepTerm`, `StepLosses` |
+| `<SushiAI/vision/training/two_pass_detection_step.hpp>` | `TwoPassDetectionStep` |
+| `<SushiAI/vision/training/free_host_assignment.hpp>` | `FreeHostAssignment` |
+| `<SushiAI/vision/training/box_overlap_graph.hpp>` | `BoxCorners`, `BoxOverlap`, `split_box_corners`, `emit_box_overlap` |
+| `<SushiAI/vision/training/yolox_model_facts.hpp>` | `YoloxLevelPorts`, `YoloxModelFacts`, `derive_yolox_model_facts` |
+| `<SushiAI/vision/training/yolox_loss_settings.hpp>` | `YoloxLossSettings`, `K_YOLOX_LOSS_KEYS`, `validate_yolox_loss_settings`, `read_yolox_loss_settings` |
+| `<SushiAI/vision/training/yolox_loss_terms.hpp>` | `YoloxLossTerms` |
+| `<SushiAI/vision/training/yolox_detection_loss.hpp>` | `YoloxLevelLossValues`, `YoloxLossValues`, `YoloxLossTermIDs`, `emit_yolox_detection_loss` |
+| `<SushiAI/vision/training/yolox_objective.hpp>` | `K_YOLOX_OBJECTIVE_TYPE`, `K_YOLOX_GRADIENT_REDUCTION`, the `K_YOLOX_*` role and value names, `YoloxLeafKind`, `YoloxLeaf`, `YoloxObjective`, `yolox_loss_terms` |
+| `<SushiAI/vision/training/yolox_objective_factory.hpp>` | `build_yolox_objective`, `make_yolox_objective` |
+| `<SushiAI/vision/training/yolox_host_assignment.hpp>` | `YoloxHostAssignment` |
 | `<SushiAI/vision/training/free_model_facts.hpp>` | `FreeLevelPorts`, `FreeLevelFacts`, `FreeModelFacts`, `derive_free_model_facts` |
 | `<SushiAI/vision/training/free_bias_init.hpp>` | `free_class_bias`, `initialize_free_biases` |
 | `<SushiAI/vision/training/anchor_head.hpp>` | `AnchorHead` |
@@ -59,7 +72,7 @@ It also owns the three objectives of semantic segmentation, `pixel_cross_entropy
 | `<SushiAI/vision/training/anchor_training_step.hpp>` | `AnchorTrainingStep` |
 | `<SushiAI/vision/training/detection_step.hpp>` | `DetectionStep`, the update, counters and input both detection steps answer for |
 | `<SushiAI/vision/training/truth_from_roles.hpp>` | `K_TRUTH_BOX_VALUES`, `describe_truth_roles`, `HostRole`, `truth_from_host_roles`, `truth_from_roles` |
-| `<SushiAI/vision/training/detection_truth_check.hpp>` | `check_truth_layout`, `check_truth_labels` |
+| `<SushiAI/vision/training/detection_truth_check.hpp>` | `check_truth_layout`, `check_truth_weights`, `check_truth_labels`, `check_truth_finite` |
 | `<SushiAI/vision/training/detection_run_check.hpp>` | `DetectionRunSubject`, `DetectionRunPlan`, `check_detection_run` |
 | `<SushiAI/vision/training/pixel_extents.hpp>` | `PixelExtents` |
 | `<SushiAI/vision/training/pixel_labels.hpp>` | `validate_pixel_label_values`, `validate_pixel_labels` |
@@ -80,19 +93,20 @@ times its weight plus the one-to-one loss times the rest of 1. The weight falls 
 from the start at epoch 0 to the end at the run's last epoch (`one_to_many_weight`), and the two
 weights are leaves the step writes, so the step compiles once. Each copy has its own
 `FreeAssignmentStage`: the one-to-one stage reads the task's `one_to_one` assigner and names its
-leaves `free.one_to_one.<kind>`. `FreeTrainingStep` splits the step at the ports: the host stage runs
-`FreeAssignmentStage` over the batch's truth and writes the loss leaves and the bin values, then
-the loss graph, its backward and the optimiser run. The graph keeps the four terms: `FreeObjective`
+leaves `free.one_to_one.<kind>`. `TwoPassDetectionStep` splits the step at the ports: the host
+stage hands them to `FreeHostAssignment`, which runs `FreeAssignmentStage` over the batch's truth
+and writes the loss leaves and the bin values, then the loss graph, its backward and the optimiser
+run. The graph keeps the four terms: `FreeObjective`
 declares them as metric values (`free.box`, `free.classes`, `free.distribution`, `free.l1`; the last
 two only when `reg_max` and `l1_gain` leave them on), each before its gain and, with a one-to-one
-copy, mixed by the same two weights as the total, and the step reads them and the loss from its
-pool after the run. `loss` keeps each term in the `Train::LossTrace` it returns, under the name
+copy, mixed by the same two weights as the total, and the step returns them and the loss as
+`StepLosses`, which `free_loss_terms` names. `loss` keeps each term in the `Train::LossTrace` it returns, under the name
 it is published by and, for the one-to-one copy, under that name with `.one_to_one` and beside the
 two weight leaves, and `declare_metric_values` reads them from the trace it is handed, so the
 objective holds no state between the two calls; an evaluation graph passes an empty trace and
 gets no term. The double oracle of the loss, `evaluate_free_detection_loss`, is a test helper in
 `tests/support/free_detection_loss_host.hpp`. A run matches the dataset against
-`FreeTrainingStep::input_description()` with `Train::match_input` before its first batch, and a
+`TwoPassDetectionStep::input_description()` with `Train::match_input` before its first batch, and a
 fresh run without weights starts the head's last biases. The stage and `FreeBatchDecoder`
 return `InvalidDescription` on a NaN or an infinity in a port value or a valid truth box, naming the
 level and index.
@@ -155,6 +169,22 @@ head carries the same batch.
 - `measure_cost(deltas)` returns the `HeadCost` of every head summed field by field.
 - It keeps the default `feed`, which reports that the objective is fed by its own step, and it
   reports no metric through `measure`; `measure_cost` reports the cost of its heads instead.
+
+## The YOLOX objective
+
+`YoloxObjective`, objective type `yolox`, trains the class, box and objectness ports of a YOLOX
+head. Its section holds `box_gain` (5.0), `l1_epochs` (15) and `sample_weight`; strides, ports and
+classes come from the traced model, and the assigner settings from the model file's task section.
+`YoloxHostAssignment` decodes the ports, matches the truth with `Detect::Yolox::SimOTAAssigner`
+and writes each level's targets, the foreground count and the L1 switch. The loss is the one of
+YOLOX 0.3.0: `box_gain` times the sum of `1 - IoU^2` over the matched cells, the objectness cross
+entropy over every cell, the class cross entropy over the matched cells against one-hot times IoU,
+and in the last `l1_epochs` epochs the L1 of the raw boxes, each divided by the foreground count
+of the batch. `emit_yolox_detection_loss` multiplies the L1 term by the switch leaf, so the step
+compiles once. The gradients of the batches of one update are averaged
+(`K_YOLOX_GRADIENT_REDUCTION`), since each batch's loss is already a mean. The metric values are
+`yolox.box`, `yolox.objectness`, `yolox.classes` and, with L1 epochs, `yolox.l1`, each before its
+gain; `yolox_loss_terms` names them from `StepLosses`.
 
 ## The training step
 
@@ -259,9 +289,10 @@ The head shapes come from `Train::list_output_shapes` over the probe graph, whic
 The module holds no epoch loop. `sushiai train` drives both steps through the loop every run
 takes (`applications/programs`, `run_detection`): it reads a batch, copies its roles into a
 `GroundTruthBatch` with `truth_from_roles`, calls `AnchorTrainingStep::run` or
-`FreeTrainingStep::run`, and applies the schedule, the checkpoints and the validation around
+`TwoPassDetectionStep::run`, and applies the schedule, the checkpoints and the validation around
 them. The steps add the `copy.input`, `device.run`, `host.readback`, `host.assign` and
-`host.loss` profile zones for their host stage; `FreeAssignmentStage::assign` is `host.assign`.
+`host.loss` profile zones for their host stage; `FreeAssignmentStage::assign` and
+`YoloxHostAssignment::assign` are `host.assign`.
 The module names `profile` privately.
 
 `make` takes the batches one update reads. At 1 every `run` updates; above 1 the step compiles
@@ -278,9 +309,9 @@ The anchor and the anchor-free engine differ in the cost they report and in how 
 outputs into leaves. Two checks do not differ, and each lives in one file that both use.
 
 - `check_truth_layout` and `check_truth_labels` are the truth checks of `AnchorTrainingStep::run`
-  and `FreeTrainingStep::run`. The caller passes the batch it was built for, the words that say
+  and of both host assignments, which also call `check_truth_finite`. The caller passes the batch it was built for, the words that say
   what fixed it, and for the labels the class count and the name of what holds it: a head's
-  output for the anchor step, "the ports" for the free step.
+  output for the anchor step, "the model" for the two-pass step.
 - `check_detection_run` is the check of every detection run before its first update. A
   `DetectionRunSubject` carries the batch and class count of the model and the words of the
   messages; a `DetectionRunPlan` carries the epochs and the start.

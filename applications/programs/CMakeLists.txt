@@ -13,6 +13,7 @@ if(SA_BUILD_VISION)
         source/detection_report.cpp source/detection_reports.cpp source/host_readback.cpp
         source/vision_views.cpp
         source/anchor_training_run.cpp source/free_training_run.cpp
+        source/yolox_training_run.cpp
         source/detection_run.cpp source/detection_validation_pass.cpp
         source/multi_scale_family.cpp source/staged_family.cpp)
 else()

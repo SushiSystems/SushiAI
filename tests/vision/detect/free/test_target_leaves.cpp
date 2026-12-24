@@ -33,14 +33,14 @@
 #include <gtest/gtest.h>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
-#include <SushiAI/vision/detect/free/assignment.hpp>
+#include <SushiAI/vision/detect/assignment.hpp>
 #include <SushiAI/vision/detect/free/target_leaves.hpp>
 
 namespace
 {
     using SushiAI::Test::require_value;
     using SushiAI::StatusCode;
-    using SushiAI::Vision::Detect::Free::Assignment;
+    using SushiAI::Vision::Detect::Assignment;
     using SushiAI::Vision::Detect::Free::build_target_leaves;
     using SushiAI::Vision::Detect::Free::K_MIN_TARGET_SCORES_SUM;
     using SushiAI::Vision::Detect::Free::TargetLeaves;

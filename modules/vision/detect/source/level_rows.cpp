@@ -28,7 +28,7 @@
  * @see modules/vision/detect/README.md
  */
 
-#include <SushiAI/vision/detect/free/level_rows.hpp>
+#include <SushiAI/vision/detect/level_rows.hpp>
 
 #include <algorithm>
 #include <cstddef>
@@ -38,7 +38,7 @@
 
 namespace SushiAI
 {
-    namespace Vision::Detect::Free
+    namespace Vision::Detect
     {
         namespace
         {
@@ -122,5 +122,5 @@ namespace SushiAI
             return Status();
         }
 
-    } // namespace Vision::Detect::Free
+    } // namespace Vision::Detect
 } // namespace SushiAI

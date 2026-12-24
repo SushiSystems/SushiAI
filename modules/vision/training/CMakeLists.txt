@@ -19,6 +19,7 @@ sushiai_add_module(NAME training TIER vision
         source/distribution_expectation_graph.cpp
         source/distribution_focal_loss.cpp
         source/focal_tversky_objective.cpp
+        source/box_overlap_graph.cpp
         source/free_assignment_stage.cpp
         source/free_batch_decoder.cpp
         source/free_bias_init.cpp
@@ -29,7 +30,8 @@ sushiai_add_module(NAME training TIER vision
         source/free_model_facts.cpp
         source/free_objective.cpp
         source/free_objective_factory.cpp
-        source/free_training_step.cpp
+        source/free_host_assignment.cpp
+        source/two_pass_detection_step.cpp
         source/head_delta_loss.cpp
         source/head_delta_rule_choice.cpp
         source/multi_scale_section.cpp
@@ -42,6 +44,12 @@ sushiai_add_module(NAME training TIER vision
         source/segmentation_metrics.cpp
         source/shape_ratio_head_delta_rule.cpp
         source/truth_from_roles.cpp
+        source/yolox_detection_loss.cpp
+        source/yolox_host_assignment.cpp
+        source/yolox_loss_settings.cpp
+        source/yolox_model_facts.cpp
+        source/yolox_objective.cpp
+        source/yolox_objective_factory.cpp
     PUBLIC_DEPENDS config data dtype failure graph nn optim shape train vision/detect vision/segment
     PRIVATE_DEPENDS allocation execution seam profile
     EXTERNAL_PUBLIC SushiRuntime::core

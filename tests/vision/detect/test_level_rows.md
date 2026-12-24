@@ -1,4 +1,4 @@
-# tests/vision/detect/free/test_level_rows.cpp
+# tests/vision/detect/test_level_rows.cpp
 
 
 Suites: `Small_DetectLevelRows`.

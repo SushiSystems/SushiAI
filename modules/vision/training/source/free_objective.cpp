@@ -360,6 +360,17 @@ namespace SushiAI::Vision::Training
         return weights_;
     }
 
+    FreeLossTerms free_loss_terms(const StepLosses& losses) noexcept
+    {
+        FreeLossTerms terms;
+        terms.total = losses.total;
+        terms.box = losses.value_of(K_FREE_BOX_VALUE);
+        terms.classes = losses.value_of(K_FREE_CLASSES_VALUE);
+        terms.distribution = losses.value_of(K_FREE_DISTRIBUTION_VALUE);
+        terms.l1 = losses.value_of(K_FREE_L1_VALUE);
+        return terms;
+    }
+
     Status add_free_loss_metrics(const FreeLossTerms& terms, Train::Metrics& metrics) noexcept
     {
         SA_TRY(metrics.add(Train::Metric{"box", terms.box, false}));

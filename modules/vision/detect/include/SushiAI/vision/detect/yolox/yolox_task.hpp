@@ -23,7 +23,7 @@
 
 /**
  * @file yolox_task.hpp
- * @brief Declares what decoding a YOLOX model needs beyond its graph and its task section.
+ * @brief Declares what decoding and training a YOLOX model need beyond its graph.
  * @author Mustafa Garip
  * @see modules/vision/detect/README.md
  */
@@ -35,6 +35,7 @@
 #include <SushiAI/config/value.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/vision/detect/suppression_section.hpp>
+#include <SushiAI/vision/detect/yolox/simota_config.hpp>
 
 namespace SushiAI
 {
@@ -44,7 +45,7 @@ namespace SushiAI
         inline constexpr std::string_view K_YOLOX_TASK_TYPE = "yolox_detection";
 
         /**
-         * @brief Holds what decoding a YOLOX model needs beyond its graph.
+         * @brief Holds what decoding and training a YOLOX model need beyond its graph.
          *
          * The strides, the class count and the ports come from the built model and its inputs,
          * never from here.
@@ -57,6 +58,9 @@ namespace SushiAI
             /** @brief Holds the suppression measure, its threshold and its exponent. */
             SuppressionSection suppression = {SuppressionCriterion::IoU, 0.65f,
                                               K_DEFAULT_DISTANCE_EXPONENT};
+
+            /** @brief Holds the label assignment a training run uses. */
+            SimOTAConfig assignment;
         };
 
         /**

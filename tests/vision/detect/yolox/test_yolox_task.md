@@ -22,6 +22,14 @@ The task read from `K_FULL_SECTION` writes back to the same JSON text.
 
 A section under `iou` reads the default distance exponent.
 
+## ASectionWithoutAssignmentKeepsTheDefaults
+
+A section without "assignment" reads `center_radius` 2.5, `candidate_topk` 10 and `iou_weight` 3.
+
+## RefusesACandidateTopkBelowOne
+
+A `candidate_topk` of 0 fails, naming "'candidate_topk'" and "0".
+
 ## RefusesAnotherType
 
 The type "anchor_free_detection" fails, naming "'type'" and "'yolox_detection'".

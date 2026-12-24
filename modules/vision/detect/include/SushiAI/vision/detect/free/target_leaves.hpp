@@ -37,7 +37,7 @@
 
 #include <SushiAI/failure/status.hpp>
 
-#include <SushiAI/vision/detect/free/assignment.hpp>
+#include <SushiAI/vision/detect/assignment.hpp>
 
 namespace SushiAI
 {

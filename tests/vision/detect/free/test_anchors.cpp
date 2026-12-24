@@ -36,7 +36,7 @@
 #include <SushiAI/reference_files/reference_file.hpp>
 #include <SushiAI/vision/detect/free/anchor_leaves.hpp>
 #include <SushiAI/vision/detect/free/anchors.hpp>
-#include <SushiAI/vision/detect/free/level_rows.hpp>
+#include <SushiAI/vision/detect/level_rows.hpp>
 
 namespace
 {
@@ -44,7 +44,7 @@ namespace
     using SushiAI::StatusCode;
     using SushiAI::Vision::Detect::Free::AnchorLeaves;
     using SushiAI::Vision::Detect::Free::FeatureLevel;
-    using SushiAI::Vision::Detect::Free::LevelPlacement;
+    using SushiAI::Vision::Detect::LevelPlacement;
 
     /** @brief Holds the levels MANIFEST.json records under "levels" for a 640 px input. */
     const std::vector<FeatureLevel> K_REFERENCE_LEVELS{{80, 80, 8.0f}, {40, 40, 16.0f},
@@ -196,10 +196,10 @@ TEST(Small_DetectAnchorLeaves, SplitsIntoALevelsPointsAndStrides)
     // The second level is anchors 6 and 7 of 8: a 1 by 2 grid, so [2, 1, 2, 2] and [2, 1, 2, 4].
     std::vector<float> points(2 * 2 * 2);
     std::vector<float> strides(2 * 2 * 4);
-    SA_EXPECT_OK(SushiAI::Vision::Detect::Free::split_level(leaves.points,
+    SA_EXPECT_OK(SushiAI::Vision::Detect::split_level(leaves.points,
                                                             LevelPlacement{2, 8, 2, 6, 2},
                                                             points));
-    SA_EXPECT_OK(SushiAI::Vision::Detect::Free::split_level(leaves.strides,
+    SA_EXPECT_OK(SushiAI::Vision::Detect::split_level(leaves.strides,
                                                             LevelPlacement{2, 8, 4, 6, 2},
                                                             strides));
 

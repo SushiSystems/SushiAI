@@ -1,5 +1,5 @@
 /**************************************************************************/
-/* compile_assignment.cpp                                                 */
+/* simota_config.hpp                                                      */
 /**************************************************************************/
 /*                          This file is part of:                         */
 /*                                 SushiAI                                */
@@ -22,16 +22,43 @@
 /**************************************************************************/
 
 /**
- * @file compile_assignment.cpp
- * @brief Checks at compile time that an assignment moves, as the assigner hands it to its caller.
+ * @file simota_config.hpp
+ * @brief Declares SimOTAConfig, the settings of YOLOX's label assignment.
  * @author Mustafa Garip
+ * @see modules/vision/detect/README.md
  */
 
-#include <type_traits>
-#include <SushiAI/vision/detect/free/assignment.hpp>
+#pragma once
 
-namespace
+#include <cstdint>
+#include <string_view>
+
+#include <SushiAI/failure/status.hpp>
+
+namespace SushiAI
 {
-    static_assert(std::is_move_constructible<SushiAI::Vision::Detect::Free::Assignment>::value,
-                  "an assignment holds five arrays and moves out of the function that fills it");
-} // namespace
+    namespace Vision::Detect::Yolox
+    {
+        /** @brief Holds the settings of SimOTAAssigner; the defaults are YOLOX's. */
+        struct SimOTAConfig
+        {
+            /** @brief Holds the half side of the central square of a truth, in cell strides. */
+            float center_radius = 2.5f;
+
+            /** @brief Holds how many of a truth's best IoUs their sum counts its matches from. */
+            std::int64_t candidate_topk = 10;
+
+            /** @brief Holds the factor of -log(IoU) in the cost. */
+            float iou_weight = 3.0f;
+        };
+
+        /**
+         * @brief Checks that @p config holds a radius above 0, a candidate count of at least 1
+         *        and a finite IoU weight not below 0.
+         * @param where Names the section in the message.
+         * @return Success, or InvalidDescription naming the key that fails.
+         */
+        [[nodiscard]] Status validate_simota_config(const SimOTAConfig& config,
+                                                    std::string_view where) noexcept;
+    } // namespace Vision::Detect::Yolox
+} // namespace SushiAI

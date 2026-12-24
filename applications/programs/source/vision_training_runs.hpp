@@ -49,7 +49,7 @@ namespace SushiAI
         [[nodiscard]] Result<RunSummary> run_anchor(ExecutionBackend& backend, PreparedRun& run);
 
         /**
-         * @brief Trains an anchor-free detector through FreeTrainingStep, first starting
+         * @brief Trains an anchor-free detector through TwoPassDetectionStep, first starting
          *        the last biases from the strides when no checkpoint or weights are read.
          * @return The compile count and where the run stands; InvalidDescription when the
          *         part before the ports was not compiled once; or the first failure of the
@@ -57,6 +57,15 @@ namespace SushiAI
          */
         [[nodiscard]] Result<RunSummary> run_anchor_free(ExecutionBackend& backend,
                                                          PreparedRun& run);
+
+        /**
+         * @brief Trains a YOLOX detector through TwoPassDetectionStep, adding the L1 term in
+         *        the last "l1_epochs" epochs of the run.
+         * @return The compile count and where the run stands; InvalidDescription when the
+         *         part before the ports was not compiled once; or the first failure of the
+         *         objective, the step or run_detection().
+         */
+        [[nodiscard]] Result<RunSummary> run_yolox(ExecutionBackend& backend, PreparedRun& run);
 
     } // namespace Apps
 } // namespace SushiAI

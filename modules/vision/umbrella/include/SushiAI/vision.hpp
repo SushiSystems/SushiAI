@@ -92,7 +92,7 @@
 #include <SushiAI/vision/detect/free/anchors.hpp>
 #include <SushiAI/vision/detect/free/assigner.hpp>
 #include <SushiAI/vision/detect/free/assigner_config.hpp>
-#include <SushiAI/vision/detect/free/assignment.hpp>
+#include <SushiAI/vision/detect/assignment.hpp>
 #include <SushiAI/vision/detect/average_precision.hpp>
 #include <SushiAI/vision/detect/free/box_coding.hpp>
 #include <SushiAI/vision/detect/box_format.hpp>
@@ -103,7 +103,7 @@
 #include <SushiAI/vision/detect/detections_topk.hpp>
 #include <SushiAI/vision/detect/ground_truth.hpp>
 #include <SushiAI/vision/detect/iou.hpp>
-#include <SushiAI/vision/detect/free/level_rows.hpp>
+#include <SushiAI/vision/detect/level_rows.hpp>
 #include <SushiAI/vision/detect/prediction_shape.hpp>
 #include <SushiAI/vision/detect/free/target_leaves.hpp>
 #include <SushiAI/vision/detect/free/distribution_expectation.hpp>
@@ -269,11 +269,22 @@
 #include <SushiAI/vision/training/free_model_facts.hpp>
 #include <SushiAI/vision/training/free_objective.hpp>
 #include <SushiAI/vision/training/free_objective_factory.hpp>
-#include <SushiAI/vision/training/free_training_step.hpp>
+#include <SushiAI/vision/training/free_host_assignment.hpp>
+#include <SushiAI/vision/training/host_assignment.hpp>
+#include <SushiAI/vision/training/step_losses.hpp>
+#include <SushiAI/vision/training/two_pass_detection_step.hpp>
 #include <SushiAI/vision/training/head_delta_rule.hpp>
 #include <SushiAI/vision/training/head_delta_rule_choice.hpp>
 #include <SushiAI/vision/training/shape_ratio_head_delta_rule.hpp>
 #include <SushiAI/vision/training/multi_scale_section.hpp>
+#include <SushiAI/vision/training/box_overlap_graph.hpp>
+#include <SushiAI/vision/training/yolox_detection_loss.hpp>
+#include <SushiAI/vision/training/yolox_host_assignment.hpp>
+#include <SushiAI/vision/training/yolox_loss_settings.hpp>
+#include <SushiAI/vision/training/yolox_loss_terms.hpp>
+#include <SushiAI/vision/training/yolox_model_facts.hpp>
+#include <SushiAI/vision/training/yolox_objective.hpp>
+#include <SushiAI/vision/training/yolox_objective_factory.hpp>
 
 #include <SushiAI/vision/datasets/augment_pipeline.hpp>
 #include <SushiAI/vision/datasets/darknet_pipeline.hpp>
@@ -294,7 +305,12 @@
 #include <SushiAI/vision/blocks/focus.hpp>
 #include <SushiAI/vision/detect/suppression_section.hpp>
 #include <SushiAI/vision/detect/yolox/yolox_decode.hpp>
+#include <SushiAI/vision/detect/yolox/simota_assigner.hpp>
+#include <SushiAI/vision/detect/yolox/simota_config.hpp>
+#include <SushiAI/vision/detect/yolox/yolox_anchors.hpp>
 #include <SushiAI/vision/detect/yolox/yolox_head_contract.hpp>
+#include <SushiAI/vision/detect/yolox/yolox_layout.hpp>
+#include <SushiAI/vision/detect/yolox/yolox_target_leaves.hpp>
 #include <SushiAI/vision/detect/yolox/yolox_task.hpp>
 #include <SushiAI/vision/importers/caffe_import.hpp>
 #include <SushiAI/vision/importers/onnx_import.hpp>

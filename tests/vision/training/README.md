@@ -599,11 +599,11 @@ A stub that publishes only a labels role is `InvalidDescription` naming 'boxes'.
 
 A subject of 4 classes against roles of 3 fails the role match.
 
-## test_free_training_step.cpp
+## test_two_pass_detection_step.cpp
 
-Suites: `Medium_FreeTrainingStep`, `Medium_FreeTrainingZones`.
+Suites: `Medium_TwoPassDetectionStep`, `Medium_TwoPassDetectionZones`.
 
-`free_two_level_case.hpp` holds the two-level model, its step and the seeded inputs and truth this file reads. The `Medium_FreeTrainingZones` case, compiled only when `SA_ENABLE_PROFILER` is on, runs one anchor-free step of the two-level model under a
+`free_two_level_case.hpp` holds the two-level model, its step and the seeded inputs and truth this file reads. The `Medium_TwoPassDetectionZones` case, compiled only when `SA_ENABLE_PROFILER` is on, runs one anchor-free step of the two-level model under a
 SushiProfiler session that follows `train.step`, and reads the record.
 
 ### AStepPutsReadbackAssignAndLossInItsPeriod
@@ -653,11 +653,22 @@ The files below have a page beside them that says what each case pins.
 | `test_free_bias_init.cpp` | [`test_free_bias_init.md`](test_free_bias_init.md) |
 | `test_free_batch_decoder.cpp` | [`test_free_batch_decoder.md`](test_free_batch_decoder.md) |
 | `test_free_assignment_stage.cpp` | [`test_free_assignment_stage.md`](test_free_assignment_stage.md) |
-| `test_free_training_step.cpp` | [`test_free_training_step.md`](test_free_training_step.md) |
+| `test_two_pass_detection_step.cpp` | [`test_two_pass_detection_step.md`](test_two_pass_detection_step.md) |
 | `test_anchor_training_step.cpp` | [`test_anchor_training_step.md`](test_anchor_training_step.md) |
 | `test_pixel_cross_entropy_objective.cpp` | [`test_pixel_cross_entropy_objective.md`](test_pixel_cross_entropy_objective.md) |
 | `test_pixel_labels.cpp` | [`test_pixel_labels.md`](test_pixel_labels.md) |
 | `compile_free_loss_terms.cpp` | [`compile_free_loss_terms.md`](compile_free_loss_terms.md) |
+| `test_yolox_detection_loss.cpp` | [`test_yolox_detection_loss.md`](test_yolox_detection_loss.md) |
+| `test_yolox_model_facts.cpp` | [`test_yolox_model_facts.md`](test_yolox_model_facts.md) |
+| `test_yolox_objective.cpp` | [`test_yolox_objective.md`](test_yolox_objective.md) |
+| `test_yolox_host_assignment.cpp` | [`test_yolox_host_assignment.md`](test_yolox_host_assignment.md) |
+| `compile_host_assignment.cpp` | [`compile_host_assignment.md`](compile_host_assignment.md) |
+| `compile_yolox_loss_terms.cpp` | [`compile_yolox_loss_terms.md`](compile_yolox_loss_terms.md) |
+| `test_box_overlap_graph.cpp` | [`test_box_overlap_graph.md`](test_box_overlap_graph.md) |
+| `test_free_host_assignment.cpp` | [`test_free_host_assignment.md`](test_free_host_assignment.md) |
+| `test_step_losses.cpp` | [`test_step_losses.md`](test_step_losses.md) |
+| `test_yolox_loss_settings.cpp` | [`test_yolox_loss_settings.md`](test_yolox_loss_settings.md) |
+| `test_yolox_objective_factory.cpp` | [`test_yolox_objective_factory.md`](test_yolox_objective_factory.md) |
 
 ## test_multi_scale_section.cpp
 

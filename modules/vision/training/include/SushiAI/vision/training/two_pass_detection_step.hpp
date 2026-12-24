@@ -1,5 +1,5 @@
 /**************************************************************************/
-/* free_training_step.hpp                                                 */
+/* two_pass_detection_step.hpp                                            */
 /**************************************************************************/
 /*                          This file is part of:                         */
 /*                                 SushiAI                                */
@@ -22,8 +22,8 @@
 /**************************************************************************/
 
 /**
- * @file free_training_step.hpp
- * @brief Declares FreeTrainingStep, the two-part training step of an anchor-free detector.
+ * @file two_pass_detection_step.hpp
+ * @brief Declares TwoPassDetectionStep, a training step the host assigns targets in the middle of.
  * @author Mustafa Garip
  * @see modules/vision/training/README.md
  */
@@ -32,6 +32,8 @@
 
 #include <cstddef>
 #include <memory>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include <SushiBLAS/engine/engine.hpp>
@@ -49,67 +51,50 @@
 #include <SushiAI/train/training_step.hpp>
 #include <SushiAI/vision/detect/ground_truth.hpp>
 #include <SushiAI/vision/training/detection_step.hpp>
-#include <SushiAI/vision/training/free_assignment_stage.hpp>
-#include <SushiAI/vision/training/free_loss_terms.hpp>
-#include <SushiAI/vision/training/free_objective.hpp>
+#include <SushiAI/vision/training/host_assignment.hpp>
+#include <SushiAI/vision/training/step_losses.hpp>
 
 namespace SushiAI::Vision::Training
 {
-    /** @brief Holds what an update makes of the batches: the anchor-free loss is a sum. */
-    inline constexpr Optim::GradientReduction K_FREE_GRADIENT_REDUCTION =
-        Optim::GradientReduction::Sum;
-
     /**
-     * @brief Owns a training step that stops after the ports of the head, so the host
-     *        assigns the targets from the forward pass the step differentiates: the one-to-many
-     *        ports, and the one-to-one ports of a model with that copy.
-     * @pre The backend, the pool and the optimizer outlive the step.
-     * @see docs/agent/2026_10_25_ULTRALYTICS_DETECTORS/PLAN.md, section 4.
+     * @brief Owns a training step that stops after the ports of the head, so the host assigns
+     *        the targets from the forward pass the step differentiates, then runs the rest.
+     * @pre The backend, the pool, the optimizer and the host assignment outlive the step.
+     * @see docs/design/VISION/README.md, "Phase 10".
      */
-    class FreeTrainingStep final : public DetectionStep
+    class TwoPassDetectionStep final : public DetectionStep
     {
         public:
             /**
-             * @brief Compiles the step of @p objective over @p built, bound into @p training_pool.
-             * @param options Its step.host_stage and reduction are replaced by the objective's.
+             * @brief Compiles the step over @p built, bound into @p training_pool.
+             * @param host Names the ports and the leaves and assigns the truth.
+             * @param reduction What an update makes of the batches, as the loss means it.
+             * @param options Its step.host_stage and reduction are replaced by those above.
              * @return InvalidDescription for a port or a leaf with no value or tensor;
              *         Incompatible for one not float32 or of another size; or a compile failure.
              */
-            [[nodiscard]] static Result<std::unique_ptr<FreeTrainingStep>> make(
-                ExecutionBackend& backend, const FreeObjective& objective,
-                const Train::TrainingGraph& built, Graph::TensorPool& training_pool,
-                Optim::Optimizer& optimizer, std::vector<Train::BufferUpdateSlot> updates,
+            [[nodiscard]] static Result<std::unique_ptr<TwoPassDetectionStep>> make(
+                ExecutionBackend& backend, HostAssignment& host,
+                Optim::GradientReduction reduction, const Train::TrainingGraph& built,
+                Graph::TensorPool& training_pool, Optim::Optimizer& optimizer,
+                std::vector<Train::BufferUpdateSlot> updates,
                 Train::BatchStepOptions options = {}) noexcept;
 
-            FreeTrainingStep(const FreeTrainingStep&) = delete;
-            FreeTrainingStep& operator=(const FreeTrainingStep&) = delete;
-            FreeTrainingStep(FreeTrainingStep&&) = delete;
-            FreeTrainingStep& operator=(FreeTrainingStep&&) = delete;
-            ~FreeTrainingStep() override = default;
+            TwoPassDetectionStep(const TwoPassDetectionStep&) = delete;
+            TwoPassDetectionStep& operator=(const TwoPassDetectionStep&) = delete;
+            TwoPassDetectionStep(TwoPassDetectionStep&&) = delete;
+            TwoPassDetectionStep& operator=(TwoPassDetectionStep&&) = delete;
+            ~TwoPassDetectionStep() override = default;
 
             /**
              * @brief Runs the step up to the ports, assigns @p truth, writes every leaf, then
              *        runs the rest.
              * @pre The engine holds no recorded task.
-             * @return The loss terms the graph computed, before their gains; Incompatible for a
-             *         truth of another batch or size; InvalidDescription for a label that names
-             *         no class; or the failure of a feed, the stage or a replay.
+             * @return The loss and the published terms, before their gains; what the host
+             *         assignment refuses; or the failure of a feed or a replay.
              */
-            [[nodiscard]] Result<FreeLossTerms> run(const SushiBLAS::Tensor& inputs,
-                                                    const Detect::GroundTruthBatch& truth) noexcept;
-
-            /** @brief Returns the one-to-many stage as the last run() left it. */
-            [[nodiscard]] const FreeAssignmentStage& stage() const noexcept;
-
-            /**
-             * @brief Sets the weight of the one-to-many loss; the one-to-one loss takes the
-             *        rest of 1. The next run() writes both into their leaves.
-             * @pre @p weight lies in 0..1. Ignored by a model without a one-to-one copy.
-             */
-            void set_one_to_many_weight(float weight) noexcept;
-
-            /** @brief Returns the weight of the one-to-many loss the next run() writes. */
-            [[nodiscard]] float one_to_many_weight() const noexcept;
+            [[nodiscard]] Result<StepLosses> run(const SushiBLAS::Tensor& inputs,
+                                                 const Detect::GroundTruthBatch& truth) noexcept;
 
             /**
              * @brief Applies the update of the batches run since the last one.
@@ -138,77 +123,43 @@ namespace SushiAI::Vision::Training
              */
             [[nodiscard]] Result<Data::InputDescription> input_description() const noexcept override;
 
-            /** @brief Returns the objective that describes the ports and the leaves. */
-            [[nodiscard]] const FreeObjective& objective() const noexcept;
-
             /** @brief Returns the optimizer whose update run() or apply_update() applies. */
             [[nodiscard]] Optim::Optimizer& optimizer() noexcept;
 
         private:
-            /** @brief Holds one copy of the head: its stage, its ports and its leaves. */
-            struct Branch
-            {
-                /// @brief Decodes the ports, assigns the truth and fills the leaves.
-                FreeAssignmentStage stage;
-
-                /// @brief Holds the port ids, boxes then scores of each level, finest first.
-                std::vector<Graph::ValueID> port_ids;
-
-                /// @brief Points at the tensor of each entry of port_ids.
-                std::vector<const SushiBLAS::Tensor*> ports;
-
-                /// @brief Points at the tensor of each stage leaf; null for one the loss skips.
-                std::vector<SushiBLAS::Tensor*> leaves;
-
-                /// @brief Holds a view of each level's ports as the stage reads them.
-                std::vector<FreeLevelViews> views;
-
-                /// @brief Holds the values of each entry of ports, copied to the host.
-                std::vector<std::vector<float>> port_values;
-            };
-
             /** @brief Takes the parts make() built; the tensor lists are filled by make(). */
-            FreeTrainingStep(ExecutionBackend& backend, FreeObjective objective,
-                             std::vector<Branch> branches, Graph::TensorPool& pool,
-                             SushiBLAS::Tensor& input, Optim::Optimizer& optimizer) noexcept;
+            TwoPassDetectionStep(ExecutionBackend& backend, HostAssignment& host,
+                                 Graph::TensorPool& pool, SushiBLAS::Tensor& input,
+                                 Optim::Optimizer& optimizer) noexcept;
 
             /**
-             * @brief Names every port of each copy and every declared leaf.
-             * @return The stage; InvalidDescription for a port the model did not publish.
+             * @brief Names every port and leaf of the host assignment in the graph.
+             * @return The stage; InvalidDescription for a name the graph does not hold.
              */
             [[nodiscard]] Result<Train::HostStage> describe_host_stage(
                 const Train::TrainingGraph& built);
 
             /**
-             * @brief Resolves the tensors of the ports and the leaves of the compiled step.
+             * @brief Resolves the tensors of the ports, the leaves, the loss and its terms.
              * @return InvalidDescription for a value with no tensor; Incompatible for a tensor
              *         that is not float32 or does not hold its described count.
              */
             [[nodiscard]] Status resolve_tensors(const Train::TrainingGraph& built);
 
-            /** @brief Returns Incompatible or InvalidDescription for a truth run() cannot use. */
-            [[nodiscard]] Status check_truth(const Detect::GroundTruthBatch& truth) const;
-
-            /**
-             * @brief Assigns @p truth over each copy's ports and writes every leaf, the
-             *        projection and the branch weights.
-             */
+            /** @brief Reads the ports, assigns @p truth and writes every leaf. */
             [[nodiscard]] Status feed_leaves(const Detect::GroundTruthBatch& truth);
 
             /**
-             * @brief Copies to the host the loss and its terms the last replay left in the pool.
-             * @return The terms, or the failure of a copy.
+             * @brief Copies to the host the loss and the terms the last replay left.
+             * @return The losses, or the failure of a copy.
              */
-            [[nodiscard]] Result<FreeLossTerms> read_terms() const noexcept;
+            [[nodiscard]] Result<StepLosses> read_losses() const noexcept;
 
             /// @brief Records and runs the copy of the input; not owned.
             ExecutionBackend* backend_;
 
-            /// @brief Describes the ports, the leaves and the gains.
-            FreeObjective objective_;
-
-            /// @brief Holds the one-to-many copy, then the one-to-one copy when there is one.
-            std::vector<Branch> branches_;
+            /// @brief Names the ports and the leaves and assigns the truth; not owned.
+            HostAssignment* host_;
 
             /// @brief Holds the tensor of every value of the training graph; not owned.
             Graph::TensorPool* pool_;
@@ -222,14 +173,20 @@ namespace SushiAI::Vision::Training
             /// @brief Points at the input leaf of the training graph, which its pool owns.
             SushiBLAS::Tensor* input_;
 
-            /// @brief Points at the projection leaf; null at reg_max 1.
-            SushiBLAS::Tensor* projection_ = nullptr;
+            /// @brief Holds the ids of the host's ports, in their order.
+            std::vector<Graph::ValueID> port_ids_;
 
-            /// @brief Points at the two branch weight leaves; null without a one-to-one copy.
-            SushiBLAS::Tensor* branch_weights_[2] = {nullptr, nullptr};
+            /// @brief Points at the tensor of each of the host's ports.
+            std::vector<const SushiBLAS::Tensor*> ports_;
 
-            /// @brief Holds the weight of the one-to-many loss the next run() writes.
-            float one_to_many_weight_ = 1.0f;
+            /// @brief Points at the tensor of each of the host's leaves.
+            std::vector<SushiBLAS::Tensor*> leaves_;
+
+            /// @brief Holds the values of each port, copied to the host.
+            std::vector<std::vector<float>> port_values_;
+
+            /// @brief Views port_values_ as the host assignment reads them.
+            std::vector<SushiRuntime::span<const float>> port_views_;
 
             /// @brief Holds the values of the leaf feed_leaves() writes next, on the host.
             std::vector<float> staged_;
@@ -237,8 +194,8 @@ namespace SushiAI::Vision::Training
             /// @brief Points at the `[1]` loss of the training graph; set by resolve_tensors().
             const SushiBLAS::Tensor* loss_ = nullptr;
 
-            /// @brief Points at the box, class, distribution and L1 terms; null for one absent.
-            const SushiBLAS::Tensor* terms_[4] = {nullptr, nullptr, nullptr, nullptr};
+            /// @brief Names each published metric value and points at its `[1]` tensor.
+            std::vector<std::pair<std::string, const SushiBLAS::Tensor*>> terms_;
     };
 
 } // namespace SushiAI::Vision::Training

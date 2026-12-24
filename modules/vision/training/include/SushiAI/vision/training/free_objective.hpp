@@ -40,6 +40,7 @@
 #include <SushiAI/graph/builder.hpp>
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
+#include <SushiAI/optim/gradient_reduction.hpp>
 #include <SushiAI/train/metrics.hpp>
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/vision/detect/free/free_task.hpp>
@@ -50,9 +51,14 @@
 #include <SushiAI/vision/training/free_loss_gains.hpp>
 #include <SushiAI/vision/training/free_loss_terms.hpp>
 #include <SushiAI/vision/training/free_model_facts.hpp>
+#include <SushiAI/vision/training/step_losses.hpp>
 
 namespace SushiAI::Vision::Training
 {
+    /** @brief Holds what an update makes of the batches: the anchor-free loss is a sum. */
+    inline constexpr Optim::GradientReduction K_FREE_GRADIENT_REDUCTION =
+        Optim::GradientReduction::Sum;
+
     /** @brief Holds the "type" of an objective section that trains an anchor-free detector. */
     inline constexpr std::string_view K_FREE_OBJECTIVE_TYPE = "anchor_free";
 
@@ -201,6 +207,9 @@ namespace SushiAI::Vision::Training
             /// @brief Holds whether the loss reads 'sample_weight'.
             bool reads_sample_weight_ = false;
     };
+
+    /** @brief Returns the loss and terms of @p losses of a step over a FreeObjective. */
+    [[nodiscard]] FreeLossTerms free_loss_terms(const StepLosses& losses) noexcept;
 
     /**
      * @brief Appends "box", "class", "distribution" and "l1" of @p terms to @p metrics.

@@ -1,5 +1,5 @@
 /**************************************************************************/
-/* test_free_training_step.cpp                                            */
+/* test_two_pass_detection_step.cpp                                       */
 /**************************************************************************/
 /*                          This file is part of:                         */
 /*                                 SushiAI                                */
@@ -22,7 +22,7 @@
 /**************************************************************************/
 
 /**
- * @file test_free_training_step.cpp
+ * @file test_two_pass_detection_step.cpp
  * @brief Tests on an engine that a two-level anchor-free model trains on the leaves its
  *        host stage assigns, and that two runs of one seed end with equal weights.
  * @author Mustafa Garip
@@ -49,9 +49,11 @@
 #include <SushiAI/profile/profile_config.hpp>
 #include <SushiAI/vision/detect/ground_truth.hpp>
 #include <SushiAI/vision/training/free_loss_gains.hpp>
+#include <SushiAI/vision/training/free_host_assignment.hpp>
 #include <SushiAI/vision/training/free_loss_terms.hpp>
 #include <SushiAI/vision/training/free_objective.hpp>
-#include <SushiAI/vision/training/free_training_step.hpp>
+#include <SushiAI/vision/training/step_losses.hpp>
+#include <SushiAI/vision/training/two_pass_detection_step.hpp>
 #include <tolerance.hpp>
 
 #include "free_two_level_case.hpp"
@@ -70,13 +72,14 @@ using namespace SushiAI::FreeTwoLevelTest;
 namespace SaTest = SushiAI::Test;
 using Vision::Detect::GroundTruthBatch;
 using Vision::Training::FreeLossTerms;
+using Vision::Training::StepLosses;
 
 namespace
 {
-    class Medium_FreeTrainingStep : public SaTest::EngineTest {};
+    class Medium_TwoPassDetectionStep : public SaTest::EngineTest {};
 
     /** @brief Provides a host backend for the refusals a step makes before it launches a task. */
-    class Small_FreeTrainingStep : public ::testing::Test
+    class Small_TwoPassDetectionStep : public ::testing::Test
     {
         protected:
             /** @brief Returns the backend whose tasks run on the host. */
@@ -91,7 +94,7 @@ namespace
     };
 
 #if SA_ENABLE_PROFILER
-    class Medium_FreeTrainingZones : public SaTest::EngineTest {};
+    class Medium_TwoPassDetectionZones : public SaTest::EngineTest {};
 #endif
 
     /** @brief Holds the least change of a weight that counts as having moved. */
@@ -119,8 +122,8 @@ namespace
         const GroundTruthBatch truth = make_truth();
         for (int run = 0; run < 2; ++run)
         {
-            SA_ASSERT_OK_AND_ASSIGN(const FreeLossTerms measured, model.step->run(inputs, truth));
-            terms.push_back(measured);
+            SA_ASSERT_OK_AND_ASSIGN(const StepLosses measured, model.step->run(inputs, truth));
+            terms.push_back(Vision::Training::free_loss_terms(measured));
         }
     }
 
@@ -173,7 +176,7 @@ namespace
 } // namespace
 
 /** @brief Tests that two runs of one seed end two steps with equal weights and terms. */
-TEST_F(Medium_FreeTrainingStep, TwoRunsOfOneSeedEndWithEqualWeights)
+TEST_F(Medium_TwoPassDetectionStep, TwoRunsOfOneSeedEndWithEqualWeights)
 {
     TwoLevelCase first;
     first.prepare(backend());
@@ -210,7 +213,7 @@ TEST_F(Medium_FreeTrainingStep, TwoRunsOfOneSeedEndWithEqualWeights)
 }
 
 /** @brief Tests that the total of a step is its terms, each times its gain and the batch. */
-TEST_F(Medium_FreeTrainingStep, TheTotalIsTheGainedTermsTimesTheBatch)
+TEST_F(Medium_TwoPassDetectionStep, TheTotalIsTheGainedTermsTimesTheBatch)
 {
     for (const bool has_one_to_one : {false, true})
     {
@@ -219,8 +222,8 @@ TEST_F(Medium_FreeTrainingStep, TheTotalIsTheGainedTermsTimesTheBatch)
         ASSERT_TRUE(model.ready);
         SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor inputs, seeded_inputs(*engine));
 
-        SA_ASSERT_OK_AND_ASSIGN(const FreeLossTerms terms,
-                                model.step->run(inputs, make_truth()));
+        SA_ASSERT_OK_AND_ASSIGN(const StepLosses losses, model.step->run(inputs, make_truth()));
+        const FreeLossTerms terms = Vision::Training::free_loss_terms(losses);
 
         const Vision::Training::FreeLossGains gains = model.objective->gains();
         const double batch = static_cast<double>(model.objective->batch());
@@ -237,7 +240,7 @@ TEST_F(Medium_FreeTrainingStep, TheTotalIsTheGainedTermsTimesTheBatch)
 }
 
 /** @brief Tests that the sum leaf holds the stage's target score sum, at least 1. */
-TEST_F(Medium_FreeTrainingStep, TheSumLeafHoldsTheStagesTargetSum)
+TEST_F(Medium_TwoPassDetectionStep, TheSumLeafHoldsTheStagesTargetSum)
 {
     TwoLevelCase model;
     model.prepare(backend());
@@ -247,12 +250,12 @@ TEST_F(Medium_FreeTrainingStep, TheSumLeafHoldsTheStagesTargetSum)
 
     const std::vector<double> sum = model.leaf_values("free.target_scores_sum");
     ASSERT_EQ(sum.size(), 1u);
-    EXPECT_EQ(sum[0], static_cast<double>(model.step->stage().targets().target_scores_sum[0]));
+    EXPECT_EQ(sum[0], static_cast<double>(model.host->stage().targets().target_scores_sum[0]));
     EXPECT_GE(sum[0], 1.0);
 }
 
 /** @brief Tests that the projection leaf holds the bin indices 0 and 1. */
-TEST_F(Medium_FreeTrainingStep, TheProjectionLeafHoldsTheBinIndices)
+TEST_F(Medium_TwoPassDetectionStep, TheProjectionLeafHoldsTheBinIndices)
 {
     TwoLevelCase model;
     model.prepare(backend());
@@ -265,7 +268,7 @@ TEST_F(Medium_FreeTrainingStep, TheProjectionLeafHoldsTheBinIndices)
 }
 
 /** @brief Tests that a one-to-one copy trains every port. */
-TEST_F(Medium_FreeTrainingStep, AOneToOneCopyMovesEveryWeight)
+TEST_F(Medium_TwoPassDetectionStep, AOneToOneCopyMovesEveryWeight)
 {
     TwoLevelCase model;
     model.prepare(backend(), true);
@@ -278,13 +281,13 @@ TEST_F(Medium_FreeTrainingStep, AOneToOneCopyMovesEveryWeight)
 }
 
 /** @brief Tests that both branch weights are read back as the start and the set value. */
-TEST_F(Medium_FreeTrainingStep, ABranchWeightIsReadBackFromItsLeaf)
+TEST_F(Medium_TwoPassDetectionStep, ABranchWeightIsReadBackFromItsLeaf)
 {
     TwoLevelCase model;
     model.prepare(backend(), true);
     ASSERT_TRUE(model.ready);
-    EXPECT_FLOAT_EQ(model.step->one_to_many_weight(), 0.8f);
-    model.step->set_one_to_many_weight(0.25f);
+    EXPECT_FLOAT_EQ(model.host->one_to_many_weight(), 0.8f);
+    model.host->set_one_to_many_weight(0.25f);
     std::vector<FreeLossTerms> terms;
     run_two_steps(model, *engine, terms);
 
@@ -296,7 +299,7 @@ TEST_F(Medium_FreeTrainingStep, ABranchWeightIsReadBackFromItsLeaf)
 }
 
 /** @brief Tests that the terms of a one-to-one run are finite. */
-TEST_F(Medium_FreeTrainingStep, TheTermsOfAOneToOneRunAreFinite)
+TEST_F(Medium_TwoPassDetectionStep, TheTermsOfAOneToOneRunAreFinite)
 {
     TwoLevelCase model;
     model.prepare(backend(), true);
@@ -308,7 +311,7 @@ TEST_F(Medium_FreeTrainingStep, TheTermsOfAOneToOneRunAreFinite)
 }
 
 /** @brief Tests that a refused truth counts no run; check_truth_layout owns the reason. */
-TEST_F(Medium_FreeTrainingStep, ARefusedTruthCountsNoRun)
+TEST_F(Medium_TwoPassDetectionStep, ARefusedTruthCountsNoRun)
 {
     TwoLevelCase model;
     model.prepare(backend());
@@ -323,7 +326,7 @@ TEST_F(Medium_FreeTrainingStep, ARefusedTruthCountsNoRun)
 }
 
 /** @brief Tests that the step names the input its leaf holds, past the batch axis. */
-TEST_F(Medium_FreeTrainingStep, TheInputDescriptionIsTheLeafPastItsBatchAxis)
+TEST_F(Medium_TwoPassDetectionStep, TheInputDescriptionIsTheLeafPastItsBatchAxis)
 {
     TwoLevelCase model;
     model.prepare(backend());
@@ -337,22 +340,22 @@ TEST_F(Medium_FreeTrainingStep, TheInputDescriptionIsTheLeafPastItsBatchAxis)
 }
 
 /** @brief Tests that make refuses an empty pool, whose input leaf has no tensor. */
-TEST_F(Small_FreeTrainingStep, MakeRefusesAPoolWithoutTheInputLeaf)
+TEST_F(Small_TwoPassDetectionStep, MakeRefusesAPoolWithoutTheInputLeaf)
 {
     TwoLevelCase model;
     model.prepare(backend());
     ASSERT_TRUE(model.ready);
     Graph::TensorPool empty(backend().engine());
 
-    SA_EXPECT_FAILURE(Vision::Training::FreeTrainingStep::make(backend(), *model.objective,
-                                                               model.built, empty,
-                                                               *model.optimizer, {}),
+    SA_EXPECT_FAILURE(Vision::Training::TwoPassDetectionStep::make(
+                          backend(), *model.host, Vision::Training::K_FREE_GRADIENT_REDUCTION,
+                          model.built, empty, *model.optimizer, {}),
                       StatusCode::InvalidDescription, "input leaf", "bind_parameters");
 }
 
 #if SA_ENABLE_PROFILER && SA_PROFILE_LEVEL >= 1
 /** @brief Tests that one step's host phases and device run fall in the period that opened it. */
-TEST_F(Medium_FreeTrainingZones, AStepPutsReadbackAssignAndLossInItsPeriod)
+TEST_F(Medium_TwoPassDetectionZones, AStepPutsReadbackAssignAndLossInItsPeriod)
 {
     TwoLevelCase model;
     model.prepare(backend());
@@ -386,7 +389,7 @@ TEST_F(Medium_FreeTrainingZones, AStepPutsReadbackAssignAndLossInItsPeriod)
 #endif
 
 /** @brief Tests that a restored run count is the count of both parts of the step. */
-TEST_F(Medium_FreeTrainingStep, ARestoredRunCountIsTheCountOfBothParts)
+TEST_F(Medium_TwoPassDetectionStep, ARestoredRunCountIsTheCountOfBothParts)
 {
     TwoLevelCase model;
     model.prepare(backend());
@@ -403,7 +406,7 @@ TEST_F(Medium_FreeTrainingStep, ARestoredRunCountIsTheCountOfBothParts)
 }
 
 /** @brief Tests that four equal micro batches move the weights four times as far as one. */
-TEST_F(Medium_FreeTrainingStep, FourEqualMicroBatchesMoveTheWeightsOfAFourfoldBatch)
+TEST_F(Medium_TwoPassDetectionStep, FourEqualMicroBatchesMoveTheWeightsOfAFourfoldBatch)
 {
     TwoLevelCase single;
     single.prepare(backend());

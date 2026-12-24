@@ -32,14 +32,14 @@
 #include <gtest/gtest.h>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
-#include <SushiAI/vision/detect/free/level_rows.hpp>
+#include <SushiAI/vision/detect/level_rows.hpp>
 
 namespace
 {
     using SushiAI::StatusCode;
-    using SushiAI::Vision::Detect::Free::join_level;
-    using SushiAI::Vision::Detect::Free::LevelPlacement;
-    using SushiAI::Vision::Detect::Free::split_level;
+    using SushiAI::Vision::Detect::join_level;
+    using SushiAI::Vision::Detect::LevelPlacement;
+    using SushiAI::Vision::Detect::split_level;
 
     /** @brief Holds the value a joined row starts at, which no join of these cases writes. */
     constexpr float K_UNTOUCHED = -7.0f;

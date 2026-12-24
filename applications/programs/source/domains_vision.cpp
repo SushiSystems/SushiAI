@@ -38,6 +38,7 @@
 #include <SushiAI/vision/detect/yolox/yolox_task.hpp>
 #include <SushiAI/vision/registration/registration.hpp>
 #include <SushiAI/vision/training/free_objective.hpp>
+#include <SushiAI/vision/training/yolox_objective.hpp>
 
 #include "detection_reports.hpp"
 #include "detection_validation_pass.hpp"
@@ -66,6 +67,9 @@ namespace SushiAI
                                                 K_SCALES_INPUTS}));
             SA_TRY(registries.runs.add(RunEntry{Vision::Training::K_FREE_OBJECTIVE_TYPE,
                                                 &run_anchor_free, free_validation_form(),
+                                                K_SCALES_INPUTS}));
+            SA_TRY(registries.runs.add(RunEntry{Vision::Training::K_YOLOX_OBJECTIVE_TYPE,
+                                                &run_yolox, yolox_validation_form(),
                                                 K_SCALES_INPUTS}));
             SA_TRY(registries.inferences.add(InferenceEntry{
                 Vision::Detect::Anchor::K_ANCHOR_TASK_TYPE, &report_anchor_detections, true}));

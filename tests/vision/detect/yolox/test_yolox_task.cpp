@@ -58,7 +58,8 @@ namespace
         "type": "yolox_detection",
         "score_threshold": 0.25,
         "suppression": {"criterion": "distance_iou", "threshold": 0.625,
-                        "distance_exponent": 0.5}
+                        "distance_exponent": 0.5},
+        "assignment": {"center_radius": 1.5, "candidate_topk": 4, "iou_weight": 0.5}
     })";
 
     /** @brief Parses @p text as a task section. */
@@ -85,6 +86,9 @@ namespace
         task.suppression.criterion = SuppressionCriterion::DistanceIoU;
         task.suppression.threshold = 0.65f;
         task.suppression.distance_exponent = 0.6f;
+        task.assignment.center_radius = 1.7f;
+        task.assignment.candidate_topk = 7;
+        task.assignment.iou_weight = 0.3f;
         return task;
     }
 } // namespace
@@ -101,6 +105,9 @@ TEST(Small_DetectYoloxTask, ATaskRoundTripsThroughItsSection)
     EXPECT_EQ(read.suppression.criterion, task.suppression.criterion);
     EXPECT_TRUE(same_bits(read.suppression.threshold, task.suppression.threshold));
     EXPECT_TRUE(same_bits(read.suppression.distance_exponent, task.suppression.distance_exponent));
+    EXPECT_TRUE(same_bits(read.assignment.center_radius, task.assignment.center_radius));
+    EXPECT_EQ(read.assignment.candidate_topk, task.assignment.candidate_topk);
+    EXPECT_TRUE(same_bits(read.assignment.iou_weight, task.assignment.iou_weight));
 }
 
 /** @brief Tests that a full section reads field by field. */
@@ -112,6 +119,9 @@ TEST(Small_DetectYoloxTask, ASectionReadsFieldByField)
     EXPECT_EQ(task.suppression.criterion, SuppressionCriterion::DistanceIoU);
     EXPECT_EQ(task.suppression.threshold, 0.625f);
     EXPECT_EQ(task.suppression.distance_exponent, 0.5f);
+    EXPECT_EQ(task.assignment.center_radius, 1.5f);
+    EXPECT_EQ(task.assignment.candidate_topk, 4);
+    EXPECT_EQ(task.assignment.iou_weight, 0.5f);
 }
 
 /** @brief Tests that a task read from a full section writes back to the same JSON. */
@@ -135,6 +145,27 @@ TEST(Small_DetectYoloxTask, AnIoUSectionKeepsTheDefaultDistanceExponent)
 
     EXPECT_EQ(task.suppression.criterion, SuppressionCriterion::IoU);
     EXPECT_EQ(task.suppression.distance_exponent, K_DEFAULT_DISTANCE_EXPONENT);
+}
+
+/** @brief Tests that a section without "assignment" keeps YOLOX's settings. */
+TEST(Small_DetectYoloxTask, ASectionWithoutAssignmentKeepsTheDefaults)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const YoloxTask task, read_yolox_task(section_from(
+        R"({"type": "yolox_detection", "score_threshold": 0.5,
+            "suppression": {"criterion": "iou", "threshold": 0.5}})")));
+
+    EXPECT_EQ(task.assignment.center_radius, 2.5f);
+    EXPECT_EQ(task.assignment.candidate_topk, 10);
+    EXPECT_EQ(task.assignment.iou_weight, 3.0f);
+}
+
+/** @brief Tests that a candidate count below 1 is refused, naming the key and the value. */
+TEST(Small_DetectYoloxTask, RefusesACandidateTopkBelowOne)
+{
+    SA_EXPECT_FAILURE(read_yolox_task(section_from(R"({"type": "yolox_detection",
+        "score_threshold": 0.5, "suppression": {"criterion": "iou", "threshold": 0.5},
+        "assignment": {"center_radius": 2.5, "candidate_topk": 0, "iou_weight": 3.0}})")),
+                      StatusCode::InvalidDescription, "'candidate_topk'", "0");
 }
 
 /** @brief Tests that another type is refused, naming the key and the type it wants. */

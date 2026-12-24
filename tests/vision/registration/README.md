@@ -123,10 +123,11 @@ Row 21 traces to [2, 20, 20, 384].
 The neck's state is the manifest's records for rows 0 to 9 followed by its 145 records for rows 11
 to 21.
 
-### RegisterObjectivesAddsFiveRowsAfterTheLayers
+### RegisterObjectivesAddsSixRowsAfterTheLayers
 
-After `Train::register_objectives`, `Vision::register_objectives` adds five rows: "anchor",
-"anchor_free", "pixel_cross_entropy", "dice" and "focal_tversky". Row 0 stays "cross_entropy".
+After `Train::register_objectives`, `Vision::register_objectives` adds six rows: "anchor",
+"anchor_free", "yolox", "pixel_cross_entropy", "dice" and "focal_tversky". Row 0 stays
+"cross_entropy".
 
 ### RegisterObjectivesTwiceRefusesAnchorAsRegistered
 

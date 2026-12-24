@@ -38,12 +38,12 @@ sushiai_add_test_program(OWNER vision/detect
         free/test_distribution_targets.cpp
         free/test_free_task.cpp
         free/test_head_contract.cpp
-        free/test_level_rows.cpp
         free/test_target_leaves.cpp
         test_average_precision.cpp
         test_batch_average_precision.cpp
+        test_level_rows.cpp
         compile_detection_row.cpp
-        free/compile_assignment.cpp
+        compile_assignment.cpp
         compile_prediction_shape.cpp
         test_box_format.cpp
         test_detections_nms.cpp
@@ -58,8 +58,13 @@ sushiai_add_test_program(OWNER vision/detect
         test_weighted_box_fusion.cpp
         compile_box_merger.cpp
         test_box_merger_choice.cpp
+        yolox/test_simota_assigner.cpp
+        yolox/test_simota_config.cpp
+        yolox/test_yolox_anchors.cpp
         yolox/test_yolox_decode.cpp
         yolox/test_yolox_head_contract.cpp
+        yolox/test_yolox_layout.cpp
+        yolox/test_yolox_target_leaves.cpp
         yolox/test_yolox_task.cpp
     DEPENDS
         failure_expectations

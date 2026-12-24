@@ -28,6 +28,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <vector>
 #include <gtest/gtest.h>
 #include <SushiAI/failure/status.hpp>
@@ -37,6 +38,7 @@
 
 using namespace SushiAI;
 using Vision::Detect::GroundTruthBatch;
+using Vision::Training::check_truth_finite;
 using Vision::Training::check_truth_labels;
 using Vision::Training::check_truth_weights;
 using Vision::Training::check_truth_layout;
@@ -185,4 +187,16 @@ TEST(Small_DetectionTruthCheck, AnImageWeightCountOtherThanTheBatchIsRefused)
 
     SA_EXPECT_FAILURE(check_truth_weights(truth, true), StatusCode::Incompatible,
                       "image weights");
+}
+
+/** @brief Tests that a NaN box is refused in a valid row and left alone in a padding row. */
+TEST(Small_DetectionTruthCheck, ANonFiniteBoxOfAValidRowIsRefused)
+{
+    GroundTruthBatch truth = make_truth();
+    truth.boxes[truth.boxes.size() - 1] = std::numeric_limits<float>::quiet_NaN();
+
+    SA_EXPECT_OK(check_truth_finite(truth));
+    truth.boxes[0] = std::numeric_limits<float>::infinity();
+
+    SA_EXPECT_FAILURE(check_truth_finite(truth), StatusCode::InvalidDescription, "truth slot 0");
 }

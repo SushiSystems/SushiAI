@@ -1,0 +1,67 @@
+/**************************************************************************/
+/* yolox_loss_settings.hpp                                                */
+/**************************************************************************/
+/*                          This file is part of:                         */
+/*                                 SushiAI                                */
+/*                 https://github.com/SushiSystems/SushiAI                */
+/*                         https://sushisystems.io                        */
+/**************************************************************************/
+/* Copyright (c) 2026-present Mustafa Garip & Sushi Systems               */
+/*                                                                        */
+/* Licensed under the Apache License, Version 2.0 (the "License"); you    */
+/* may not use this file except in compliance with the License. You may   */
+/* obtain a copy of the License at                                        */
+/*                                                                        */
+/*     https://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                        */
+/* Unless required by applicable law or agreed to in writing, software    */
+/* distributed under the License is distributed on an "AS IS" BASIS,      */
+/* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or        */
+/* implied. See the License for the specific language governing           */
+/* permissions and limitations under the License.                         */
+/**************************************************************************/
+
+/**
+ * @file yolox_loss_settings.hpp
+ * @brief Declares the factors of the YOLOX loss and their reading from an objective section.
+ * @author Mustafa Garip
+ * @see modules/vision/training/README.md
+ */
+
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <string_view>
+
+#include <SushiAI/config/value.hpp>
+#include <SushiAI/failure/result.hpp>
+#include <SushiAI/failure/status.hpp>
+
+namespace SushiAI::Vision::Training
+{
+    /** @brief Holds the factors of the YOLOX loss; the defaults are YOLOX's. */
+    struct YoloxLossSettings
+    {
+        float box_gain = 5.0f;       /**< Factor of the box term. */
+        std::int64_t l1_epochs = 15; /**< Last epochs that add the L1 term; 0 adds none. */
+    };
+
+    /** @brief Lists the keys of an objective section the settings are read from. */
+    inline constexpr std::array<std::string_view, 2> K_YOLOX_LOSS_KEYS = {"box_gain",
+                                                                          "l1_epochs"};
+
+    /**
+     * @brief Checks that the box gain is finite and above 0 and the L1 epochs not below 0.
+     * @return Success, or InvalidDescription naming the key that fails.
+     */
+    [[nodiscard]] Status validate_yolox_loss_settings(const YoloxLossSettings& settings) noexcept;
+
+    /**
+     * @brief Reads "box_gain" and "l1_epochs" of @p attributes, each optional.
+     * @return The settings, or InvalidDescription for a key of another kind or out of range.
+     */
+    [[nodiscard]] Result<YoloxLossSettings> read_yolox_loss_settings(
+        const Config::Value& attributes) noexcept;
+
+} // namespace SushiAI::Vision::Training

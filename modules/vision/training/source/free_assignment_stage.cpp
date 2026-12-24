@@ -44,7 +44,8 @@
 #include <SushiAI/vision/detect/free/box_coding.hpp>
 #include <SushiAI/vision/detect/free/distribution_expectation.hpp>
 #include <SushiAI/vision/detect/free/distribution_targets.hpp>
-#include <SushiAI/vision/detect/free/level_rows.hpp>
+#include <SushiAI/vision/detect/level_rows.hpp>
+#include <SushiAI/vision/training/detection_truth_check.hpp>
 
 namespace SushiAI::Vision::Training
 {
@@ -273,7 +274,7 @@ namespace SushiAI::Vision::Training
         SA_FAIL_IF(truth.batch != batch_, StatusCode::InvalidDescription,
                    "the truth holds {} images for a stage of {}", truth.batch, batch_);
         SA_TRY(join_levels(levels));
-        SA_TRY(refuse_non_finite_truth(truth));
+        SA_TRY(check_truth_finite(truth));
         SA_TRY(decode_predictions());
 
         Detect::Free::AssignerInputs inputs;
@@ -359,30 +360,11 @@ namespace SushiAI::Vision::Training
                        "level {} score {} is {}; every score must be finite",
                        level, bad_score, views.scores[static_cast<std::size_t>(bad_score)]);
 
-            Detect::Free::LevelPlacement placement{batch_, anchors_, box_channels,
+            Detect::LevelPlacement placement{batch_, anchors_, box_channels,
                                                    offsets_[level], level_anchors};
-            SA_TRY(Detect::Free::join_level(views.boxes, placement, view(box_outputs_)));
+            SA_TRY(Detect::join_level(views.boxes, placement, view(box_outputs_)));
             placement.channels = classes_;
-            SA_TRY(Detect::Free::join_level(views.scores, placement, view(probabilities_)));
-        }
-
-        return Status();
-    }
-
-    Status FreeAssignmentStage::refuse_non_finite_truth(
-        const Detect::GroundTruthBatch& truth) const
-    {
-        constexpr std::size_t values = Detect::K_BOX_VALUES;
-        for (std::size_t slot = 0; slot < truth.valid.size(); ++slot)
-        {
-            if (truth.valid[slot] == 0 || slot * values + values > truth.boxes.size())
-                continue;
-
-            const SushiRuntime::span<const float> box(truth.boxes.data() + slot * values, values);
-            const std::int64_t bad = Detect::first_non_finite(box);
-            SA_FAIL_IF(bad >= 0, StatusCode::InvalidDescription,
-                       "truth slot {} has the box value {} at {}; it must be finite",
-                       slot, box[static_cast<std::size_t>(bad)], bad);
+            SA_TRY(Detect::join_level(views.scores, placement, view(probabilities_)));
         }
 
         return Status();
@@ -420,10 +402,10 @@ namespace SushiAI::Vision::Training
         std::int64_t channels = 0;
         const SushiRuntime::span<const float> joined = joined_source(described.kind, channels);
         const std::size_t level = static_cast<std::size_t>(described.level);
-        const Detect::Free::LevelPlacement placement{
+        const Detect::LevelPlacement placement{
             batch_, anchors_, channels, offsets_[level],
             levels_[level].height * levels_[level].width};
-        return Detect::Free::split_level(joined, placement, values);
+        return Detect::split_level(joined, placement, values);
     }
 
     SushiRuntime::span<const float> FreeAssignmentStage::joined_source(
@@ -461,7 +443,7 @@ namespace SushiAI::Vision::Training
         return {};
     }
 
-    const Detect::Free::Assignment& FreeAssignmentStage::assignment() const noexcept
+    const Detect::Assignment& FreeAssignmentStage::assignment() const noexcept
     {
         return assignment_;
     }

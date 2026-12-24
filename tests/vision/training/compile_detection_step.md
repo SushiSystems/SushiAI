@@ -2,7 +2,7 @@
 
 A compile-only unit: it holds no test and the runner never lists it. It checks at build time that
 `DetectionStep` of `detection_step.hpp` is an interface and that `AnchorTrainingStep` and
-`FreeTrainingStep` implement it.
+`TwoPassDetectionStep` implement it.
 
 What each method does is tested by `test_anchor_training_step.cpp` and
-`test_free_training_step.cpp`.
+`test_two_pass_detection_step.cpp`.

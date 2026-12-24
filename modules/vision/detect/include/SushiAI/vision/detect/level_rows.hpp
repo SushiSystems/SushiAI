@@ -38,7 +38,7 @@
 
 namespace SushiAI
 {
-    namespace Vision::Detect::Free
+    namespace Vision::Detect
     {
         /** @brief Holds where one level's rows sit in a `[B, A, C]` array over all anchors. */
         struct LevelPlacement
@@ -74,5 +74,5 @@ namespace SushiAI
                                          const LevelPlacement& placement,
                                          SushiRuntime::span<float> level) noexcept;
 
-    } // namespace Vision::Detect::Free
+    } // namespace Vision::Detect
 } // namespace SushiAI

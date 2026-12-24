@@ -1,5 +1,5 @@
 /**************************************************************************/
-/* assignment.hpp                                                         */
+/* compile_host_assignment.cpp                                            */
 /**************************************************************************/
 /*                          This file is part of:                         */
 /*                                 SushiAI                                */
@@ -22,37 +22,16 @@
 /**************************************************************************/
 
 /**
- * @file assignment.hpp
- * @brief Declares Assignment, the per-anchor targets a label assigner produces.
+ * @file compile_host_assignment.cpp
+ * @brief Checks at compile time that HostAssignment is an interface.
  * @author Mustafa Garip
- * @see modules/vision/detect/README.md
  */
 
-#pragma once
+#include <type_traits>
 
-#include <cstdint>
-#include <vector>
+#include <SushiAI/vision/training/host_assignment.hpp>
 
-namespace SushiAI
-{
-    namespace Vision::Detect::Free
-    {
-        /**
-         * @brief Holds the targets of every anchor of a batch, at full shape.
-         * @see modules/vision/detect/README.md
-         */
-        struct Assignment
-        {
-            std::int64_t batch = 0;       /**< Images, B. */
-            std::int64_t anchors = 0;     /**< Anchors over all levels, A. */
-            std::int64_t num_classes = 0; /**< Classes, C. */
-
-            std::vector<std::uint8_t> foreground_mask; /**< `[B, A]`; 1 on an assigned anchor. */
-            std::vector<float> target_boxes;           /**< `[B, A, 4]` x1 y1 x2 y2 in pixels. */
-            std::vector<float> target_scores;          /**< `[B, A, C]` soft class targets. */
-            std::vector<std::int64_t> target_labels;   /**< `[B, A]` class of the assigned box. */
-            std::vector<std::int64_t> target_indices;  /**< `[B, A]` row of the assigned box. */
-        };
-
-    } // namespace Vision::Detect::Free
-} // namespace SushiAI
+static_assert(std::is_abstract<SushiAI::Vision::Training::HostAssignment>::value,
+              "a step holds an assignment only through this interface");
+static_assert(std::has_virtual_destructor<SushiAI::Vision::Training::HostAssignment>::value,
+              "a family releases its assignment through the interface");

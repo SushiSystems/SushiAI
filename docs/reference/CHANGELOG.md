@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 2026-12-24 — vision: Added the `yolox` objective with SimOTA assignment, which `sushiai train` runs for a `yolox_detection` model (`modules/vision/training/include/SushiAI/vision/training/yolox_objective.hpp`).
+- 2026-12-24 — vision: Replaced `FreeTrainingStep` with `TwoPassDetectionStep` over `HostAssignment`, a breaking change (`modules/vision/training/include/SushiAI/vision/training/two_pass_detection_step.hpp`).
+- 2026-12-24 — vision: Moved `Assignment`, `LevelPlacement`, `join_level` and `split_level` from `detect/free` to `detect`, a breaking change (`modules/vision/detect/include/SushiAI/vision/detect/level_rows.hpp`).
 - 2026-12-24 — config: Raised the model file format to 3, which adds the SimOTA `assignment` of a `yolox_detection` task; version 2 files read unchanged, a breaking change (`modules/core/config/include/SushiAI/config/model_config.hpp`).
 - 2026-12-24 — programs: Refused a cluster replica with `if_absent: "wait"` while `deterministic` is true, as `local` is, since a wait that runs out trains on the master, a breaking change (`training_cluster_section.hpp`).
 - 2026-12-24 — test_tree: Brought the one-step cluster run test back under the medium limit (B-169).

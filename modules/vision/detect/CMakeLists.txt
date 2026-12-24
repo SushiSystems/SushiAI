@@ -44,19 +44,24 @@ sushiai_add_module(NAME detect TIER vision
         source/free/distribution_targets.cpp
         source/free/free_task.cpp
         source/free/head_contract.cpp
-        source/free/level_rows.cpp
         source/free/target_leaves.cpp
         source/ground_truth.cpp
         source/iou.cpp
         source/iou_gradient.cpp
+        source/level_rows.cpp
         source/suppression_criterion.cpp
         source/suppression_section.cpp
         source/top_k.cpp
         source/weighted_box_fusion.cpp
         source/box_merger_choice.cpp
         source/view_rows.cpp
+        source/yolox/simota_assigner.cpp
+        source/yolox/simota_config.cpp
+        source/yolox/yolox_anchors.cpp
         source/yolox/yolox_decode.cpp
         source/yolox/yolox_head_contract.cpp
+        source/yolox/yolox_layout.cpp
+        source/yolox/yolox_target_leaves.cpp
         source/yolox/yolox_task.cpp
     PUBLIC_DEPENDS config failure
     PRIVATE_DEPENDS hash

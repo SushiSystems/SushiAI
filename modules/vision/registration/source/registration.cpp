@@ -69,6 +69,7 @@
 #include <SushiAI/vision/training/focal_tversky_objective.hpp>
 #include <SushiAI/vision/training/free_objective_factory.hpp>
 #include <SushiAI/vision/training/pixel_cross_entropy_objective.hpp>
+#include <SushiAI/vision/training/yolox_objective_factory.hpp>
 
 namespace SushiAI::Vision
 {
@@ -111,6 +112,8 @@ namespace SushiAI::Vision
                                                   &Training::make_anchor_objective}));
         SA_TRY(registry.add(Train::ObjectiveEntry{Training::K_FREE_OBJECTIVE_TYPE,
                                                   &Training::make_free_objective}));
+        SA_TRY(registry.add(Train::ObjectiveEntry{Training::K_YOLOX_OBJECTIVE_TYPE,
+                                                  &Training::make_yolox_objective}));
         SA_TRY(registry.add(
             Train::ObjectiveEntry{Training::K_PIXEL_CROSS_ENTROPY_TYPE,
                                   &Training::make_pixel_cross_entropy_objective}));

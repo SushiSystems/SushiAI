@@ -48,3 +48,8 @@ A truth holding one weight per image passes for a loss that reads `sample_weight
 ### AnImageWeightCountOtherThanTheBatchIsRefused
 
 One weight more than the images fails with `Incompatible`.
+
+### ANonFiniteBoxOfAValidRowIsRefused
+
+A NaN in a padding row is accepted; an infinity in the first valid row is refused, naming
+truth slot 0.

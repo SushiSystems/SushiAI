@@ -1,4 +1,4 @@
-# modules/vision/detect/include/SushiAI/vision/detect/free/assignment.hpp
+# modules/vision/detect/include/SushiAI/vision/detect/assignment.hpp
 
 
 ## Assignment

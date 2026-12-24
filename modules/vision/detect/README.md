@@ -3,8 +3,8 @@
 The module has four parts: the root, which holds what the detection families share, in namespace
 `SushiAI::Vision::Detect`; `free/`, which holds the anchor-free path of YOLO26, in
 `SushiAI::Vision::Detect::Free`; `anchor/`, which holds anchor-box detection, in
-`SushiAI::Vision::Detect::Anchor`; and `yolox/`, which holds the YOLOX task and its decoding, in
-`SushiAI::Vision::Detect::Yolox`. Headings below name each header with its folder, so `free/`,
+`SushiAI::Vision::Detect::Anchor`; and `yolox/`, which holds the YOLOX task, its decoding and its
+training assignment, in `SushiAI::Vision::Detect::Yolox`. Headings below name each header with its folder, so `free/`,
 `anchor/` and `yolox/` headers carry the prefix and root headers keep their bare names.
 
 The parts of a detector's training and inference that run on the host over plain arrays: anchor
@@ -23,11 +23,12 @@ Each unit is a port of Ultralytics at commit `ce1399439b93c490b648b55dedd0a6334f
 is `ultralytics/` at that commit, installed read-only in the conda environment
 `sushiai-yolo26-ref`. Quoted lines are the ones ported. Arithmetic is float32 in the reference's
 operation order; the build compiles with `-ffp-contract=off`, so no multiply and add is fused.
+The units of `yolox/` follow YOLOX 0.3.0 instead.
 
 | Header | Holds |
 | --- | --- |
 | `free/anchors.hpp` | `FeatureLevel`, `K_POINT_VALUES`, `count_anchors`, `make_anchors`, `scale_points` |
-| `free/level_rows.hpp` | `LevelPlacement`, `join_level`, `split_level` |
+| `level_rows.hpp` | `LevelPlacement`, `join_level`, `split_level` |
 | `free/anchor_leaves.hpp` | `AnchorLeaves`, `build_anchor_leaves` |
 | `box_format.hpp` | `xyxy_to_xywh`, `xywh_to_xyxy` |
 | `free/box_coding.hpp` | `decode_xyxy`, `decode_xywh`, `encode_distances`, `scale_boxes` |
@@ -37,7 +38,7 @@ operation order; the build compiles with `-ffp-contract=off`, so no multiply and
 | `float_order.hpp` | `first_non_finite`, `ranks_above` |
 | `ground_truth.hpp` | `GroundTruthRows`, `GroundTruthBatch`, `pad_ground_truth`, `scale_boxes` |
 | `free/assigner_config.hpp` | `AssignerConfig` and the two branch presets |
-| `free/assignment.hpp` | `Assignment` |
+| `assignment.hpp` | `Assignment` |
 | `free/assigner.hpp` | `AssignerInputs`, `TaskAlignedAssigner` |
 | `free/distribution_expectation.hpp` | `expect_distances`, `fill_distribution_projection` |
 | `free/distribution_targets.hpp` | `K_DISTRIBUTION_MARGIN`, `fill_distribution_weights` |
@@ -80,6 +81,11 @@ operation order; the build compiles with `-ffp-contract=off`, so no multiply and
 | `yolox/yolox_head_contract.hpp` | the `K_YOLOX_*` port role names and channel counts, `K_YOLOX_PRIOR_PROBABILITY`, `yolox_port_name`, `yolox_prior_bias` |
 | `yolox/yolox_task.hpp` | `K_YOLOX_TASK_TYPE`, `YoloxTask`, `read_yolox_task`, `write_yolox_task` |
 | `yolox/yolox_decode.hpp` | `YoloxLevel`, `YoloxDecoded`, `decode_yolox`, `make_yolox_nms_config`, `select_yolox_detections` |
+| `yolox/yolox_layout.hpp` | `YoloxPortExtents`, `YoloxGrid`, `YoloxLayout`, `derive_yolox_layout` |
+| `yolox/yolox_anchors.hpp` | `YoloxAnchors`, `build_yolox_anchors` |
+| `yolox/simota_config.hpp` | `SimOTAConfig`, `validate_simota_config` |
+| `yolox/simota_assigner.hpp` | `SimOTAInputs`, `SimOTAAssigner` |
+| `yolox/yolox_target_leaves.hpp` | `YoloxTargetLeaves`, `build_yolox_target_leaves` |
 
 ## anchor/shape_ratio_delta.hpp
 
@@ -146,13 +152,37 @@ and biases from here, so the head and `decode_yolox` agree.
 
 [`include/SushiAI/vision/detect/yolox/yolox_decode.md`](include/SushiAI/vision/detect/yolox/yolox_decode.md) describes it.
 
+## yolox/yolox_layout.hpp
+
+`derive_yolox_layout` reads the `[N, H, W, C]` extents of the three ports of each level and the
+input size, and returns each level's grid and stride with the batch and class count. The decoder
+and the training objective both take their levels from it, so both refuse the same models.
+
+## yolox/simota_assigner.hpp
+
+`SimOTAAssigner` matches truth boxes to cells as YOLOX 0.3.0 does, over the cells that
+`build_yolox_anchors` lists in `decode_yolox` order. A cell is a candidate when its centre
+`((col + 0.5) * stride, (row + 0.5) * stride)` lies inside a truth box or within `center_radius`
+strides of the box centre. Its cost against a truth is the class cross entropy of
+`sqrt(class * objectness)` plus `iou_weight` times `-log(IoU + 1e-8)`, plus 1e5 unless it is both.
+A truth takes as many candidates, cheapest first, as the sum of its `candidate_topk` best IoUs
+rounded down, at least 1, and a cell two truths take goes to the cheaper one. The class target of
+a matched cell is its box's IoU at its class. `SimOTAConfig` holds the three settings
+(2.5, 10, 3.0), which a model file states under `task.assignment`.
+
+## yolox/yolox_target_leaves.hpp
+
+`build_yolox_target_leaves` turns an `Assignment` into the arrays the YOLOX loss reads over every
+cell: box targets in cells, the L1 targets of the raw box outputs, the objectness and class
+targets, a weight per term and the foreground count of the batch, at least 1.
+
 ## free/anchors.hpp
 
 [`include/SushiAI/vision/detect/free/anchors.md`](include/SushiAI/vision/detect/free/anchors.md) describes it.
 
-## free/level_rows.hpp
+## level_rows.hpp
 
-[`include/SushiAI/vision/detect/free/level_rows.md`](include/SushiAI/vision/detect/free/level_rows.md) describes it.
+[`include/SushiAI/vision/detect/level_rows.md`](include/SushiAI/vision/detect/level_rows.md) describes it.
 
 ## free/anchor_leaves.hpp
 
@@ -190,9 +220,9 @@ and biases from here, so the head and `decode_yolox` agree.
 
 [`include/SushiAI/vision/detect/free/assigner_config.md`](include/SushiAI/vision/detect/free/assigner_config.md) describes it.
 
-## free/assignment.hpp
+## assignment.hpp
 
-[`include/SushiAI/vision/detect/free/assignment.md`](include/SushiAI/vision/detect/free/assignment.md) describes it.
+[`include/SushiAI/vision/detect/assignment.md`](include/SushiAI/vision/detect/assignment.md) describes it.
 
 ## free/assigner.hpp
 
@@ -273,6 +303,7 @@ The free functions follow one rule. A caller-allocated output span whose size th
 `pairwise_iou`, `xyxy_to_xywh`, `decode_xyxy`, `scale_points` and the like stop the process on a
 wrong size. An array or an extent that a model or a dataset supplies is content: `count_anchors`,
 `make_anchors`, `build_anchor_leaves`, `join_level`, `split_level`, `build_target_leaves`,
+`derive_yolox_layout`, `build_yolox_target_leaves`, `SimOTAAssigner::assign`,
 `pad_ground_truth`, `select_nms_detections`, `select_top_detections`,
 `keep_confident_detections`, `match_detections`, `AveragePrecision::add_image` and
 `TaskAlignedAssigner::assign` return a `Status`, and

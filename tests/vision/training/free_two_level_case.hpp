@@ -65,10 +65,11 @@
 #include <SushiAI/vision/detect/free/head_contract.hpp>
 #include <SushiAI/vision/detect/ground_truth.hpp>
 #include <SushiAI/vision/training/free_class_loss_choice.hpp>
+#include <SushiAI/vision/training/free_host_assignment.hpp>
 #include <SushiAI/vision/training/free_loss_gains.hpp>
 #include <SushiAI/vision/training/free_model_facts.hpp>
 #include <SushiAI/vision/training/free_objective.hpp>
-#include <SushiAI/vision/training/free_training_step.hpp>
+#include <SushiAI/vision/training/two_pass_detection_step.hpp>
 
 /** @brief Holds the two-level anchor-free model the free step tests run. */
 namespace SushiAI::FreeTwoLevelTest
@@ -234,10 +235,12 @@ namespace SushiAI::FreeTwoLevelTest
 
             Train::BatchStepOptions step_options;
             step_options.batches_per_update = batches_per_update;
+            SA_ASSERT_OK_AND_ASSIGN(host,
+                                    Vision::Training::FreeHostAssignment::make(*objective));
             SA_ASSERT_OK_AND_ASSIGN(
-                step, Vision::Training::FreeTrainingStep::make(
-                          backend, *objective, built, *training_pool, *optimizer,
-                          std::move(updates), step_options));
+                step, Vision::Training::TwoPassDetectionStep::make(
+                          backend, *host, Vision::Training::K_FREE_GRADIENT_REDUCTION, built,
+                          *training_pool, *optimizer, std::move(updates), step_options));
             ready = true;
         }
 
@@ -245,6 +248,7 @@ namespace SushiAI::FreeTwoLevelTest
         void release()
         {
             step.reset();
+            host.reset();
             optimizer.reset();
             training_pool.reset();
             state.reset();
@@ -284,8 +288,10 @@ namespace SushiAI::FreeTwoLevelTest
         std::vector<Train::BufferUpdateSlot> updates;
         /** @brief Holds the plain SGD. */
         std::unique_ptr<Optim::SGD> optimizer;
+        /** @brief Holds the host assignment of the step. */
+        std::unique_ptr<Vision::Training::FreeHostAssignment> host;
         /** @brief Holds the step under test. */
-        std::unique_ptr<Vision::Training::FreeTrainingStep> step;
+        std::unique_ptr<Vision::Training::TwoPassDetectionStep> step;
         /** @brief Tells whether prepare() ended. */
         bool ready = false;
     };

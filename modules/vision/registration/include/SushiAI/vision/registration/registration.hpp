@@ -80,7 +80,7 @@ namespace SushiAI::Vision
     [[nodiscard]] Status register_datasets(Data::DatasetRegistry& registry) noexcept;
 
     /**
-     * @brief Adds the "anchor", "anchor_free", "pixel_cross_entropy", "dice" and
+     * @brief Adds the "anchor", "anchor_free", "yolox", "pixel_cross_entropy", "dice" and
      *        "focal_tversky" objective rows to @p registry, in that order.
      * @param registry The registry that receives the five rows.
      * @return Success, or the first failure of ObjectiveRegistry::add().

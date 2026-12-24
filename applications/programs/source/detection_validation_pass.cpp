@@ -49,10 +49,12 @@
 #include <SushiAI/vision/inference/anchor_detection_decoder.hpp>
 #include <SushiAI/vision/inference/free_detection_decoder.hpp>
 #include <SushiAI/vision/inference/host_readback.hpp>
+#include <SushiAI/vision/inference/yolox_detection_decoder.hpp>
 #include <SushiAI/vision/training/anchor_objective_factory.hpp>
 #include <SushiAI/vision/training/detection_run_check.hpp>
 #include <SushiAI/vision/training/free_objective_factory.hpp>
 #include <SushiAI/vision/training/truth_from_roles.hpp>
+#include <SushiAI/vision/training/yolox_objective_factory.hpp>
 
 #include "training_setup.hpp"
 #include "validation_pass.hpp"
@@ -217,6 +219,18 @@ namespace SushiAI
                     context, objective.facts().classes,
                     Vision::Inference::make_free_detection_decoder());
             }
+
+            /** @brief Builds the pass of a YOLOX run. */
+            [[nodiscard]] Result<std::unique_ptr<ValidationPass>> make_yolox_pass(
+                const ValidationContext& context)
+            {
+                SA_TRY_ASSIGN(const Vision::Training::YoloxObjective objective,
+                              Vision::Training::build_yolox_objective(
+                                  context.setup.given(), context.spec.objective_attributes));
+                return DetectionValidationPass::make(
+                    context, objective.facts().classes,
+                    Vision::Inference::make_yolox_detection_decoder());
+            }
         } // namespace
 
         ValidationForm anchor_validation_form() noexcept
@@ -227,6 +241,11 @@ namespace SushiAI
         ValidationForm free_validation_form() noexcept
         {
             return ValidationForm{&detection_metric_names, &make_free_pass};
+        }
+
+        ValidationForm yolox_validation_form() noexcept
+        {
+            return ValidationForm{&detection_metric_names, &make_yolox_pass};
         }
     } // namespace Apps
 } // namespace SushiAI

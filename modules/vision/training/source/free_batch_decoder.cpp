@@ -36,7 +36,7 @@
 #include <SushiAI/vision/detect/float_order.hpp>
 #include <SushiAI/vision/detect/free/box_coding.hpp>
 #include <SushiAI/vision/detect/free/distribution_expectation.hpp>
-#include <SushiAI/vision/detect/free/level_rows.hpp>
+#include <SushiAI/vision/detect/level_rows.hpp>
 
 namespace SushiAI::Vision::Training
 {
@@ -120,14 +120,14 @@ namespace SushiAI::Vision::Training
             SA_FAIL_IF(bad_score >= 0, StatusCode::InvalidDescription,
                        "level {} score {} is {}; every score must be finite", k,
                        bad_score, levels[k].scores[static_cast<std::size_t>(bad_score)]);
-            SA_TRY(Detect::Free::join_level(
+            SA_TRY(Detect::join_level(
                 levels[k].boxes,
-                Detect::Free::LevelPlacement{batch_, anchors_, box_channels, offset,
+                Detect::LevelPlacement{batch_, anchors_, box_channels, offset,
                                              level_anchors},
                 bin_logits_));
-            SA_TRY(Detect::Free::join_level(
+            SA_TRY(Detect::join_level(
                 levels[k].scores,
-                Detect::Free::LevelPlacement{batch_, anchors_, classes_, offset, level_anchors},
+                Detect::LevelPlacement{batch_, anchors_, classes_, offset, level_anchors},
                 scores));
             offset += level_anchors;
         }

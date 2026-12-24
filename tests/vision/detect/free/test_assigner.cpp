@@ -40,7 +40,7 @@
 #include <SushiAI/vision/detect/free/anchors.hpp>
 #include <SushiAI/vision/detect/free/assigner.hpp>
 #include <SushiAI/vision/detect/free/assigner_config.hpp>
-#include <SushiAI/vision/detect/free/assignment.hpp>
+#include <SushiAI/vision/detect/assignment.hpp>
 #include <SushiAI/vision/detect/free/target_leaves.hpp>
 #include <SushiAI/vision/detect/ground_truth.hpp>
 #include <tolerance.hpp>
@@ -51,7 +51,7 @@ namespace
     using SushiAI::StatusCode;
     using SushiAI::Vision::Detect::Free::AssignerConfig;
     using SushiAI::Vision::Detect::Free::AssignerInputs;
-    using SushiAI::Vision::Detect::Free::Assignment;
+    using SushiAI::Vision::Detect::Assignment;
     using SushiAI::Vision::Detect::Free::FeatureLevel;
     using SushiAI::Vision::Detect::GroundTruthBatch;
     using SushiAI::Vision::Detect::Free::TargetLeaves;

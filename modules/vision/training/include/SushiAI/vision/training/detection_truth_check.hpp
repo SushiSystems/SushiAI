@@ -68,4 +68,12 @@ namespace SushiAI::Vision::Training
     [[nodiscard]] Status check_truth_labels(const Detect::GroundTruthBatch& truth,
                                             std::int64_t classes, std::string_view holder) noexcept;
 
+    /**
+     * @brief Checks that every box value of a valid row of @p truth is finite.
+     * @param truth A truth that passed check_truth_layout().
+     * @return Success, or InvalidDescription naming the first value that is NaN or infinite
+     *         with its row.
+     */
+    [[nodiscard]] Status check_truth_finite(const Detect::GroundTruthBatch& truth) noexcept;
+
 } // namespace SushiAI::Vision::Training

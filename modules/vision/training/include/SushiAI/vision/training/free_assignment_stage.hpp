@@ -42,7 +42,7 @@
 #include <SushiAI/vision/detect/free/anchor_leaves.hpp>
 #include <SushiAI/vision/detect/free/anchors.hpp>
 #include <SushiAI/vision/detect/free/assigner.hpp>
-#include <SushiAI/vision/detect/free/assignment.hpp>
+#include <SushiAI/vision/detect/assignment.hpp>
 #include <SushiAI/vision/detect/free/free_task.hpp>
 #include <SushiAI/vision/detect/free/target_leaves.hpp>
 #include <SushiAI/vision/detect/ground_truth.hpp>
@@ -141,7 +141,7 @@ namespace SushiAI::Vision::Training
                                             SushiRuntime::span<float> values) const noexcept;
 
             /** @brief Returns the assignment of the last assign(), over the joined anchors. */
-            [[nodiscard]] const Detect::Free::Assignment& assignment() const noexcept;
+            [[nodiscard]] const Detect::Assignment& assignment() const noexcept;
 
             /** @brief Returns the target leaves of the last assign(), over the joined anchors. */
             [[nodiscard]] const Detect::Free::TargetLeaves& targets() const noexcept;
@@ -160,10 +160,6 @@ namespace SushiAI::Vision::Training
 
             /** @brief Writes the joined logits and scores of @p levels after checking them. */
             [[nodiscard]] Status join_levels(SushiRuntime::span<const FreeLevelViews> levels);
-
-            /** @brief Refuses @p truth unless every box value of a valid slot is finite. */
-            [[nodiscard]] Status refuse_non_finite_truth(
-                const Detect::GroundTruthBatch& truth) const;
 
             /** @brief Writes the predicted pixel boxes and the score probabilities. */
             [[nodiscard]] Status decode_predictions();
@@ -208,7 +204,7 @@ namespace SushiAI::Vision::Training
             /// @brief Holds `[B, A, C]` joined logits, then their sigmoid.
             std::vector<float> probabilities_;
             /// @brief Holds the assignment of the last assign().
-            Detect::Free::Assignment assignment_;
+            Detect::Assignment assignment_;
             /// @brief Holds the target leaves of the last assign().
             Detect::Free::TargetLeaves targets_;
             /// @brief Holds the DFL bin weights of the last assign(); empty at reg_max 1.

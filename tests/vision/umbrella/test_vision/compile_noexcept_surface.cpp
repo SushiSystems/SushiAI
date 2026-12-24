@@ -117,7 +117,7 @@
 #include <SushiAI/vision/detect/free/distribution_targets.hpp>
 #include <SushiAI/vision/detect/free/free_task.hpp>
 #include <SushiAI/vision/detect/free/head_contract.hpp>
-#include <SushiAI/vision/detect/free/level_rows.hpp>
+#include <SushiAI/vision/detect/level_rows.hpp>
 #include <SushiAI/vision/detect/free/target_leaves.hpp>
 #include <SushiAI/vision/detect/ground_truth.hpp>
 #include <SushiAI/vision/detect/iou.hpp>
@@ -180,7 +180,7 @@
 #include <SushiAI/vision/training/free_model_facts.hpp>
 #include <SushiAI/vision/training/free_objective.hpp>
 #include <SushiAI/vision/training/free_objective_factory.hpp>
-#include <SushiAI/vision/training/free_training_step.hpp>
+#include <SushiAI/vision/training/free_host_assignment.hpp>
 #include <SushiAI/vision/training/head_delta_loss.hpp>
 #include <SushiAI/vision/training/head_delta_rule_choice.hpp>
 #include <SushiAI/vision/training/pixel_cross_entropy_objective.hpp>
@@ -191,6 +191,7 @@
 #include <SushiAI/vision/training/segmentation_metrics.hpp>
 #include <SushiAI/vision/training/shape_ratio_head_delta_rule.hpp>
 #include <SushiAI/vision/training/truth_from_roles.hpp>
+#include <SushiAI/vision/training/two_pass_detection_step.hpp>
 
 namespace SushiAI::Vision::Blocks
 {
@@ -2123,39 +2124,62 @@ namespace SushiAI::Vision::Training
 namespace SushiAI::Vision::Training
 {
     static_assert(
-        noexcept(std::declval<FreeTrainingStep&>().make(std::declval<ExecutionBackend&>(),
-                std::declval<const FreeObjective&>(), std::declval<const Train::TrainingGraph&>(),
-                std::declval<Graph::TensorPool&>(), std::declval<Optim::Optimizer&>(),
+        noexcept(std::declval<FreeHostAssignment&>().make(std::declval<const FreeObjective&>())),
+        "make is noexcept");
+    static_assert(
+        noexcept(std::declval<const FreeHostAssignment&>().check(
+                std::declval<const Detect::GroundTruthBatch&>())),
+        "check is noexcept");
+    static_assert(
+        noexcept(std::declval<FreeHostAssignment&>().assign(
+                std::declval<SushiRuntime::span<const SushiRuntime::span<const float>>>(),
+                std::declval<const Detect::GroundTruthBatch&>())),
+        "assign is noexcept");
+    static_assert(
+        noexcept(std::declval<const FreeHostAssignment&>().write_leaf(std::declval<std::size_t>(),
+                std::declval<SushiRuntime::span<float>>())),
+        "write_leaf is noexcept");
+    static_assert(noexcept(std::declval<const FreeHostAssignment&>().ports()), "ports is noexcept");
+    static_assert(noexcept(std::declval<const FreeHostAssignment&>().leaves()),
+        "leaves is noexcept");
+    static_assert(noexcept(std::declval<const FreeHostAssignment&>().stage()), "stage is noexcept");
+    static_assert(
+        noexcept(std::declval<const FreeHostAssignment&>().objective()),
+        "objective is noexcept");
+    static_assert(
+        noexcept(std::declval<FreeHostAssignment&>().set_one_to_many_weight(std::declval<float>())),
+        "set_one_to_many_weight is noexcept");
+    static_assert(
+        noexcept(std::declval<const FreeHostAssignment&>().one_to_many_weight()),
+        "one_to_many_weight is noexcept");
+    static_assert(
+        noexcept(std::declval<TwoPassDetectionStep&>().make(std::declval<ExecutionBackend&>(),
+                std::declval<HostAssignment&>(), std::declval<Optim::GradientReduction>(),
+                std::declval<const Train::TrainingGraph&>(), std::declval<Graph::TensorPool&>(),
+                std::declval<Optim::Optimizer&>(),
                 std::declval<std::vector<Train::BufferUpdateSlot>>(),
                 std::declval<Train::BatchStepOptions>())),
         "make is noexcept");
     static_assert(
-        noexcept(std::declval<FreeTrainingStep&>().run(std::declval<const SushiBLAS::Tensor&>(),
+        noexcept(std::declval<TwoPassDetectionStep&>().run(
+                std::declval<const SushiBLAS::Tensor&>(),
                 std::declval<const Detect::GroundTruthBatch&>())),
         "run is noexcept");
-    static_assert(noexcept(std::declval<const FreeTrainingStep&>().stage()), "stage is noexcept");
     static_assert(
-        noexcept(std::declval<FreeTrainingStep&>().set_one_to_many_weight(std::declval<float>())),
-        "set_one_to_many_weight is noexcept");
+        noexcept(std::declval<TwoPassDetectionStep&>().apply_update()),
+        "TwoPassDetectionStep::apply_update is noexcept");
     static_assert(
-        noexcept(std::declval<const FreeTrainingStep&>().one_to_many_weight()),
-        "one_to_many_weight is noexcept");
-    static_assert(
-        noexcept(std::declval<FreeTrainingStep&>().apply_update()),
-        "FreeTrainingStep::apply_update is noexcept");
-    static_assert(
-        noexcept(std::declval<const FreeTrainingStep&>().training()),
+        noexcept(std::declval<const TwoPassDetectionStep&>().training()),
         "training is noexcept");
     static_assert(
-        noexcept(std::declval<const FreeTrainingStep&>().run_count()),
+        noexcept(std::declval<const TwoPassDetectionStep&>().run_count()),
         "run_count is noexcept");
     static_assert(
-        noexcept(std::declval<FreeTrainingStep&>().restore_run_count(std::declval<std::size_t>())),
+        noexcept(std::declval<TwoPassDetectionStep&>().restore_run_count(
+                std::declval<std::size_t>())),
         "restore_run_count is noexcept");
-    static_assert(
-        noexcept(std::declval<const FreeTrainingStep&>().objective()),
-        "objective is noexcept");
-    static_assert(noexcept(std::declval<FreeTrainingStep&>().optimizer()), "optimizer is noexcept");
+    static_assert(noexcept(std::declval<TwoPassDetectionStep&>().optimizer()),
+        "optimizer is noexcept");
 } // namespace SushiAI::Vision::Training
 
 namespace SushiAI::Vision::Training

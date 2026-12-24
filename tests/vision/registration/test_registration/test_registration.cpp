@@ -102,7 +102,7 @@
 #include <SushiAI/vision/detect/detections_topk.hpp>
 #include <SushiAI/vision/detect/free/anchors.hpp>
 #include <SushiAI/vision/detect/free/box_coding.hpp>
-#include <SushiAI/vision/detect/free/level_rows.hpp>
+#include <SushiAI/vision/detect/level_rows.hpp>
 #include <SushiAI/vision/detect/prediction_shape.hpp>
 #include <SushiAI/vision/registration/registration.hpp>
 #include "registration_test_support.hpp"
@@ -826,21 +826,22 @@ TEST_F(Medium_VisionRegistrationNeck, StateIsTheManifestRecordsOfRows0To9And11To
     EXPECT_EQ(trace->state, expected);
 }
 
-/** @brief Tests that the vision domain adds its five objectives after the layers' rows. */
-TEST(Small_VisionRegistration, RegisterObjectivesAddsFiveRowsAfterTheLayers)
+/** @brief Tests that the vision domain adds its six objectives after the layers' rows. */
+TEST(Small_VisionRegistration, RegisterObjectivesAddsSixRowsAfterTheLayers)
 {
     Train::ObjectiveRegistry registry;
     SA_EXPECT_OK(Train::register_objectives(registry));
     const std::size_t layers = registry.rows().size();
     SA_EXPECT_OK(Vision::register_objectives(registry));
 
-    ASSERT_EQ(registry.rows().size(), layers + 5);
+    ASSERT_EQ(registry.rows().size(), layers + 6);
     EXPECT_EQ(registry.rows()[0].type, "cross_entropy");
     EXPECT_EQ(registry.rows()[layers].type, "anchor");
     EXPECT_EQ(registry.rows()[layers + 1].type, "anchor_free");
-    EXPECT_EQ(registry.rows()[layers + 2].type, "pixel_cross_entropy");
-    EXPECT_EQ(registry.rows()[layers + 3].type, "dice");
-    EXPECT_EQ(registry.rows()[layers + 4].type, "focal_tversky");
+    EXPECT_EQ(registry.rows()[layers + 2].type, "yolox");
+    EXPECT_EQ(registry.rows()[layers + 3].type, "pixel_cross_entropy");
+    EXPECT_EQ(registry.rows()[layers + 4].type, "dice");
+    EXPECT_EQ(registry.rows()[layers + 5].type, "focal_tversky");
 }
 
 /** @brief Tests that a second register_objectives refuses "anchor" as already registered. */
@@ -1233,7 +1234,7 @@ namespace
     using SaTest::ReferenceTensor;
     using SaTest::near_reference;
     using Vision::Detect::Free::FeatureLevel;
-    using Vision::Detect::Free::LevelPlacement;
+    using Vision::Detect::LevelPlacement;
     using Vision::Detect::PredictionShape;
 
     /** @brief Holds every published tensor of one forward pass, by its published name. */
@@ -1519,7 +1520,7 @@ namespace
                                                      << found->second.size() << " values, not "
                                                      << expected;
 
-            SA_EXPECT_OK(Vision::Detect::Free::join_level(found->second,
+            SA_EXPECT_OK(Vision::Detect::join_level(found->second,
                                                           LevelPlacement{1, anchors, channels,
                                                                          offset, cells},
                                                           joined));

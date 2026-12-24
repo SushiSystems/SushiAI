@@ -39,7 +39,7 @@
 #include <SushiAI/vision/detect/box_format.hpp>
 #include <SushiAI/vision/detect/free/anchors.hpp>
 #include <SushiAI/vision/detect/free/box_coding.hpp>
-#include <SushiAI/vision/detect/free/level_rows.hpp>
+#include <SushiAI/vision/detect/level_rows.hpp>
 #include <SushiAI/vision/detect/iou.hpp>
 #include <tolerance.hpp>
 #include <support/test_names.hpp>
@@ -113,7 +113,7 @@ namespace
                 return raw.reason;
 
             const std::int64_t cells = level.height * level.width;
-            SA_EXPECT_OK(SushiAI::Vision::Detect::Free::join_level(raw.floats(),
+            SA_EXPECT_OK(SushiAI::Vision::Detect::join_level(raw.floats(),
                                                                    {1, 8400, 4, offset, cells},
                                                                    joined));
             offset += cells;

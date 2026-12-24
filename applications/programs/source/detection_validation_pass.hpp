@@ -41,5 +41,8 @@ namespace SushiAI
 
         /** @brief Returns the form of an anchor-free run: decoded boxes scored as mAP. */
         [[nodiscard]] ValidationForm free_validation_form() noexcept;
+
+        /** @brief Returns the form of a YOLOX run: decoded boxes scored as mAP. */
+        [[nodiscard]] ValidationForm yolox_validation_form() noexcept;
     } // namespace Apps
 } // namespace SushiAI

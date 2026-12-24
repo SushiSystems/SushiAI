@@ -23,7 +23,7 @@
 
 /**
  * @file free_training_run.cpp
- * @brief Implements the `anchor_free` run row, trained through FreeTrainingStep.
+ * @brief Implements the `anchor_free` run row, trained through TwoPassDetectionStep.
  * @author Mustafa Garip
  * @see applications/programs/README.md, "The run table".
  */
@@ -46,10 +46,11 @@
 #include <SushiAI/vision/detect/free/head_contract.hpp>
 #include <SushiAI/vision/training/free_bias_init.hpp>
 #include <SushiAI/vision/training/free_branch_weights.hpp>
+#include <SushiAI/vision/training/free_host_assignment.hpp>
 #include <SushiAI/vision/training/free_loss_terms.hpp>
 #include <SushiAI/vision/training/free_objective.hpp>
 #include <SushiAI/vision/training/free_objective_factory.hpp>
-#include <SushiAI/vision/training/free_training_step.hpp>
+#include <SushiAI/vision/training/two_pass_detection_step.hpp>
 
 #include "detection_run.hpp"
 #include "multi_scale_family.hpp"
@@ -65,10 +66,12 @@ namespace SushiAI
             class FreeFamily final : public StagedFamily
             {
                 public:
-                    /** @brief Drives @p step, which the family owns. */
-                    explicit FreeFamily(
-                        std::unique_ptr<Vision::Training::FreeTrainingStep> step) noexcept
-                        : StagedFamily(*step, "ports"), step_(std::move(step))
+                    /** @brief Drives @p step over @p host, both of which the family owns. */
+                    FreeFamily(std::unique_ptr<Vision::Training::FreeHostAssignment> host,
+                               std::unique_ptr<Vision::Training::TwoPassDetectionStep> step) noexcept
+                        : StagedFamily(*step, "ports"),
+                          host_(std::move(host)),
+                          step_(std::move(step))
                     {
 
                     }
@@ -76,7 +79,7 @@ namespace SushiAI
                     /** @brief Returns the batch and the classes of the objective. */
                     [[nodiscard]] Vision::Training::DetectionRunSubject subject() const override
                     {
-                        const Vision::Training::FreeObjective& objective = step_->objective();
+                        const Vision::Training::FreeObjective& objective = host_->objective();
 
                         Vision::Training::DetectionRunSubject subject;
                         subject.run_name = "An anchor-free run";
@@ -91,8 +94,8 @@ namespace SushiAI
                     void enter_epoch(std::int64_t epoch_index,
                                      std::int64_t horizon) noexcept override
                     {
-                        step_->set_one_to_many_weight(Vision::Training::one_to_many_weight(
-                            step_->objective().branch_weights(), epoch_index, horizon));
+                        host_->set_one_to_many_weight(Vision::Training::one_to_many_weight(
+                            host_->objective().branch_weights(), epoch_index, horizon));
                     }
 
                     /** @brief Trains on @p batch and keeps its terms for the progress line. */
@@ -100,7 +103,9 @@ namespace SushiAI
                         const Data::Batch& batch,
                         const Vision::Detect::GroundTruthBatch& truth) override
                     {
-                        SA_TRY_ASSIGN(terms_, step_->run(batch.inputs, truth));
+                        SA_TRY_ASSIGN(const Vision::Training::StepLosses losses,
+                                      step_->run(batch.inputs, truth));
+                        terms_ = Vision::Training::free_loss_terms(losses);
                         return terms_.total;
                     }
 
@@ -118,8 +123,11 @@ namespace SushiAI
                     }
 
                 private:
+                    /// @brief Assigns the truth of the step; declared first, so it outlives it.
+                    std::unique_ptr<Vision::Training::FreeHostAssignment> host_;
+
                     /// @brief The step the family drives.
-                    std::unique_ptr<Vision::Training::FreeTrainingStep> step_;
+                    std::unique_ptr<Vision::Training::TwoPassDetectionStep> step_;
 
                     /// @brief The loss terms of the last batch.
                     Vision::Training::FreeLossTerms terms_{};
@@ -160,21 +168,25 @@ namespace SushiAI
             /**
              * @brief Returns the family of a step of @p objective over @p graph.
              * @param update The update the step sums into; null compiles its own.
-             * @return The family, or what FreeTrainingStep::make() refuses.
+             * @return The family, or what FreeHostAssignment::make() or
+             *         TwoPassDetectionStep::make() refuses.
              */
             [[nodiscard]] Result<std::unique_ptr<DetectionFamily>> make_free_family(
                 ExecutionBackend& backend, const PreparedRun& run,
                 const Vision::Training::FreeObjective& objective, DetectionGraph graph,
                 const std::shared_ptr<Train::UpdatePlan>& update)
             {
+                SA_TRY_ASSIGN(std::unique_ptr<Vision::Training::FreeHostAssignment> host,
+                              Vision::Training::FreeHostAssignment::make(objective));
                 SA_TRY_ASSIGN(
-                    std::unique_ptr<Vision::Training::FreeTrainingStep> step,
-                    Vision::Training::FreeTrainingStep::make(
-                        backend, objective, graph.built, graph.pool, run.optimizer,
-                        std::move(graph.updates), detection_step_options(run, update)));
+                    std::unique_ptr<Vision::Training::TwoPassDetectionStep> step,
+                    Vision::Training::TwoPassDetectionStep::make(
+                        backend, *host, Vision::Training::K_FREE_GRADIENT_REDUCTION, graph.built,
+                        graph.pool, run.optimizer, std::move(graph.updates),
+                        detection_step_options(run, update)));
 
                 return std::unique_ptr<DetectionFamily>(
-                    std::make_unique<FreeFamily>(std::move(step)));
+                    std::make_unique<FreeFamily>(std::move(host), std::move(step)));
             }
 
         } // namespace

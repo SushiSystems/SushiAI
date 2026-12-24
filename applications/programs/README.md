@@ -62,8 +62,8 @@ the ones SushiRuntime's worker agent defines.
 | `profile_session_none.cpp` | `ProfileSession::open` and `check_profile_config` refuse and name `SA_ENABLE_PROFILER`; compiled when it is off |
 | `domains.hpp` | `register_vision_domain` and `register_language_domain`, one per domain a build may link |
 | `domains_vision.cpp` | `register_vision_domain`: adds the vision rows to the registries and holds nothing else; compiled when `SA_BUILD_VISION` is on |
-| `vision_training_runs.hpp`, `anchor_training_run.cpp`, `free_training_run.cpp` | The `anchor` run (`run_anchor`) and the `anchor_free` run (`run_anchor_free`), one file each |
-| `detection_run.hpp`, `detection_run.cpp` | `DetectionFamily`, what a detection head family brings to a run, and `run_detection`, the epoch loop the `anchor` and `anchor_free` runs share |
+| `vision_training_runs.hpp`, `anchor_training_run.cpp`, `free_training_run.cpp`, `yolox_training_run.cpp` | The `anchor` run (`run_anchor`), the `anchor_free` run (`run_anchor_free`) and the `yolox` run (`run_yolox`), one file each |
+| `detection_run.hpp`, `detection_run.cpp` | `DetectionFamily`, what a detection head family brings to a run, and `run_detection`, the epoch loop the `anchor`, `anchor_free` and `yolox` runs share |
 | `staged_family.hpp`, `staged_family.cpp` | `StagedFamily`, the part of a `DetectionFamily` it answers from a `DetectionStep` |
 | `multi_scale_family.hpp`, `multi_scale_family.cpp` | `MultiScaleFamily` and `run_detection_at_sizes`, what a detection run trains at more than one input size with; see "Multi-scale training" |
 | `validation_form.hpp`, `validation_pass.hpp`, `objective_validation_pass.hpp`, `detection_validation_pass.hpp`, with their `.cpp` | `ValidationForm`, what a run row states about validating; the abstract `ValidationPass`; the fallback's pass over the objective's metrics; and the detection rows' mAP pass, compiled when `SA_BUILD_VISION` is on |
@@ -179,7 +179,8 @@ run validates.
 | Objective type | Run | Added by |
 | --- | --- | --- |
 | `anchor` | `Vision::Training::AnchorTrainingStep` under `run_detection` | `register_vision_domain`, `anchor_training_run.cpp` |
-| `anchor_free` | `Vision::Training::FreeTrainingStep` under `run_detection` | `register_vision_domain`, `free_training_run.cpp` |
+| `anchor_free` | `Vision::Training::TwoPassDetectionStep` under `run_detection` | `register_vision_domain`, `free_training_run.cpp` |
+| `yolox` | `Vision::Training::TwoPassDetectionStep` under `run_detection`, the L1 term in the last `l1_epochs` | `register_vision_domain`, `yolox_training_run.cpp` |
 | Any other: `cross_entropy`, `binary_cross_entropy`, `multi_label`, `mean_squared_error`, `next_token` | `Train::Trainer::run_step` per batch | `register_runs`, `trainer_run.cpp` |
 
 An objective that keeps the default `Train::Objective::feed` and has no row fails its first
@@ -415,7 +416,7 @@ into the next epoch.
 
 A resumed run starts a run of batches at the batch its checkpoint names, which is the first batch
 after an update. The header prints `Update     : every batch`, or
-`the mean gradient of N batches`. The `anchor` and `anchor_free` runs hand the count to their
+`the mean gradient of N batches`. The `anchor`, `anchor_free` and `yolox` runs hand the count to their
 step, which builds its training step through `Train::make_batch_step` and releases the mean or
 the sum of the gradients, whichever its loss states, and `run_detection` applies the update
 behind the last batch of a run. A cluster run applies an update in every batch:

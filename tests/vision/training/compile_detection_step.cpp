@@ -31,7 +31,7 @@
 
 #include <SushiAI/vision/training/anchor_training_step.hpp>
 #include <SushiAI/vision/training/detection_step.hpp>
-#include <SushiAI/vision/training/free_training_step.hpp>
+#include <SushiAI/vision/training/two_pass_detection_step.hpp>
 
 using namespace SushiAI;
 
@@ -39,7 +39,7 @@ static_assert(std::is_base_of<Vision::Training::DetectionStep,
                               Vision::Training::AnchorTrainingStep>::value,
               "an anchor step is a DetectionStep");
 static_assert(std::is_base_of<Vision::Training::DetectionStep,
-                              Vision::Training::FreeTrainingStep>::value,
-              "an anchor-free step is a DetectionStep");
+                              Vision::Training::TwoPassDetectionStep>::value,
+              "a two-pass step is a DetectionStep");
 static_assert(std::is_abstract<Vision::Training::DetectionStep>::value,
               "a DetectionStep is an interface");

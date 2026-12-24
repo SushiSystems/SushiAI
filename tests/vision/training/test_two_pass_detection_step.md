@@ -1,11 +1,11 @@
-# tests/vision/training/test_free_training_step.cpp
+# tests/vision/training/test_two_pass_detection_step.cpp
 
 
-Suites: `Small_FreeTrainingStep`, `Medium_FreeTrainingStep` and, in a build with the profiler at level 1 or above,
-`Medium_FreeTrainingZones`.
+Suites: `Small_TwoPassDetectionStep`, `Medium_TwoPassDetectionStep` and, in a build with the profiler at level 1 or above,
+`Medium_TwoPassDetectionZones`.
 
-Tests `FreeTrainingStep` of `free_training_step.hpp` on the two-level case of
-`free_two_level_case.hpp`: a model of two levels with both copies, a batch of 2 and an SGD
+Tests `TwoPassDetectionStep` of `two_pass_detection_step.hpp` with a `FreeHostAssignment` on the
+two-level case of `free_two_level_case.hpp`: a model of two levels with both copies, a batch of 2 and an SGD
 optimizer. The cases train on the CPU SYCL device through `EngineTest`, so they are medium.
 `test_detection_truth_check.cpp` tests the refusals of the truth; this file keeps what the step
 does with them.
@@ -49,7 +49,7 @@ refusal belongs to `check_truth_layout`.
 ### MakeRefusesAPoolWithoutTheInputLeaf
 
 `make` over an empty pool, whose input leaf has no tensor, fails with `InvalidDescription` naming
-"input leaf" and "bind_parameters". The case is in `Small_FreeTrainingStep`, on a
+"input leaf" and "bind_parameters". The case is in `Small_TwoPassDetectionStep`, on a
 `HostExecutionBackend`, because the refusal comes before any task.
 
 ### TheTotalIsTheGainedTermsTimesTheBatch

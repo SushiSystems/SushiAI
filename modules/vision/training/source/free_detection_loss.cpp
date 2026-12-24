@@ -37,6 +37,8 @@
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/shape/shape.hpp>
+#include <SushiAI/train/dense_losses.hpp>
+#include <SushiAI/vision/training/box_overlap_graph.hpp>
 #include <SushiAI/vision/training/distribution_expectation_graph.hpp>
 #include <SushiAI/vision/training/distribution_focal_loss.hpp>
 
@@ -64,15 +66,6 @@ namespace SushiAI::Vision::Training
 
         /** @brief Holds a quarter, the factor of CIoU's centre distance. */
         constexpr double K_QUARTER = 0.25;
-
-        /** @brief Holds the four `[B, H, W, 1]` corner columns of a box value. */
-        struct Corners
-        {
-            Traced x1; /**< Left edge. */
-            Traced y1; /**< Top edge. */
-            Traced x2; /**< Right edge. */
-            Traced y2; /**< Bottom edge. */
-        };
 
         /** @brief Stops the process unless @p id is @p expected of @p dtype; names it @p what. */
         void require(const Graph::Graph& graph, ValueID id, const Shape& expected, DType dtype,
@@ -131,21 +124,6 @@ namespace SushiAI::Vision::Training
                         "the distribution weights");
         }
 
-        /** @brief Returns the sum of every element of @p x as a `[1]` value. */
-        Traced sum_all(const Graph::GraphBuilder& builder, const Graph::Graph& graph,
-                       const Traced& traced)
-        {
-            SA_TRY_ASSIGN(const ValueID x, traced);
-            const std::int64_t count = graph.value(x).shape.num_elements();
-            return builder.sum_rows(builder.reshape(x, Shape{count, 1}));
-        }
-
-        /** @brief Returns `max(0, x)` with no gradient at exactly 0, as torch's clamp_(0). */
-        Traced clamp_at_zero(const Graph::GraphBuilder& builder, const Traced& x)
-        {
-            return builder.maximum(builder.constant_like(x, 0.0), x);
-        }
-
         /** @brief Returns `x * x`. */
         Traced square(const Graph::GraphBuilder& builder, const Traced& x)
         {
@@ -156,13 +134,6 @@ namespace SushiAI::Vision::Training
         Traced add_constant(const Graph::GraphBuilder& builder, const Traced& x, double value)
         {
             return builder.add(x, builder.constant_like(x, value));
-        }
-
-        /** @brief Splits a `[B, H, W, 4]` box value into its corner columns. */
-        Corners split_corners(const Graph::GraphBuilder& builder, const Traced& box)
-        {
-            return Corners{builder.slice_channels(box, 0, 1), builder.slice_channels(box, 1, 1),
-                           builder.slice_channels(box, 2, 1), builder.slice_channels(box, 3, 1)};
         }
 
         /** @brief Returns the `[B, H, W, 4]` x1 y1 x2 y2 of distances around anchor points. */
@@ -198,22 +169,10 @@ namespace SushiAI::Vision::Training
         Overlap compare_boxes(const Graph::GraphBuilder& builder, const Traced& predicted,
                             ValueID target)
         {
-            const Corners p = split_corners(builder, predicted);
-            const Corners t = split_corners(builder, target);
-
-            const Traced w1 = builder.sub(p.x2, p.x1);
-            const Traced h1 = add_constant(builder, builder.sub(p.y2, p.y1), K_EPSILON);
-            const Traced w2 = builder.sub(t.x2, t.x1);
-            const Traced h2 = add_constant(builder, builder.sub(t.y2, t.y1), K_EPSILON);
-
-            const Traced inter_w = clamp_at_zero(
-                builder, builder.sub(builder.minimum(p.x2, t.x2), builder.maximum(p.x1, t.x1)));
-            const Traced inter_h = clamp_at_zero(
-                builder, builder.sub(builder.minimum(p.y2, t.y2), builder.maximum(p.y1, t.y1)));
-            const Traced inter = builder.mul(inter_w, inter_h);
-            const Traced area = builder.add(builder.mul(w1, h1), builder.mul(w2, h2));
-            const Traced union_area = add_constant(builder, builder.sub(area, inter), K_EPSILON);
-            const Traced iou = builder.div(inter, union_area);
+            const BoxCorners p = split_box_corners(builder, predicted);
+            const BoxCorners t = split_box_corners(builder, target);
+            const BoxOverlap overlap = emit_box_overlap(builder, p, t, K_EPSILON);
+            const Traced iou = overlap.iou;
 
             const Traced cw =
                 builder.sub(builder.maximum(p.x2, t.x2), builder.minimum(p.x1, t.x1));
@@ -228,8 +187,9 @@ namespace SushiAI::Vision::Training
             const Traced rho2 = builder.scale(
                 builder.add(square(builder, dx), square(builder, dy)), K_QUARTER);
 
-            const Traced angle = builder.sub(builder.atan(builder.div(w2, h2)),
-                                             builder.atan(builder.div(w1, h1)));
+            const Traced angle =
+                builder.sub(builder.atan(builder.div(overlap.width2, overlap.height2)),
+                            builder.atan(builder.div(overlap.width1, overlap.height1)));
             const Traced v = builder.scale(square(builder, angle), K_ASPECT_FACTOR);
             const Traced alpha = builder.stop_gradient(builder.div(
                 v, add_constant(builder, builder.sub(v, iou), 1.0 + K_EPSILON)));
@@ -307,13 +267,13 @@ namespace SushiAI::Vision::Training
                                              quality);
             if (level.score_weights != Graph::K_NO_VALUE)
                 classes = builder.mul(classes, level.score_weights);
-            SA_TRY_ASSIGN(class_sum,
-                          accumulate_term(builder, class_sum, sum_all(builder, graph, classes)));
+            const Traced level_classes = Train::emit_sum_of_elements(builder, graph, classes);
+            SA_TRY_ASSIGN(class_sum, accumulate_term(builder, class_sum, level_classes));
 
             const Traced miss = builder.sub(builder.constant_like(ciou, 1.0), ciou);
             const Traced box_error = builder.mul(miss, level.normalized_weight);
-            SA_TRY_ASSIGN(terms.box, accumulate_term(builder, terms.box,
-                                                     sum_all(builder, graph, box_error)));
+            const Traced level_box = Train::emit_sum_of_elements(builder, graph, box_error);
+            SA_TRY_ASSIGN(terms.box, accumulate_term(builder, terms.box, level_box));
 
             if (facts.reg_max > 1)
             {
@@ -328,8 +288,8 @@ namespace SushiAI::Vision::Training
             {
                 const Traced error = builder.mul(
                     builder.abs(builder.sub(distances, level.target_distances)), level.l1_scale);
-                SA_TRY_ASSIGN(terms.l1, accumulate_term(builder, terms.l1,
-                                                        sum_all(builder, graph, error)));
+                const Traced level_l1 = Train::emit_sum_of_elements(builder, graph, error);
+                SA_TRY_ASSIGN(terms.l1, accumulate_term(builder, terms.l1, level_l1));
             }
         }
         SA_TRY_ASSIGN(terms.classes, builder.div(class_sum, values.target_scores_sum));
