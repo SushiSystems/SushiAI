@@ -8,4 +8,3 @@
 # its limit, so the list only shrinks.
 
 [exempt]
-"Medium_ClusterRun.RegressionOneStepFromAFileMatchesTheSingleMachineStep" = "B-169"

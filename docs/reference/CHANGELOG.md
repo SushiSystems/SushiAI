@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-24 — test_tree: Brought the one-step cluster run test back under the medium limit (B-169).
 - 2026-12-24 — guides: Added a page on training on a cluster (`docs/guides/TRAINING_ON_A_CLUSTER.md`).
 - 2026-12-24 — programs: Made `sushiai_worker` join with the section's `secret_file` when `--secret-file` names no other, so the documented command reaches a master on another machine (`worker_join_options.cpp`).
 - 2026-12-24 — distribution: Bounded a replica's step by the new `step_timeout_ms` of the `cluster` section, 30 minutes when absent, instead of the 30 s a worker's first step outlasts (`cluster_section.hpp`).
