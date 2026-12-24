@@ -53,7 +53,7 @@ namespace SushiAI
                 "validation", "early_stopping", "checkpoint_policy", "spike_guard",
                 "metric_sinks", "save_on_signal", "freeze", "freeze_batchnorm", "warmup",
                 "nominal_batch_size", "initialization", "multi_scale", "adapters",
-                "adapter_checkpoint", "teacher", "quantization", "sam",
+                "adapter_checkpoint", "teacher", "quantization", "sam", "fresh_weights",
             };
 
             /** @brief Every key the "validation" object may carry. */
@@ -542,12 +542,41 @@ namespace SushiAI
                 spec.metric_sinks = root.at_or("metric_sinks", Value());
             }
 
+            /**
+             * @brief Reads "fresh_weights", non-empty name patterns that need "weights".
+             * @return InvalidDescription for the key without "weights", a value that is no
+             *         array of strings, or an empty pattern.
+             */
+            [[nodiscard]] Status read_fresh_weights(const Value& root, std::string_view origin,
+                                                    std::vector<std::string>& out) noexcept
+            {
+                if (!root.has("fresh_weights"))
+                    return Status();
+
+                SA_FAIL_IF(!root.has("weights"), StatusCode::InvalidDescription,
+                           "'{}' states 'fresh_weights' but no 'weights' to load the rest from",
+                           origin);
+                const std::string where = quoted_key(origin, "fresh_weights");
+                SA_TRY_ASSIGN(const Value& stated, root.at("fresh_weights", where));
+                SA_TRY_ASSIGN(const std::vector<Value>& entries, stated.as_array(where));
+                for (const Value& entry : entries)
+                {
+                    SA_TRY_ASSIGN(const std::string pattern, entry.as_string(where));
+                    SA_FAIL_IF(pattern.empty(), StatusCode::InvalidDescription,
+                               "{} holds an empty pattern", where);
+                    out.push_back(pattern);
+                }
+
+                return Status();
+            }
+
             /** @brief Reads the files a run starts from and writes, and when it writes them. */
             [[nodiscard]] Status read_run_files(const Value& root, std::string_view origin,
                                                 const std::filesystem::path& base,
                                                 TrainSpec& spec) noexcept
             {
                 SA_TRY(read_stated_path(root, "weights", origin, base, spec.weights));
+                SA_TRY(read_fresh_weights(root, origin, spec.fresh_weights));
                 SA_TRY(read_stated_path(root, "resume", origin, base, spec.resume));
                 SA_TRY_ASSIGN(spec.checkpoint_every, read_checkpoint_every(root, origin));
                 SA_TRY(read_stated_path(root, "checkpoint", origin, base, spec.checkpoint));

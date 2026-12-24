@@ -92,6 +92,15 @@ namespace
         return parse_text(std::string(K_REQUIRED_MEMBERS) + std::string(members) + "}",
                           std::filesystem::path("."));
     }
+
+    /** @brief Parses parse_with()'s document as a version 7 file. */
+    Result<TrainSpec> parse_version_7(std::string_view members)
+    {
+        std::string text(K_REQUIRED_MEMBERS);
+        const std::string_view old_version = R"("sushiai_train": 1)";
+        text.replace(text.find(old_version), old_version.size(), R"("sushiai_train": 7)");
+        return parse_text(text + std::string(members) + "}", std::filesystem::path("."));
+    }
 } // namespace
 
 /** @brief Tests that a file without the section parses as before, with a null schedule. */
@@ -1199,4 +1208,30 @@ TEST(Small_TrainConfig, AnInitializationSectionIsCarriedUnread)
         parse_text(text + R"(, "initialization": {"family": "xavier"}})", "."));
 
     EXPECT_EQ(spec.initialization.kind(), Kind::Object);
+}
+
+/** @brief Tests that the fresh patterns are kept in the order the file states them. */
+TEST(Small_TrainConfig, TheFreshWeightPatternsAreReadInOrder)
+{
+    SA_ASSERT_OK_AND_ASSIGN(
+        const TrainSpec spec,
+        parse_version_7(R"(, "weights": "a.sushi", "fresh_weights": ["*.cls_preds.*", "2.bias"])"));
+
+    EXPECT_EQ(spec.fresh_weights, (std::vector<std::string>{"*.cls_preds.*", "2.bias"}));
+}
+
+/** @brief Tests that fresh patterns without weights, and an empty pattern, are refused. */
+TEST(Small_TrainConfig, FreshWeightsWithoutWeightsOrEmptyPatternsAreRefused)
+{
+    SA_EXPECT_FAILURE(parse_version_7(R"(, "fresh_weights": ["2.*"])"),
+                      StatusCode::InvalidDescription, "no 'weights'");
+    SA_EXPECT_FAILURE(parse_version_7(R"(, "weights": "a.sushi", "fresh_weights": [""])"),
+                      StatusCode::InvalidDescription, "empty pattern");
+}
+
+/** @brief Tests that a file before version 7 does not know the key. */
+TEST(Small_TrainConfig, AnOlderFileRefusesFreshWeights)
+{
+    SA_EXPECT_FAILURE(parse_with(R"(, "weights": "a.sushi", "fresh_weights": ["2.*"])"),
+                      StatusCode::InvalidDescription, "fresh_weights");
 }

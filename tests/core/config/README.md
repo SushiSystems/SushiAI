@@ -639,6 +639,15 @@ One row per key of version 7: `precision`, `fusion`, `rematerialise`, `parameter
 `checkpoint_policy`, `spike_guard`, `metric_sinks`, `save_on_signal`. A version 6 file that
 states it returns `InvalidDescription` naming the key.
 
+### TheFreshWeightPatternsAreReadInOrder, FreshWeightsWithoutWeightsOrEmptyPatternsAreRefused
+
+A version 7 file with `weights` keeps its `fresh_weights` patterns in order. Without `weights`, or
+with an empty pattern, the file is `InvalidDescription`.
+
+### AnOlderFileRefusesFreshWeights
+
+A version 1 file that states `fresh_weights` is refused as an unknown key.
+
 ## test_input_normalise.cpp and test_data_normalise.cpp
 
 The `normalise` object of a model's input and its hand-over to a data block, in

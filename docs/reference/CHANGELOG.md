@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-24 — config: Added the `fresh_weights` key to version 7 of the training file, name patterns of records to initialise instead of load, a breaking change of `TrainSpec` (`modules/core/config/include/SushiAI/config/train_config.hpp`).
 - 2026-12-24 — vision: Added the `yolox` objective with SimOTA assignment, which `sushiai train` runs for a `yolox_detection` model (`modules/vision/training/include/SushiAI/vision/training/yolox_objective.hpp`).
 - 2026-12-24 — vision: Replaced `FreeTrainingStep` with `TwoPassDetectionStep` over `HostAssignment`, a breaking change (`modules/vision/training/include/SushiAI/vision/training/two_pass_detection_step.hpp`).
 - 2026-12-24 — vision: Moved `Assignment`, `LevelPlacement`, `join_level` and `split_level` from `detect/free` to `detect`, a breaking change (`modules/vision/detect/include/SushiAI/vision/detect/level_rows.hpp`).

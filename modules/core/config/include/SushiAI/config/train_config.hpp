@@ -62,8 +62,8 @@ namespace SushiAI
          * @brief The first train-file version that may carry "precision", "fusion",
          *        "rematerialise", "parameter_groups", "grad_accum_steps", "ema",
          *        "averaged_weights", "freeze", "freeze_batchnorm", "warmup", "adapters",
-         *        "adapter_checkpoint", "quantization", "nominal_batch_size", "initialization"
-         *        and "sam".
+         *        "adapter_checkpoint", "quantization", "nominal_batch_size", "initialization",
+         *        "sam" and "fresh_weights".
          */
         inline constexpr std::int64_t K_TRAIN_GRAPH_KEYS_VERSION = 7;
 
@@ -224,6 +224,12 @@ namespace SushiAI
 
             /** @brief The weight file the run starts from; empty means initialise the model. */
             std::filesystem::path weights;
+
+            /**
+             * @brief Holds the "fresh_weights" patterns: the records of 'weights' a run draws
+             *        anew instead of loading, empty when the file has none.
+             */
+            std::vector<std::string> fresh_weights;
 
             /** @brief The checkpoint whose model state and run state the run goes on from. */
             std::filesystem::path resume;

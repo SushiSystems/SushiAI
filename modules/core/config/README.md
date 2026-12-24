@@ -137,6 +137,8 @@ into `TrainSpec::adapter_checkpoint`, and a file that states it without `adapter
 `quantization`, of version 7, is held unread in `TrainSpec::quantization`;
 `Train::read_quantization_plan` reads it.
 `sam`, of version 7, is held unread in `TrainSpec::sam`; `Optim::read_sharpness_section` reads it.
+`fresh_weights`, of version 7, is an array of non-empty name patterns read into
+`TrainSpec::fresh_weights`; a file that states it without `weights` is refused.
 
 `teacher`, of version 7, is an object read into `TrainSpec::teacher`, a `TeacherSpec`. It names
 either a frozen `model` with its `weights`, or `"averaged": true`, the model itself under its
@@ -146,7 +148,7 @@ it; without it, the teacher's only output fills "teacher_logits".
 | Version | The reader | Differs from version 7 |
 | --- | --- | --- |
 | 7 | reads | The current one |
-| 6 | reads | `adapters`, `adapter_checkpoint`, `initialization`, `freeze`, `freeze_batchnorm`, `warmup`, `nominal_batch_size`, `multi_scale`, `precision`, `fusion`, `rematerialise`, `parameter_groups`, `grad_accum_steps`, `ema`, `averaged_weights`, `validation`, `early_stopping`, `checkpoint_policy`, `spike_guard`, `metric_sinks`, `save_on_signal`, `teacher`, `quantization` and `sam` are unknown keys |
+| 6 | reads | `adapters`, `adapter_checkpoint`, `initialization`, `freeze`, `freeze_batchnorm`, `warmup`, `nominal_batch_size`, `multi_scale`, `precision`, `fusion`, `rematerialise`, `parameter_groups`, `grad_accum_steps`, `ema`, `averaged_weights`, `validation`, `early_stopping`, `checkpoint_policy`, `spike_guard`, `metric_sinks`, `save_on_signal`, `teacher`, `quantization`, `sam` and `fresh_weights` are unknown keys |
 | 5 and 4 | reads | `work_sharing` is an unknown key as well |
 | 3 | reads | `checkpoint_every` is an unknown key as well |
 | 2 | reads | `deterministic` is an unknown key as well |
