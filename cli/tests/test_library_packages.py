@@ -42,7 +42,7 @@ class _ConsumerBuildingRunner(RecordingRunner):
 
 def _tree(root: Path, build_type: str = "release") -> Path:
     """Returns the default build tree of *build_type* under *root*."""
-    return build_trees.build_dir(root, build_type)
+    return build_trees.TreeChoice(build_type).directory(root)
 
 
 def _recorded(refuse: bool = False, runner_type=RecordingRunner):
@@ -172,6 +172,31 @@ def test_the_configure_passes_each_package_and_no_checkout_directory(parts):
 
 
 @pytest.mark.medium
+def test_a_build_with_another_toolchain_has_its_tree_and_names_it_to_cmake(project_root):
+    """The settings choose both, so every command of the checkout meets in that tree."""
+    cfg = offline_config(packages=OfflinePackages(K_DEFINITIONS, K_RUN_DIRS), toolchain="sushisycl")
+    recorded = recorded_tools(cfg, K_ENVIRONMENT)
+
+    assert project.build(recorded.tools, BuildType.debug) == 0
+
+    arguments = _configures(recorded)[0].argv
+    assert arguments[arguments.index("-B") + 1] == str(project_root / "build" / "sushisycl-debug")
+    assert "-DSUSHI_SYCL_TOOLCHAIN=sushisycl" in arguments
+
+
+@pytest.mark.medium
+def test_a_tree_of_another_toolchain_is_refused(parts):
+    """Every object under it would change."""
+    root, cfg, recorded = parts
+    (_configured_tree(root) / "CMakeCache.txt").write_text("SUSHI_SYCL_TOOLCHAIN:STRING=oneapi\n")
+
+    with pytest.raises(ConfigError, match="oneapi"):
+        project.build(recorded.tools, BuildType.release)
+
+    assert cfg.asked == []
+
+
+@pytest.mark.medium
 def test_a_distributed_build_builds_the_packages_distributed(parts):
     root, cfg, recorded = parts
 
@@ -186,7 +211,7 @@ def test_a_default_tree_cached_as_distributed_is_refused(parts):
     _configured_tree(root)
     (_tree(root) / "CMakeCache.txt").write_text("SA_ENABLE_DISTRIBUTED:BOOL=ON\n")
 
-    with pytest.raises(ConfigError, match="sa clean --type release --yes"):
+    with pytest.raises(ConfigError, match="sa clean --type release --toolchain intel-llvm --yes"):
         project.build(recorded.tools, BuildType.release)
 
     assert cfg.asked == []

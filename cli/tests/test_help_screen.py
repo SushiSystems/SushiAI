@@ -113,7 +113,7 @@ def test_a_sub_app_draws_its_own_page_with_examples():
 def test_a_forwarding_command_hands_help_to_the_program_it_runs(name, target, project_root):
     """With the program built, `--help` reaches it as its own argument."""
     recorded = recorded_tools()
-    write_executable(build_trees.build_dir(project_root, K_DEFAULT_TYPE.value) / target)
+    write_executable(build_trees.TreeChoice(K_DEFAULT_TYPE.value).directory(project_root) / target)
 
     result = CliRunner().invoke(app, [name, "--help"], obj=recorded.tools)
 

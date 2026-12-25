@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from sushiai.services import build_trees
+from sushiai.services.build_trees import TreeChoice
 from sushiai.services.sanitizer import Sanitizer
 
 
@@ -25,8 +25,7 @@ from sushiai.services.sanitizer import Sanitizer
 def test_each_build_type_and_sanitizer_has_a_tree_of_its_own(build_type, sanitizer, tree):
     """A build type and a sanitizer set name one folder under build/."""
     root = Path("checkout")
-    arguments = () if sanitizer is None else (sanitizer,)
-    assert build_trees.build_dir(root, build_type, *arguments) == root / "build" / tree
+    assert TreeChoice(build_type, sanitizer).directory(root) == root / "build" / tree
 
 
 @pytest.mark.small
@@ -37,5 +36,15 @@ def test_each_build_type_and_sanitizer_has_a_tree_of_its_own(build_type, sanitiz
 def test_a_distributed_build_has_a_tree_of_its_own(build_type, sanitizer, tree):
     """The feature's word comes after the sanitizer and before the build type."""
     root = Path("checkout")
-    found = build_trees.build_dir(root, build_type, sanitizer, distributed=True)
+    found = TreeChoice(build_type, sanitizer, distributed=True).directory(root)
     assert found == root / "build" / tree
+
+
+@pytest.mark.small
+def test_a_toolchain_other_than_the_default_has_a_tree_of_its_own():
+    """Its word comes before the feature's, and the commands that name the tree select it."""
+    choice = TreeChoice("debug", Sanitizer.address_undefined, True, "sushisycl")
+    assert choice.directory(Path("checkout")).name == "asan-sushisycl-distributed-debug"
+    assert choice.clean_command() == ("sa clean --type debug --toolchain sushisycl "
+                                      "--sanitize address-undefined --distributed --yes")
+    assert choice.build_command() == "sa build --type debug --sanitize address-undefined --distributed"

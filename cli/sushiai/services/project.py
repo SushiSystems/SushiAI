@@ -23,16 +23,18 @@ from sushicore.cmake_cache import cached_value
 from sushicore.cmake_driver import CMakeDriver
 from sushicore.errors import ProjectRootNotFoundError
 from sushicore.example_catalog import ExampleCatalog
+from sushicore.ninja_log import NinjaLogMark, mark_ninja_log
 from sushicore.testing import ModuleTests, TestLabel, run_tests, select_labels
 from sushicore.testing.program_runner import ProgramRunner
 from sushicore.provision.sushi_packages import PackageError, PackageSet, configure_arguments
-from sushicore.toolchain_args import c_compiler_for as _resolved_c_compiler
 from sushicore.toolchain_args import vcpkg_prefix as _vcpkg_prefix
+from sushicore.toolchain_tree import refuse_another_toolchain, toolchain_definition
 from sushicore.tree_guard import VariantClaim, refuse_unfit_tree
 
 from .. import memory_limit
 from ..config import PROFILE, Config, find_project_root
 from . import build_trees, discovery, library_packages
+from .build_trees import TreeChoice
 from .distributed import K_DISTRIBUTED_VARIABLE
 from .sanitizer import Sanitizer, sanitize_define
 from .service_console import ServiceConsole
@@ -95,23 +97,12 @@ def _build_root(root: Path) -> Path:
     return root / "build"
 
 
-def _tree_flags(build_type: BuildType, sanitizer: Sanitizer | None, distributed: bool) -> str:
-    """Returns the flags that select the tree of *build_type*, *sanitizer* and *distributed*."""
-    flags = f"--type {build_type.value}"
-    if sanitizer is not None and sanitizer is not Sanitizer.none:
-        flags += f" --sanitize {sanitizer.value}"
-    if distributed:
-        flags += " --distributed"
-    return flags
-
-
-def _built_tree(console: ServiceConsole, root: Path, build_type: BuildType,
-                sanitizer: Sanitizer | None = None, distributed: bool = False) -> Path | None:
-    """Returns the tree of the three selectors, or None after naming the command to run."""
-    tree = build_trees.build_dir(root, build_type.value, sanitizer, distributed)
+def _built_tree(console: ServiceConsole, root: Path, choice: TreeChoice) -> Path | None:
+    """Returns the tree of *choice*, or None after naming the command to run."""
+    tree = choice.directory(root)
     if tree.is_dir():
         return tree
-    console.error(f"{tree} not found. Run `sa build {_tree_flags(build_type, sanitizer, distributed)}` first.")
+    console.error(f"{tree} not found. Run `{choice.build_command()}` first.")
     return None
 
 
@@ -141,7 +132,7 @@ def _run_env(tools: Toolbox, cfg: Config, build_dir: Path) -> dict[str, str]:
 
 
 def _toolchain_args(cfg: Config, root: Path) -> list[str]:
-    """The compiler and host-tool flags every configure in this tree must share.
+    """The toolchain and host-tool flags every configure in this tree must share.
 
     Used by the project's own configure and by the package consumer's (see
     :func:`test_package`). They are factored out rather than written twice
@@ -163,10 +154,10 @@ def _toolchain_args(cfg: Config, root: Path) -> list[str]:
     @param root The project root.
     @return The shared -D flags, in the order cmake should receive them.
     """
-    cxx = cfg.resolved_compiler(root)
     args = [
-        f"-DCMAKE_CXX_COMPILER={cxx}",
-        f"-DCMAKE_C_COMPILER={_resolved_c_compiler(cxx)}",
+        toolchain_definition(cfg.toolchain),
+        f"-DCMAKE_CXX_COMPILER={cfg.resolved_compiler(root)}",
+        *cfg.sycl_toolchain().definitions(cfg.toolchain_search(root)),
     ]
     if cfg.is_windows:
         if cfg.ninja_exe:
@@ -257,39 +248,42 @@ def build(tools: Toolbox, build_type: BuildType,
     count the compile runs.
 
     Raises:
-        sushicore.errors.ConfigError: The tree was configured as another build type, or a -D
-            entry sets CMAKE_BUILD_TYPE.
+        sushicore.errors.ConfigError: The tree was configured as another build type or with
+            another toolchain, or a -D entry sets CMAKE_BUILD_TYPE.
         sushicore.build_admission.BuildStoppedError: The gate's stop file exists.
     """
     console = tools.console
     console.header("Project Build")
     lean_defines = K_LEAN_DEFINES if lean else ()
-    features = build_trees.tree_features(distributed)
     build_trees.K_TREE_VARIANTS.refuse_defines(defines or ())
     try:
         define_args = _define_args([*lean_defines, *(defines or ()), *sanitize_define(sanitizer),
-                                    *build_trees.K_TREE_VARIANTS.defines(features)])
+                                    *build_trees.K_TREE_VARIANTS.defines(
+                                        TreeChoice(build_type.value, sanitizer,
+                                                   distributed).features)])
     except DefineError as error:
         console.error(str(error))
         return 2
     root = find_project_root()
     cfg = tools.load_config()
+    choice = TreeChoice(build_type.value, sanitizer, distributed, cfg.toolchain)
     cmake_build_type = _CMAKE_BUILD_TYPE[build_type]
     if build_dir is not None:
         raw_dir = Path(build_dir)
         target_dir = raw_dir if raw_dir.is_absolute() else (root / raw_dir)
     else:
-        target_dir = build_trees.build_dir(root, build_type.value, sanitizer, distributed)
+        target_dir = choice.directory(root)
     owns_name = build_dir is None
     build_dir = target_dir
     claim = VariantClaim(
-        build_trees.K_TREE_VARIANTS, features,
-        f"sa clean {_tree_flags(build_type, sanitizer, distributed)} --yes") if owns_name else None
+        build_trees.K_TREE_VARIANTS, choice.features, choice.clean_command()) if owns_name else None
     refuse_unfit_tree(tools.driver, build_dir, build_type=cmake_build_type,
                       generator=cfg.generator, source=root, program="sa", defines=defines or (),
                       variant=claim)
 
-    console.info(f"Compiler: {cfg.resolved_compiler(root)}")
+    refuse_another_toolchain(build_dir, cfg.toolchain)
+
+    console.info(f"SYCL toolchain: {cfg.toolchain} ({cfg.resolved_compiler(root)})")
 
     env = tools.load_build_env(cfg, build_dir)
 
@@ -323,11 +317,11 @@ def build(tools: Toolbox, build_type: BuildType,
     record_sycl_targets(build_dir, targets)
 
     console.info("Building...")
-    offset = build_report.ninja_log_offset(build_dir)
+    mark = mark_ninja_log(build_dir)
     rc = tools.driver.compile(cfg, build_dir, cwd=root, env=env, config=cmake_build_type,
                          jobs=jobs or build_admission.hardware_threads())
     if report:
-        _print_report(console, build_dir, offset)
+        _print_report(console, build_dir, mark)
     if rc == 0:
         console.success("Build completed successfully!")
     else:
@@ -335,9 +329,9 @@ def build(tools: Toolbox, build_type: BuildType,
     return rc
 
 
-def _print_report(console: ServiceConsole, build_dir: Path, offset: int) -> None:
-    """Prints the measurements of the compile that appended to the tree's log from *offset*."""
-    measured = build_report.of_build(build_dir, offset, build_admission.state_dir(build_dir))
+def _print_report(console: ServiceConsole, build_dir: Path, mark: NinjaLogMark) -> None:
+    """Prints the measurements of the compile that wrote to the tree's log after *mark*."""
+    measured = build_report.of_build(build_dir, mark, build_admission.state_dir(build_dir))
     for line in measured.lines():
         console.info(line)
     console.info(f"Report: {measured.write(build_dir)}")
@@ -375,7 +369,8 @@ def test(tools: Toolbox, suite: Suite = Suite.gating, filter: str | None = None,
     if cli:
         return test_cli(tools, root, suite)
     cfg = tools.load_config()
-    build_dir = _built_tree(console, root, build_type, sanitizer, distributed)
+    build_dir = _built_tree(
+        console, root, TreeChoice(build_type.value, sanitizer, distributed, cfg.toolchain))
     if build_dir is None:
         return 1
 
@@ -651,7 +646,8 @@ def run(tools: Toolbox, target: str | None = None, sort: bool = False,
     console.header("Project Run")
     root = find_project_root()
     cfg = tools.load_config()
-    build_dir = _built_tree(console, root, build_type, sanitizer, distributed)
+    build_dir = _built_tree(
+        console, root, TreeChoice(build_type.value, sanitizer, distributed, cfg.toolchain))
     if build_dir is None:
         return 1
 
@@ -675,13 +671,14 @@ def demo_target(name: str) -> str | None:
     return _DEMO_TARGETS.get(name)
 
 
-def is_built(target: str) -> bool:
-    """Returns whether the executable *target* exists in this checkout's default tree."""
+def is_built(tools: Toolbox, target: str) -> bool:
+    """Returns whether the executable *target* exists in the default tree of the chosen toolchain."""
     try:
         root = find_project_root()
     except ProjectRootNotFoundError:
         return False
-    build_dir = build_trees.build_dir(root, K_DEFAULT_TYPE.value)
+    choice = TreeChoice(K_DEFAULT_TYPE.value, toolchain=tools.load_config().toolchain)
+    build_dir = choice.directory(root)
     return build_dir.is_dir() and discovery.match_by_name(build_dir, target) is not None
 
 
@@ -708,7 +705,9 @@ def run_app(tools: Toolbox, target: str, title: str, app_args: Sequence[str],
 
     root = find_project_root()
     cfg = tools.load_config()
-    build_dir = _built_tree(console, root, K_DEFAULT_TYPE, distributed=distributed)
+    build_dir = _built_tree(
+        console, root,
+        TreeChoice(K_DEFAULT_TYPE.value, distributed=distributed, toolchain=cfg.toolchain))
     if build_dir is None:
         return 1
 
@@ -725,16 +724,18 @@ def run_app(tools: Toolbox, target: str, title: str, app_args: Sequence[str],
 
 @dataclass(frozen=True)
 class CleanTarget:
-    """What the shared `clean` command acts on: the checkout, where it prints and the driver."""
+    """What the shared `clean` command acts on: the checkout, where it prints, driver and toolchain."""
 
     root: Path
     console: ServiceConsole
     driver: CMakeDriver
+    toolchain: str
 
 
 def clean_target(tools: Toolbox) -> CleanTarget:
-    """Returns the checkout `sa` runs in, with the console and the driver of *tools*."""
-    return CleanTarget(find_project_root(), tools.console, tools.driver)
+    """Returns the checkout `sa` runs in, with the console, the driver and the toolchain of *tools*."""
+    return CleanTarget(find_project_root(), tools.console, tools.driver,
+                       tools.load_config().toolchain)
 
 
 def doxygen(tools: Toolbox) -> int:

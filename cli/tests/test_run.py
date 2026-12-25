@@ -21,7 +21,7 @@ def examples_tree(project_root: Path) -> Path:
     examples = project_root / "applications" / "examples"
     examples.mkdir(parents=True)
     (examples / "CMakeLists.txt").write_text("add_executable(demo demo.cpp)\n", encoding="utf-8")
-    tree = build_trees.build_dir(project_root, project.K_DEFAULT_TYPE.value)
+    tree = build_trees.TreeChoice(project.K_DEFAULT_TYPE.value).directory(project_root)
     write_executable(tree / "demo")
     write_executable(tree / "zeta_tests")
     return project_root

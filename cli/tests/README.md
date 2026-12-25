@@ -177,6 +177,14 @@ catalog and the `--all` flag. The tests build a checkout with one registered exa
 second built program, and pin both ends: a pick numbers the example alone, and a pick with
 `--all` reaches the second program.
 
+## test_sycl_policy.py
+
+`cmake/SushiAISyclTarget.cmake` decides which units compile for the device and what a binary links. The
+tests configure a shared library, a target with a kernel and one without on each SYCL toolchain, in a
+project that enables no language, with a compiler that is a path and packages that record how
+`add_sycl_to_target()` was called. So the four toolchains run on every machine, and a function sushicore
+renames fails here and not in the next build.
+
 ## test_sycl_jit_cache.py
 
 An empty environment gets the persistent SYCL cache in the build tree, and a cache the

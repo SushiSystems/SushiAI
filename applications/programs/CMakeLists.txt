@@ -49,6 +49,7 @@ add_library(sushiai_command_line STATIC source/command_line.cpp)
 target_include_directories(sushiai_command_line PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/source")
 target_link_libraries(sushiai_command_line PUBLIC sushiai)
 sushiai_apply_build_policy(sushiai_command_line)
+sushiai_apply_sycl(sushiai_command_line)
 
 # What the programs share: the registries and the runs and reports they name.
 set(SUSHIAI_PROGRAM_SHARED
@@ -90,6 +91,7 @@ if(SA_BUILD_LANGUAGE)
     target_link_libraries(sushiai_program_shared PUBLIC sushiai_language)
 endif()
 sushiai_apply_build_policy(sushiai_program_shared)
+sushiai_apply_sycl(sushiai_program_shared)
 
 # A consumer package builds the importer alone; the other programs come with the applications.
 set(SUSHIAI_PROGRAMS import)
@@ -126,5 +128,6 @@ foreach(target IN LISTS SUSHIAI_PROGRAM_TARGETS)
         target_link_libraries(${target} PRIVATE sushiai_language)
     endif()
     sushiai_apply_build_policy(${target})
+    sushiai_apply_sycl(${target})
     sushiai_stage_runtime(${target})
 endforeach()

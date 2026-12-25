@@ -26,8 +26,8 @@ libraries (`add_library(${ARG_NAME} STATIC ${objects})`). Every test executable 
 `sushiai_export`, `sushiai_inference`, `sushiai_import`, `sushiai_demo_mlp`, `sushiai_example`)
 therefore re-runs the full SYCL device link over the same 8 object files. Second,
 `SushiBLAS::sushiblas` leaks `PUBLIC` device-link options into every consumer, and
-`cmake/SushiAISyclTarget.cmake` attaches `-O3` via `sushiai_device_link` to every target through
-`cmake/SushiAIBuildPolicy.cmake` (and falls back to `PUBLIC -fsycl`).
+`cmake/SushiAIBuildPolicy.cmake` put the device options of `cmake/SushiAISyclTarget.cmake` onto every
+target.
 
 Four secondary costs compound host build times: `CMakeLists.txt` still requires CMake 3.20 and
 duplicates toolchain, ABI pinning, debug-info and SYCL policy modules instead of
@@ -84,8 +84,8 @@ accelerate host compiles with shared PCH, unity test batches and single-pass run
   demonstrates a clean shared boundary in `cmake/SushiAIModule.cmake`; extending that shared-library
   model to the device-owning core prevents SYCL link flags from leaking into C-ABI tests, CLI apps
   and domain test binaries.
-- **Dependency Inversion (`include(SushiBuild)`).** `cmake/SushiAIBuildPolicy.cmake` stops copying
-  `sushiai_device_link` (`-O3`) onto every target globally and delegates toolchain, LLD linking,
+- **Dependency Inversion (`include(SushiBuild)`).** `cmake/SushiAIBuildPolicy.cmake` puts no device
+  option onto a target and delegates toolchain, LLD linking,
   ABI pinning, `-gline-tables-only`, PCH, unity tests and SYCL targeting to `sushicore`.
 - **Clean test device seam.** The 2 test files listed under `DEVICE_SOURCES`
   (`tests/core/eager/CMakeLists.txt` and `tests/layers/umbrella/CMakeLists.txt`) either stay as the
@@ -117,14 +117,20 @@ the launchers and leaves every host type out of it.
 
 ### One choice of toolchain
 
-SushiAI takes the toolchain its SushiBLAS and SushiRuntime packages were built with. sushicore's
-[SYCL_TOOLCHAINS](https://github.com/SushiSystems/SushiCore/blob/main/docs/design/SYCL_TOOLCHAINS/README.md) designs one choice for the whole build, and phase 5 takes it: `sa
-toolchain <name>`, with both packages below built on the same one.
+`sa toolchain <name>` chooses the SYCL toolchain, and the SushiRuntime and SushiBLAS packages below are
+built on the same one. sushicore's
+[SYCL_TOOLCHAINS](https://github.com/SushiSystems/SushiCore/blob/main/docs/design/SYCL_TOOLCHAINS/README.md) designs that one choice for the whole build. Each toolchain has a tree of its own,
+such as `build/sushisycl-debug`.
 
-`cmake/SushiAISyclTarget.cmake` compares the toolchain's name twice, and sets `SA_SYCL_PER_SOURCE`
-only on `intel-llvm` with `SushiBLAS::device_code`. On SushiSYCL every unit would take the device
-pass, though its driver works per source. `sushiai_apply_sycl()` becomes a call of
-`sushi_sycl_target()` with the device list of SushiBLAS's package, and asks nothing itself.
+`sushiai_apply_sycl()` is a call of sushicore's `sushi_sycl_target()` with the options of
+`SushiBLAS::device_code` and, on a toolchain that takes its devices from a variable, the list
+`SushiBLAS_SYCL_TARGETS` of SushiBLAS's package. So SushiAI's kernels compile for the devices SushiBLAS's
+do, and `cmake/` names no toolchain. `SushiAITestProgram.cmake` asks `sushi_sycl_per_source()` before it
+shares a precompiled header between the host units of test programs.
+
+Files: `cmake/SushiAISyclTarget.cmake`, `cli/sushiai/services/build_trees.py` (the tree of a toolchain),
+`cli/tests/test_sycl_policy.py` (a library, a target with a kernel and one without, configured on each
+toolchain).
 
 ## Phases
 
@@ -134,7 +140,7 @@ pass, though its driver works per source. `sushiai_apply_sycl()` becomes a call 
 | 2 | Move the library's SYCL device units into a shared library. Done when: one build runs one library device link, whatever the number of executables | built |
 | 3 | Single-pass `SushiVcpkgRuntime` staging in place of per-executable `z-applocal` hooks. Done when: each output directory receives the runtime libraries once | built |
 | 4 | Reused precompiled headers and unity batching across host library and test targets. Done when: `sa build --report` shows both and their before and after build times | building |
-| 5 | Take the SYCL toolchain from sushicore's one choice: sa toolchain, and sushi_sycl_target() in place of SA_SYCL_PER_SOURCE. Done when: cmake/ names no toolchain, and the CLI tests configure intel-llvm and sushisycl | planned |
+| 5 | Take the SYCL toolchain from sushicore's one choice: sa toolchain, and sushi_sycl_target() in place of SA_SYCL_PER_SOURCE. Done when: cmake/ names no toolchain, and the CLI tests configure intel-llvm and sushisycl | verified |
 
 ## Open questions
 

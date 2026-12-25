@@ -48,7 +48,7 @@ sushi_vcpkg_disable_applocal()
 # --- Pre-project: toolchain shaping -------------------------------------------
 sushi_toolchain_bootstrap()
 
-project(SushiAI VERSION 0.3.1 LANGUAGES CXX C)
+project(SushiAI VERSION 0.3.1 LANGUAGES CXX)
 
 # LLD linker, Debug line tables, C runtime and imported-package mapping come before the first
 # find_package, which reads CMAKE_MAP_IMPORTED_CONFIG_DEBUG when creating imported targets.

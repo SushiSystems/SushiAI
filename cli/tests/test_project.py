@@ -102,7 +102,7 @@ def test_an_interrupted_child_ends_in_exit_code_130(tmp_path, monkeypatch):
 def test_a_program_is_not_built_outside_a_checkout(target, tmp_path, monkeypatch):
     """is_built answers False, without exiting, where there is no project at all."""
     monkeypatch.chdir(tmp_path)
-    assert project.is_built(target) is False
+    assert project.is_built(recorded_tools().tools, target) is False
 
 
 @pytest.mark.small

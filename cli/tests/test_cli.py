@@ -33,7 +33,7 @@ K_VISIBLE_COMMANDS = [
     "import", "inference", "inspect", "link", "lr-find", "package", "profile", "prune",
     "quantize", "run",
     "setup",
-    "test", "tokenize", "train", "unlink",
+    "test", "tokenize", "toolchain", "train", "unlink",
 ]
 K_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 K_BROKEN_TOML = "tool = [\n"
@@ -195,7 +195,7 @@ def test_the_api_source_reads_the_xml_doxygen_writes_under_the_site_folder(proje
 def test_train_forwards_profile(project_root, command, target, positional):
     """`--profile <config>` reaches the program whole, wherever it stands on the line."""
     recorded = recorded_tools()
-    write_executable(build_trees.build_dir(project_root, K_DEFAULT_TYPE.value) / target)
+    write_executable(build_trees.TreeChoice(K_DEFAULT_TYPE.value).directory(project_root) / target)
     runner = CliRunner()
 
     after = runner.invoke(

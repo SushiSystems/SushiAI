@@ -287,12 +287,10 @@ function(sushiai_add_test_program)
 
     sushiai_record_cases(${program} ${ARG_SOURCES})
 
-    if(ARG_DEVICE_SOURCES)
-        sushiai_check_device_sources(${program} "${ARG_SOURCES}" "${ARG_DEVICE_SOURCES}")
-        sushiai_apply_sycl(${program} DEVICE_SOURCES ${ARG_DEVICE_SOURCES})
-        if(ARG_OWNER)
-            set_property(GLOBAL PROPERTY SUSHIAI_TIER_HAS_DEVICE_${tier} TRUE)
-        endif()
+    sushiai_check_device_sources(${program} "${ARG_SOURCES}" "${ARG_DEVICE_SOURCES}")
+    sushiai_apply_sycl(${program} DEVICE_SOURCES ${ARG_DEVICE_SOURCES})
+    if(ARG_DEVICE_SOURCES AND ARG_OWNER)
+        set_property(GLOBAL PROPERTY SUSHIAI_TIER_HAS_DEVICE_${tier} TRUE)
     endif()
 
     sushiai_module_target(engine_fixture fixture_target)
@@ -349,13 +347,15 @@ function(sushiai_add_test_program)
 
     sushiai_apply_build_policy(${program})
 
-    if(SA_SYCL_PER_SOURCE AND ARG_OWNER AND NOT _sa_uses_fixture_dir AND NOT ARG_LINKS)
+    sushi_sycl_per_source(per_source)
+    if(per_source AND ARG_OWNER AND NOT _sa_uses_fixture_dir AND NOT ARG_LINKS)
         if(NOT TARGET sushiai_test_pch)
             sushi_precompile_headers_donor(sushiai_test_pch
                 EXTRA <gtest/gtest.h>
                 LINK $<COMPILE_ONLY:sushiai> GTest::gtest ${fixture_target}
                 DEFINITIONS SA_REPOSITORY_ROOT="${PROJECT_SOURCE_DIR}")
             sushiai_apply_build_policy(sushiai_test_pch)
+            sushiai_apply_sycl(sushiai_test_pch)
             set_target_properties(sushiai_test_pch PROPERTIES
                 CXX_STANDARD 17
                 CXX_STANDARD_REQUIRED ON)

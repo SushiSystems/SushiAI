@@ -108,8 +108,8 @@ library of another repository is compiled in this tree.
 `sa build` resolves the four packages before it configures. A package missing from the store is
 built once through the library's own CLI, and the folder of each is handed to CMake as
 `-D<Package>_DIR`. One SushiRuntime package serves SushiBLAS and SushiAI both, so the build
-holds one runtime and not two competing copies. The SYCL toolchain of the build comes from
-`SushiRuntime_SYCL_TOOLCHAIN`, which the installed SushiRuntime package sets.
+holds one runtime and not two competing copies. The four are built on the SYCL toolchain `sa toolchain`
+chooses, and a configure stops when a package was built on another.
 
 Every consumer downstream (SushiAI's own targets, the CLI's `-D` flags, an
 out-of-tree `find_package(SushiAI)` consumer) links the same namespaced targets.
@@ -147,10 +147,10 @@ sushiai_add_library(NAME sushiai EXPORT_NAME sushiai
 
 A module's or test program's `DEVICE_SOURCES` name the `SOURCES` that instantiate a device
 kernel, such as the five lowering files of `graph` that do and the three optimizer steps of
-`optim`. On the intel-llvm path only those compile with `-fsycl` and the options of
-`SushiBLAS::device_code`; every other unit compiles for the host with the SYCL headers that
-`SushiBLAS::sushiblas` publishes. With Intel oneAPI every unit of a target takes those options. A
-unit that submits a kernel and is left off the list fails at compile time or at run time, so
+`optim`. Only those compile for the devices, with the options of `SushiBLAS::device_code` or for the
+devices `SushiBLAS_SYCL_TARGETS` names; every other unit compiles for the host with the SYCL headers that
+`SushiBLAS::sushiblas` publishes. The packages of Intel oneAPI and AdaptiveCpp give the device pass to
+whole targets, so there every unit of a target with a kernel takes it. A unit that submits a kernel and is left off the list fails at compile time or at run time, so
 `tools/layering/check_device_sources.py` checks the list.
 `sushiai_add_library()` links each library `PUBLIC` to the external targets its modules name in
 `EXTERNAL_PUBLIC`, such as `SushiRuntime::core` and `SushiBLAS::sushiblas`, and the vision library
@@ -188,10 +188,9 @@ relative to `SushiAI/` under the `include/` of the module that owns it:
   `nn/init.hpp`, `optim/`, `data/`, `train/`, `io/checkpoint.hpp`) reaches
   SushiBLAS.
 
-The SYCL policy lives in `cmake/SushiAISyclTarget.cmake`. The device link
-options come with `SushiBLAS::sushiblas`, so an example or a test that links a
-SushiAI library pulls the device images out at its link without compiling its
-own units for the device.
+The SYCL policy lives in `cmake/SushiAISyclTarget.cmake`, whose `sushiai_apply_sycl()` every target of
+the tree takes. It hands the target to sushicore's `sushi_sycl_target()`, which knows how each toolchain
+compiles a unit and links device code, and compares no toolchain's name itself.
 
 ### 3.1 How a failure leaves the library
 

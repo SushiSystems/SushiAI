@@ -8,8 +8,8 @@ so you don't have to retype long compiler flags.
 
 ## Requirements
 
-- A SYCL 2020 compiler: the bundled intel-llvm `clang++ -fsycl` that SushiStack provisions.
-  SushiAI selects no toolchain of its own.
+- A SYCL 2020 compiler: the intel-llvm `clang++ -fsycl` that `sa setup` or SushiStack provisions,
+  unless [`sa toolchain`](#sa-toolchain) chooses another.
 - CMake 3.20 or newer, 3.22 for the test suite, and GoogleTest.
 - SushiLog, SushiProfiler, SushiRuntime and SushiBLAS, each as a built package, as
   [ARCHITECTURE.md](../architecture/ARCHITECTURE.md#2-the-sibling-dependency-chain-d3)
@@ -45,8 +45,8 @@ pip uninstall sushiai-cli    # to remove it later
 
 ### How the CLI finds your compiler and siblings
 
-SushiAI builds against the shared SushiStack SYCL toolchain: it selects no
-toolchain of its own, and against **built packages** of SushiLog, SushiProfiler,
+SushiAI builds with the SYCL toolchain [`sa toolchain`](#sa-toolchain) chooses and against
+**built packages** of SushiLog, SushiProfiler,
 SushiRuntime and SushiBLAS, which it builds from their checkouts once. The CLI reads all of this from:
 
 - **`cli/config.toml`**: committed, shared defaults.
@@ -62,6 +62,7 @@ several checkouts at once. Run `sa config` to see what the CLI resolved.
 |---------|----------------|
 | `sa build` / `test` / `run` / `clean` | Build, test, run, and clean the C++ project |
 | `sa package` | Install a built tree to a prefix, `build/dist` by default, and archive it |
+| `sa toolchain` | Show the SYCL toolchains, or choose one |
 | `sa docs` | Build the Doxygen API reference into `build/docs/api-site/html/` |
 | `sa docs bundle` | Pack the published manual pages and the API reference into one archive |
 | `sa demo mlp` | Train an MLP end to end and report the compile count |
@@ -154,9 +155,8 @@ Two things worth knowing:
 
 AOT device targeting is the `--sycl-targets` option. It passes `-D SB_SYCL_TARGETS=<list>` to
 `sb build` of the SushiBLAS package, so another list is another package and an equal one is
-reused. The device units of this tree take their options from the package's
-`SushiBLAS::device_code`, which carries the targets the package was built with. Left out, the list of the last build stays; an
-empty string clears it. Any other variable of SushiBLAS or SushiRuntime is not a cache variable
+reused. The device units of this tree compile for the devices of the package. Left out, the list of
+the last build stays; an empty string clears it. Any other variable of SushiBLAS or SushiRuntime is not a cache variable
 of this build tree: those libraries are built as packages by their own CLIs.
 
 ## `sa test`
@@ -395,6 +395,19 @@ Two deliberate choices:
 [`INSPECTING_A_RUN.md`](INSPECTING_A_RUN.md) describes `sushiai inspect`, and
 [`AUDITING_A_DATASET.md`](AUDITING_A_DATASET.md) describes `sushiai audit`.
 
+## `sa toolchain`
+
+```bash
+sa toolchain              # list the SYCL toolchains and show the active one
+sa toolchain sushisycl    # build with SushiSYCL from here on
+```
+
+The choice is written to `cli/config.local.toml`; `SA_SYCL_TOOLCHAIN` makes it for one shell. `sa build`
+builds the SushiRuntime and SushiBLAS packages on the same toolchain. A toolchain other than intel-llvm
+is part of the tree's name, as in `build/sushisycl-debug`, so a switch empties no tree, and every
+command that reads a tree follows the choice. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/docs/architecture/SYCL_TOOLCHAINS.md)
+says what each toolchain needs and which setting names its files.
+
 ## `sa clean` and `sa docs`
 
 ```bash
@@ -402,6 +415,7 @@ sa clean                                       # say which trees it would remove
 sa clean --yes                                 # remove every build tree
 sa clean --type debug --yes                    # remove build/default-debug only
 sa clean --sanitize address-undefined --yes    # remove build/asan-<type>
+sa clean --toolchain sushisycl --yes           # remove the trees of one toolchain
 sa docs        # build the Doxygen API reference
 sa docs bundle --release 1.2.3   # pack the documentation bundle
 ```

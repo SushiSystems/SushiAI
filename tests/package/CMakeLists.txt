@@ -92,6 +92,11 @@ target_link_libraries(sushiai_package_consumer PRIVATE
     SushiAI::sushiai
     SushiBLAS::device_code
 )
+# Where no driver option compiles a unit for the device, the command of the SYCL package does.
+get_target_property(_sa_device_options SushiBLAS::device_code INTERFACE_COMPILE_OPTIONS)
+if(NOT _sa_device_options)
+    add_sycl_to_target(TARGET sushiai_package_consumer)
+endif()
 
 # C++17, and NOT C++20 - which is where this file deliberately stops mirroring
 # sushiblas's tests/package/, so the difference is written down here rather than

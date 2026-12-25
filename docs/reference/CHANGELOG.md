@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2026-12-25 — cli: Added `sa toolchain`, which chooses the SYCL toolchain of SushiAI and of the SushiRuntime and SushiBLAS packages it builds (`cli.py`).
+- 2026-12-25 — cli: Added a build tree per toolchain, such as `build/sushisycl-debug`, and `sa clean --toolchain` (`build_trees.py`).
+- 2026-12-25 — cmake: Moved the SYCL policy onto sushicore's `sushi_sycl_target()`; on SushiSYCL a unit without a kernel compiles for the host alone (`SushiAISyclTarget.cmake`).
+- 2026-12-25 — cmake: Removed the C language from the project, which holds no C source; a build needs no C compiler (`CMakeLists.txt`).
 - 2026-12-25 — ci: Kept the kernels the CPU runtime compiles from one run to the next on the same processor (`restore-kernel-cache/action.yml`), and raised the limits of the jobs with medium tests (`ci.yml`).
 - 2026-12-25 — ci: Built and tested the distributed tree in the Linux job, so a change to the `distribution` module is checked (`.github/workflows/ci.yml`).
 - 2026-12-25 — ci: Left the vectorizer of the OpenCL CPU runtime on; without it a kernel that needs sub-groups gives wrong values or does not build (`.github/workflows/ci.yml`).

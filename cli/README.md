@@ -10,13 +10,12 @@ in [`tests/README.md`](tests/README.md).
 Configuration is layered, low to high: built-in defaults, `config.toml`,
 `config.local.toml`, then `SA_*` environment variables.
 
-SushiAI is a head of the stack, like SushiEngine. It consumes the shared SushiStack SYCL
-toolchain and vcpkg tree and provisions neither. Unlike SushiEngine it depends on two
+SushiAI is a head of the stack, like SushiEngine. Unlike SushiEngine it depends on two
 siblings directly, SushiRuntime and SushiBLAS, so each gets its own resolved directory.
 
 Locating the project and layering the files is the job of
-`sushicore.module_config.ModuleConfig`. Resolving the compiler and vcpkg out of the shared
-dependency tree is the job of `sushicore.stack_config.StackConfig`. What is left in
+`sushicore.module_config.ModuleConfig`. Choosing the SYCL toolchain and finding it and vcpkg in the
+shared dependency tree is the job of `sushicore.stack_config.StackConfig`. What is left in
 `config.py` is SushiAI's own: its identity and the siblings it builds against.
 
 `PROFILE` states once how SushiAI describes itself to the shared machinery. Config loading,
@@ -58,10 +57,9 @@ A parent process cannot `call vcvars64.bat` and inherit the result, so the shell
 child and its environment is dumped. `sushicore.build_env` holds the mechanism and the
 cache.
 
-SushiAI selects no SYCL toolchain of its own. It builds with the intel/llvm clang++ in the
-shared SushiStack dependency tree, so its environment work is what
-`sushicore.build_env.StackBuildEnv` does: load MSVC on Windows and put the shared
-toolchain's `bin` and `lib` on `PATH`. The sibling checkouts in the cache key come from
+SushiAI adds nothing to what the chosen toolchain and MSVC need, so its environment work is what
+`sushicore.build_env.StackBuildEnv` does: run the toolchain's script or MSVC's, and put the
+toolchain's folders on the search path. The sibling checkouts in the cache key come from
 `PROFILE` and are not listed a second time.
 
 ## sycl_jit_cache.py
@@ -147,27 +145,29 @@ The module holds SushiAI's own build policy: which cache variables it passes and
 targets and test suites it has. It drives cmake and ctest through
 `sushicore.cmake_driver.CMakeDriver` with the snapshotted build environment.
 
-SushiAI configures against the bundled clang++ of the shared toolchain and against vcpkg. The
+SushiAI configures with the SYCL toolchain `sa toolchain` chooses and against vcpkg. The
 libraries it links arrive as packages (see `services/library_packages.py`), so the configure
-compiles no source of another repository and provisions nothing. This mirrors
-SushiEngine's `se` CLI and not SushiBLAS's `sb`, which still models an older oneAPI build
-from before SB-0 and SB-2.
+compiles no source of another repository and provisions nothing. The configure names the toolchain,
+because a `clang++` is the compiler of two.
 
 ### Build trees and the gate
 
-`build()` names its tree with `services/build_trees.py`: `build/<name>-<type>`, where the name is
-`default`, or `asan` and `tsan` for the two sanitizer sets, so a sanitizer set is fixed by its tree.
+`TreeChoice` of `services/build_trees.py` names the tree of a command: `build/<name>-<type>`, where the
+name is `default`, or `asan` and `tsan` for the two sanitizer sets, so a sanitizer set is fixed by its
+tree. A SYCL toolchain other than intel-llvm adds its own word, as in `sushisycl-debug`; the word comes
+from the settings, so every command works in the tree of the chosen toolchain.
 `--distributed` adds its word to the name, as in `distributed-release`, through sushicore's
 `TreeVariants`; `build`, `test`, `run`, `train` and `clean` take it, a command without it works in
 the plain tree with the layer off, and a plain tree configured with the layer on is refused until
 `sa clean` removes it. `K_DEFAULT_TYPE` is sushicore's `K_DEFAULT_BUILD_TYPE`, Debug. Before a
-configure, sushicore's `refuse_unfit_tree` stops a tree configured as another type or feature set, a
+configure, sushicore's `refuse_another_toolchain` stops a tree of another toolchain, which only
+`--build-dir` can name, and `refuse_unfit_tree` one configured as another type or feature set, a
 `-D` that sets `CMAKE_BUILD_TYPE`, a tree of another generator or source folder, which it answers
 with `sa clean`, and a build while the gate's `stop` file exists. A build never removes a tree. The
 configure appends the compiler and linker launcher entries of `build_admission.launcher_defines`,
 which run every edge through the memory gate, and the compile runs `hardware_threads()` jobs unless
-`--jobs` says otherwise. `--report` reads the ninja log from the offset taken before the compile and
-prints and writes the report.
+`--jobs` says otherwise. `--report` marks the ninja log before the compile, then prints and writes what
+it gained.
 
 `test` and `run` take the tree from `--type` and `--sanitize`. The commands that forward their
 arguments to a program, `train`, `lr-find`, `inspect`, `audit`, `inference`, `import`, `prune`,

@@ -11,9 +11,10 @@ graph IR, the differentiation transform, layers, losses, optimizers, a `Dataset`
 `Trainer`, and all compute is drawn from `SushiBLAS::sushiblas`, which SushiAI links `PUBLIC`.
 
 So the SYCL requirement a consumer inherits is transitive. SushiBLAS's public headers include
-the SYCL headers, and its target adds `-fsycl` and the device targets to your link (on the
-intel-llvm toolchain), so you need the SYCL toolchain's compiler even if you only call
-`SushiAI::version_string()`. It adds no `-fsycl` compile option. See SushiBLAS's
+the SYCL headers, and its target links the SYCL library, so you need the SYCL toolchain's compiler even
+if you only call `SushiAI::version_string()`. Neither adds `-fsycl` to your compile or your link, since the
+kernels are linked into the shared libraries of SushiBLAS and SushiAI; only the CMake package of Intel
+oneAPI adds it to every unit. See SushiBLAS's
 [integration guide §1](https://github.com/SushiSystems/SushiBLAS/blob/main/docs/guides/INTEGRATION.md#1-where-the-kernels-are-compiled).
 
 One consequence worth planning around: `modules/layers/umbrella/include/SushiAI/SushiAI.hpp` pulls in

@@ -13,14 +13,17 @@ from __future__ import annotations
 from typing import Optional
 
 import typer
-from sushicore.clean_command import register_clean_command
+from sushicore.clean_command import ToolchainTrees, register_clean_command
 from sushicore.command_surface import register_records_commands
+from sushicore.command_surface.toolchain_command import register_toolchain_command
 from sushicore.diag_commands import register_diagnostic_commands
 from sushicore.docs_bundle import ApiSource, register_docs_commands
 from sushicore.entry import run as run_entry
 from sushicore.provision.commands import ModuleProvision, register_provision_commands
 from sushicore.provision.package_command import register_package_command
+from sushicore.provision.toolchains.registry import DEFAULT_REGISTRY
 from sushicore.root_options import register_root_options
+from sushicore.toolchain_chooser import ToolchainChooser
 from sushicore.typer_help import help_group
 
 try:
@@ -30,7 +33,7 @@ except ImportError:  # typer 0.27 and later carry their own copy of click
 
 from . import console
 from .aliases import K_ALIASES
-from .config import PROFILE, find_project_root, load_config
+from .config import PROFILE, config_dir, find_project_root, load_config
 from .services import build_trees
 from .services import profiler as profiler_svc
 from .services import project as project_svc
@@ -43,6 +46,7 @@ K_DISTRIBUTION = "sushiai-cli"
 K_PROJECT = "Project"
 K_MODELS = "Models"
 K_DIAGNOSTICS = "Diagnostics"
+K_TOOLCHAIN = "Toolchain"
 K_HELP_FLAG = "--help"
 K_TRAIN_TARGET = "sushiai_train"
 K_INFERENCE_TARGET = "sushiai_inference"
@@ -81,7 +85,7 @@ register_root_options(app, distribution=K_DISTRIBUTION)
 
 def _show_page_while_unbuilt(ctx: typer.Context, target: str) -> None:
     """Prints the command's own help page when help was asked for and *target* is not built."""
-    if K_HELP_FLAG in ctx.args and not project_svc.is_built(target):
+    if K_HELP_FLAG in ctx.args and not project_svc.is_built(_toolbox(), target):
         typer.echo(ctx.get_help())
 
 
@@ -260,7 +264,14 @@ register_clean_command(
     variants=build_trees.K_TREE_VARIANTS,
     names={None: build_trees.K_DEFAULT_TREE,
            **{sanitizer.value: name for sanitizer, name in build_trees.K_SANITIZER_TREES.items()}},
-    build_types=[build_type.value for build_type in BuildType])
+    build_types=[build_type.value for build_type in BuildType],
+    toolchains=ToolchainTrees(DEFAULT_REGISTRY.names(), lambda target: target.toolchain))
+
+register_toolchain_command(
+    app,
+    ToolchainChooser(program=PROFILE.program, console=console, load_config=load_config,
+                     find_root=find_project_root, config_dir=config_dir),
+    program=PROFILE.program, names=DEFAULT_REGISTRY.names(), panel=K_TOOLCHAIN)
 
 
 def _api_source() -> ApiSource:

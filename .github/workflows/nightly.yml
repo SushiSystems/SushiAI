@@ -72,8 +72,8 @@ jobs:
           token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
       - uses: ./sushiai/.github/actions/setup-oneapi
       - uses: ./sushiai/.github/actions/setup-sa
-      - name: sa build -D CMAKE_C_COMPILER=icx
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa build -D CMAKE_C_COMPILER=icx
+      - name: sa build
+        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa build
       - name: sa test --label quarantined
         id: quarantined
         continue-on-error: true

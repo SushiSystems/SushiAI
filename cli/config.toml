@@ -9,10 +9,8 @@
 # layout. The active platform's `[tool.<platform>]` section is merged over the
 # common `[tool]` section automatically.
 #
-# Unlike SushiBLAS's own CLI (still modeling a real Intel oneAPI DPC++ install
-# as of this writing), SushiAI selects no SYCL toolchain of its own - like
-# SushiEngine, it consumes the shared SushiStack bundled clang++ and vcpkg tree
-# (see cli/sushiai/config.py's module docstring).
+# `toolchain` in the [tool] section chooses the SYCL toolchain; `sa toolchain <name>` writes it to
+# config.local.toml.
 
 [tool]
 # Default executable for `sa run` with no target.
