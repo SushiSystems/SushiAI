@@ -79,20 +79,22 @@ its own `"learning_rate"` times that factor, so the suggestion is a factor as we
 
 ## What the sweep starts from and what it leaves out
 
-The model, the data, the objective, the optimizer, the parameter groups, the precision and the
-seed are built as `sushiai train` builds them. The sweep starts from the `"weights"` of the file
+The model, the data, the objective, the optimizer, the precision and the seed are built as
+`sushiai train` builds them, and so are the parameter groups without the `warmup_initial_lr` of
+their rules. The sweep starts from the `"weights"` of the file
 or from initialised weights. A file with `"resume"` starts from the model state of that
 checkpoint with a fresh optimizer: the moments and the step count of the saved run are not
 loaded.
 
 These keys are read and then left out, so the program opens and writes nothing:
-`"checkpoint"`, `"checkpoint_every"`, `"averaged_weights"`, `"ema"`, `"validation"`,
-`"early_stopping"`, `"checkpoint_policy"`, `"spike_guard"`, `"metric_sinks"` and
-`"save_on_signal"`. The `"schedule"` of the file is checked and not applied: the sweep sets
+`"checkpoint"`, `"checkpoint_every"`, `"adapter_checkpoint"`, `"averaged_weights"`, `"ema"`,
+`"warmup"`, `"validation"`, `"early_stopping"`, `"checkpoint_policy"`, `"spike_guard"`,
+`"metric_sinks"` and `"save_on_signal"`. The `"schedule"` of the file is checked and not applied: the sweep sets
 every rate itself.
 
-Two files are refused: one with a `"cluster"` section, and one whose objective trains through a
-step of its own, which today are the detection objectives of the vision module.
+Three files are refused: one with a `"cluster"` section, one with an averaged `"teacher"`, which
+reads the `"ema"` the sweep leaves out, and one whose objective trains through a step of its own,
+which the detection objectives of the vision module do.
 
 ## From C++
 

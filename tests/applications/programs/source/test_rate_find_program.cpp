@@ -196,6 +196,18 @@ TEST(Small_RateFindFile, AFileWithAClusterSectionIsRefused)
                       "'tiny.json' has a 'cluster' section");
 }
 
+/** @brief Tests that a file whose teacher is its own average is refused before it is built. */
+TEST(Small_RateFindFile, AFileWithAnAveragedTeacherIsRefused)
+{
+    Config::TrainSpec spec = TinyRun::tiny_spec("");
+    spec.ema = stated_section();
+    spec.teacher = Config::TeacherSpec();
+    spec.teacher->averaged = true;
+
+    SA_EXPECT_FAILURE(Apps::check_rate_find_file("tiny.json", spec), StatusCode::Unsupported,
+                      "'tiny.json' has an averaged 'teacher'");
+}
+
 /** @brief Tests that a file that states both a start and a resume is refused. */
 TEST(Small_RateFindFile, AFileWithTwoStartsIsRefused)
 {

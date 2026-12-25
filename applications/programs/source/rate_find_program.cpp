@@ -119,6 +119,10 @@ namespace SushiAI
                        "'{}' has a 'cluster' section, and a range test runs on one machine; "
                        "run it on the file without the section",
                        origin);
+            SA_FAIL_IF(spec.teacher && spec.teacher->averaged, StatusCode::Unsupported,
+                       "'{}' has an averaged 'teacher', and a range test leaves the 'ema' it reads "
+                       "out; run it on the file without the teacher",
+                       origin);
 
             return Config::check_start(spec, origin);
         }

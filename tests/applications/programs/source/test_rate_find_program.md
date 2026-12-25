@@ -33,10 +33,10 @@ its `warmup_initial_lr` and keeps the rest.
 The model path, the objective type, the optimizer type, the seed and a `grad_accum_steps` of 2
 come through unchanged.
 
-## AFileWithAClusterSectionIsRefused, AFileWithTwoStartsIsRefused
+## AFileWithAClusterSectionIsRefused, AFileWithAnAveragedTeacherIsRefused, AFileWithTwoStartsIsRefused
 
-`check_rate_find_file` refuses a file with a cluster section as `Unsupported`, naming the file,
-and a file that states both weights and a resume as `InvalidDescription`.
+`check_rate_find_file` refuses a file with a cluster section and one with an averaged teacher as
+`Unsupported`, naming the file, and a file that states both weights and a resume as `InvalidDescription`.
 
 ## TheSweepOfTheTinyFileMeasuresEveryStep
 
