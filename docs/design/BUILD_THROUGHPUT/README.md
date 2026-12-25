@@ -1,6 +1,6 @@
 # Build throughput
 
-**Status:** Open — phases 1-4 to be verified
+**Status:** Open — phases 1-5 to be verified
 **About:** Single shared-library SYCL device link, SushiBuild adoption, single-pass runtime deployment, shared PCH and host test unity batching
 **Modules:** `cmake`
 
@@ -115,6 +115,17 @@ unity gains are counted. Exact before/after numbers will be recorded with `sa bu
 library exports its launch functions through `SA_DEVICE_API`, which keeps the export surface to
 the launchers and leaves every host type out of it.
 
+### One choice of toolchain
+
+SushiAI takes the toolchain its SushiBLAS and SushiRuntime packages were built with. sushicore's
+[SYCL_TOOLCHAINS](https://github.com/SushiSystems/SushiCore/blob/main/docs/design/SYCL_TOOLCHAINS/README.md) designs one choice for the whole build, and phase 5 takes it: `sa
+toolchain <name>`, with both packages below built on the same one.
+
+`cmake/SushiAISyclTarget.cmake` compares the toolchain's name twice, and sets `SA_SYCL_PER_SOURCE`
+only on `intel-llvm` with `SushiBLAS::device_code`. On SushiSYCL every unit would take the device
+pass, though its driver works per source. `sushiai_apply_sycl()` becomes a call of
+`sushi_sycl_target()` with the device list of SushiBLAS's package, and asks nothing itself.
+
 ## Phases
 
 | Id | Phase | State |
@@ -123,6 +134,7 @@ the launchers and leaves every host type out of it.
 | 2 | Move the library's SYCL device units into a shared library. Done when: one build runs one library device link, whatever the number of executables | built |
 | 3 | Single-pass `SushiVcpkgRuntime` staging in place of per-executable `z-applocal` hooks. Done when: each output directory receives the runtime libraries once | built |
 | 4 | Reused precompiled headers and unity batching across host library and test targets. Done when: `sa build --report` shows both and their before and after build times | building |
+| 5 | Take the SYCL toolchain from sushicore's one choice: sa toolchain, and sushi_sycl_target() in place of SA_SYCL_PER_SOURCE. Done when: cmake/ names no toolchain, and the CLI tests configure intel-llvm and sushisycl | planned |
 
 ## Open questions
 
