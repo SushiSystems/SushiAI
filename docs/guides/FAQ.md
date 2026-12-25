@@ -62,8 +62,8 @@ Before a long run, you can [inspect it](INSPECTING_A_RUN.md) or
 ## Can I train one model on several machines?
 
 Yes, with a distributed build. The training file states which machine computes which rows of a
-batch, and each of them runs `sushiai_worker`. [Training on a cluster](TRAINING_ON_A_CLUSTER.md)
-gives the steps.
+batch. The master runs `sushiai train` and every other machine runs `sushiai_worker`.
+[Training on a cluster](TRAINING_ON_A_CLUSTER.md) gives the steps.
 
 ## Does it support mixed precision?
 

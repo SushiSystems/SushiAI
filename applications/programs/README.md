@@ -26,7 +26,8 @@ the schema.
 | `sushiai_worker.cpp` | `sushiai_worker <train.json> --master host:port --name <worker> [flags]`, built only when `SA_ENABLE_DISTRIBUTED` is on |
 | `tokenize.cpp` | `sushiai tokenize train <corpus> --vocabulary-size <N> --output <vocab.savb>` and `sushiai tokenize encode <corpus> --vocabulary <vocab.savb> --output <corpus.satk>` |
 
-A program ends in one of three ways. A run that succeeds exits with 0. A run that returns a
+A run that succeeds exits with 0; `sushiai audit` exits with 2 when it found faults and
+`sushiai train` with 130 when a signal stopped it. A run that returns a
 `Status` prints `sushiai <program> failed: <message>` and a second line, `  kind: <code>`, to
 standard error and exits with 1. A check of a handle, a call order or a state prints
 `sushiai: fatal: <message>` and aborts. Only `sushiai_worker` catches an exception: it exits
@@ -35,7 +36,7 @@ the ones SushiRuntime's worker agent defines.
 
 | File | Holds |
 | --- | --- |
-| `command_line.hpp`, `command_line.cpp` | `FlagRule`, `CommandWord`, `CommandSyntax`, `read_command_line` and `read_flag_number`: every program reads its flags through them, so each refuses an unknown flag, a flag without its value and a valued flag given twice in the same words |
+| `command_line.hpp`, `command_line.cpp` | `FlagRule`, `CommandWord`, `CommandSyntax`, `read_command_line` and `read_flag_number`: the programs whose flags are plain read them through these, so each refuses an unknown flag, a flag without its value and a valued flag given twice in the same words. `train` reads its own through `profile_arguments.hpp`, `audit` in `audit.cpp`, and `sushiai_worker` in `worker_arguments.hpp`, which hands the rest to SushiRuntime |
 | `registries.hpp`, `registries.cpp` | `Registries`: the node, dataset, objective, run, report, importer and exporter rows a program looks up, and `compose_registries`, which fills them |
 | `model_state_entries.hpp`, `model_state_entries.cpp` | `model_state_entries`: builds a model file's graph, traces it once over one sample and lists its parameters and buffers as `NN::StateEntry` through `NN::list_state_entries`, with no engine and no tensor allocated |
 | `weights_import.hpp`, `weights_import.cpp` | `WeightsImportRequest`, `WeightsImportReport`, `compose_weight_sources`, which adds one row per weight container, and `import_weights_file`, the logic of `sushiai import weights` |
@@ -202,7 +203,7 @@ holds the same dropout sites under the same seed. No run traces a training graph
 The objective registry returns a `Train::Objective`, and `AnchorTrainingStep::make` takes a
 `Vision::Training::AnchorObjective`. The anchor run calls `build_anchor_objective` with the
 same context and section the registry row was given, so it holds the typed objective without a
-cast. The two are built from the same values and declare the same leaves. A fresh anchor run, with no `resume` and no `weights`, first adds the stride-derived objectness and class biases of `initialize_anchor_biases` to every head, whichever assignment rule its task states.
+cast. The two are built from the same values and declare the same leaves. A fresh anchor run, with no `resume` and no `weights` or with `fresh_weights`, first adds the stride-derived objectness and class biases of `initialize_anchor_biases` to every head, whichever assignment rule its task states.
 
 ### The rate before each update
 
@@ -237,9 +238,8 @@ A file of version 4 may state `checkpoint_every`. The run then writes the `check
 middle of the run as well: `checkpoint_after_update` (`training_run.hpp`) asks
 `progress_to_checkpoint` after every update, with the epoch and batch of the run and the count of
 its updates, and writes through `IO::save_run_checkpoint` the progress that names the epoch and
-batch the next update reads. The three loops that train call it: the epoch loop through
-`EpochSteps::after_update` and the anchor and anchor-free loops through their `after_update`
-option. A run that stops after a periodic write goes on from that file through `resume`, at the
+batch the next update reads. The trainer run and the detection runs call it through
+`EpochSteps::after_update` of the one epoch loop. A run that stops after a periodic write goes on from that file through `resume`, at the
 epoch and batch the write names.
 
 `start_state` then calls `IO::check_run_seed`: a checkpoint written under another `seed` than
@@ -260,7 +260,8 @@ inference` and `"weights"` read the model state of the same file and leave the r
 `epochs` counts the epochs of this run. A run that starts at epoch index `e` reads the epochs
 `e` to `e + epochs - 1`, and `finished_progress` records `e + epochs` and batch 0 as where it
 stands. The driver writes its checkpoint when the run returns, so the batch it writes is 0
-unless a stop request ended the run inside an epoch ("Ending a run from outside"). The first
+unless a stop request ended the run inside an epoch
+([`source/run_lifecycle.md`](source/run_lifecycle.md), "Ending a run from outside"). The first
 pass of a run resumed at a batch above 0 is the rest of that epoch, and it counts as one of
 its `epochs`. The progress lines number the epochs of this run from 1.
 
@@ -439,7 +440,7 @@ several batches", says how the two plans are compiled.
 A version 7 file may state `"multi_scale": {"sizes": [[h, w], ...], "every": n}`. A detection
 run draws a size from its seed for each block of n batches. `run_detection_at_sizes` compiles one
 step per size at the start (`TrainingSetup::trace_size`), bound to one set of parameters, and
-all sum into one `Train::UpdatePlan`. `MultiScaleFamily` picks each batch's step, resizes its
+all sum into one `Train::UpdatePlan`, unless `sam` gives each step an update of its own. `MultiScaleFamily` picks each batch's step, resizes its
 images on the host and scales their boxes. The checkpoint stores the batch count, from which the
 schedule gives each step's. Validation runs at the data's size. A run with no detection head and
 a file with a `cluster` section refuse the key.
@@ -452,7 +453,7 @@ and buffer of the model, listed by `Train::bind_ema_slots`, and made with the lo
 run as its `Optim::UpdateGate` when it has one. Nothing outside `prepare_run` names the type: the
 build hands the average out through the interfaces it implements.
 `PreparedRun::after_update` hands it to the run as a `Graph::StepRecorder`:
-the trainer run, the `anchor` run and the anchor-free run record it behind their update, so the
+the trainer run and the three detection runs record it behind their update, so the
 average moves inside the compiled step and the compile count stays 1. A file that states `ema` and
 a `cluster` section is refused.
 
@@ -476,8 +477,8 @@ schedule-free optimizer, the driver writes the averaged weights there after the 
 `RunBuild::averaged_weights()` into the model state, `IO::save_checkpoint` writes the state, and
 the trained weights are put back, also when the write fails. The file is a model checkpoint, the
 kind `"weights"` and `sushiai inference` read. The header prints
-`RunBuild::average_description()`: `Average    : none`, `exponential, decay D, every N` or
-`uniform, after update S, every N`.
+`RunBuild::average_description()`: `Average    : none`, `exponential, decay D, every N`,
+`uniform, after update S, every N` or `schedule-free`.
 `modules/core/optim/README.md`, section "A running average of the weights", gives every key.
 
 The tiny run's file with two more members:
@@ -501,8 +502,9 @@ what each does and in what order.
 ### The compile-count line
 
 The driver prints `compiles: N` in the shape `sa demo mlp` prints it, because the CTest case
-`Medium_App.TrainRunsAndReportsOneCompile` in `tests/CMakeLists.txt` pins the line. `N` counts
-the steps compiled, one for each phase of a run that thaws. The `anchor` run also holds a
+`Medium_App.TrainRunsAndReportsOneCompile` in `tests/applications/programs/CMakeLists.txt` pins the
+line. `N` counts the steps compiled, one for each phase of a run that thaws; of the steps
+`multi_scale` compiles it counts the one at the data's size. The `anchor` run also holds a
 forward-only step and fails unless that one was compiled exactly once.
 
 ## inference.cpp

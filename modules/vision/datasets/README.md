@@ -285,7 +285,7 @@ reference transforms with the overrides `close_mosaic`, `mosaic`, `scale`, `tran
 `{"type": "compose", "stages": [...]}` runs the listed stages in order. A stage is
 `{"type": <row of transform_table.hpp>, "p": 1, "start_epoch": 0, "end_epoch": ..,
 "close_epochs": 0, ...}` with the keys of its row; `close_epochs` shuts it for the last epochs of a
-run that states its length, which a distributed replica does not.
+run that states its length, as every run does, a distributed replica included.
 
 | Family | Stage types |
 | --- | --- |

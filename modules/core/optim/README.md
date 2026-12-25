@@ -351,7 +351,8 @@ default, decays every slot; a training file states it as `optimizer.decay_all`.
 `Lamb` keeps AdamW's two moments per slot. A step writes the direction
 `u = mhat / (sqrt(vhat) + eps) + wd theta`, takes the Euclidean norm of the weights and of `u`,
 and moves `theta <- theta - lr r u`, where the trust ratio `r` is
-`clamp(||theta||, weight_norm_floor, weight_norm_ceiling) / ||u||`, or 1 when either norm is 0.
+`clamp(||theta||, weight_norm_floor, weight_norm_ceiling) / ||u||`, or 1 when `||u||` or the clamped
+norm of the weights is 0.
 A slot that takes no decay keeps `u` without the decay term and a ratio of 1. A slot with a ratio
 records five tasks (`Ops::K_LAMB_DIRECTION`, two `nrm2` reductions, `Ops::K_LAMB_RATIO`,
 `Ops::K_LAMB_APPLY`) and one without records two, so a loss scaler's overflow flag holds both the
@@ -655,8 +656,7 @@ each gradient's norm, so a norm above the square root of the largest float gives
 `tests/core/optim/test_gradient_clip.cpp` covers both optimizers, the checks of the norm and the kernel, and the key.
 
 The folding task is recorded as `sushiai.optim.clip_scale`. Its identity is
-`Ops::K_CLIP_SCALE`, a row of `Ops::K_ALL` listed in `Graph::K_UNLOWERED` beside the two
-update identities: no graph node carries it.
+`Ops::K_CLIP_SCALE`, a row of `Ops::K_ALL` declared through `Ops::step_op`: no graph node carries it.
 
 ## A step that overflows
 
@@ -668,19 +668,21 @@ the device orders each update after every screen of the step. One non-finite gra
 therefore leaves every parameter, every moment and every momentum buffer of the step as it was,
 with or without a clip norm.
 
-`LossScaler::after_replay` reads the one element back, halves the scale on a non-zero count and
-leaves the optimizer's step count where it was. An optimizer without a scaler declares no such
+`LossScaler::after_replay` reads the one element back, multiplies the scale by `backoff`, 0.5 unless
+stated, on a non-zero count and leaves the optimizer's step count where it was. A scale the factor
+would take below its minimum stays as it is. An optimizer without a scaler declares no such
 read and records no such task.
 
 The totalling task is recorded as `sushiai.optim.overflow_total`. Its identity is
-`Ops::K_OVERFLOW_TOTAL`, listed in `Graph::K_UNLOWERED` like the clip's.
+`Ops::K_OVERFLOW_TOTAL`, declared through `Ops::step_op` like the clip's.
 `tests/layers/train/test_trainer/test_loss_scaling.cpp` covers the skip for AdamW and both SGD
 kernels.
 
 ## Gradients summed over several replays
 
 `GradientAccumulator::make` allocates one zeroed sum per slot, of the shape and element type of
-the slot's gradient. The accumulator has two recorders, and each goes into a step of its own.
+the slot's gradient. The accumulator has two recorders, and each goes into a step of its own;
+`make_summing()` gives a further summing recorder for each other step that adds to the same sums.
 
 | Recorder | Records, per gradient | Around a replay |
 | --- | --- | --- |

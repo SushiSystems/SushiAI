@@ -19,7 +19,7 @@ what it publishes joins the batch under named roles, which the objective reads.
 The teacher reads the inputs the student reads, so both models state the same input shape. Without
 `outputs`, its only output fills `teacher_logits`, which `distillation` reads. The `loss` of
 `distillation` is `forward_kl` (the default), `reverse_kl` or `gjs`, and `pi` weighs the teacher
-in the `gjs` mixture. Forward and reverse losses are scaled by `temperature` squared.
+in the `gjs` mixture. Each of the three is scaled by `temperature` squared.
 
 ## Features
 
@@ -53,4 +53,5 @@ The teacher reads `teacher_inputs`, the batch before the student's transform.
 - The teacher runs on the thread that reads the batch, once for every training and validation
   batch.
 - A replica or cluster run cannot use an averaged teacher; a frozen one works.
-- A run that changes its input size (`multi_scale`) cannot use a teacher.
+- No detection objective reads a teacher's role, so a detection run, and with it `multi_scale`,
+  learns nothing from one.

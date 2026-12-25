@@ -107,7 +107,7 @@ objective holds no state between the two calls; an evaluation graph passes an em
 gets no term. The double oracle of the loss, `evaluate_free_detection_loss`, is a test helper in
 `tests/support/free_detection_loss_host.hpp`. A run matches the dataset against
 `TwoPassDetectionStep::input_description()` with `Train::match_input` before its first batch, and a
-fresh run without weights starts the head's last biases. The stage and `FreeBatchDecoder`
+fresh run, without weights or with `fresh_weights`, starts the head's last biases. The stage and `FreeBatchDecoder`
 return `InvalidDescription` on a NaN or an infinity in a port value or a valid truth box, naming the
 level and index.
 
@@ -126,7 +126,7 @@ with no gradient through it. A positive whose box does not overlap keeps `q` at 
 positive. `varifocal` uses the terms of `Train::make_varifocal_terms`; `mal` is DEIM's
 matchability-aware loss. Both branches of a model with a one-to-one copy use the same loss.
 
-`"sample_weight": true` in either detection section scales each image's terms by the `[B]`
+`"sample_weight": true` in any of the three detection sections scales each image's terms by the `[B]`
 float32 role `sample_weight`, and the objective then declares that role, so data publishing it
 under a section without the key is refused. `truth_from_roles` copies it into
 `GroundTruthBatch::weights`. An anchor objective multiplies the image's part of every delta and
@@ -255,7 +255,7 @@ or a box against the image; `AnchorTrainingStep::run` and `validate_head_truth` 
 | `tests/vision/training/test_truth_from_roles.cpp` | The three descriptions, the copy with a tolerance of zero, the storage kept between batches, the refusals |
 | `tests/vision/training/test_detection_truth_check.cpp` | The batch, row count and array sizes of a truth, a label outside the classes by row and holder, a padding row left unchecked |
 | `tests/vision/training/test_detection_run_check.cpp` | The epochs, the first batch, the batch size and the roles of a run. Reads no batch |
-| `tests/vision/training/test_pixel_targets.cpp` | The label check, the indices and weights of the cross entropy, the five Dice leaves, a mask with no kept pixel, the refusals and that a refused fill writes nothing. Needs an engine |
+| `tests/vision/training/test_pixel_targets.cpp` | The label check, the indices and weights of the cross entropy, the four Dice leaves, a mask with no kept pixel, the refusals and that a refused fill writes nothing. Needs an engine |
 | `tests/vision/training/test_pixel_cross_entropy_objective.cpp`, `test_dice_objective.cpp`, `test_pixel_extents.cpp` | What `make` keeps and refuses, that 54 and 55 images of 512 by 512 over 150 classes are both accepted, the leaves, the nodes of both losses, both factories and what they refuse |
 | `tests/vision/training/test_segmentation_metrics.cpp` | Mean IoU and pixel accuracy of one step from its class value by hand, 4100 classes, and the steps refused. Needs an engine |
 | `tests/vision/training/test_pixel_cross_entropy_objective.cpp` (root) | Both losses and their gradients at the logits against the host, a mask of ignored pixels alone, a label out of bounds |

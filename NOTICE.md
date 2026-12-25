@@ -34,13 +34,13 @@ installed in the SushiStack workspace on 2026-10-05 where the licence was read f
 
 | Module | Where | Source | Version | Licence |
 | --- | --- | --- | --- | --- |
-| SushiRuntime | `cmake/Runtime.cmake`, `cli/sushistack.deps.toml` | https://github.com/SushiSystems/SushiRuntime | built as a package from the sibling checkout, no pin | Its own; see that repository's `LICENSE` and `NOTICE.md` |
-| SushiBLAS | `cmake/BLAS.cmake`, `cli/sushistack.deps.toml` | https://github.com/SushiSystems/SushiBLAS | built as a package from the sibling checkout, no pin | Its own; see that repository's `LICENSE` and `NOTICE.md`, which lists the kernels ported from portBLAS |
+| SushiRuntime | `cmake/Runtime.cmake`, `cli/sushistack.deps.toml` | https://github.com/SushiSystems/SushiRuntime | the tag and the commit `cli/sushistack.deps.toml` names; a sibling checkout is built in their place | Its own; see that repository's `LICENSE` and `NOTICE.md` |
+| SushiBLAS | `cmake/BLAS.cmake`, `cli/sushistack.deps.toml` | https://github.com/SushiSystems/SushiBLAS | the tag and the commit `cli/sushistack.deps.toml` names; a sibling checkout is built in their place | Its own; see that repository's `LICENSE` and `NOTICE.md`, which lists the kernels ported from portBLAS |
 | sushicore | `cli/pyproject.toml`, `tools/settings.py` | https://pypi.org/project/sushicore/ | `>=0.28.1` | The licence the installed release carries |
 
 ## Earlier versions
 
-No version of SushiAI has been tagged or released, and no package has been uploaded to PyPI.
+No package of SushiAI has been uploaded to PyPI.
 The `LICENSE` file changed four times before this one, and each commit stays available under
 the licence it carried to anyone who received it then.
 

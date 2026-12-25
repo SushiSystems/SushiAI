@@ -68,7 +68,7 @@ closes a way of being silently wrong:
   `work_sharing` key (`"off"`, the default, `"time"` or `"energy"`) and the
   three graph keys, `precision`, `fusion` and `rematerialise`,
   `parameter_groups`, `grad_accum_steps`, `ema` and `averaged_weights`; a file that states version 6
-  to 1 still reads, one of those seven keys in version 6 or older is an error, a `work_sharing` key
+  to 1 still reads, any key of version 7 in version 6 or older is an error, a `work_sharing` key
   in version 5 or older is an error, a `checkpoint_every` key in version 3 or older is an error, a
   `deterministic` key in version 2 or older is an error, and a `cluster` section
   in a version 1 file is an error. A `device_split` list is refused in every
@@ -95,7 +95,7 @@ Optional parts of `train.json`:
 | `weights` | A `.sushi` file loaded by name before training, in place of the initialiser. A name, shape or element type that differs is an error |
 | `fresh_weights` | Version 7 and later, with `weights`. A list of name patterns, `*` standing for any run of characters. A matching entry is not read from `weights` and starts as in a run from scratch, so its shape may differ: `["*.cls_preds.*"]` takes a one-class YOLOX checkpoint into a model of three classes. A pattern that matches no entry of the model is an error |
 | `resume` | A `.sushi` checkpoint a run of the same model, optimizer and `seed` wrote. It loads the model state as `weights` does and the run state with it: the optimizer's step count and its momentum buffers or moments, and where the run stood. A file states `weights` or `resume`; both is an error |
-| `seed` | An integer of 0 or above, 0 when absent. It seeds the random sites of the training graph, which today are the dropout layers, and the initialisers, so a run without `weights` starts from other values under another seed. The `seed` of a `data` block is a different key: it seeds the data |
+| `seed` | An integer of 0 or above, 0 when absent. It seeds the random sites of the training graph, which are the `dropout` and `droppath` rows and the dropout of a LoRA or DoRA adapter, and the initialisers, so a run without `weights` starts from other values under another seed. The `seed` of a `data` block is a different key: it seeds the data |
 | `schedule` | `{ "type": "step", "base_rate": ..., "warmup_iterations": ..., "warmup_power": ..., "steps": [...], "scales": [...] }`. `type` is `step` when absent, or one of `cosine`, `wsd`, `one_cycle`, `cosine_restarts`, `linear` and `inverse_sqrt`; the keys of each type are in `modules/core/optim/README.md`. A file with a schedule states its rate there: `learning_rate` in `optimizer` is then an error |
 | `data` with `reader` | A dataset read from files, in place of `type` |
 | `deterministic` | Version 3 and later. A boolean, `true` when absent. While it is `true`, the same files, seed and device give the same weights after every step, bit for bit, and a key that asks for an unordered path is refused when the file is read, naming the key. `false` opens such paths. One key asks for one: a `cluster` replica with `"if_absent": "local"`, or `"wait"` once its `wait_ms` has passed, runs a lost worker's replica on the master's device, so a file that states either also states `"deterministic": false`. The data loader hands batches over in index order whatever `workers` and `prefetch` say |
@@ -107,6 +107,7 @@ Optional parts of `train.json`:
 | `grad_accum_steps` | Version 7 and later. A positive whole number, 1 when absent: the batches one update reads. Above 1 the run sums the gradients of that many batches, and of the batches an epoch leaves over, and applies their mean in one update, so a batch that does not fit in memory is trained as several smaller ones. A schedule and `checkpoint_every` count updates. A cluster run refuses a value above 1 |
 | `multi_scale` | Version 7 and later, detection runs only. `{ "sizes": [[640, 640], [512, 512]], "every": 10 }` draws one of the sizes, height first, from `seed` for each block of `every` (10) batches, resizes that block's images and boxes to it and trains them through a step compiled for that size. The steps share the weights and one update. Every size must suit the model, a multiple of its largest stride for a detector. Validation, `sushiai inference` and the memory figures of `sushiai inspect` stay at the data's size. A classification or language run and a file with a `cluster` section refuse the key |
 | `ema` | Version 7 and later. An object that makes the run keep a running average of its weights and of the running statistics of its normalisations, updated after every optimizer update. `decay` (0.9999) is the decay the average rises to over `warmup_tau` (2000) updates, `update_every` (1) averages every n-th update, and `"swa_mode": true` keeps the uniform mean of the updates after `swa_start_step` instead. The run checkpoint holds the average, so a resumed run goes on with it; a cluster run refuses the key |
+| `freeze`, `freeze_batchnorm`, `warmup`, `nominal_batch_size`, `initialization` | Version 7 and later. What stays fixed, how the rate rises, the batch size the weight decay is stated for and how the first weights are drawn. [`applications/programs/README.md`](../../applications/programs/README.md) describes them |
 | `sam` | Version 7 and later. `{ "rho": 0.05, "adaptive": false }` trains with SAM: each step runs a pass at the weights, moves them `rho` along the normalised gradient, runs a second pass there, and updates the original weights with its gradient, so a step costs two passes. `adaptive` is ASAM, which scales the move by each weight's size. The reported loss is that of the second pass. A run of several `grad_accum_steps` and a `cluster` run refuse the key |
 | `averaged_weights` | Version 7 and later, and only with `ema` or a schedule-free optimizer. The file the averaged weights are written to when the run ends, resolved like `checkpoint`; `sushiai inference` reads it like any weights |
 | `checkpoint_every` | Version 4 and later, and only with a `checkpoint` path. `{ "batches": N }` or `{ "epochs": N }`, a positive integer: the run writes `checkpoint` after every N-th update, or after the last batch of every N-th epoch, and not after the last update, where it writes the final checkpoint anyway. Each write replaces the file whole, and a run that stops can go on from it through `resume`. A write stalls the run for the time of the write, 70 MB for YOLOv3-tiny. A file with a `cluster` section refuses the key |
@@ -286,7 +287,8 @@ relative `directory` and a relative sink `path` resolve against the training fil
 The guard watches the loss of every step. A loss that is not a number, or one more than
 `sigma_threshold` deviations above the running mean of the losses, is a spike: the run logs a
 warning and goes on. `max_consecutive` spikes in a row end the run with an error that says to
-lower the learning rate or state `clip_norm`. The first `warmup_steps` losses are not judged.
+lower the learning rate or state `clip_norm`. The first `warmup_steps` finite losses are not
+judged; a loss that is not a number is a spike from the first step.
 
 Each sink receives one record per epoch for the training batches and one for each validation.
 A JSONL file holds one object a line:
@@ -301,8 +303,9 @@ empty cell where a record has no value. `epoch` and `updates` count over the who
 so a resumed run appends to the files of the run it resumes and goes on numbering.
 
 A resumed run needs the same `early_stopping` and `checkpoint_policy` keys as the run that
-wrote the checkpoint, because the checkpoint holds their counts. A detection objective and a
-`cluster` run read none of the five keys and refuse a file that states one.
+wrote the checkpoint, because the checkpoint holds their counts. A detection run reads
+all five and measures `map50` and `map50_95` behind a validation. A `cluster` run reads none and
+refuses a file that states one.
 
 ### Stopping a run with Ctrl+C
 
@@ -318,7 +321,7 @@ Name that file as `resume` to go on from the same batch. `epochs` counts the epo
 resumed run, and the rest of the interrupted epoch is the first of them; its train record
 averages the batches read after the resume. A second Ctrl+C ends
 the process at once and writes nothing. Without the key a signal ends the process as it always
-did. A detection objective and a `cluster` run refuse the key.
+did. A `cluster` run refuses the key.
 
 ### Layer types
 

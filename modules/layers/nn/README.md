@@ -245,8 +245,8 @@ Source: MG 2.3. PLAN unit U6. The carrying form: `docs/design/LANGUAGE/README.md
 An evaluation trace given a `NormFoldList` through `Trace::collect` traces a convolution
 without its own bias and the `BatchNorm2d` after it as one convolution with an offset, and lists
 the pair. The caller runs `apply_norm_folds` once, after the checkpoint is loaded: it scales each
-listed filter and writes each offset. A trace with no list folds nothing, and neither does a
-convolution that has a bias.
+listed filter and writes each offset. A trace with no list folds nothing, and `folds_into`
+leaves out a convolution that has a bias, several groups, standardised weights or an adapter.
 
 ## Layers
 
@@ -259,8 +259,8 @@ weight with `rank` outputs and `lora_b` starting at zero; `DoraAdapter` holds th
 each output the norm of its base row plus a trained offset. `FakeQuantAdapter` replaces the
 layer's result with one over rounded weights and inputs, its scales being constant state entries
 unless `learn_scale`; a calibrating trace publishes each `QuantizedPort` and runs the float
-layer. A grouped or weight-standardised convolution takes only that adapter, and `folds_into`
-leaves an adapted one unfolded. Dropout needs the trace form, which `Linear` and `Conv2d` have
+layer. A grouped convolution takes only that adapter and a weight-standardised one takes none;
+`folds_into` leaves an adapted one unfolded. Dropout needs the trace form, which `Linear` and `Conv2d` have
 beside the builder form.
 
 ### layers.hpp
@@ -602,7 +602,7 @@ not positive and finite. Neither is the final layer, whatever its position. The 
 other fan-scaled entry takes `kaiming_normal`, `kaiming_uniform`, `xavier_normal` or
 `xavier_uniform`, as `family` and `uniform` select, with the gain `calculate_gain` gives for
 `nonlinearity`. `TruncatedNormal` takes `truncated_normal` with the policy's `deviation`, and
-`Orthogonal` takes `orthogonal` at the gain. A `residual_depth` above 0 scales an entry marked as
+`Orthogonal` takes `orthogonal` at the gain, a depthwise kernel `kaiming_normal`. A `residual_depth` above 0 scales an entry marked as
 a residual output by one over the root of twice the depth, `zero_residual_norm` zeroes a scale
 marked as the end of a residual branch, and a `head_prior_probability` above 0 starts the final
 layer's bias at `prior_probability_bias`. The random stream is seeded with `seed`, so one seed
@@ -653,7 +653,7 @@ Source: CV section 3, the shape-typed layer seam.
 `avgpool2d`, `global_avgpool`, `flatten`, `upsample`, `silu`, `mish`, `slice_channels` and
 `conv_transpose2d`, then the node types `batchnorm2d`, `concat`, `add`, `embedding`,
 `layernorm`, `dropout`, `mul`, `maximum`, `sub`, `div`, `softmax`, `transpose`, `rmsnorm`, `groupnorm`,
-`layerscale`, `droppath`, `gated_ffn` and `rotary_turn`. A `LayerFactory` takes the
+`layerscale`, `droppath`, `gated_ffn`, `rotary_turn` and `logit_scale`. A `LayerFactory` takes the
 per-sample input shape, the row's attributes and a context string, and refuses any key it
 does not know. Each factory is declared in the header of its layer, `make_conv2d` in `conv2d.hpp`
 for one; `layers.hpp` declares those of `linear`, `gelu`, `relu`, `tanh` and `sigmoid`.

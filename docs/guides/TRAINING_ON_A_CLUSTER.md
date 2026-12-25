@@ -93,6 +93,6 @@ both keys.
 
 The master writes `checkpoint` once, at the end of the run. `resume` goes on from it as on one
 machine and restores the replay counter of the cluster run. The run refuses `checkpoint_every`,
-`save_on_signal`, `multi_scale`, `sam`, `ema`, a schedule-free optimizer, `validation`,
+`save_on_signal`, `grad_accum_steps` above 1, a `freeze` rule that thaws during the run, `multi_scale`, `sam`, `ema`, a schedule-free optimizer, `validation`,
 `early_stopping`, `checkpoint_policy`, `spike_guard`, `metric_sinks`, and an `fp16` precision without
 `"loss_scaling": false`. Each refusal names the key.

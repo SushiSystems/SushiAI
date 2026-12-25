@@ -86,7 +86,8 @@ is the value of an index role that names no class, such as a segmentation collat
 and the audit leaves it out.
 
 A `DatasetEntry` may carry a `DatasetFileAuditor`, which looks at the files the dataset's
-attributes name before any batch is built and returns their faults and one digest a file. A row
+attributes name before any batch is built and returns their faults and one digest for
+each image it could read. A row
 built of other datasets carries a `DatasetSourceLister` instead, and `sushiai audit` audits each
 section it lists. `find_shared_files` compares the digests of two splits.
 

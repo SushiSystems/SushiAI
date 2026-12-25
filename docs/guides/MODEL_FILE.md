@@ -219,7 +219,7 @@ has two rows.
 
 | Row | Types | A row reads |
 | --- | --- | --- |
-| Node | `batchnorm2d`, `concat`, `add`, `mul`, `maximum`, `sub`, `div`, `softmax`, `transpose`, `embedding`, `layernorm`, `dropout`, `rmsnorm`, `groupnorm`, `layerscale`, `droppath`, `gated_ffn`, `rotary_turn`, `logit_scale`; the vision rows `conv`, `bottleneck`, `c3k`, `c3k2`, `c2f`, `c3`, `sppf`, `c2psa`, `detect`, `segment_head`; the language rows | One value, and `logit_scale` publishes two; `concat` reads one or more; `add`, `mul`, `maximum`, `sub` and `div` read two |
+| Node | `batchnorm2d`, `concat`, `add`, `mul`, `maximum`, `sub`, `div`, `softmax`, `transpose`, `embedding`, `layernorm`, `dropout`, `rmsnorm`, `groupnorm`, `layerscale`, `droppath`, `gated_ffn`, `rotary_turn`, `logit_scale`; the vision rows `conv`, `bottleneck`, `c3k`, `c3k2`, `c2f`, `c3`, `sppf`, `c2psa`, `detect`, `segment_head`, `focus`, `decoupled_head`, `patch_embed`, `vit_block`, `token_pool`, `convnext_block`, `squeeze_excite`; the language rows | One value, and `logit_scale` publishes two; `concat` reads one or more; `add`, `mul`, `maximum`, `sub` and `div` read two |
 | Layer | `linear`, `cosine_linear`, `gelu`, `relu`, `tanh`, `sigmoid`, `leaky_relu`, `unflatten`, `conv2d`, `maxpool2d`, `avgpool2d`, `global_avgpool`, `flatten`, `upsample`, `silu`, `mish`, `slice_channels`, `conv_transpose2d` | One value |
 
 The rows that combine or reorder values take these keys.

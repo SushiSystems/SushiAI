@@ -2,21 +2,21 @@
 
 ## Unreleased
 
-- 2026-12-25 — cli: Raised sushicore to 0.28.1, whose one table names the SYCL toolchains; the CLI keeps no kernel cache unit of its own (`cli/pyproject.toml`).
 - 2026-12-25 — optim: Fixed the refusal of an unknown gradient transform leaving out which entry states it (`gradient_transform_registry.cpp`).
 - 2026-12-25 — programs: Refused a file with an averaged `teacher` in `sushiai lr-find` by name; the sweep leaves out the `ema` it reads (`rate_find_program.cpp`).
+- 2026-12-25 — cli: Raised sushicore to 0.28.1, whose one table names the SYCL toolchains; the CLI keeps no kernel cache unit of its own (`cli/pyproject.toml`).
 - 2026-12-25 — cli: Added `sa toolchain`, which chooses the SYCL toolchain of SushiAI and of the SushiRuntime and SushiBLAS packages it builds (`cli.py`).
-- 2026-12-25 — cli: Added a build tree per toolchain, such as `build/sushisycl-debug`, and `sa clean --toolchain` (`build_trees.py`).
+- 2026-12-25 — cli: Added a build tree per toolchain, such as `build/sushisycl-debug`, and `sa clean --toolchain`, a breaking change (`build_trees.py`).
 - 2026-12-25 — cmake: Moved the SYCL policy onto sushicore's `sushi_sycl_target()`; on SushiSYCL a unit without a kernel compiles for the host alone (`SushiAISyclTarget.cmake`).
-- 2026-12-25 — cmake: Removed the C language from the project, which holds no C source; a build needs no C compiler (`CMakeLists.txt`).
+- 2026-12-25 — cmake: Removed the C language from the project, which holds no C source; a build needs no C compiler, a breaking change (`CMakeLists.txt`).
 - 2026-12-25 — ci: Kept the kernels the CPU runtime compiles from one run to the next on the same processor (`restore-kernel-cache/action.yml`), and raised the limits of the jobs with medium tests (`ci.yml`).
 - 2026-12-25 — ci: Built and tested the distributed tree in the Linux job, so a change to the `distribution` module is checked (`.github/workflows/ci.yml`).
 - 2026-12-25 — ci: Left the vectorizer of the OpenCL CPU runtime on; without it a kernel that needs sub-groups gives wrong values or does not build (`.github/workflows/ci.yml`).
 - 2026-12-25 — cmake: Gave a build with Intel oneAPI the device options SushiBLAS publishes, which put every kernel into a module of its own and leave out its debug information (`SushiAISyclTarget.cmake`).
-- 2026-12-25 — cli: Raised SushiRuntime to v0.10.0 and SushiBLAS to v0.5.0, whose cluster takes its secret with the transport (`applications/programs/source/master_cluster.cpp`).
+- 2026-12-25 — cli: Raised SushiRuntime to v0.10.0 and SushiBLAS to v0.5.0, whose cluster takes its secret with the transport, a breaking change (`applications/programs/source/master_cluster.cpp`).
 - 2026-12-25 — cmake: Copied the DLLs that the programs of a folder load once, before they link; a copy after each link raced in a parallel Windows build and could stop it (`SushiAIRuntimeDlls.cmake`).
 - 2026-12-25 — docs: Described what `sushiai_worker` does once a run has ended, with and without `--no-reconnect` (`docs/guides/TRAINING_ON_A_CLUSTER.md`).
-- 2026-12-25 — distribution: Refused an `attach_timeout_ms` above one year, since one the clock could not hold ended the wait at once; `wait_ms` above one day is refused by name (`cluster_section.cpp`).
+- 2026-12-25 — distribution: Refused an `attach_timeout_ms` above one year, since one the clock could not hold ended the wait at once; `wait_ms` above one day is refused by name, a breaking change (`cluster_section.cpp`).
 - 2026-12-25 — io: Stated in the headers and pages that a checkpoint may leave out the parameters of every weight adapter, which the loads always allowed (`checkpoint.hpp`, `import_weights.hpp`).
 - 2026-12-25 — tests: Added ten minutes to the timeout of each `medium` and `large` shard for the first compile of its kernels on a CPU device (`cmake/SushiAITestProgram.cmake`).
 - 2026-12-25 — programs: Left the `quantization` block of a training file out of the Taylor ranking of `sushiai prune`, which ran over scales no weight file supplies (`pruning_run.cpp`).
@@ -44,21 +44,21 @@
 - 2026-12-23 — vision: Added the ViT and ConvNeXt blocks and the `vit_tiny` and `convnext_tiny` model files (`modules/vision/blocks/include/SushiAI/vision/blocks/vit_block.hpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.27.1 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — vision: Removed `TrainingPipeline`, `TrainingMaskPipeline` and the stage accessors only they read, a breaking change (`modules/vision/imaging/include/SushiAI/vision/imaging/transform_chain.hpp`).
-- 2026-12-23 — vision: Took `Train::BatchStepOptions` in both detection step factories in place of `TrainingStepOptions` (`modules/vision/training/include/SushiAI/vision/training/anchor_training_step.hpp`).
+- 2026-12-23 — vision: Took `Train::BatchStepOptions` in both detection step factories in place of `TrainingStepOptions`, a breaking change (`modules/vision/training/include/SushiAI/vision/training/anchor_training_step.hpp`).
 - 2026-12-23 — programs: Trained classification and detection runs with SAM or ASAM through the `"sam"` key (`modules/layers/train/include/SushiAI/train/sam_step.hpp`).
 - 2026-12-23 — optim: Added Schedule-Free AdamW and SGD, whose averaged weights the run validates and writes (`modules/core/optim/include/SushiAI/optim/schedule_free_adamw.hpp`).
 - 2026-12-23 — programs: Accepted `averaged_weights` with a schedule-free optimizer and refused it at run build without one or `ema` (`applications/programs/source/run_preparation.cpp`).
 - 2026-12-23 — optim: Added the LAMB optimizer as the `"lamb"` registry row, with a clamped weight norm in its trust ratio (`modules/core/optim/include/SushiAI/optim/lamb.hpp`).
-- 2026-12-23 — programs: Made every program read its flags one way, refusing unknown and repeated flags (`command_line.hpp`).
+- 2026-12-23 — programs: Read the flags of the programs but `train`, `audit` and the worker one way, refusing unknown and repeated ones, a breaking change (`command_line.hpp`).
 - 2026-12-23 — programs: Added `sushiai quantize` and `inference --training`, quantisation without training (`quantize_run.hpp`).
 - 2026-12-23 — vision: Added `DetectionStep`, the interface the anchor and anchor-free steps share (`detection_step.hpp`).
 - 2026-12-23 — nn: Added `unit_rows`, the one row normalisation of cosine heads and contrastive logits (`unit_rows.hpp`).
 - 2026-12-23 — config: Added `SectionReader::read_optional`, the one reader of optional members (`section_reader.hpp`).
 - 2026-12-23 — train: Moved objective feeding into `BatchFed`; `is_fed_by_batch` follows from it (`batch_fed.hpp`).
 - 2026-12-23 — train: Fixed `sum` refusing a `distillation` term (`distillation_objective.hpp`).
-- 2026-12-23 — train: Moved `run_staged` and `lead` from `BatchStep` to `StagedBatchStep` (`staged_batch_step.hpp`).
+- 2026-12-23 — train: Moved `run_staged` and `lead` from `BatchStep` to `StagedBatchStep`, a breaking change (`staged_batch_step.hpp`).
 - 2026-12-23 — data: Moved the audit's role rules into `TargetDescription::valid_role` and `is_counted` (`target.hpp`).
-- 2026-12-23 — vision: Required `check_content` of every stage and pipeline; darknet refuses masks when built (`spatial_transform.hpp`).
+- 2026-12-23 — vision: Required `check_content` of every stage and pipeline; darknet refuses masks when built, a breaking change (`spatial_transform.hpp`).
 - 2026-12-23 — hash: Added `splitmix64_mix`, which every seeded draw now mixes through (`splitmix64.hpp`).
 - 2026-12-23 — nn: Added `FakeQuantAdapter`, 2 to 8 bit weights and inputs on `Linear` and `Conv2d` (`fake_quant_adapter.hpp`).
 - 2026-12-23 — train: Added the `quantization` block and min-max or percentile calibration (`quantization_calibrator.hpp`).
@@ -95,39 +95,39 @@
 - 2026-12-23 — train: Added `label_smoothing` and `class_weights` to `cross_entropy` (`objective.hpp`).
 - 2026-12-23 — programs: Made `sushiai audit` list the count of every class, also beyond 20 classes (`training_audit.cpp`).
 - 2026-12-23 — train: Moved temperature fitting and the calibration error to `layers/train` and added the Brier score; the `language/training` names are deprecated (`train/calibration.hpp`).
-- 2026-12-23 — io: Added `.sushi` format version 3 with named annotations and `annotate_checkpoint`; versions 1 and 2 still read, older builds refuse new files (`checkpoint_format.hpp`).
+- 2026-12-23 — io: Added `.sushi` format version 3 with named annotations and `annotate_checkpoint`; versions 1 and 2 still read, older builds refuse new files, a breaking change (`checkpoint_format.hpp`).
 - 2026-12-23 — programs: Added calibration to the classifier report of `sushiai inference` and `--calibrate <out.sushi>`, which stores a fitted temperature (`classification_report.cpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.27.0 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — distribution: Registered the replica kernel with `register_host_kernel()`, whose views the calling thread may read and write (`replica_kernel.cpp`).
 - 2026-12-23 — tools: Added a torch decoder reference and the tests that import it through `sushiai import` (`tools/reference/export_decoder_reference.py`).
 - 2026-12-23 — programs: Added the training key `multi_scale`, which trains blocks of a detection run's batches at drawn input sizes over one update (`multi_scale_section.hpp`, `update_plan.hpp`).
-- 2026-12-23 — nn: Fixed `residual_depth` and `zero_residual_norm` doing nothing on a model with no marked residual branch; `initialize` now refuses them (B-249, `init.hpp`).
-- 2026-12-23 — programs: Fixed the `seed` of a training file leaving the initial weights unchanged (B-250, `run_start.cpp`).
+- 2026-12-23 — nn: Fixed `residual_depth` and `zero_residual_norm` doing nothing on a model with no marked residual branch; `initialize` now refuses them, a breaking change (B-249, `init.hpp`).
+- 2026-12-23 — programs: Fixed the `seed` of a training file leaving the initial weights unchanged, a breaking change (B-250, `run_start.cpp`).
 - 2026-12-23 — cli: Raised sushicore to 0.26.0 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-23 — vision: Added `"sample_weight": true` to both detection objectives, which scales each image's loss by the batch role `sample_weight` (`head_training_options.hpp`, `free_objective.hpp`).
 - 2026-12-23 — distribution: Added the run length to a replica position, so a replica run closes its closing epochs (B-254, `replica_position.hpp`).
 - 2026-12-23 — data: Added `list_sources`, so `sushiai audit` names the file faults of every source of a mixture (B-256, `dataset_registry.hpp`).
 - 2026-12-23 — imaging: Moved the reference stage order into one unit that the pipeline and the preset share (B-258, `reference_order.hpp`).
-- 2026-12-23 — datasets: Refused augmix over boxes or masks and mixup over mask files when the dataset is built (B-260, `spatial_transform.hpp`).
+- 2026-12-23 — datasets: Refused augmix over boxes or masks and mixup over mask files when the dataset is built, a breaking change (B-260, `spatial_transform.hpp`).
 - 2026-12-23 — imaging: Fixed Gaussian blur and elastic warping allocating a kernel on every sample (`gaussian_kernel.hpp`).
 - 2026-12-23 — datasets: Fixed a sample weight file that quotes a file name stopping the run (B-259, `sample_weights.cpp`).
 - 2026-12-22 — cli: Listed `backlog`, `design` and `map` under a Records panel on the help screen (`cli/sushiai/cli.py`).
 - 2026-12-22 — datasets: Added a `pipeline` object (preset overrides or composed stages), `transform_table` and `ChainRecipe` (`compose_recipe.hpp`).
-- 2026-12-22 — imaging: Added pixel, spatial and partner transforms and `TransformChain`; `TrainingPipeline` runs on it (`transform_chain.hpp`).
+- 2026-12-22 — imaging: Added pixel, spatial and partner transforms and `TransformChain` (`transform_chain.hpp`).
 - 2026-12-22 — imaging: Added geometric, occlusion, colour, blur, noise, tone and CLAHE transforms (`modules/vision/imaging/`).
 - 2026-12-22 — codecs: Added `JpegCompressionTransform`, and `seam` as a private dependency of codecs (`jpeg_compression_transform.hpp`).
 - 2026-12-22 — imaging: Added `mosaic9`, detection MixUp, RandAugment, TrivialAugmentWide, AugMix and a one-of stage (`magnitude_policy_transform.hpp`).
 - 2026-12-22 — datasets: Added the `copy_paste` stage (`copy_paste_transform.hpp`).
 - 2026-12-22 — data: Added `BatchTransform`, MixUp, CutMix, their switch, the `batch_transforms` key, `soft_labels` and `begin_run` (`batch_transform.hpp`).
 - 2026-12-22 — data: Added weighted, repeat-factor and repeated samplers and the `mixture` dataset type (`index_sampler.hpp`).
-- 2026-12-22 — train: Added `augmix_jsd`; `match_roles` now refuses `soft_labels` or `sample_weight` an objective would ignore (`augmix_jsd_objective.hpp`).
+- 2026-12-22 — train: Added `augmix_jsd`; `match_roles` now refuses `soft_labels` or `sample_weight` an objective would ignore, a breaking change (`augmix_jsd_objective.hpp`).
 - 2026-12-22 — train: Added the `sample_weight` key to the cross-entropy, binary, multi-label and squared-error objectives (`row_mask.hpp`).
 - 2026-12-22 — datasets: Added `sample_weights`, csv's `weight_column` and `WeightedCollator`, which publish `sample_weight` (`weighted_collator.hpp`).
 - 2026-12-22 — programs: Added `sushiai audit` and `sa audit`, which name the faults of a training file's data: corrupt files, bad boxes, class skew and files two splits share (`training_audit.hpp`).
 - 2026-12-22 — data: Added `audit_dataset`, `find_shared_files`, a dataset row's file auditor and `TargetDescription::ignored_class` (`dataset_audit.hpp`).
 - 2026-12-22 — vision: Added `audit_vision_split`, `audit_sample_list` and `list_section_samples` (`split_audit.hpp`).
 - 2026-12-22 — programs: Changed the detection runs to drive the trainer run's epoch loop, so a detection run takes the life-of-a-run keys, `save_on_signal`, a thaw and a resume (B-232, `detection_run.hpp`).
-- 2026-12-22 — vision: Removed `run_anchor_training`, `run_free_training`, their loop types, `run_progress.hpp` and the schedule of the detection run check; drive the steps from your own loop (`modules/vision/training/`).
+- 2026-12-22 — vision: Removed `run_anchor_training`, `run_free_training`, their loop types, `run_progress.hpp` and the schedule of the detection run check; drive the steps from your own loop, a breaking change (`modules/vision/training/`).
 - 2026-12-22 — programs: Added detection validation, which reports `map50` and `map50_95` of the decoded boxes for early stopping and the checkpoint policy (`detection_validation_pass.hpp`).
 - 2026-12-22 — programs: Changed `ValidationPass` to an abstract pass, gave a run row a `ValidationForm` and `RunLifecycle::make` the names of the validation split (`validation_form.hpp`).
 - 2026-12-22 — programs: Added `grad_accum_steps` above 1 to the `anchor` and `anchor_free` runs; a cluster run still refuses it (`detection_run.hpp`).
@@ -186,7 +186,7 @@
 - 2026-12-20 — tests: Added the `Lion` and `MuSGD` rows of the bit-identical resume through a run checkpoint (`tests/layers/io/test_run_checkpoint.cpp`).
 - 2026-12-20 — fusion_ir: Skip the whole step on overflow (B-108).
 - 2026-12-20 — yolo26: Add MuSGD, learning rates per parameter group and the weight EMA (B-39).
-- 2026-12-20 — programs: Added `validation`, `early_stopping`, `checkpoint_policy` and `spike_guard` to a training file of version 7, which the trainer run serves and the detection and cluster runs refuse (`applications/programs/`).
+- 2026-12-20 — programs: Added `validation`, `early_stopping`, `checkpoint_policy` and `spike_guard` to a training file of version 7, which a cluster run refuses (`applications/programs/`).
 - 2026-12-20 — programs: Added `metric_sinks` to a training file of version 7, which writes one record a split for each epoch to a JSONL or a CSV file and appends to it in a resumed run (`run_lifecycle.hpp`).
 - 2026-12-20 — train: Added `ValidationRunner`, `EarlyStopping`, `CheckpointPolicy` and `SpikeGuard`, which evaluate, stop, checkpoint and guard a run at the end of an epoch (`modules/layers/train/`).
 - 2026-12-20 — train: Added `RunMonitor`, which writes the records of an epoch and then feeds the early stopping and the checkpoint policy the value they watch (`run_monitor.hpp`).
@@ -209,7 +209,7 @@
 - 2026-12-20 — io: Added `RunStateKeepers` to `save_run_checkpoint` and `load_run_checkpoint`, which save and restore each keeper behind the optimizer, itself a keeper; refusals now say "this run" (`run_checkpoint.hpp`).
 - 2026-12-20 — train: Added `bind_ema_slots` and `TrainerOptions::after_update`, which record a weight average behind every update of a trainer (`modules/layers/train/`).
 - 2026-12-20 — optim: Added `WeightEMA`, an exponential or uniform average of weights updated inside the compiled step, behind three interfaces it implements (`modules/core/optim/`).
-- 2026-12-20 — programs: Added `grad_accum_steps` to a training file of version 7, which applies the mean gradient of several batches in one update; the detection and cluster runs refuse it (`applications/programs/`).
+- 2026-12-20 — programs: Added `grad_accum_steps` to a training file of version 7, which applies the mean gradient of several batches in one update; a cluster run refuses it (`applications/programs/`).
 - 2026-12-20 — train: Added `MicroBatchStep` behind `BatchStep`, and `TrainerOptions::accumulation_steps`, which sum the gradients of several batches in one plan and apply their mean in another (`modules/layers/train/`).
 - 2026-12-20 — train: Added `OptimizerPlacement::Deferred`, a training step that records and steps no update, for an owner that applies it apart (`training_step.hpp`).
 - 2026-12-20 — optim: Added `GradientAccumulator` with one device launcher, which sums the gradients of several replays and releases their mean over the gradient tensors (`modules/core/optim/`).
@@ -217,14 +217,14 @@
 - 2026-12-20 — train: Added `ParameterGroupAssigner` with four rules that sort the parameters of a model into optimizer groups: by role, by name pattern, by block depth and by width (`modules/layers/train/`).
 - 2026-12-20 — optim: Added `ParameterGroup`, which scales the learning rate and replaces the weight decay of its slots, as a last argument of `AdamW::make`, `SGD::make` and `make_optimizer` (`modules/core/optim/`).
 - 2026-12-19 — programs: Added `precision`, `fusion` and `rematerialise` to a training file of version 7, so `sushiai train` runs fp16 mixed precision with loss scaling from the file (`applications/programs/`).
-- 2026-12-19 — config: Raised the training file to version 7, which carries three graph keys unread for `core/graph` and `core/optim` to read; versions 1 to 6 still read (`modules/core/config/`).
-- 2026-12-19 — optim: Changed a step with a non-finite gradient to leave every parameter as it was, where it froze only the parameter of that gradient (`modules/core/optim/`).
+- 2026-12-19 — config: Raised the training file to version 7, which carries three graph keys unread for `core/graph` and `core/optim` to read; versions 1 to 6 still read, a breaking change (`modules/core/config/`).
+- 2026-12-19 — optim: Changed a step with a non-finite gradient to leave every parameter as it was, where it froze only the parameter of that gradient, a breaking change (`modules/core/optim/`).
 - 2026-12-19 — optim: Replaced the per-parameter overflow gate of `LossScaler` and `Optimizer` with one total of the step, which changes the three fused update launchers (`optim_kernels.hpp`).
 - 2026-12-19 — tests: Fixed two program test files that no target compiled by adding them to the program tests (`tests/applications/programs/CMakeLists.txt`).
 - 2026-12-19 — optim: Added five learning-rate schedules to the schedule section of a training file: WSD, one-cycle, cosine restarts, linear and inverse square root (`modules/core/optim/`).
 - 2026-12-19 — optim: Replaced the `RateSchedule` variant with an interface and a registry of types, removing the free functions `rate_at`, `base_rate_of` and `validate_rate_schedule` (`rate_schedule.hpp`).
-- 2026-12-17 — cmake: Adopted `SushiBuild`, moved the eight SYCL kernel units into `sushiai_device_kernels`, added donor PCH and runtime staging, and removed obsolete shims (`docs/design/BUILD_THROUGHPUT/README.md`).
-- 2026-12-17 — cli: Moved distributed builds to a build tree of their own, selected with the same flag in every command that reads a tree (`cli/`).
+- 2026-12-17 — cmake: Adopted `SushiBuild`, moved the SYCL kernel units into `sushiai_device`, added donor PCH and runtime staging, and removed obsolete shims (`docs/design/BUILD_THROUGHPUT/README.md`).
+- 2026-12-17 — cli: Moved distributed builds to a build tree of their own, selected with the same flag in every command that reads a tree, a breaking change (`cli/`).
 - 2026-12-17 — cli: Raised sushicore to 0.25.8 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-17 — cli: Raised sushicore to 0.25.7, the first release that carries `sa map` (`cli/pyproject.toml`).
 - 2026-12-17 — cli: Added `sa map`, which opens a zoomable map of the repository's modules and answers who depends on whom (`cli/`).

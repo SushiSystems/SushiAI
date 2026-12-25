@@ -2,7 +2,8 @@
 
 The host-side data pipeline of the YOLO26 programme: label parsing, the raw image file, resize,
 letterbox, mosaic, random affine, HSV jitter and horizontal flip, composed by
-`TransformChain` into training samples and by a validation pipeline into validation ones. Everything works on `uint8` pixels and `float` boxes in host
+`TransformChain` into training samples; `FitPipeline` of `vision/datasets` composes the validation
+ones. Everything works on `uint8` pixels and `float` boxes in host
 memory. Nothing here reaches an engine, SYCL or a third-party library, so every unit is tested
 without a device. The module depends on `failure`, on `hash` for the splitmix64 finaliser, on `seam` for the allocation guard of
 `apply_affine_nearest` and on the C++ standard library. Its public headers return a `Status` or

@@ -195,9 +195,9 @@ every integer little-endian and no padding or alignment between fields.
 
 | Field | Type | Value | Taken from |
 | --- | --- | --- | --- |
-| Magic | `u32` | `0x50434153`, the bytes `SACP` | `modules/layers/io/include/SushiAI/io/checkpoint_format.hpp:47`, written at `modules/layers/io/source/checkpoint_format.cpp:129` |
+| Magic | `u32` | `0x50434153`, the bytes `SACP` | `K_CHECKPOINT_MAGIC` in `modules/layers/io/include/SushiAI/io/checkpoint_format.hpp`, written in `modules/layers/io/source/checkpoint_format.cpp` |
 | Version | `u32` | 3 | `K_CHECKPOINT_VERSION` in `checkpoint_format.hpp` |
-| Tensor count | `u32` | At most 4096 | `checkpoint_format.hpp:57`, `checkpoint_format.cpp:131` |
+| Tensor count | `u32` | At most 4096 | `K_MAX_TENSOR_COUNT` in `checkpoint_format.hpp` |
 | Run-state count | `u32` | 0: the files hold model state alone, so no owner name follows the records | `modules/layers/io/README.md`, section "The file, byte by byte" |
 | Annotation count | `u32` | 0: no annotation record follows the header | the same section |
 
@@ -205,19 +205,17 @@ Then, per tensor, in order:
 
 | Field | Type | Value | Taken from |
 | --- | --- | --- | --- |
-| Name length | `u32` | Bytes in the name, at most 256 | `checkpoint_format.hpp:60`, `checkpoint_format.cpp:156` |
-| Name | bytes | UTF-8, no terminator | `checkpoint_format.cpp:157` |
-| Dtype | `u32` | The `DataType` enumerator's value | `checkpoint_format.cpp:158` |
-| Rank | `u32` | At most 6 | `checkpoint_format.cpp:159`; limit at `modules/core/dtype/include/SushiAI/dtype/dtype.hpp:50` |
-| Extents | `i64` per dimension | Each positive | `checkpoint_format.cpp:160-161`; checked at `:246` |
-| Payload | bytes | Elements row-major, element count times element size | `checkpoint_format.cpp:163-164`, size at `checkpoint_format.hpp:81-83` |
+| Name length | `u32` | Bytes in the name, at most 256 | `K_MAX_NAME_LENGTH` in `checkpoint_format.hpp` |
+| Name | bytes | UTF-8, no terminator | `checkpoint_format.cpp` |
+| Dtype | `u32` | The `DataType` enumerator's value | `checkpoint_format.cpp` |
+| Rank | `u32` | At most 6 | `K_MAX_RANK` in `modules/core/dtype/include/SushiAI/dtype/dtype.hpp` |
+| Extents | `i64` per dimension | Each positive | `checkpoint_format.cpp`, which also checks it |
+| Payload | bytes | Elements row-major, element count times element size | `checkpoint_format.cpp`; the size is `dtype_size` of the type times the element count |
 
-`u32` is four bytes, low byte first (`checkpoint_format.cpp:65-70`); `i64` is eight bytes, low
-byte first, two's complement (`checkpoint_format.cpp:74-80`).
+`u32` is four bytes, low byte first; `i64` is eight bytes, low byte first, two's complement.
 
 Dtype codes follow the order of `SushiBLAS::Core::DataType`
-(`sushiblas/include/SushiBLAS/core/common.hpp:49-58`), with element sizes from
-`modules/core/dtype/include/SushiAI/dtype/dtype.hpp:61-67`: `half` 0, `float32` 1, `float64` 2,
+of SushiBLAS, with the element sizes `dtype_size` of `core/dtype` gives: `half` 0, `float32` 1, `float64` 2,
 `complex32` 3,
 `complex64` 4, `int32` 5, `int64` 6. The exporter writes `float32`, `int32` and `int64`.
 

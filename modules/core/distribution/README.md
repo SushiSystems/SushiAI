@@ -79,7 +79,7 @@ in a training file.
 being repeatable; the choice is written down in the file rather than made by omission. The training
 file also carries `deterministic`, true when it is absent, and while it is true `sushiai train` and
 `sushiai_worker` refuse a replica that states `local` or `wait`, naming both keys and the replica.
-Such a file states version 3 and `"deterministic": false`. This module does not know
+Such a file states version 3 or later and `"deterministic": false`. This module does not know
 `deterministic`; the programs check the pair in `read_training_cluster`.
 The example below states both, so its file states `"deterministic": false`.
 

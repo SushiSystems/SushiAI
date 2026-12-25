@@ -8,7 +8,7 @@ once per build instead of once per executable.
 
 - `<SushiAI/device_kernels/export.hpp>`: `SA_DEVICE_API` symbol visibility macro.
 - `<SushiAI/device_kernels/graph_kernels.hpp>`: stateless device-kernel launchers invoked by
-  `core/graph` lowering (`elementwise`, `fused`, `loss`, `mask`, `norm`).
+  `core/graph` lowering (`elementwise`, `fused`, `loss`, `mask`, `norm`, `quantize`).
 - `<SushiAI/device_kernels/optim_kernels.hpp>`: stateless device-kernel launchers invoked by
   `core/optim` (the optimizers, `AgreementMask`, `GradientAccumulator`, `GradientClip`, the
   gradient transforms, `LossScaler`, `MuonDirection` and `WeightEMA`).

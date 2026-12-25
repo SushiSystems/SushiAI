@@ -352,9 +352,8 @@ is recorded into the training step beside the graph, the way `K_SGD_UPDATE` and
 `K_ADAMW_UPDATE` are. It and the two layer-norm sub-task ids,
 `K_LAYER_NORM_DEVIATION` and `K_LAYER_NORM_APPLY`, are the three of `K_UNLOWERED`
 (`graph/lowering/unlowered.hpp`): sub-tasks of a node's row that no node
-carries. The tasks of a step itself (`K_SGD_UPDATE`, `K_ADAMW_UPDATE`,
-`K_CLIP_SCALE`, `K_OVERFLOW_TOTAL`, `K_STEP_RELEASE`, `K_EMA_UPDATE`) are
-declared through `Ops::step_op`, which marks them as recorded beside the graph,
+carries. The tasks of a step itself, such as `K_SGD_UPDATE`, `K_CLIP_SCALE`,
+`K_OVERFLOW_TOTAL` and `K_EMA_UPDATE`, are declared through `Ops::step_op`, which marks them as recorded beside the graph,
 so they need no place in that list. A node that carried an identity of either
 set would stop the process in `Lowering::record` with "No lowering for
 operation".

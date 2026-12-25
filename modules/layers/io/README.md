@@ -75,7 +75,7 @@ as it is, so both return `Unsupported` on a host that is not little-endian.
 | After them | | M records, in the order `NN::ModelState::entries` lists them |
 | After them | 4 | Only when R is above 0: L, the length of the owner name, uint32, 1 to 256 |
 | | L | The owner name, with no terminator: the optimizer type, such as `sgd` |
-| | | R records: the optimizer's, then the four of the run's progress |
+| | | R records: the scalars of every keeper, the optimizer first, then the tensors of every keeper, then the four of the run's progress |
 
 A record has one layout in every section and version:
 
@@ -108,8 +108,9 @@ that supplies all of them or none, so base weights load into an adapted model.
 
 ## The run-state section
 
-The owner name is `Optimizer::type_name()`. The records are the scalars and then the tensors
-of `Optimizer::run_state()`, and then the four fields of a `RunProgress`, which close the file:
+The owner name is `Optimizer::type_name()`. The records are the scalars of every
+`RunStateKeeper`, the optimizer first, then the tensors of every keeper, and then the four fields
+of a `RunProgress`, which close the file:
 
 | Record | Element type and shape | Holds |
 | --- | --- | --- |
@@ -154,7 +155,7 @@ state.
 `read_run_progress` reads the four progress records and skips every other payload, for a caller
 that must build the step a checkpoint belongs to before it loads it.
 
-`save_run_checkpoint` takes the progress as its last argument, and a caller that states none
+`save_run_checkpoint` takes the progress before its list of keepers, and a caller that states none
 writes a run at its start under the seed 0. The loader requires the four records whether or not
 the caller passes a pointer for them. The module compares no seed during a load:
 `check_run_seed(saved, seed, file)` returns `Incompatible` with the file and both seeds, and the
@@ -171,7 +172,7 @@ existed stays as it was.
 | Record of the inputs | In the output |
 | --- | --- |
 | float32, float64 | The mean of each element over the files, summed in float64 |
-| int32, int64, uint32 | The record of the first file |
+| int32, int64 | The record of the first file |
 | half, complex32, complex64 | None: the call returns `Unsupported` naming the record |
 | A run-state record | None: the output holds model state only |
 

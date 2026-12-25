@@ -2,7 +2,7 @@
 
 `sushiai inspect` answers two questions before a run starts: what a model holds, and what the
 run of a training file will build and how many bytes it will hold. It runs on the host, with no
-device, and runs no step.
+device, and trains nothing.
 
 **Describes:** `applications/programs/source/inspect.cpp`,
 `applications/programs/source/model_inspection.cpp`,
@@ -95,8 +95,16 @@ change, each only when it applies:
 ## What a dry run reads and allocates
 
 A dry run reads the model file and the data of the training file. It clears `"weights"`,
-`"resume"` and `"metric_sinks"` in its copy of the file, so it reads no weights and no
-checkpoint and opens no sink. It compiles nothing and runs no step.
+`"resume"` and `"metric_sinks"` in its copy of the file, so it reads neither the weights nor the
+checkpoint of the run and opens no sink. It compiles no training step and runs none.
+
+Three keys make it do more, since it builds what the run builds before its first step:
+
+| Key | What the dry run does |
+| --- | --- |
+| `"teacher"` | Loads the weights of a frozen teacher and compiles its evaluation step; compiles one for an averaged teacher |
+| `"validation"` | Compiles the evaluation step |
+| `"quantization"` | Compiles the calibration step and runs it over up to `calibration.batches` batches on the host |
 
 It allocates on the host what the run allocates on its device: the state, the gradients, the
 optimizer state and the arenas. A run that needs more memory than the host has fails the dry

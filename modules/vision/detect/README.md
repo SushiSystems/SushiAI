@@ -281,7 +281,7 @@ neither depends on the other.
 whose box it overlaps most, above `iou_threshold` (0.55); otherwise it starts a cluster. A
 cluster's box is the score-weighted mean of its rows and its score their mean times
 `min(rows, views) / views`, so a box that only some views report loses score. With one view there
-is nothing to fuse: every row above `score_threshold` is returned, by score.
+is nothing to fuse: the rows above `score_threshold` are returned by score, `max_detections` at most.
 
 ## box_merger.hpp and box_merger_choice.hpp
 

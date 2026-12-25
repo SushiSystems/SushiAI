@@ -12,7 +12,8 @@ interface of a loss, of the fill of its target leaves and of its metrics. `loss`
 status, and a refusal of the builder reaches `add_loss` in `steps.cpp` as the same status. This tier implements
 it as `CrossEntropyObjective`, `BinaryCrossEntropyObjective`, `MultiLabelObjective`,
 `MeanSquaredErrorObjective`, `AugMixJsdObjective`, `OhemObjective` and `ClassLossObjective`, which
-seven classification losses plug into ([`source/class_losses.md`](source/class_losses.md)).
+seven classification losses plug into ([`source/class_losses.md`](source/class_losses.md)), and as
+`ContrastiveObjective` and `DistillationObjective`, which sections of their own describe.
 `SumObjective` is the composite: it owns other objectives and
 adds their weighted losses. An `ObjectiveRegistry` holds the types a training file may
 name. An objective declares its graph leaves and the
@@ -35,8 +36,8 @@ one update reads the mean or the sum of the gradients of several batches; `make_
 above one batch per update, as `TrainerOptions::accumulation_steps` asks a `Trainer` to.
 
 A `ParameterGroupAssigner` sorts the parameters of a model into the groups an optimizer steps
-them by. This tier implements it four times, by role, by name pattern, by block depth and by
-width, and `read_parameter_groups` builds the one a training file states.
+them by. This tier implements it five times, by role, by name pattern, by block depth, by width
+and by the two factors of a LoRA pair, and `read_parameter_groups` builds the one a training file states.
 
 `Trainer::restore_run_count(count)` and `EvaluationStep::restore_run_count(count)` forward to
 `Graph::CompiledStep::restore_run_count`, which a resumed run calls once before its first step
@@ -354,11 +355,11 @@ The headers sit in `modules/layers/train/include/SushiAI/train/`.
 ## Where a dataset meets a step
 
 `GraphOptions::dtype` names the element type of the input leaf of a step.
-`GraphOptions::seed` seeds the random sites of a Training trace, which today are the dropout
-layers; `build_training_graph` and `build_probe_graph` pass it to `NN::Trace::training`, and
+`GraphOptions::seed` seeds the random sites of a Training trace, which are the `dropout` and
+`droppath` rows and the dropout of an adapter; `build_training_graph` and `build_probe_graph` pass it to `NN::Trace::training`, and
 it is 0 when the caller states none.
-`GraphOptions::resized_input` makes `build_training_graph` and `build_probe_graph` trace a batch
-of another height and width than the model declares, which multi-scale training does.
+`GraphOptions::resized_input` makes the training, probe, evaluation and calibration graphs trace a
+batch of another height and width than the model declares, which multi-scale training does.
 `GraphOptions::fold_batch_norms` makes `build_evaluation_graph` fold batch normalisations into
 their convolutions; the pairs are `TracedStep::folds`, for `NN::apply_norm_folds`.
 `describe_input_leaf(graph.value(input))` returns the leaf's extents past the batch axis
@@ -565,7 +566,7 @@ and the check one copy back per leaf. The replica path of the training program,
 
 | Virtual | Default | Overridden or implemented by |
 | --- | --- | --- |
-| `BatchFed::feed(batch, leaves, pool)` | Not a `BatchFed`: `Objective::feed` returns `Unsupported` | Every objective of this tier; `pixel_cross_entropy` and `dice` of `vision/training`; `next_token` of `language/training` |
+| `BatchFed::feed(batch, leaves, pool)` | Not a `BatchFed`: `Objective::feed` returns `Unsupported` | Every objective of this tier; `pixel_cross_entropy`, `dice` and `focal_tversky` of `vision/training`; `next_token` and `expert_balance` of `language/training` |
 | `batch_fed()` | This as a `BatchFed`, or null | `InMemoryObjective`, by its script |
 | `declare_metric_values(builder, outputs, trace)` | An empty `ModelOutputs`: no value | `pixel_cross_entropy`, `dice` and `anchor_free` of `vision/training`; `sum`, which merges its terms' |
 | `measure(step, metrics)` | Success, no metric | The same objectives |

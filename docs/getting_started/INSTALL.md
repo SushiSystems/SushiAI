@@ -1,7 +1,6 @@
 # Install SushiAI
 
-You need Git, Python 3.11 or newer and CMake 3.20 or newer (3.22 if you want to run the tests). You
-don't need a SYCL compiler or any of the other Sushi libraries beforehand. Setup downloads them.
+You need Git, Python 3.11 or newer and CMake 3.29 or newer. You don't need a SYCL compiler or any of the other Sushi libraries beforehand. Setup downloads them.
 
 ## Standalone
 

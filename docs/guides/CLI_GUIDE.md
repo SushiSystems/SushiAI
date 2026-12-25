@@ -10,7 +10,7 @@ so you don't have to retype long compiler flags.
 
 - A SYCL 2020 compiler: the intel-llvm `clang++ -fsycl` that `sa setup` or SushiStack provisions,
   unless [`sa toolchain`](#sa-toolchain) chooses another.
-- CMake 3.20 or newer, 3.22 for the test suite, and GoogleTest.
+- CMake 3.29 or newer, and GoogleTest.
 - SushiLog, SushiProfiler, SushiRuntime and SushiBLAS, each as a built package, as
   [ARCHITECTURE.md](../architecture/ARCHITECTURE.md#2-the-sibling-dependency-chain-d3)
   describes.
@@ -72,6 +72,8 @@ several checkouts at once. Run `sa config` to see what the CLI resolved.
 | `sushiai inference` | Evaluate a trained checkpoint over a dataset |
 | `sushiai import` | Write a model of another framework as a model, a weight and a training file; `import weights` writes the `.sushi` file of a model file from a PyTorch or safetensors weight file |
 | `sushiai export` | Write a model file, its weights and its training file as the files of ONNX, Caffe or Darknet; `export weights` writes a `.sushi` file as a safetensors or PyTorch weight file |
+| `sa audit` | Check the data blocks of a training file before a run |
+| `sa prune` | Drop the lowest ranked channels of a model and write the smaller one |
 | `sushiai quantize` | Fit the integer grids of float weights from data, without training them |
 | `sushiai tokenize` | Learn a byte-pair vocabulary from a corpus, or encode a corpus with one |
 | `sa profile` | Read a profiling record with SushiProfiler's `sp`; `sa train --profile` and `sa inference --profile` write one |
@@ -109,9 +111,10 @@ The `--type` (`-t`) option accepts `release`, `debug`, or `relwithdebinfo`. Each
 of its own, `build/<name>-<type>`, where `<name>` is `default`, `asan` or `tsan`. A configure
 never gives an existing tree another type, so switching types never recompiles a tree; a tree
 configured as another type, or a `-D CMAKE_BUILD_TYPE=...`, stops the build with a message.
-`sa test` and `sa run` take `--type` and `--sanitize` too and read the tree they name; `sa
-train`, `sa lr-find`, `sa inspect`, `sa audit`, `sa inference`, `sa import`, `sa export`,
-`sa quantize`, `sa tokenize` and `sa demo` read the default Debug tree.
+`sa test` and `sa run` take `--type` and `--sanitize` too and read the tree they name. `sa train`,
+`sa lr-find`, `sa inspect`, `sa audit`, `sa inference`, `sa import`, `sa export`, `sa prune`,
+`sa quantize`, `sa tokenize` and `sa demo` read the default Debug tree; `sa train --distributed`
+reads the distributed one.
 
 Every configure runs the compiles and links through the memory gate of sushicore, which admits
 an edge only when its measured peak fits in the free memory. The gate keeps its state in

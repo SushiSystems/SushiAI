@@ -114,7 +114,7 @@ zero or more that is `kernel / 2` when absent, and the two norm keys.
 `Bottleneck` traces `cv1`, then `cv2`, then an add of its input. The add is made only when a
 shortcut is asked for and the input width equals the output width; `adds_input` tells which.
 A bottleneck that adds marks `cv2` as the end of a residual branch for the initialisers, and so
-do `SPPF` for its `cv2` and `PSABlock` for `attn.proj` and the second unit of `ffn`.
+do an `SPPF` that adds its input for its `cv2` and `PSABlock` for `attn.proj` and the second unit of `ffn`.
 Both windows are 3 wide unless the caller states them. `make_bottleneck_node` reads `filters`
 and `hidden`, and the optional `shortcut`, which is true when absent.
 
@@ -308,8 +308,8 @@ by default), GELU, the optional `GlobalResponseNorm` and a layer back to C. `lay
 
 ### global_response_norm.hpp
 
-`gain * x * n + shift + x`, where `n` is each channel's L2 norm over H and W divided by the mean of
-all channels' norms plus 1e-6. Gain and shift start at zero.
+`gain * x * n + shift + x`, where `n` is each channel's norm over H and W, `sqrt(sum(x * x) + 1e-6)`,
+divided by the mean of all channels' norms plus 1e-6. Gain and shift start at zero.
 
 ### squeeze_excite.hpp
 

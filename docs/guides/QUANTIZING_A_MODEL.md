@@ -40,7 +40,8 @@ cannot also be quantised.
 A run that starts from weights with no scales fits them before its first step, from the first
 `calibration.batches` batches of the training data. `minmax` covers every value seen;
 `percentile` leaves the largest outliers outside the grid, which helps when a few activations are
-far above the rest. Each weight scale covers the largest weight of its output channel.
+far above the rest. Each weight scale covers the largest weight of its output
+channel, or of the whole tensor with `"per_channel": false`.
 
 The checkpoint holds the scales beside the weights, so a resumed run reads them and does not fit
 again.
@@ -64,7 +65,7 @@ fitted scales are refused.
 ## Exporting
 
 ```
-sa export --merge-adapters model.json quantised.sushi --training quantised.json -o weights.sushi
+sa export --merge-adapters model.json quantised.sushi --training quantise.json -o weights.sushi
 ```
 
 The exported file has plain weights rounded onto their grids, and `sushiai inference` or

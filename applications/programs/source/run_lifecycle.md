@@ -14,7 +14,7 @@ the units; the programs add the three parts that touch the outside:
 - `ValidationPass` measures the data of `validation` over the state of the run, through the
   `ValidationForm` of the run. The data must read the training batch size. The form of the
   fallback run evaluates the objective, needs the roles it requires and reports its metrics.
-  The forms of the `anchor` and `anchor_free` rows decode every box above
+  The forms of the `anchor`, `anchor_free` and `yolox` rows decode every box above
   `K_VALIDATION_CONFIDENCE` with the family's decoder and report `map50` and `map50_95`. With
   `use_ema` a pass runs under `Optim::with_evaluation_weights`. A run whose form builds no pass
   refuses `validation`.

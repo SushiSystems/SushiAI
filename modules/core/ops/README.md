@@ -30,6 +30,8 @@ are listed in `K_UNLOWERED`. Every identity above is a row of `K_ALL`.
 `step_op` declares the identity of a task that a training step records beside the graph and that
 no node carries: `K_ADAMW_UPDATE`, `K_SGD_UPDATE`, `K_CLIP_SCALE`, `K_OVERFLOW_TOTAL`,
 `K_STEP_RELEASE`, `K_EMA_UPDATE`, `K_MUON_MOMENTUM`, `K_MUON_NORMALISE`, `K_MUON_APPLY`,
+`K_LAMB_DIRECTION`, `K_LAMB_RATIO`, `K_LAMB_APPLY`, `K_SHARPNESS_WEIGHT`, `K_SHARPNESS_SCALE`,
+`K_SHARPNESS_ASCENT`, `K_SCHEDULE_FREE_ADAMW_UPDATE`, `K_SCHEDULE_FREE_SGD_UPDATE`,
 `K_LION_UPDATE`, `K_ADOPT_UPDATE`, `K_AGREEMENT_MASK`, `K_AGREEMENT_SCALE`, `K_GRADIENT_ZERO`,
 `K_GRADIENT_CLAMP` and `K_GRADIENT_BLOCK_RMS`. Such an identity sets `OpName::beside_graph`, takes a place in
 `K_ALL`, and needs neither a lowering row nor a place in `K_UNLOWERED`: `count_beside_graph`
