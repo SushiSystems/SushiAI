@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from pathlib import Path
 
 import pytest
@@ -13,7 +14,7 @@ import pytest
 from sushiai.services import build_trees
 from sushiai.services.build_type import K_DEFAULT_TYPE
 from sushiai.services.demo import demo_target
-from sushiai.services.run import is_built, run
+from sushiai.services.run import is_built, run, run_app
 
 from recorded_tools import Recorded, recorded_tools, write_executable
 
@@ -52,6 +53,25 @@ def test_run_sort_all_runs_the_program_picked_from_every_program(examples_tree):
 
     assert _run_sorted(recorded, list_all=True) == 0
     assert Path(recorded.runner.commands[0].argv[0]).stem == "zeta_tests"
+
+
+@pytest.mark.medium
+@pytest.mark.parametrize("start", [
+    lambda tools: run(tools, "demo", memory_limit_gb=0.0),
+    lambda tools: run_app(tools, "demo", "Demo", ())])
+def test_the_environment_is_loaded_before_the_program_is_announced(start, examples_tree):
+    """What loading the environment prints comes before the line that names the program."""
+    recorded = recorded_tools()
+
+    def load(_cfg, _tree) -> dict[str, str]:
+        """Prints as the real loader does when it starts the compiler's script."""
+        recorded.console.info("Loading")
+        return {}
+
+    assert start(dataclasses.replace(recorded.tools, load_build_env=load)) == 0
+    said = recorded.console.texts("info")
+    assert said.index("Loading") < next(
+        place for place, line in enumerate(said) if line.startswith("Executing:"))
 
 
 @pytest.mark.medium

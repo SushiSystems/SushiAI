@@ -9,7 +9,6 @@ The reasoning is in cli/README.md under "services/configure_arguments.py".
 
 from __future__ import annotations
 
-from collections.abc import Sequence
 from pathlib import Path
 
 from sushicore.provision.sushi_packages import PackageSet, configure_arguments
@@ -17,28 +16,6 @@ from sushicore.toolchain_args import vcpkg_prefix
 from sushicore.toolchain_tree import toolchain_definition
 
 from ..config import Config
-
-#: What `sa build --lean` sets: the libraries, the importer and what a consumer loads with them.
-K_LEAN_DEFINES = ("SA_BUILD_TESTS=OFF", "SA_BUILD_APPLICATIONS=OFF", "SA_BUILD_IMPORTER=ON",
-                  "SA_INSTALL_RUNTIME=ON")
-
-
-class DefineError(ValueError):
-    """Reports a -D entry that is not VAR=VALUE."""
-
-
-def define_arguments(defines: Sequence[str]) -> list[str]:
-    """Returns one -D argument per entry of *defines*.
-
-    Raises:
-        DefineError: An entry is not VAR=VALUE.
-    """
-    for entry in defines:
-        if "=" not in entry:
-            raise DefineError(
-                f"-D expects VAR=VALUE, got {entry!r}. "
-                "Use VAR= to clear a variable.")
-    return [f"-D{entry}" for entry in defines]
 
 
 def toolchain_arguments(cfg: Config, root: Path) -> list[str]:
@@ -73,13 +50,18 @@ def toolchain_arguments(cfg: Config, root: Path) -> list[str]:
 
 def project_arguments(cfg: Config, root: Path, packages: PackageSet) -> list[str]:
     """Returns the flags of SushiAI's own configure: the packages, the toolchain and vcpkg's prefix."""
-    prefix = vcpkg_prefix(cfg, root) if cfg.is_windows else ""
+    prefix = _vcpkg_folder(cfg, root)
     return [*configure_arguments(cfg, root, packages), *toolchain_arguments(cfg, root),
             *([f"-DCMAKE_PREFIX_PATH={prefix}"] if prefix else [])]
 
 
 def consumer_arguments(cfg: Config, root: Path, packages: PackageSet, prefix: Path) -> list[str]:
     """Returns the flags of the package consumer's configure, which finds SushiAI under *prefix*."""
-    vcpkg = vcpkg_prefix(cfg, root) if cfg.is_windows else ""
-    return [f"-DCMAKE_PREFIX_PATH={';'.join(str(path) for path in (prefix, vcpkg) if path)}",
+    folders = (str(prefix), _vcpkg_folder(cfg, root))
+    return [f"-DCMAKE_PREFIX_PATH={';'.join(folder for folder in folders if folder)}",
             *configure_arguments(cfg, root, packages), *toolchain_arguments(cfg, root)]
+
+
+def _vcpkg_folder(cfg: Config, root: Path) -> str:
+    """Returns the folder vcpkg installed its libraries in on Windows, or nothing elsewhere."""
+    return str(vcpkg_prefix(cfg, root) or "") if cfg.is_windows else ""

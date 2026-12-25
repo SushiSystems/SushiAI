@@ -12,7 +12,7 @@ from pathlib import Path
 from sushicore.errors import ProjectRootNotFoundError
 from sushicore.example_catalog import ExampleCatalog
 
-from ..config import Config, find_project_root
+from ..config import find_project_root
 from . import discovery
 from .build_trees import TreeChoice
 from .build_type import K_DEFAULT_TYPE, BuildType
@@ -36,6 +36,7 @@ def run(tools: Toolbox, target: str | None = None, sort: bool = False,
     if tree is None:
         return 1
 
+    env = run_environment(tools, cfg, tree)
     exe = discovery.resolve(tree, console, examples=ExampleCatalog.in_project(root),
                             target=target, sort=sort, default=cfg.target_bin, list_all=list_all)
     if exe is None:
@@ -43,7 +44,7 @@ def run(tools: Toolbox, target: str | None = None, sort: bool = False,
 
     if not enter_memory_limit(console, memory_limit_gb):
         return 2
-    return _execute(tools, cfg, root, tree, exe, app_args or ())
+    return _execute(tools, root, exe, app_args or (), env)
 
 
 def run_app(tools: Toolbox, target: str, title: str, app_args: Sequence[str],
@@ -67,7 +68,7 @@ def run_app(tools: Toolbox, target: str, title: str, app_args: Sequence[str],
     if exe is None:
         console.error(f"'{target}' is not built. Run `sa build` first.")
         return 1
-    return _execute(tools, cfg, root, tree, exe, app_args)
+    return _execute(tools, root, exe, app_args, run_environment(tools, cfg, tree))
 
 
 def is_built(tools: Toolbox, target: str) -> bool:
@@ -81,9 +82,9 @@ def is_built(tools: Toolbox, target: str) -> bool:
     return tree.is_dir() and discovery.match_by_name(tree, target) is not None
 
 
-def _execute(tools: Toolbox, cfg: Config, root: Path, tree: Path, exe: Path,
-             app_args: Sequence[str]) -> int:
-    """Runs *exe* of *tree* from the checkout and returns its exit code."""
+def _execute(tools: Toolbox, root: Path, exe: Path, app_args: Sequence[str],
+             env: dict[str, str]) -> int:
+    """Runs *exe* from the checkout *root* under *env* and returns its exit code."""
     tools.console.info(f"Executing: {exe.name}")
     tools.console.console.print(f"[muted]{exe}[/muted]")
-    return tools.runner.run([str(exe), *app_args], root, run_environment(tools, cfg, tree))
+    return tools.runner.run([str(exe), *app_args], root, env)

@@ -116,19 +116,19 @@ SushiLog, SushiProfiler and SushiBLAS take `--sanitize thread` and SushiRuntime 
 packages to `.sushiai_package_dirs.json` in its tree, and `test`, `run`, `train`, `inference`
 and the demos prepend them to the library search path through `run_environment`, without resolving
 again. The package suite resolves once more, because its consumer needs the folders as
-`-D<Package>_DIR`, and runs the consumer without them on the path.
+`-D<Package>_DIR`; on Windows the consumer runs without them on `PATH`.
 
 ## services/toolbox.py
 
 A `Toolbox` holds what a service reaches the outside through: the console, the process runner, the
-CMake driver and the two sources of configuration, `load_config` and `load_build_env`. The function
-behind each command takes one as its first argument and holds no module-level runner, driver or
-console. `default_toolbox()` builds the real one on first
+CMake driver and the two sources of configuration, `load_config` and `load_build_env`. The functions
+of the modules below that run something take one as their first argument, and none holds a
+module-level runner, driver or console. `default_toolbox()` builds the real one on first
 use, so importing touches no filesystem. The commands in `cli.py` read it from the Click context
-object with `_toolbox()` and fall back to the real one, so `sa` behaves as before while a test
+object with `_toolbox()` and fall back to the real one, so `sa` sets none while a test
 hands `CliRunner().invoke(app, args, obj=toolbox)` a toolbox over `sushicore.proc_memory.RecordingRunner`
-and `sushicore.console_memory.RecordingConsole`. `sa test --cli` now starts pytest through the runner,
-so the runner prints that command line instead of `console.info`.
+and `sushicore.console_memory.RecordingConsole`. `sa test --cli` starts pytest through the runner too,
+which prints the command line.
 
 ## services/profiler.py
 
@@ -147,10 +147,10 @@ line that names SushiProfiler and where to get it, and returns 1.
 | `services/package_check.py`, `consumer_libraries.py` | `sa test --label package`: the install, the consumer and its libraries |
 | `services/run.py`, `demo.py` | `sa run`, the commands that forward to one program, and the demos |
 | `services/api_docs.py`, `clean_target.py` | The Doxygen run; what `sa clean` acts on |
-| `services/configure_arguments.py` | The cmake flags of SushiAI's configure and of the consumer's |
+| `services/configure_arguments.py`, `caller_defines.py` | The cmake flags of SushiAI's configure and of the consumer's; the `-D` entries of `sa build` |
 | `services/build_type.py`, `built_tree.py`, `memory_ceiling.py` | The build types, a tree that exists with the environment of its programs, the ceiling of a run |
 
-They drive cmake and ctest through `sushicore.cmake_driver.CMakeDriver` with the snapshotted build
+cmake and ctest run through `sushicore.cmake_driver.CMakeDriver` with the snapshotted build
 environment.
 
 ## services/configure_arguments.py
@@ -199,7 +199,7 @@ the CTest label of its size, `small`, `medium` or `large`, from the GTest suite-
 the size's timeout per case. The cases of a size named in `SUSHIAI_QUARANTINED_TESTS` run in a
 test of their own that carries `quarantined` beside the size. A shard is named
 `<program>.<size>_shard_<i>of<N>`; `--filter` is a GoogleTest filter that narrows the cases the
-shards run. The `Suite` enum lists those labels, and `sa test --label` takes one.
+shards run. `sa test --label` takes a `Suite`: one of those labels, `gating`, `all` or `package`.
 
 `K_SUITE_LABELS` maps each suite to the labels the shared test command of sushicore selects.
 `gating`, the default, names none, so that command takes `small` and `medium` and leaves the

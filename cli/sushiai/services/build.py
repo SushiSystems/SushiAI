@@ -24,8 +24,8 @@ from ..config import Config, find_project_root
 from . import library_packages
 from .build_trees import K_TREE_VARIANTS, TreeChoice
 from .build_type import K_CMAKE_BUILD_TYPE, BuildType
-from .configure_arguments import (
-    K_LEAN_DEFINES, DefineError, define_arguments, project_arguments)
+from .caller_defines import K_LEAN_DEFINES, DefineError, define_arguments
+from .configure_arguments import project_arguments
 from .sanitizer import Sanitizer, sanitize_define
 from .service_console import ServiceConsole
 from .sycl_targets import read_sycl_targets, record_sycl_targets
