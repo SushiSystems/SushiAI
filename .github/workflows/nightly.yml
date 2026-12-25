@@ -19,8 +19,6 @@ env:
   SUSHIBLAS_REF: v0.5.0
   SUSHILOG_REF: v0.5.3
   SUSHIPROFILER_REF: v0.5.2
-  # The OpenCL CPU JIT vectorizer crashes on one SushiBLAS kernel; see SushiBLAS's KNOWN_ISSUES.md.
-  CL_CONFIG_CPU_VECTORIZER_MODE: "1"
   SA_CXX: icpx
 
 jobs:

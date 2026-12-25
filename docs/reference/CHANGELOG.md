@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-25 — ci: Left the vectorizer of the OpenCL CPU runtime on; without it a kernel that needs sub-groups gives wrong values or does not build (`.github/workflows/ci.yml`).
 - 2026-12-25 — cmake: Gave a build with Intel oneAPI the device options SushiBLAS publishes, which put every kernel into a module of its own and leave out its debug information (`SushiAISyclTarget.cmake`).
 - 2026-12-25 — cli: Raised SushiRuntime to v0.10.0 and SushiBLAS to v0.5.0, whose cluster takes its secret with the transport (`applications/programs/source/master_cluster.cpp`).
 - 2026-12-25 — cmake: Copied the DLLs that the programs of a folder load once, before they link; a copy after each link raced in a parallel Windows build and could stop it (`SushiAIRuntimeDlls.cmake`).
