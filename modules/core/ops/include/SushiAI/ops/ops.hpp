@@ -516,20 +516,6 @@ namespace SushiAI
         }
 
         /**
-         * @brief Reports whether @p op is recorded by a step recorder, beside the graph.
-         * @return True when @p op was declared through @ref step_op.
-         */
-        constexpr bool is_beside_graph(OpID op) noexcept
-        {
-            for (const OpName& entry : K_ALL)
-            {
-                if (entry.id == op)
-                    return entry.beside_graph;
-            }
-            return false;
-        }
-
-        /**
          * @brief Reports whether any identity in @p table is both differentiable and a barrier.
          * @param table The identities to check.
          * @return True when some entry carries both flags.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-25 — ops: Removed `Ops::is_beside_graph`, which nothing outside a test called; read `OpName::beside_graph`, a breaking change (`ops.hpp`).
 - 2026-12-25 — cli: Fixed `sa build` and `sa test` ignoring the `build_jobs` config key, and raised sushicore to 0.29.0 (`services/project.py`).
 - 2026-12-25 — optim: Fixed the refusal of an unknown gradient transform leaving out which entry states it (`gradient_transform_registry.cpp`).
 - 2026-12-25 — programs: Refused a file with an averaged `teacher` in `sushiai lr-find` by name; the sweep leaves out the `ema` it reads (`rate_find_program.cpp`).

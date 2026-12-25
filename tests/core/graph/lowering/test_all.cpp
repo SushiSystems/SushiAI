@@ -65,14 +65,14 @@ namespace SushiAI
         /** @brief Tests that an operation a step recorder records has no row. */
         TEST(Small_LoweringTable, AStepOperationHasNoRow)
         {
-            EXPECT_TRUE(Ops::is_beside_graph(Ops::K_SGD_UPDATE.id));
+            EXPECT_TRUE(Ops::K_SGD_UPDATE.beside_graph);
             EXPECT_EQ(Graph::lowering_row_count(Ops::K_SGD_UPDATE.id), 0u);
         }
 
         /** @brief Tests that an operation a node carries is no step operation. */
         TEST(Small_LoweringTable, ANodeOperationIsNoStepOperation)
         {
-            EXPECT_FALSE(Ops::is_beside_graph(Ops::K_MATMUL.id));
+            EXPECT_FALSE(Ops::K_MATMUL.beside_graph);
             EXPECT_EQ(Graph::lowering_row_count(Ops::K_MATMUL.id), 1u);
         }
 
