@@ -36,7 +36,7 @@ installed in the SushiStack workspace on 2026-10-05 where the licence was read f
 | --- | --- | --- | --- | --- |
 | SushiRuntime | `cmake/Runtime.cmake`, `cli/sushistack.deps.toml` | https://github.com/SushiSystems/SushiRuntime | the tag and the commit `cli/sushistack.deps.toml` names; a sibling checkout is built in their place | Its own; see that repository's `LICENSE` and `NOTICE.md` |
 | SushiBLAS | `cmake/BLAS.cmake`, `cli/sushistack.deps.toml` | https://github.com/SushiSystems/SushiBLAS | the tag and the commit `cli/sushistack.deps.toml` names; a sibling checkout is built in their place | Its own; see that repository's `LICENSE` and `NOTICE.md`, which lists the kernels ported from portBLAS |
-| sushicore | `cli/pyproject.toml`, `tools/settings.py` | https://pypi.org/project/sushicore/ | `>=0.29.0` | The licence the installed release carries |
+| sushicore | `cli/pyproject.toml`, `tools/settings.py` | https://pypi.org/project/sushicore/ | `>=0.29.3` | The licence the installed release carries |
 
 ## Earlier versions
 
