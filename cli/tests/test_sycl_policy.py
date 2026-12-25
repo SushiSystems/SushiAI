@@ -115,8 +115,10 @@ class PolicyProject:
         entries = {"CMAKE_PREFIX_PATH": (self._folder / "prefix").as_posix(),
                    "CMAKE_CXX_COMPILER": compiler.as_posix(), "SUSHI_SYCL_TOOLCHAIN": toolchain,
                    **cache}
+        # A generator that asks nothing of the machine; without one Windows searches Visual Studio.
         result = subprocess.run(
             [cmake, "-S", str(self._folder), "-B", str(self._folder / "build"),
+             "-G", "Unix Makefiles", f"-DCMAKE_MAKE_PROGRAM={Path(cmake).as_posix()}",
              *(f"-D{name}={value}" for name, value in entries.items())],
             capture_output=True, text=True, check=False, timeout=K_CONFIGURE_SECONDS)
         lines = [line.split("REPORT ", 1)[1].partition("=") for line in result.stdout.splitlines()
