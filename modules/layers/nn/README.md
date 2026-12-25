@@ -305,6 +305,8 @@ activation: `ConvLinear` is `ConvNorm<Conv2d, Identity>`.
 `Unflatten` views an [N, height * width * channels] value as [N, height, width, channels]
 through one K_RESHAPE.
 
+Source: CV section 2, decision 1.
+
 ### flatten.hpp
 
 `Flatten` folds [N, d1, ..., dk] into [N, d1 * ... * dk] without moving data. It traces one
