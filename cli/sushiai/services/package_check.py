@@ -23,6 +23,7 @@ from . import discovery, library_packages
 from .configure_arguments import consumer_arguments
 from .consumer_libraries import consumer_environment, deploy_libraries
 from .distributed import K_DISTRIBUTED_VARIABLE
+from .sanitizer import Sanitizer
 from .service_console import ServiceConsole
 from .sycl_targets import read_sycl_targets
 from .toolbox import Toolbox
@@ -33,10 +34,13 @@ K_CONSUMER_PROGRAM = "sushiai_package_consumer"
 
 
 def check_package(tools: Toolbox, cfg: Config, root: Path, tree: Path,
-                  env: dict[str, str]) -> int:
+                  env: dict[str, str], sanitizer: Sanitizer | None = None) -> int:
     """Installs *tree* and builds and runs `tests/package/` against it, as a consumer would.
 
     The prefix and the consumer lie in the tree, so `sa clean` removes them.
+
+    Args:
+        sanitizer: The set `sa build` made the tree with, which chose the packages it links.
 
     Returns:
         0 when the consumer builds and runs, non-zero otherwise.
@@ -60,7 +64,7 @@ def check_package(tools: Toolbox, cfg: Config, root: Path, tree: Path,
         packages = library_packages.resolve(
             cfg, root, build_type.lower(), cfg.resolved_compiler(root),
             cached_value(tree, K_DISTRIBUTED_VARIABLE) == "ON", read_sycl_targets(tree),
-            console.info, console.warn)
+            console.info, console.warn, sanitizer)
     except PackageError as error:
         console.error(str(error))
         return 1

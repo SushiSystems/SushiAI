@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-25 — cli: Fixed `sa test --label package` giving the consumer of a ThreadSanitizer tree packages built without it (`package_check.py`).
 - 2026-12-25 — cli: Split the one service module behind the project commands of `sa` into a module per command (`cli/README.md`).
 - 2026-12-25 — programs: Moved `--profile` of `sushiai train` and `inference` onto the shared flag reader, so an unknown flag of `train` is refused by name (`train.cpp`).
 - 2026-12-25 — ops: Removed `Ops::is_beside_graph`, which nothing outside a test called; read `OpName::beside_graph`, a breaking change (`ops.hpp`).

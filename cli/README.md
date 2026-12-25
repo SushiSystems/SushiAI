@@ -227,11 +227,10 @@ the full argument.
 
 ## services/package_check.py
 
-`find_package(SushiAI)` is what a third party gets, and a package that works only beside its source
-tree is none. `check_package` installs the tree, configures `tests/package/` with no path into the
-checkout, and builds and runs it. The prefix holds SushiAI alone; the consumer takes the packages of
-SushiLog, SushiProfiler, SushiRuntime and SushiBLAS that the tree linked, by its recorded device
-targets and its distributed layer.
+`find_package(SushiAI)` is what a third party gets. `check_package` installs the tree, configures
+`tests/package/` against the install prefix, and builds and runs it. The prefix holds SushiAI alone;
+the consumer takes the packages of SushiLog, SushiProfiler, SushiRuntime and SushiBLAS as the build
+chose them: by the recorded device targets, the distributed layer and the set of `--sanitize`.
 
 `deploy_libraries` copies the libraries of the prefix, of the package folders and vcpkg's hwloc beside
 the consumer's program on Windows: `sushiruntime.dll` imports `hwloc-15.dll`, and CMake's interface

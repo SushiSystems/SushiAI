@@ -55,7 +55,7 @@ def test(tools: Toolbox, suite: Suite = Suite.gating, filter: str | None = None,
             # All three are ctest knobs, and this suite runs no ctest.
             console.error("--filter, --repeat and --jobs do not apply to the package suite.")
             return 2
-        return check_package(tools, cfg, root, tree, env)
+        return check_package(tools, cfg, root, tree, env, sanitizer)
 
     if suite is Suite.all:
         console.info(
