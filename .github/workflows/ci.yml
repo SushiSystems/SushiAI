@@ -32,8 +32,8 @@ env:
   # Every pip install of every job reads the sushicore version this file pins.
   PIP_CONSTRAINT: ${{ github.workspace }}/.github/constraints.txt
   # The sibling release tags a pre-merge build checks out.
-  SUSHIRUNTIME_REF: v0.10.0
-  SUSHIBLAS_REF: v0.5.0
+  SUSHIRUNTIME_REF: v0.11.0
+  SUSHIBLAS_REF: v0.6.0
   SUSHILOG_REF: v0.5.3
   SUSHIPROFILER_REF: v0.5.2
   CCACHE_DIR: ${{ github.workspace }}/.ccache
