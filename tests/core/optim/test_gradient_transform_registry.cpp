@@ -361,7 +361,8 @@ TEST_F(Small_GradientTransformRegistry, AListItCannotReadIsRefused)
         StatusCode::InvalidDescription, "entry 1 has no 'limit'");
     SA_EXPECT_FAILURE(
         sgd_of(R"({"learning_rate": 0.5, "gradient_transforms": [{"type": "trust_ratio"}]})"),
-        StatusCode::InvalidDescription, "unknown gradient transform type 'trust_ratio'");
+        StatusCode::InvalidDescription,
+        "'gradient_transforms' entry 0: unknown gradient transform type 'trust_ratio'");
     SA_EXPECT_FAILURE(sgd_of(R"({"learning_rate": 0.5, "gradient_transforms": 3})"),
                       StatusCode::InvalidDescription, "optimizer 'gradient_transforms'");
 }

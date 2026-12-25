@@ -84,10 +84,11 @@ namespace SushiAI
             SushiRuntime::span<const ParameterSlot> slots, const Config::Value& attributes,
             std::string_view context) noexcept
         {
-            SA_TRY_ASSIGN(const GradientTransformEntry& entry,
-                          Config::find_entry(K_GRADIENT_TRANSFORM_REGISTRY, type,
-                                             "gradient transform type"));
-            return entry.make(engine, slots, attributes, context);
+            const Result<const GradientTransformEntry&> entry = Config::find_entry(
+                K_GRADIENT_TRANSFORM_REGISTRY, type, "gradient transform type");
+            SA_TRY(SA_ANNOTATE(entry.status(), "{}", context));
+
+            return entry.value().make(engine, slots, attributes, context);
         }
 
         Status apply_gradient_keys(ExecutionBackend& backend, Optimizer& optimizer,
