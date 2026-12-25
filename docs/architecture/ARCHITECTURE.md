@@ -423,6 +423,7 @@ cmake/                   One file per stage of the configure
   SushiAIModule.cmake    sushiai_add_module(), sushiai_add_library()
   SushiAILayers.cmake    the tier table: each module's tier and library
   SushiAISyclTarget.cmake        the SYCL policy
+  SushiAIRuntimeDlls.cmake       the DLLs beside the programs on Windows
   SushiAITestProgram.cmake       the test programs and their CTest shards
   SushiAIConfig.cmake.in         find_package(SushiAI) package config
 modules/<tier>/<module>/ One folder per module: CMakeLists.txt, include/, source/, README.md

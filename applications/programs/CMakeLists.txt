@@ -126,15 +126,5 @@ foreach(target IN LISTS SUSHIAI_PROGRAM_TARGETS)
         target_link_libraries(${target} PRIVATE sushiai_language)
     endif()
     sushiai_apply_build_policy(${target})
-    if(WIN32)
-        add_custom_command(TARGET ${target} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "$<TARGET_FILE:sushiai_device>"
-                "$<TARGET_FILE:SushiBLAS::sushiblas>"
-                "$<TARGET_FILE:SushiRuntime::shared_library>"
-                "$<TARGET_FILE:SushiLog::SushiLog>"
-                $<TARGET_FILE_DIR:${target}>
-            COMMENT "Copying the runtime, device, BLAS and log DLLs beside ${target}..."
-        )
-    endif()
+    sushiai_stage_runtime(${target})
 endforeach()

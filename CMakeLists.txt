@@ -72,6 +72,7 @@ include(SushiAIPackages)
 sushiai_share_package_targets()
 sushiai_require_distributed_packages()
 include(SushiAISyclTarget)  # sushiai_apply_sycl() helper
+include(SushiAIRuntimeDlls) # sushiai_stage_runtime() helper
 
 # Compile policy. SushiAIBuildPolicy composes the warning, architecture, and
 # sanitizer targets and exposes sushiai_apply_build_policy(<target>), which

@@ -374,26 +374,13 @@ function(sushiai_add_test_program)
     endif()
 endfunction()
 
-# Registers the tests of `program` in shards by size and copies the runtime, log and GTest DLLs beside it,
-# with the Release DLLs of the modules that name one in SUSHIAI_RELEASE_RUNTIME_DLLS.
-# gtest.dll comes from the configuration the program links: a Debug tree links GTest's Release
-# build, and vcpkg's own copy, which runs before this one, puts the Debug DLL there.
+# Registers the tests of `program` in shards by size and has the DLLs it loads copied beside it,
+# with GTest's and the Release DLLs of the modules that name one in SUSHIAI_RELEASE_RUNTIME_DLLS.
+# gtest.dll is the one the program links, which in a Debug tree is that of GTest's Release build.
 function(sushiai_finish_test_program program)
     sushiai_register_sized_tests(${program})
     get_property(release_runtime_dlls GLOBAL PROPERTY SUSHIAI_RELEASE_RUNTIME_DLLS)
-
-    if(WIN32)
-        add_custom_command(TARGET ${program} POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_if_different
-                "$<TARGET_FILE:sushiai_device>"
-                "$<TARGET_FILE:SushiBLAS::sushiblas>"
-                "$<TARGET_FILE:SushiRuntime::shared_library>"
-                "$<TARGET_FILE:SushiLog::SushiLog>"
-                "$<TARGET_FILE:GTest::gtest>"
-                ${release_runtime_dlls}
-                $<TARGET_FILE_DIR:${program}>
-            COMMENT "Copying the runtime, device, BLAS, log and GTest DLLs beside ${program}...")
-    endif()
+    sushiai_stage_runtime(${program} TARGETS GTest::gtest FILES ${release_runtime_dlls})
 endfunction()
 
 # sushiai_add_tier_test_programs()
