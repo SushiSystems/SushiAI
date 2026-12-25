@@ -133,6 +133,15 @@ def test_jobs_reach_ctest_as_given(jobs, recorded, tree):
 
 
 @pytest.mark.medium
+def test_the_build_jobs_key_is_the_most_a_test_run_takes(recorded, tree):
+    """The key bounds a run given no --jobs; free memory may lower it further."""
+    settings = dataclasses.replace(recorded.tools.load_config(), build_jobs=5)
+    assert project.test(dataclasses.replace(recorded.tools, load_config=lambda: settings),
+                        memory_limit_gb=0.0) == 0
+    assert any("default 5" in text for text in recorded.console.texts("info"))
+
+
+@pytest.mark.medium
 @pytest.mark.parametrize(("suite", "include", "exclude"), [
     (project.Suite.gating, "^(small|medium)$", "^quarantined$"),
     (project.Suite.large, "^(large)$", "^quarantined$"),

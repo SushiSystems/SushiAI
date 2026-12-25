@@ -145,8 +145,8 @@ def build(
              "memory and the slowest edges, and write build_report.json into the tree."),
     jobs: Optional[int] = typer.Option(
         None, "--jobs", "-j", min=1,
-        help="Compile jobs. When omitted the hardware threads run, and "
-             "CMAKE_BUILD_PARALLEL_LEVEL is honoured."),
+        help="Compile jobs. When omitted, the build_jobs config key, else the hardware threads "
+             "(CMAKE_BUILD_PARALLEL_LEVEL when it is set)."),
     build_dir: Optional[str] = typer.Option(
         None, "--build-dir", metavar="PATH",
         help="Build in this tree, below the checkout, instead of build/<name>-<type>."),
@@ -188,8 +188,8 @@ def test(
              "(ctest --repeat until-fail). Handy for hunting flaky tests."),
     jobs: Optional[int] = typer.Option(
         None, "--jobs", "-j", min=1,
-        help="Tests run at once. When omitted ctest decides, and "
-             "CTEST_PARALLEL_LEVEL is honoured."),
+        help="Tests run at once. When omitted, the build_jobs config key, else the hardware "
+             "threads less four, lowered to fit the free memory."),
     memory_limit: Optional[float] = typer.Option(
         None, "--memory-limit", min=0.0, metavar="GB",
         help="Ceiling on the memory the run may commit, in gigabytes; 0 applies none. "

@@ -428,6 +428,17 @@ def test_the_compile_takes_the_jobs_the_user_gave(parts):
 
 
 @pytest.mark.medium
+def test_the_compile_takes_the_build_jobs_key_when_no_jobs_are_given(parts):
+    """Check that the key the --jobs help names is read."""
+    root, cfg, recorded = parts
+    cfg.build_jobs = 5
+
+    assert project.build(recorded.tools, BuildType.debug) == 0
+
+    assert _jobs_of(_compiles(recorded)[0]) == 5
+
+
+@pytest.mark.medium
 def test_a_sanitizer_build_configures_its_own_tree(parts):
     root, cfg, recorded = parts
 

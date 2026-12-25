@@ -23,6 +23,7 @@ from sushicore.cmake_cache import cached_value
 from sushicore.cmake_driver import CMakeDriver
 from sushicore.errors import ProjectRootNotFoundError
 from sushicore.example_catalog import ExampleCatalog
+from sushicore.job_resolution import resolve_jobs
 from sushicore.ninja_log import NinjaLogMark, mark_ninja_log
 from sushicore.testing import ModuleTests, TestLabel, run_tests, select_labels
 from sushicore.testing.program_runner import ProgramRunner
@@ -319,7 +320,7 @@ def build(tools: Toolbox, build_type: BuildType,
     console.info("Building...")
     mark = mark_ninja_log(build_dir)
     rc = tools.driver.compile(cfg, build_dir, cwd=root, env=env, config=cmake_build_type,
-                         jobs=jobs or build_admission.hardware_threads())
+                         jobs=resolve_jobs(jobs, cfg.build_jobs, build_admission.hardware_threads))
     if report:
         _print_report(console, build_dir, mark)
     if rc == 0:
@@ -397,7 +398,8 @@ def test(tools: Toolbox, suite: Suite = Suite.gating, filter: str | None = None,
         run_ctest=lambda directory, **options: tools.driver.ctest_run(
             cfg, directory, env, **options),
         run_program=ProgramRunner(build_dir, tools.runner.run, env),
-        rebuilt=lambda directory: tools.driver.tree_is_current(cfg, directory, env))
+        rebuilt=lambda directory: tools.driver.tree_is_current(cfg, directory, env),
+        configured_jobs=lambda: cfg.build_jobs)
     # all and large name the large tests on purpose, so they are the two that lift its filter rule.
     labels = _SUITE_LABELS[suite] if suite is not Suite.all else (TestLabel.QUARANTINED,)
     return run_tests(module, select_labels(labels, every_size=suite is Suite.all), name_filter=filter,
@@ -605,7 +607,7 @@ def test_package(tools: Toolbox, cfg: Config, root: Path, build_dir: Path,
 
     console.info("Building the consumer...")
     rc = driver.compile(cfg, consumer, cwd=root, env=env, config=build_type,
-                         jobs=build_admission.hardware_threads())
+                         jobs=resolve_jobs(None, cfg.build_jobs, build_admission.hardware_threads))
     if rc != 0:
         console.error(
             "The consumer failed to compile against the installed headers.\n"

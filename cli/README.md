@@ -166,8 +166,8 @@ configure, sushicore's `refuse_another_toolchain` stops a tree of another toolch
 `-D` that sets `CMAKE_BUILD_TYPE`, a tree of another generator or source folder, which it answers
 with `sa clean`, and a build while the gate's `stop` file exists. A build never removes a tree. The
 configure appends the compiler and linker launcher entries of `build_admission.launcher_defines`,
-which run every edge through the memory gate, and the compile runs `hardware_threads()` jobs unless
-`--jobs` says otherwise. `--report` marks the ninja log before the compile, then prints and writes what
+which run every edge through the memory gate, and the compile runs the jobs of `--jobs`, else
+of the `build_jobs` key, else of `hardware_threads()`. `--report` marks the ninja log before the compile, then prints and writes what
 it gained.
 
 `test` and `run` take the tree from `--type` and `--sanitize`. The commands that forward their
@@ -195,8 +195,9 @@ at all.
 `package` is neither a CTest label nor part of `all`. It is an out-of-tree consumer of the
 installed package, which has to be installed and configured on its own before it can run.
 
-`test()` passes `--jobs` to ctest as the number of tests run at once, and leaves the count to
-ctest when it is omitted. It refuses `--filter`, `--repeat` and `--jobs` for the package
+`test()` passes `--jobs` to ctest as the number of tests run at once, and leaves the count
+to sushicore when it is omitted: the `build_jobs` key, else the hardware threads less four, lowered to fit
+the free memory. It refuses `--filter`, `--repeat` and `--jobs` for the package
 suite. All three are ctest knobs and that suite runs no ctest, and refusing is better than accepting a flag and silently doing
 nothing with it.
 

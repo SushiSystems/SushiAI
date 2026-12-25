@@ -99,7 +99,7 @@ sa build                  # Debug build (the default), in build/default-debug
 sa build --type release   # Release build, in build/default-release
 sa build --type relwithdebinfo
 sa build --report         # print the time and memory per kind of edge after the build
-sa build --jobs 4         # compile with four jobs; left out, the hardware threads
+sa build --jobs 4         # compile with four jobs; left out, the build_jobs key, else the hardware threads
 sa build --distributed    # build the distributed layer and sushiai_worker
 sa build --no-distributed # stop building them
 sa build --lean           # a consumer package: the libraries, sushiai_import, what they load
