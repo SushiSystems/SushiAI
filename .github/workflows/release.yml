@@ -3,9 +3,6 @@ name: Release
 # On a pushed version tag: the whole of nightly.yml, then the documentation bundle, attached to the
 # tag's GitHub release. The bundle is what docs.sushisystems.io compiles this repository's pages
 # from; docs/reference/DOCS_BUNDLE.md in the SushiCore repository describes it.
-#
-# This workflow has not run. It was written on a machine with no runner, and it needs a
-# published sushicore that carries `sushicore.docs_bundle`.
 
 on:
   push:
