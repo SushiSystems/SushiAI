@@ -81,7 +81,7 @@ namespace SushiAI
             /** @brief Returns whether a record of @p dtype is an integer one, which is copied. */
             [[nodiscard]] constexpr bool is_copied(DType dtype) noexcept
             {
-                return dtype == DType::Int32 || dtype == DType::Int64 || dtype == DType::UInt32;
+                return dtype == DType::Int32 || dtype == DType::Int64;
             }
 
             /** @brief Adds the elements @p bytes hold as @p Element to @p sum. */
