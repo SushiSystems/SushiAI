@@ -235,7 +235,7 @@ rather than package concerns:
   libraries from the packages' run-time folders for the `find_dependency` calls in
   `SushiAIConfig.cmake`.
 - The consumer configure reuses the same compiler and host-tool flags as the
-  main configure, from one shared helper (`_toolchain_args`), so the two
+  main configure, from one shared helper (`toolchain_arguments`), so the two
   cannot drift. `CMAKE_PREFIX_PATH` is the deliberate exception: the consumer
   must also see the install prefix. The package folders are
   excluded from it too: each configure takes them from its own resolved packages.

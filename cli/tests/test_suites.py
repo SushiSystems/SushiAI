@@ -14,7 +14,8 @@ from pathlib import Path
 import pytest
 
 from recorded_tools import offline_config
-from sushiai.services.project import _SUITE_LABELS, Suite, _toolchain_args
+from sushiai.services.configure_arguments import toolchain_arguments
+from sushiai.services.suite import K_SUITE_LABELS, Suite
 
 K_SPECIAL = {Suite.all, Suite.package}
 
@@ -23,13 +24,13 @@ K_SPECIAL = {Suite.all, Suite.package}
 @pytest.mark.parametrize("suite", list(Suite), ids=lambda suite: suite.value)
 def test_every_suite_is_either_mapped_or_deliberately_special(suite):
     """No suite may be silently unmapped: it is either a label or a known exception."""
-    assert (suite in _SUITE_LABELS) ^ (suite in K_SPECIAL), (
+    assert (suite in K_SUITE_LABELS) ^ (suite in K_SPECIAL), (
         f"{suite.value!r} is neither a CTest label nor a handled special case; "
-        "add it to _SUITE_LABELS or branch on it in test()")
+        "add it to K_SUITE_LABELS or branch on it in test()")
 
 
 @pytest.mark.small
-@pytest.mark.parametrize("suite", sorted(_SUITE_LABELS, key=lambda suite: suite.value),
+@pytest.mark.parametrize("suite", sorted(K_SUITE_LABELS, key=lambda suite: suite.value),
                          ids=lambda suite: suite.value)
 def test_no_ctest_label_group_claims_to_cover_the_package_consumer(suite):
     """No label group of a suite names the package consumer, which is not a CTest test.
@@ -37,7 +38,7 @@ def test_no_ctest_label_group_claims_to_cover_the_package_consumer(suite):
     Folding it into `all` would make a full run several minutes slower and let `all` mean
     two different things depending on whether the tree is installable.
     """
-    assert all(label.value != "package" for label in _SUITE_LABELS[suite])
+    assert all(label.value != "package" for label in K_SUITE_LABELS[suite])
 
 
 @pytest.mark.small
@@ -53,7 +54,7 @@ def test_toolchain_args_exclude_what_each_configure_sets_for_itself(banned):
         "windows", ninja_exe="ninja.exe", pkgconf_exe="pkgconf.exe", rc_exe="rc.exe",
         vcpkg_triplet="x64-windows")
 
-    args = _toolchain_args(cfg, Path("."))
+    args = toolchain_arguments(cfg, Path("."))
 
     assert args
     assert not any(banned in arg for arg in args)

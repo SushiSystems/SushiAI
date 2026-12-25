@@ -10,7 +10,10 @@ from pathlib import Path
 
 import pytest
 
-from sushiai.services import build_trees, project
+from sushiai.services import build_trees
+from sushiai.services.build_type import K_DEFAULT_TYPE
+from sushiai.services.demo import demo_target
+from sushiai.services.run import is_built, run
 
 from recorded_tools import Recorded, recorded_tools, write_executable
 
@@ -21,7 +24,7 @@ def examples_tree(project_root: Path) -> Path:
     examples = project_root / "applications" / "examples"
     examples.mkdir(parents=True)
     (examples / "CMakeLists.txt").write_text("add_executable(demo demo.cpp)\n", encoding="utf-8")
-    tree = build_trees.TreeChoice(project.K_DEFAULT_TYPE.value).directory(project_root)
+    tree = build_trees.TreeChoice(K_DEFAULT_TYPE.value).directory(project_root)
     write_executable(tree / "demo")
     write_executable(tree / "zeta_tests")
     return project_root
@@ -29,7 +32,7 @@ def examples_tree(project_root: Path) -> Path:
 
 def _run_sorted(recorded: Recorded, *, list_all: bool) -> int:
     """Runs `sa run --pick` with no memory ceiling, and returns its exit code."""
-    return project.run(recorded.tools, sort=True, memory_limit_gb=0.0, list_all=list_all)
+    return run(recorded.tools, sort=True, memory_limit_gb=0.0, list_all=list_all)
 
 
 @pytest.mark.medium
@@ -49,3 +52,17 @@ def test_run_sort_all_runs_the_program_picked_from_every_program(examples_tree):
 
     assert _run_sorted(recorded, list_all=True) == 0
     assert Path(recorded.runner.commands[0].argv[0]).stem == "zeta_tests"
+
+
+@pytest.mark.medium
+@pytest.mark.parametrize("target", ["sushiai_train", "sushiai_demo_mlp"])
+def test_a_program_is_not_built_outside_a_checkout(target, tmp_path, monkeypatch):
+    """is_built answers False, without exiting, where there is no project at all."""
+    monkeypatch.chdir(tmp_path)
+    assert is_built(recorded_tools().tools, target) is False
+
+
+@pytest.mark.small
+def test_an_unknown_demo_names_no_program():
+    """demo_target answers None for a demo that does not exist."""
+    assert demo_target("no-such-demo") is None

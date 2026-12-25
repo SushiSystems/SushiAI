@@ -114,16 +114,16 @@ the packages are the build type sushicore's `package_build_type` names: release 
 ThreadSanitizer, since TSan cannot see a synchronisation edge inside an uninstrumented library:
 SushiLog, SushiProfiler and SushiBLAS take `--sanitize thread` and SushiRuntime `--type tsan`. `build` writes the run-time folders of the
 packages to `.sushiai_package_dirs.json` in its tree, and `test`, `run`, `train`, `inference`
-and the demos prepend them to the library search path through `_run_env`, without resolving
+and the demos prepend them to the library search path through `run_environment`, without resolving
 again. The package suite resolves once more, because its consumer needs the folders as
 `-D<Package>_DIR`, and runs the consumer without them on the path.
 
 ## services/toolbox.py
 
 A `Toolbox` holds what a service reaches the outside through: the console, the process runner, the
-CMake driver and the two sources of configuration, `load_config` and `load_build_env`. Every public
-function of `services/project.py` and `services/profiler.py` takes one as its first argument and
-holds no module-level runner, driver or console. `default_toolbox()` builds the real one on first
+CMake driver and the two sources of configuration, `load_config` and `load_build_env`. The function
+behind each command takes one as its first argument and holds no module-level runner, driver or
+console. `default_toolbox()` builds the real one on first
 use, so importing touches no filesystem. The commands in `cli.py` read it from the Click context
 object with `_toolbox()` and fall back to the real one, so `sa` behaves as before while a test
 hands `CliRunner().invoke(app, args, obj=toolbox)` a toolbox over `sushicore.proc_memory.RecordingRunner`
@@ -138,20 +138,34 @@ SushiProfiler's own command line, which reads the records `sa train --profile` a
 forwarded verbatim, `--help` included. When `sp` is not on the path the command prints one error
 line that names SushiProfiler and where to get it, and returns 1.
 
-## services/project.py
+## One module per command
 
-### Build policy
+| Module | Holds |
+| --- | --- |
+| `services/build.py` | `sa build`: refuse an unfit tree, choose the packages, configure, compile, report |
+| `services/testing.py`, `suite.py` | `sa test` and what each `--label` selects |
+| `services/package_check.py`, `consumer_libraries.py` | `sa test --label package`: the install, the consumer and its libraries |
+| `services/run.py`, `demo.py` | `sa run`, the commands that forward to one program, and the demos |
+| `services/api_docs.py`, `clean_target.py` | The Doxygen run; what `sa clean` acts on |
+| `services/configure_arguments.py` | The cmake flags of SushiAI's configure and of the consumer's |
+| `services/build_type.py`, `built_tree.py`, `memory_ceiling.py` | The build types, a tree that exists with the environment of its programs, the ceiling of a run |
 
-The module holds SushiAI's own build policy: which cache variables it passes and which demo
-targets and test suites it has. It drives cmake and ctest through
-`sushicore.cmake_driver.CMakeDriver` with the snapshotted build environment.
+They drive cmake and ctest through `sushicore.cmake_driver.CMakeDriver` with the snapshotted build
+environment.
+
+## services/configure_arguments.py
 
 SushiAI configures with the SYCL toolchain `sa toolchain` chooses and against vcpkg. The
 libraries it links arrive as packages (see `services/library_packages.py`), so the configure
 compiles no source of another repository and provisions nothing. The configure names the toolchain,
 because a `clang++` is the compiler of two.
 
-### Build trees and the gate
+`toolchain_arguments` holds the flags both configures of the repository share: the SYCL-aware
+compiler the public headers need, the resource compiler of clang-cl's platform module, and vcpkg's
+toolchain file, which puts hwloc where `find_package` sees it. `CMAKE_PREFIX_PATH` and the package
+folders are left out, since the consumer also sees the install prefix and resolves its own packages.
+
+## services/build.py
 
 `TreeChoice` of `services/build_trees.py` names the tree of a command: `build/<name>-<type>`, where the
 name is `default`, or `asan` and `tsan` for the two sanitizer sets, so a sanitizer set is fixed by its
@@ -177,7 +191,7 @@ of its own, `--distributed`, and then reads the distributed one.
 `clean` removes the build trees its filters select, and only with `--yes`; the rest of `build/`
 stays.
 
-### Sizes and CTest labels
+## services/testing.py
 
 `cmake/SushiAITestProgram.cmake` registers the cases of each test program in shards, CTest tests
 that each run the program with `GTEST_TOTAL_SHARDS` and `GTEST_SHARD_INDEX`, and gives each shard
@@ -187,13 +201,12 @@ test of their own that carries `quarantined` beside the size. A shard is named
 `<program>.<size>_shard_<i>of<N>`; `--filter` is a GoogleTest filter that narrows the cases the
 shards run. The `Suite` enum lists those labels, and `sa test --label` takes one.
 
-`_SUITE_LABEL_REGEX` maps each label to the regex `ctest -L` receives. `gating`, the default, is
-an alternation over `small` and `medium`, and its run also passes `-LE quarantined`. `all`
-selects everything and passes no `-L`. `package` is absent on purpose, because it runs no CTest
-at all.
+`K_SUITE_LABELS` maps each suite to the labels the shared test command of sushicore selects.
+`gating`, the default, names none, so that command takes `small` and `medium` and leaves the
+quarantined out. `all` selects the three sizes and the quarantined.
 
-`package` is neither a CTest label nor part of `all`. It is an out-of-tree consumer of the
-installed package, which has to be installed and configured on its own before it can run.
+`package` is neither a CTest label nor part of `all`, and has no row. It is an out-of-tree consumer
+of the installed package, which has to be installed and configured on its own before it can run.
 
 `test()` passes `--jobs` to ctest as the number of tests run at once, and leaves the count
 to sushicore when it is omitted: the `build_jobs` key, else the hardware threads less four, lowered to fit
@@ -204,17 +217,30 @@ nothing with it.
 `all` means every CTest test, which is not every test the repository has. `test()` prints a
 line that says so and names `sa test --label package`.
 
-### Demo targets
+## services/demo.py
 
-`_DEMO_TARGETS` maps `sa demo <name>` to the executable that is that demo. A demo is a
+`K_DEMO_TARGETS` maps `sa demo <name>` to the executable that is that demo. A demo is a
 separate binary from an example on purpose: it is a supported entry point with a stable flag
 and output contract, while `applications/examples/source/example.cpp` is a teaching file people
 are meant to edit. [`applications/examples/README.md`](../applications/examples/README.md) has
 the full argument.
 
-### The package suite starts from nothing
+## services/package_check.py
 
-`test_package` removes the install prefix and the consumer build directory before it does
+`find_package(SushiAI)` is what a third party gets, and a package that works only beside its source
+tree is none. `check_package` installs the tree, configures `tests/package/` with no path into the
+checkout, and builds and runs it. The prefix holds SushiAI alone; the consumer takes the packages of
+SushiLog, SushiProfiler, SushiRuntime and SushiBLAS that the tree linked, by its recorded device
+targets and its distributed layer.
+
+`deploy_libraries` copies the libraries of the prefix, of the package folders and vcpkg's hwloc beside
+the consumer's program on Windows: `sushiruntime.dll` imports `hwloc-15.dll`, and CMake's interface
+names no library that is linked `PRIVATE`. `consumer_environment` takes the same folders off `PATH`,
+so a library missing beside the program ends the run.
+
+### The check starts from nothing
+
+`check_package` removes the install prefix and the consumer build directory before it does
 anything else. A stale prefix would let a header deleted since the last run keep satisfying
 an include. A stale consumer directory would let a DLL staged by an earlier run, or by hand,
 keep satisfying the loader, and that is how a deployment regression hides. This was found

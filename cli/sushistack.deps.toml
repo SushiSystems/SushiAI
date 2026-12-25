@@ -16,7 +16,7 @@
 # CMakeLists.txt switches vcpkg out of classic mode, at which point the shared
 # dependencies/vcpkg/installed tree leaves the prefix path - and that tree is
 # exactly what `sa build` passes as CMAKE_PREFIX_PATH (see
-# cli/sushiai/services/project.py), and where hwloc, gtest and opencl resolve
+# cli/sushiai/services/configure_arguments.py), and where hwloc, gtest and opencl resolve
 # from for this repository and both siblings. A manifest would therefore have
 # to list the whole stack's dependencies, moving provisioning out of SushiStack
 # and into SushiAI. No repository in the stack carries one.

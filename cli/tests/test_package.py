@@ -12,7 +12,9 @@ import pytest
 from typer.testing import CliRunner
 
 from sushiai.cli import app
-from sushiai.services import project
+from sushicore.provision.sushi_packages import PackageSet
+from sushiai.services import build as build_svc
+from sushiai.services.build_type import BuildType
 from recorded_tools import recorded_tools
 
 
@@ -38,16 +40,16 @@ def test_build_help_exposes_build_dir_and_lean():
 
 @pytest.mark.medium
 def test_build_lean_and_build_dir_forward_defines(project_root: Path, monkeypatch):
-    """`project.build(..., build_dir=..., lean=True)` targets the custom tree with tests/apps off."""
+    """`build(..., build_dir=..., lean=True)` targets the custom tree with tests/apps off."""
     recorded = recorded_tools()
-    monkeypatch.setattr(project, "find_project_root", lambda: project_root)
+    monkeypatch.setattr(build_svc, "find_project_root", lambda: project_root)
     monkeypatch.setattr(
-        project.library_packages, "resolve",
-        lambda *_args, **_kwargs: project.PackageSet((), ()),
+        build_svc.library_packages, "resolve",
+        lambda *_args, **_kwargs: PackageSet((), ()),
     )
 
-    rc = project.build(
-        recorded.tools, project.BuildType.release,
+    rc = build_svc.build(
+        recorded.tools, BuildType.release,
         build_dir="build/pkg-test", lean=True,
     )
     assert rc == 0

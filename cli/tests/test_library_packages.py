@@ -18,8 +18,13 @@ from sushicore.proc_memory import RecordedCommand, RecordingRunner
 from recorded_tools import (
     OfflinePackages, Recorded, offline_config, recorded_tools, write_executable)
 from sushiai.config import Config
-from sushiai.services import build_trees, library_packages, project
-from sushiai.services.project import BuildType
+from sushiai.services import build_trees, library_packages
+from sushiai.services.build import build
+from sushiai.services.build_type import K_DEFAULT_TYPE, BuildType
+from sushiai.services.built_tree import run_environment
+from sushiai.services.consumer_libraries import consumer_environment, deploy_libraries
+from sushiai.services.package_check import check_package
+from sushiai.services.run import run_app
 from sushiai.services.sanitizer import Sanitizer
 
 
@@ -162,7 +167,7 @@ def test_a_tree_that_recorded_nothing_has_no_run_dirs(tmp_path):
 def test_the_configure_passes_each_package_and_no_checkout_directory(parts):
     root, cfg, recorded = parts
 
-    assert project.build(recorded.tools, BuildType.release) == 0
+    assert build(recorded.tools, BuildType.release) == 0
 
     arguments = _configures(recorded)[0].argv
     assert f"-DSushiRuntime_DIR={K_RUNTIME_CONFIG}" in arguments
@@ -177,7 +182,7 @@ def test_a_build_with_another_toolchain_has_its_tree_and_names_it_to_cmake(proje
     cfg = offline_config(packages=OfflinePackages(K_DEFINITIONS, K_RUN_DIRS), toolchain="sushisycl")
     recorded = recorded_tools(cfg, K_ENVIRONMENT)
 
-    assert project.build(recorded.tools, BuildType.debug) == 0
+    assert build(recorded.tools, BuildType.debug) == 0
 
     arguments = _configures(recorded)[0].argv
     assert arguments[arguments.index("-B") + 1] == str(project_root / "build" / "sushisycl-debug")
@@ -191,7 +196,7 @@ def test_a_tree_of_another_toolchain_is_refused(parts):
     (_configured_tree(root) / "CMakeCache.txt").write_text("SUSHI_SYCL_TOOLCHAIN:STRING=oneapi\n")
 
     with pytest.raises(ConfigError, match="oneapi"):
-        project.build(recorded.tools, BuildType.release)
+        build(recorded.tools, BuildType.release)
 
     assert cfg.asked == []
 
@@ -200,7 +205,7 @@ def test_a_tree_of_another_toolchain_is_refused(parts):
 def test_a_distributed_build_builds_the_packages_distributed(parts):
     root, cfg, recorded = parts
 
-    assert project.build(recorded.tools, BuildType.release, distributed=True) == 0
+    assert build(recorded.tools, BuildType.release, distributed=True) == 0
 
     assert set(cfg.asked[0]["options"]) == {"sushiruntime", "sushiblas"}
 
@@ -212,7 +217,7 @@ def test_a_default_tree_cached_as_distributed_is_refused(parts):
     (_tree(root) / "CMakeCache.txt").write_text("SA_ENABLE_DISTRIBUTED:BOOL=ON\n")
 
     with pytest.raises(ConfigError, match="sa clean --type release --toolchain intel-llvm --yes"):
-        project.build(recorded.tools, BuildType.release)
+        build(recorded.tools, BuildType.release)
 
     assert cfg.asked == []
 
@@ -221,12 +226,12 @@ def test_a_default_tree_cached_as_distributed_is_refused(parts):
 def test_the_run_dirs_lead_the_build_environment_and_a_later_run(parts):
     root, cfg, recorded = parts
 
-    assert project.build(recorded.tools, BuildType.release) == 0
+    assert build(recorded.tools, BuildType.release) == 0
 
     configure_env = _configures(recorded)[0].env
     assert configure_env["LD_LIBRARY_PATH"].split(os.pathsep) == [*K_RUN_DIRS, "/old"]
     assert library_packages.read_run_dirs(_tree(root)) == K_RUN_DIRS
-    run_env = project._run_env(recorded.tools, cfg, _tree(root))
+    run_env = run_environment(recorded.tools, cfg, _tree(root))
     assert run_env["LD_LIBRARY_PATH"].split(os.pathsep) == [*K_RUN_DIRS, "/old"]
 
 
@@ -236,7 +241,7 @@ def test_a_refused_closure_is_one_error_to_the_build(parts):
     root, cfg, recorded = parts
     cfg.refuse = True
 
-    assert project.build(recorded.tools, BuildType.release) == 1
+    assert build(recorded.tools, BuildType.release) == 1
 
     assert recorded.errors() == ["sushiblas has no checkout"]
 
@@ -247,7 +252,7 @@ def test_a_program_runs_under_the_recorded_run_dirs(parts):
     library_packages.record_run_dirs(_tree(root, "debug"), K_RUN_DIRS)
     write_executable(_tree(root, "debug") / "sushiai_train")
 
-    assert project.run_app(recorded.tools, "sushiai_train", "Train", []) == 0
+    assert run_app(recorded.tools, "sushiai_train", "Train", []) == 0
 
     program = recorded.runner.commands[-1]
     assert program.env["LD_LIBRARY_PATH"].split(os.pathsep) == [*K_RUN_DIRS, "/old"]
@@ -259,7 +264,7 @@ def test_the_consumer_runs_without_the_package_folders_on_its_path():
     cfg = offline_config("windows", vcpkg_triplet="x")
     env = {"PATH": os.pathsep.join(["pkg/bin", "other"])}
 
-    stripped = project._consumer_run_env(cfg, Path("."), env, ["pkg/bin"])
+    stripped = consumer_environment(cfg, Path("."), env, ["pkg/bin"])
 
     assert stripped["PATH"] == "other"
 
@@ -269,7 +274,7 @@ def test_sycl_targets_go_to_the_blas_package_alone(parts):
     root, cfg, recorded = parts
 
     targets = "spir64;nvidia_gpu_sm_86"
-    assert project.build(recorded.tools, BuildType.release, sycl_targets=targets) == 0
+    assert build(recorded.tools, BuildType.release, sycl_targets=targets) == 0
 
     assert cfg.asked[0]["options"] == {
         "sushiblas": ("-D", "SB_SYCL_TARGETS=spir64;nvidia_gpu_sm_86")}
@@ -282,7 +287,7 @@ def test_a_build_that_leaves_the_targets_out_keeps_what_the_tree_has(parts):
     _configured_tree(root)
     (_tree(root) / ".sushiai_sycl_targets").write_text("spir64")
 
-    assert project.build(recorded.tools, BuildType.release) == 0
+    assert build(recorded.tools, BuildType.release) == 0
 
     assert cfg.asked[0]["options"] == {"sushiblas": ("-D", "SB_SYCL_TARGETS=spir64")}
 
@@ -294,7 +299,7 @@ def test_an_empty_target_list_clears_the_targets_of_the_package(parts):
     _configured_tree(root)
     (_tree(root) / ".sushiai_sycl_targets").write_text("spir64")
 
-    assert project.build(recorded.tools, BuildType.release, sycl_targets="") == 0
+    assert build(recorded.tools, BuildType.release, sycl_targets="") == 0
 
     assert cfg.asked[0]["options"] == {}
 
@@ -307,7 +312,7 @@ def test_the_package_suite_resolves_again_and_hands_the_consumer_the_packages(pr
     (build / "CMakeCache.txt").write_text(
         "CMAKE_BUILD_TYPE:STRING=Debug\nSA_ENABLE_DISTRIBUTED:BOOL=ON\n")
 
-    assert project.test_package(recorded.tools, cfg, project_root, build, {}) == 0
+    assert check_package(recorded.tools, cfg, project_root, build, {}) == 0
 
     assert cfg.asked[0]["build_type"] == "release"
     assert set(cfg.asked[0]["options"]) == {"sushiruntime", "sushiblas"}
@@ -318,13 +323,13 @@ def test_the_package_suite_resolves_again_and_hands_the_consumer_the_packages(pr
 
 def _build_release(cfg: Config, recorded: Recorded, root: Path) -> int:
     """Runs a release build of the checkout *root*."""
-    return project.build(recorded.tools, BuildType.release)
+    return build(recorded.tools, BuildType.release)
 
 
 def _test_package_suite(cfg: Config, recorded: Recorded, root: Path) -> int:
     """Runs the package suite of the checkout *root*."""
     (root / "build").mkdir()
-    return project.test_package(recorded.tools, cfg, root, root / "build", {})
+    return check_package(recorded.tools, cfg, root, root / "build", {})
 
 
 @pytest.mark.medium
@@ -348,8 +353,8 @@ def test_the_consumer_gets_the_package_libraries_beside_its_executable(tmp_path)
     (package / "sushiruntime.dll").write_text("", encoding="utf-8")
     recorded = recorded_tools()
 
-    assert project._deploy_consumer_dlls(recorded.console, offline_config("windows"), tmp_path,
-                                         prefix, dest, [str(package)]) is True
+    assert deploy_libraries(recorded.console, offline_config("windows"), tmp_path,
+                            prefix, dest, [str(package)]) is True
 
     assert (dest / "sushiruntime.dll").is_file()
 
@@ -358,7 +363,7 @@ def test_the_consumer_gets_the_package_libraries_beside_its_executable(tmp_path)
 def test_a_plain_build_configures_the_debug_tree(parts):
     root, cfg, recorded = parts
 
-    assert project.build(recorded.tools, project.K_DEFAULT_TYPE) == 0
+    assert build(recorded.tools, K_DEFAULT_TYPE) == 0
 
     arguments = _configures(recorded)[0].argv
     assert arguments[arguments.index("-B") + 1] == str(_tree(root, "debug"))
@@ -377,7 +382,7 @@ def test_a_debug_build_is_refused_when_another_build_type_is_asked_for(cache, de
     (_tree(root, "debug") / "CMakeCache.txt").write_text(cache)
 
     with pytest.raises(ConfigError):
-        project.build(recorded.tools, BuildType.debug, defines=defines)
+        build(recorded.tools, BuildType.debug, defines=defines)
 
     assert _configures(recorded) == []
 
@@ -390,7 +395,7 @@ def test_a_stopped_gate_refuses_the_build_before_any_configure(parts):
     stop.write_text("")
 
     with pytest.raises(BuildStoppedError):
-        project.build(recorded.tools, BuildType.debug)
+        build(recorded.tools, BuildType.debug)
 
     assert _configures(recorded) == []
 
@@ -399,7 +404,7 @@ def test_a_stopped_gate_refuses_the_build_before_any_configure(parts):
 def test_the_configure_carries_both_launcher_entries(parts):
     root, cfg, recorded = parts
 
-    assert project.build(recorded.tools, BuildType.debug) == 0
+    assert build(recorded.tools, BuildType.debug) == 0
 
     arguments = _configures(recorded)[0].argv
     assert [item for item in arguments if item.startswith("-DCMAKE_CXX_COMPILER_LAUNCHER=")]
@@ -413,7 +418,7 @@ def test_the_compile_takes_the_jobs_the_environment_states_when_no_jobs_are_give
     root, cfg, recorded = parts
     monkeypatch.setenv("CMAKE_BUILD_PARALLEL_LEVEL", "6")
 
-    assert project.build(recorded.tools, BuildType.debug) == 0
+    assert build(recorded.tools, BuildType.debug) == 0
 
     assert _jobs_of(_compiles(recorded)[0]) == 6
 
@@ -422,7 +427,7 @@ def test_the_compile_takes_the_jobs_the_environment_states_when_no_jobs_are_give
 def test_the_compile_takes_the_jobs_the_user_gave(parts):
     root, cfg, recorded = parts
 
-    assert project.build(recorded.tools, BuildType.debug, jobs=3) == 0
+    assert build(recorded.tools, BuildType.debug, jobs=3) == 0
 
     assert _jobs_of(_compiles(recorded)[0]) == 3
 
@@ -433,7 +438,7 @@ def test_the_compile_takes_the_build_jobs_key_when_no_jobs_are_given(parts):
     root, cfg, recorded = parts
     cfg.build_jobs = 5
 
-    assert project.build(recorded.tools, BuildType.debug) == 0
+    assert build(recorded.tools, BuildType.debug) == 0
 
     assert _jobs_of(_compiles(recorded)[0]) == 5
 
@@ -443,7 +448,7 @@ def test_a_sanitizer_build_configures_its_own_tree(parts):
     root, cfg, recorded = parts
 
     sanitizer = Sanitizer.address_undefined
-    assert project.build(recorded.tools, BuildType.debug, sanitizer=sanitizer) == 0
+    assert build(recorded.tools, BuildType.debug, sanitizer=sanitizer) == 0
 
     arguments = _configures(recorded)[0].argv
     assert arguments[arguments.index("-B") + 1] == str(root / "build" / "asan-debug")

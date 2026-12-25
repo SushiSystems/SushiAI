@@ -36,9 +36,15 @@ from .aliases import K_ALIASES
 from .config import PROFILE, config_dir, find_project_root, load_config
 from .services import build_trees
 from .services import profiler as profiler_svc
-from .services import project as project_svc
+from .services import api_docs as docs_svc
+from .services import build as build_svc
+from .services import clean_target as clean_svc
+from .services import demo as demo_svc
 from .services.diag import DIAGNOSTICS
-from .services.project import K_DEFAULT_TYPE, BuildType, Suite
+from .services import run as run_svc
+from .services import testing as test_svc
+from .services.build_type import K_DEFAULT_TYPE, BuildType
+from .services.suite import Suite
 from .services.sanitizer import Sanitizer
 from .services.toolbox import Toolbox, default_toolbox
 
@@ -85,7 +91,7 @@ register_root_options(app, distribution=K_DISTRIBUTION)
 
 def _show_page_while_unbuilt(ctx: typer.Context, target: str) -> None:
     """Prints the command's own help page when help was asked for and *target* is not built."""
-    if K_HELP_FLAG in ctx.args and not project_svc.is_built(_toolbox(), target):
+    if K_HELP_FLAG in ctx.args and not run_svc.is_built(_toolbox(), target):
         typer.echo(ctx.get_help())
 
 
@@ -161,7 +167,7 @@ def build(
     flag on a later run does not unset them; pass VAR= to clear one, or
     remove the tree with `sa clean --yes` to start over.
     """
-    raise typer.Exit(project_svc.build(_toolbox(), type, define, sanitize, distributed,
+    raise typer.Exit(build_svc.build(_toolbox(), type, define, sanitize, distributed,
                                        sycl_targets, report=report, jobs=jobs,
                                        build_dir=build_dir, lean=lean))
 
@@ -212,7 +218,7 @@ def test(
     --label package is the exception: it runs no CTest at all, so --filter,
     --repeat and --jobs are rejected there.
     """
-    raise typer.Exit(project_svc.test(_toolbox(), suite, filter, repeat, memory_limit, cli, jobs,
+    raise typer.Exit(test_svc.test(_toolbox(), suite, filter, repeat, memory_limit, cli, jobs,
                                       build_type=type, sanitizer=sanitize,
                                       distributed=distributed))
 
@@ -252,7 +258,7 @@ def run(
     distributed: bool = _distributed_option("Run from"),
 ) -> None:
     """Run a built executable. Args after `--` are forwarded to it."""
-    raise typer.Exit(project_svc.run(_toolbox(), target=target, sort=pick or sort,
+    raise typer.Exit(run_svc.run(_toolbox(), target=target, sort=pick or sort,
                                      app_args=list(ctx.args),
                                      memory_limit_gb=memory_limit, build_type=type,
                                      sanitizer=sanitize, list_all=list_all,
@@ -260,7 +266,7 @@ def run(
 
 
 register_clean_command(
-    app, lambda ctx: project_svc.clean_target(_toolbox()), program="sa", panel=K_PROJECT,
+    app, lambda ctx: clean_svc.clean_target(_toolbox()), program="sa", panel=K_PROJECT,
     variants=build_trees.K_TREE_VARIANTS,
     names={None: build_trees.K_DEFAULT_TREE,
            **{sanitizer.value: name for sanitizer, name in build_trees.K_SANITIZER_TREES.items()}},
@@ -277,12 +283,12 @@ register_toolchain_command(
 def _api_source() -> ApiSource:
     """Returns how `sa` builds the API reference and where Doxygen leaves its XML."""
     return ApiSource(
-        build=lambda: project_svc.doxygen(_toolbox()), xml_dir=find_project_root() / K_API_XML)
+        build=lambda: docs_svc.docs(_toolbox()), xml_dir=find_project_root() / K_API_XML)
 
 
 def _docs_alias() -> None:
     """Builds the API reference; the callback behind the old spelling `sa doxygen`."""
-    raise typer.Exit(project_svc.doxygen(_toolbox()))
+    raise typer.Exit(docs_svc.docs(_toolbox()))
 
 
 register_docs_commands(
@@ -322,8 +328,8 @@ def demo_mlp(ctx: typer.Context) -> None:
     Flags are forwarded verbatim to the demo; once it is built,
     `sa demo mlp --help` prints its full list.
     """
-    _show_page_while_unbuilt(ctx, project_svc.demo_target("mlp") or "")
-    raise typer.Exit(project_svc.demo(_toolbox(), "mlp", list(ctx.args)))
+    _show_page_while_unbuilt(ctx, demo_svc.demo_target("mlp") or "")
+    raise typer.Exit(demo_svc.demo(_toolbox(), "mlp", list(ctx.args)))
 
 
 @app.command(
@@ -349,7 +355,7 @@ def train(
     """
     _show_page_while_unbuilt(ctx, K_TRAIN_TARGET)
     raise typer.Exit(
-        project_svc.run_app(_toolbox(), K_TRAIN_TARGET, "SushiAI Train", list(ctx.args),
+        run_svc.run_app(_toolbox(), K_TRAIN_TARGET, "SushiAI Train", list(ctx.args),
                             distributed))
 
 
@@ -373,7 +379,7 @@ def lr_find(ctx: typer.Context) -> None:
     """
     _show_page_while_unbuilt(ctx, K_LR_FIND_TARGET)
     raise typer.Exit(
-        project_svc.run_app(_toolbox(), K_LR_FIND_TARGET, "SushiAI LR Find", list(ctx.args)))
+        run_svc.run_app(_toolbox(), K_LR_FIND_TARGET, "SushiAI LR Find", list(ctx.args)))
 
 
 @app.command(
@@ -396,7 +402,7 @@ def inspect(ctx: typer.Context) -> None:
     """
     _show_page_while_unbuilt(ctx, K_INSPECT_TARGET)
     raise typer.Exit(
-        project_svc.run_app(_toolbox(), K_INSPECT_TARGET, "SushiAI Inspect", list(ctx.args)))
+        run_svc.run_app(_toolbox(), K_INSPECT_TARGET, "SushiAI Inspect", list(ctx.args)))
 
 
 @app.command(
@@ -416,7 +422,7 @@ def audit(ctx: typer.Context) -> None:
     """
     _show_page_while_unbuilt(ctx, K_AUDIT_TARGET)
     raise typer.Exit(
-        project_svc.run_app(_toolbox(), K_AUDIT_TARGET, "SushiAI Audit", list(ctx.args)))
+        run_svc.run_app(_toolbox(), K_AUDIT_TARGET, "SushiAI Audit", list(ctx.args)))
 
 
 @app.command(
@@ -440,7 +446,7 @@ def inference(ctx: typer.Context) -> None:
     """
     _show_page_while_unbuilt(ctx, K_INFERENCE_TARGET)
     raise typer.Exit(
-        project_svc.run_app(_toolbox(), K_INFERENCE_TARGET, "SushiAI Inference", list(ctx.args)))
+        run_svc.run_app(_toolbox(), K_INFERENCE_TARGET, "SushiAI Inference", list(ctx.args)))
 
 
 @app.command(
@@ -461,7 +467,7 @@ def import_model(ctx: typer.Context) -> None:
     """
     _show_page_while_unbuilt(ctx, K_IMPORT_TARGET)
     raise typer.Exit(
-        project_svc.run_app(_toolbox(), K_IMPORT_TARGET, "SushiAI Import", list(ctx.args)))
+        run_svc.run_app(_toolbox(), K_IMPORT_TARGET, "SushiAI Import", list(ctx.args)))
 
 
 @app.command(
@@ -486,7 +492,7 @@ def export_model(ctx: typer.Context) -> None:
     """
     _show_page_while_unbuilt(ctx, K_EXPORT_TARGET)
     raise typer.Exit(
-        project_svc.run_app(_toolbox(), K_EXPORT_TARGET, "SushiAI Export", list(ctx.args)))
+        run_svc.run_app(_toolbox(), K_EXPORT_TARGET, "SushiAI Export", list(ctx.args)))
 
 
 @app.command(
@@ -507,7 +513,7 @@ def prune(ctx: typer.Context) -> None:
     """
     _show_page_while_unbuilt(ctx, K_PRUNE_TARGET)
     raise typer.Exit(
-        project_svc.run_app(_toolbox(), K_PRUNE_TARGET, "SushiAI Prune", list(ctx.args)))
+        run_svc.run_app(_toolbox(), K_PRUNE_TARGET, "SushiAI Prune", list(ctx.args)))
 
 
 @app.command(
@@ -527,7 +533,7 @@ def quantize(ctx: typer.Context) -> None:
     """
     _show_page_while_unbuilt(ctx, K_QUANTIZE_TARGET)
     raise typer.Exit(
-        project_svc.run_app(_toolbox(), K_QUANTIZE_TARGET, "SushiAI Quantize", list(ctx.args)))
+        run_svc.run_app(_toolbox(), K_QUANTIZE_TARGET, "SushiAI Quantize", list(ctx.args)))
 
 
 @app.command(
@@ -548,7 +554,7 @@ def tokenize(ctx: typer.Context) -> None:
     """
     _show_page_while_unbuilt(ctx, K_TOKENIZE_TARGET)
     raise typer.Exit(
-        project_svc.run_app(_toolbox(), K_TOKENIZE_TARGET, "SushiAI Tokenize", list(ctx.args)))
+        run_svc.run_app(_toolbox(), K_TOKENIZE_TARGET, "SushiAI Tokenize", list(ctx.args)))
 
 
 @app.command(

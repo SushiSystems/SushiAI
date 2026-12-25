@@ -15,7 +15,7 @@ from typer.testing import CliRunner
 from recorded_tools import recorded_tools, write_executable, write_path_program
 from sushiai.cli import app
 from sushiai.services import build_trees
-from sushiai.services.project import K_DEFAULT_TYPE
+from sushiai.services.build_type import K_DEFAULT_TYPE
 
 pytestmark = pytest.mark.medium
 

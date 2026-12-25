@@ -81,14 +81,11 @@ over the full YOLOv3 training case ends in `out_of_memory` at 7.6 GB on the mach
 
 ## test_suites.py
 
-`sa test` maps every suite to a `ctest -L` regex through `_SUITE_LABEL_REGEX`, with two
-deliberate exceptions: `all` selects no label and `package` runs no ctest. Both are absent
+`sa test` maps every suite to the labels of the shared test command through `K_SUITE_LABELS`, with
+two deliberate exceptions: `all` selects every size and `package` runs no ctest. Both are absent
 from the mapping, so both depend on `test()` branching before it indexes the mapping. A
 missing branch is a `KeyError` at the moment the user runs the command, and these tests
 exist to prevent it.
-
-The file mirrors `sushiblas/cli/tests/test_suites.py`, for the same reason
-`sa test --label package` mirrors `sb test --suite package`.
 
 In `test_toolchain_args_exclude_what_each_configure_sets_for_itself` the configuration is an
 offline Windows config with every optional host tool set, so the assertion sees a long flag

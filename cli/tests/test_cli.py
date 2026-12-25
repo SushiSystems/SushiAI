@@ -24,7 +24,7 @@ from sushiai import cli
 from sushiai import console as console_module
 from sushiai.services import build_trees
 from sushiai.services.profiler import run_profiler
-from sushiai.services.project import K_DEFAULT_TYPE
+from sushiai.services.build_type import K_DEFAULT_TYPE
 
 #: The groups sushicore adds whole; their commands are sushicore's to list, so only the group is checked.
 K_SUSHICORE_GROUPS = ("backlog", "design", "map")

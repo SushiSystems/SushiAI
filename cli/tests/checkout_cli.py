@@ -12,7 +12,7 @@ import sys
 from pathlib import Path
 
 from sushiai.services import build_trees
-from sushiai.services.project import K_DEFAULT_TYPE
+from sushiai.services.build_type import K_DEFAULT_TYPE
 
 # cli/tests/checkout_cli.py -> cli/tests -> cli
 K_CLI_ROOT = Path(__file__).resolve().parents[1]

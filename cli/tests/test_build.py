@@ -1,0 +1,57 @@
+# test_build.py
+# SushiAI - https://github.com/SushiSystems/SushiAI
+# Copyright (c) 2026-present Mustafa Garip & Sushi Systems
+# Licensed under the Apache License 2.0. See LICENSE.
+"""Tests what `sa build` refuses before it touches a tree."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from sushicore.errors import ConfigError
+
+from sushiai.services.build import build
+from sushiai.services.build_type import K_DEFAULT_TYPE
+
+from recorded_tools import Recorded, recorded_tools
+
+
+@pytest.fixture
+def recorded() -> Recorded:
+    """Returns a toolbox that records its console and its commands."""
+    return recorded_tools()
+
+
+@pytest.fixture
+def tree(project_root: Path) -> Path:
+    """Returns a project root that holds the default build tree and a file beside it."""
+    (project_root / "build" / "default-debug").mkdir(parents=True)
+    (project_root / "build" / "CMakeCache.txt").write_text("", encoding="utf-8")
+    return project_root
+
+
+@pytest.mark.medium
+def test_build_rejects_a_malformed_define_before_it_touches_the_tree(recorded, tree):
+    """`sa build -D BAD` exits 2 and leaves build/ as it was."""
+    assert build(recorded.tools, K_DEFAULT_TYPE,
+                 defines=["SA_BUILD_TESTS"]) == 2
+    assert recorded.runner.commands == []
+    assert (tree / "build" / "CMakeCache.txt").is_file()
+    assert "SA_BUILD_TESTS" in recorded.errors()[0]
+
+
+@pytest.mark.medium
+def test_build_refuses_a_tree_of_another_generator_and_keeps_it(recorded, tree):
+    """`sa build` never removes a tree: another generator stops it, naming `sa clean`."""
+    default = tree / "build" / "default-debug"
+    (default / "CMakeCache.txt").write_text("CMAKE_GENERATOR:INTERNAL=Another Generator\n",
+                                            encoding="utf-8")
+    (default / "object.o").write_text("", encoding="utf-8")
+
+    with pytest.raises(ConfigError) as refused:
+        build(recorded.tools, K_DEFAULT_TYPE)
+
+    assert "`sa clean`" in str(refused.value)
+    assert recorded.runner.commands == []
+    assert (default / "object.o").is_file()
