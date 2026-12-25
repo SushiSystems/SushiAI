@@ -236,26 +236,6 @@ writes a record of two periods.
 
 Two `close()` calls both succeed, and the record is the one the first wrote.
 
-## source/test_profile_arguments.cpp
-
-Suites: `Small_ProfileArguments`, `Small_ProfileArgumentsPosition` and
-`Small_ProfileArgumentsRefusal`, in `sushiai_programs_tests`.
-
-### ALineWithoutTheFlagIsKept
-
-`train.json` alone comes back as the one positional argument, with no configuration.
-
-### ThePairIsTakenOutWhereverItStands
-
-`--profile p.json` before, between and after three positional arguments, one row each, leaves the
-three in order and reads `p.json`.
-
-### ALineThatBreaksTheFlagIsRefused
-
-A trailing `--profile`, a `--profile` followed by another flag and two `--profile` pairs, one row
-each, fail with `InvalidDescription`, the first two with "needs the path" and the last with "given
-twice".
-
 ## source/test_host_readback.cpp
 
 Suite: `Medium_HostReadback`. Its cases are described in

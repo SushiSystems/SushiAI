@@ -59,7 +59,7 @@ set(SUSHIAI_PROGRAM_SHARED
     source/graph_controls.cpp
     source/training_program.cpp source/inference_program.cpp source/classification_report.cpp
     source/run_preparation.cpp source/inference_preparation.cpp source/phased_training.cpp
-    source/profile_arguments.cpp source/model_state_entries.cpp source/weights_import.cpp
+    source/model_state_entries.cpp source/weights_import.cpp
     source/model_export.cpp source/weights_export.cpp source/checkpoint_mean.cpp
     source/adapter_merge.cpp
     source/teacher_build.cpp source/pruning_run.cpp

@@ -29,19 +29,22 @@
  */
 
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 #include <SushiAI/config/train_config.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/execution/execution.hpp>
 #include <SushiAI/execution/runtime_execution_backend.hpp>
 #include <SushiBLAS/engine/engine.hpp>
-#include <SushiRuntime/core/span.hpp>
 #include "cluster_training.hpp"
-#include "profile_arguments.hpp"
+#include "command_line.hpp"
 #include "profile_session.hpp"
 #include "signal_stop_request.hpp"
 #include "training_program.hpp"
@@ -77,29 +80,64 @@ namespace
         "  process is interrupted or terminated, writes the checkpoint where the run\n"
         "  stood and exits with 130; a second signal ends the process at once.\n";
 
+    /** @brief Holds the usage line a refused command line quotes. */
+    constexpr std::string_view K_USAGE_LINE =
+        "usage: sushiai train <train.json> [--profile <profile.json>]";
+
+    /** @brief Lists the flags of `sushiai train`. */
+    constexpr sa::Apps::FlagRule K_FLAGS[] = {
+        {sa::Apps::K_PROFILE_FLAG, {}, "path of a profile configuration"},
+    };
+
+    /** @brief Holds the files of one training command line. */
+    struct TrainCommand
+    {
+        std::vector<std::string> files;               /**< The training file, alone. */
+        std::optional<std::filesystem::path> profile; /**< The value of --profile. */
+    };
+
+    /**
+     * @brief Reads the words behind the program's name.
+     * @return The command, or InvalidDescription unless they name exactly one training file.
+     */
+    [[nodiscard]] sa::Result<TrainCommand> read_train_command(int argc, char** argv)
+    {
+        const sa::Apps::CommandSyntax syntax{"train", K_USAGE_LINE, K_FLAGS};
+        SA_TRY_ASSIGN(const std::vector<sa::Apps::CommandWord> words,
+                      sa::Apps::read_command_line(argc, argv, 1, syntax));
+        TrainCommand command;
+        for (const sa::Apps::CommandWord& word : words)
+        {
+            if (word.flag == sa::Apps::K_PROFILE_FLAG)
+                command.profile = std::filesystem::path(word.text);
+            else
+                command.files.emplace_back(word.text);
+        }
+
+        SA_FAIL_IF(command.files.size() != 1, sa::StatusCode::InvalidDescription, "{}",
+                   K_USAGE_LINE);
+        return std::move(command);
+    }
+
     /** @brief Holds the exit code of a run a signal ended, 128 + SIGINT as a shell reports it. */
     constexpr int K_INTERRUPTED_EXIT = 130;
 
     /**
-     * @brief Trains the model the configuration at `argv[1]` describes.
+     * @brief Trains the model the training file on the command line describes.
      * @return The exit code of a run that trained, K_INTERRUPTED_EXIT for one a signal
      *         ended; or the first failure a step of the run returned.
      */
     [[nodiscard]] sa::Result<int> run(int argc, char** argv)
     {
-        SA_TRY_ASSIGN(const sa::Apps::ProfileArguments arguments,
-                      sa::Apps::read_profile_arguments(
-                          SushiRuntime::span<const char* const>(argv + 1, argc - 1)));
-        if (arguments.positional.size() == 1
-            && (arguments.positional[0] == "-h" || arguments.positional[0] == "--help"))
+        const std::string_view first = argc == 2 ? std::string_view(argv[1]) : std::string_view();
+        if (first == "-h" || first == "--help")
         {
             std::cout << K_USAGE;
             return EXIT_SUCCESS;
         }
 
-        SA_FAIL_IF(arguments.positional.size() != 1, sa::StatusCode::InvalidDescription,
-                   "usage: sushiai train <train.json> [--profile <profile.json>]");
-        const std::string& spec_path = arguments.positional[0];
+        SA_TRY_ASSIGN(const TrainCommand command, read_train_command(argc, argv));
+        const std::string& spec_path = command.files[0];
 
         SA_TRY_ASSIGN(const sa::Config::TrainSpec spec, sa::Config::load_train(spec_path));
 
@@ -111,9 +149,9 @@ namespace
 
         // The session opens after the engine and closes before it, so both outlive it.
         std::unique_ptr<sa::Apps::ProfileSession> profile;
-        if (arguments.config)
+        if (command.profile)
         {
-            SA_TRY_ASSIGN(profile, sa::Apps::ProfileSession::open(*arguments.config, runtime));
+            SA_TRY_ASSIGN(profile, sa::Apps::ProfileSession::open(*command.profile, runtime));
         }
 
         // The request holds the two signals until the run has written its checkpoint.

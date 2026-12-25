@@ -109,7 +109,6 @@ sushiai_add_test_program(APPLICATION programs
         source/test_objective_validation_pass.cpp
         source/test_weights_export.cpp
         source/test_weights_import/test_sources.cpp
-        source/test_profile_arguments.cpp
         ${SUSHIAI_PROGRAM_TEST_PROFILED}
         ${SUSHIAI_PROGRAM_TEST_CLUSTER}
         ${SUSHIAI_PROGRAM_TEST_SOURCES}

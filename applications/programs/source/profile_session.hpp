@@ -42,6 +42,9 @@ namespace SushiAI
 {
     namespace Apps
     {
+        /** @brief Holds the flag that names the configuration of a session. */
+        inline constexpr std::string_view K_PROFILE_FLAG = "--profile";
+
         /**
          * @brief Checks the text of a SushiProfiler configuration without starting a session.
          * @param origin What to call the text in a diagnostic, usually its file.

@@ -44,11 +44,9 @@
 #include <SushiAI/execution/execution.hpp>
 #include <SushiAI/execution/runtime_execution_backend.hpp>
 #include <SushiBLAS/engine/engine.hpp>
-#include <SushiRuntime/core/span.hpp>
 #include "image_input.hpp"
 #include "inference_program.hpp"
 #include "command_line.hpp"
-#include "profile_arguments.hpp"
 #include "profile_session.hpp"
 #include "quantization_setup.hpp"
 
@@ -97,8 +95,9 @@ namespace
     /** @brief Names the flag that runs augmented views. */
     constexpr std::string_view K_VIEWS_FLAG = "--tta";
 
-    /** @brief Lists the flags of `sushiai inference`, --profile aside. */
+    /** @brief Lists the flags of `sushiai inference`. */
     constexpr sa::Apps::FlagRule K_FLAGS[] = {
+        {sa::Apps::K_PROFILE_FLAG, {}, "path of a profile configuration"},
         {K_CALIBRATE_FLAG, {}, "path"},
         {K_TRAINING_FLAG, {}, "path"},
         {K_VIEWS_FLAG, {}, "scales"},
@@ -114,6 +113,7 @@ namespace
     struct InferenceCommand
     {
         std::vector<std::filesystem::path> files;        /**< Model, weights and data. */
+        std::optional<std::filesystem::path> profile;    /**< The value of --profile. */
         std::optional<std::filesystem::path> calibrated; /**< The value of --calibrate. */
         std::optional<std::filesystem::path> training;   /**< The value of --training. */
         std::optional<sa::Apps::AugmentedViews> views;   /**< The value of --tta. */
@@ -141,20 +141,20 @@ namespace
     }
 
     /**
-     * @brief Reads the words left once --profile is taken out.
+     * @brief Reads the words behind the program's name.
      * @return The command, or InvalidDescription unless they name exactly three files.
      */
-    [[nodiscard]] sa::Result<InferenceCommand> read_inference_command(
-        const std::vector<std::string>& arguments)
+    [[nodiscard]] sa::Result<InferenceCommand> read_inference_command(int argc, char** argv)
     {
-        const std::vector<std::string_view> left(arguments.begin(), arguments.end());
         const sa::Apps::CommandSyntax syntax{"inference", K_USAGE_LINE, K_FLAGS};
         SA_TRY_ASSIGN(const std::vector<sa::Apps::CommandWord> words,
-                      sa::Apps::read_command_line({left.data(), left.size()}, syntax));
+                      sa::Apps::read_command_line(argc, argv, 1, syntax));
         InferenceCommand command;
         for (const sa::Apps::CommandWord& word : words)
         {
-            if (word.flag == K_CALIBRATE_FLAG)
+            if (word.flag == sa::Apps::K_PROFILE_FLAG)
+                command.profile = std::filesystem::path(word.text);
+            else if (word.flag == K_CALIBRATE_FLAG)
                 command.calibrated = std::filesystem::path(word.text);
             else if (word.flag == K_TRAINING_FLAG)
                 command.training = std::filesystem::path(word.text);
@@ -175,18 +175,14 @@ namespace
     /** @brief Evaluates the checkpoint the arguments name and prints the report. */
     [[nodiscard]] sa::Status run(int argc, char** argv)
     {
-        SA_TRY_ASSIGN(sa::Apps::ProfileArguments arguments,
-                      sa::Apps::read_profile_arguments(
-                          SushiRuntime::span<const char* const>(argv + 1, argc - 1)));
-        if (arguments.positional.size() == 1
-            && (arguments.positional[0] == "-h" || arguments.positional[0] == "--help"))
+        const std::string_view first = argc == 2 ? std::string_view(argv[1]) : std::string_view();
+        if (first == "-h" || first == "--help")
         {
             std::cout << K_USAGE;
             return sa::Status();
         }
 
-        SA_TRY_ASSIGN(const InferenceCommand command,
-                      read_inference_command(arguments.positional));
+        SA_TRY_ASSIGN(const InferenceCommand command, read_inference_command(argc, argv));
         const std::filesystem::path& model_path = command.files[0];
         const std::filesystem::path& checkpoint_path = command.files[1];
         const std::filesystem::path& data_path = command.files[2];
@@ -209,9 +205,9 @@ namespace
 
         // The session opens after the engine and closes before it, so both outlive it.
         std::unique_ptr<sa::Apps::ProfileSession> profile;
-        if (arguments.config)
+        if (command.profile)
         {
-            SA_TRY_ASSIGN(profile, sa::Apps::ProfileSession::open(*arguments.config, runtime));
+            SA_TRY_ASSIGN(profile, sa::Apps::ProfileSession::open(*command.profile, runtime));
         }
 
         return sa::Apps::end_profiled_run(
