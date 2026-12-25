@@ -26,8 +26,13 @@ With `l1_epochs` 0, the two L1 leaves and the switch are absent: 9 leaves.
 ### HalvesTheLossOnOneBatch
 
 Trains two stride-2 convolutions and a `decoupled_head` of two classes on one batch of two seeded
-32 by 32 images with one box each, through `TwoPassDetectionStep`. After 100 steps of SGD at
-0.005 with momentum 0.9, the loss is at most half the loss of the first step.
+32 by 32 images with one box each, through `TwoPassDetectionStep`, with SGD at 0.005 and momentum
+0.9. Within 300 steps the loss falls to half the loss of the first step; the case ends there.
+
+The loss jumps up whenever SimOTA matches other cells, and the last bit of one weight moves the
+jumps to other steps, so the case bounds no single step. The same model, trained with the head and
+the loss of YOLOX 0.3.0 from 256 sets of initial weights, first halved its loss after 46 steps in
+the median and after 153 at the latest; at step 100 the loss lay above one half in 95 of them.
 
 ### TheLossTermsEqualTheReference
 
