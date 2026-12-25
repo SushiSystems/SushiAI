@@ -75,7 +75,8 @@ namespace SushiAI
                     master_fallback(section.absent_policy_of(replica).action);
                 SA_FAIL_IF(!fallback.empty(), StatusCode::InvalidDescription,
                            "'cluster' replica {} states 'if_absent': {}, and 'deterministic' is "
-                           "true; state 'deterministic': false in a version 3 file, or use 'fail'",
+                           "true; state 'deterministic': false in a file of version 3 or later, or "
+                           "use 'fail'",
                            replica, fallback);
             }
             return section;
