@@ -2,7 +2,8 @@
 
 Each case builds a one-stage `compose` chain for a 64 by 64 output and gives it a 48 by 64 sample
 of one bright rectangle on black, with its mask, its box and a polygon of points every 2 pixels.
-The program replaces `operator new` to count the allocations of one thread while a case asks.
+The program replaces `operator new` to count the allocations of one thread while a case asks. A
+ThreadSanitizer build keeps the `operator new` of the sanitizer's runtime.
 
 ## KeepsImageMaskBoxAndPolygonAligned
 
@@ -31,3 +32,4 @@ count of the input.
 
 After one pass over sixteen samples, a second pass over the same samples allocates nothing with
 `operator new`, for each photometric stage. Allocations of libjpeg through `malloc` are not counted.
+A ThreadSanitizer build counts nothing and skips the case.

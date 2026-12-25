@@ -52,6 +52,17 @@ namespace Imaging = SushiAI::Vision::Imaging;
 using SushiAI::Test::attributes_from;
 using SushiAI::Test::require_value;
 
+// ThreadSanitizer's runtime defines operator new itself, and a second definition does not link.
+#if defined(__SANITIZE_THREAD__)
+#define SA_THREAD_SANITIZER_OWNS_ALLOCATOR 1
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define SA_THREAD_SANITIZER_OWNS_ALLOCATOR 1
+#endif
+#endif
+
+#if !defined(SA_THREAD_SANITIZER_OWNS_ALLOCATOR)
+
 namespace
 {
     /** @brief Holds whether this thread counts its allocations. */
@@ -100,6 +111,8 @@ void operator delete[](void* memory, std::size_t) noexcept
 {
     std::free(memory);
 }
+
+#endif
 
 namespace
 {
@@ -395,6 +408,9 @@ TEST_P(Medium_PhotometricStage, GivesTheSamePixelsForTheSameDraw)
 /** @brief Tests that after one pass over its draws the stage allocates nothing. */
 TEST_P(Medium_PhotometricStage, AllocatesNothingInTheSteadyState)
 {
+#if defined(SA_THREAD_SANITIZER_OWNS_ALLOCATOR)
+    GTEST_SKIP() << "ThreadSanitizer brings its own operator new, which counts nothing";
+#else
     Imaging::TransformChain chain = chain_of(GetParam());
     Scene scene;
     const Imaging::Image original = scene.canvas.image;
@@ -416,6 +432,7 @@ TEST_P(Medium_PhotometricStage, AllocatesNothingInTheSteadyState)
     }
 
     EXPECT_EQ(counted_allocations, 0u);
+#endif
 }
 
 INSTANTIATE_TEST_SUITE_P(
