@@ -65,6 +65,6 @@ sushiai_add_module(NAME optim TIER core
         source/wsd_schedule_section.cpp
         source/zero_non_finite.cpp
     PUBLIC_DEPENDS config dtype failure graph shape
-    PRIVATE_DEPENDS allocation device_kernels execution ops seam
+    PRIVATE_DEPENDS allocation device_kernels execution hash ops seam
     EXTERNAL_PUBLIC SushiRuntime::core
     EXTERNAL_PRIVATE_LINKS SushiLog::text)

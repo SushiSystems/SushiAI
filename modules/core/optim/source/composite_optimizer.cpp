@@ -38,6 +38,7 @@
 #include <SushiAI/config/section_reader.hpp>
 #include <SushiAI/execution/execution_backend.hpp>
 #include <SushiAI/failure/check.hpp>
+#include <SushiAI/hash/fnv1a.hpp>
 #include <SushiAI/optim/gradient_transform_registry.hpp>
 #include <SushiAI/optim/slot_router.hpp>
 #include <SushiAI/seam/seam.hpp>
@@ -53,12 +54,6 @@ namespace SushiAI
         {
             /** @brief Names the key of a part's optimizer section that states its type. */
             constexpr std::string_view K_TYPE_KEY = "type";
-
-            /** @brief Holds the offset basis of the 64-bit FNV-1a hash. */
-            constexpr std::uint64_t K_HASH_BASIS = 14695981039346656037ull;
-
-            /** @brief Holds the prime of the 64-bit FNV-1a hash. */
-            constexpr std::uint64_t K_HASH_PRIME = 1099511628211ull;
 
             /** @brief Holds how many hex digits spell a 64-bit digest. */
             constexpr int K_DIGEST_DIGITS = 16;
@@ -78,10 +73,7 @@ namespace SushiAI
             /** @brief Folds the bytes of @p text and one zero byte into @p digest. */
             [[nodiscard]] std::uint64_t fold(std::uint64_t digest, std::string_view text) noexcept
             {
-                for (const char byte : text)
-                    digest = (digest ^ static_cast<unsigned char>(byte)) * K_HASH_PRIME;
-
-                return digest * K_HASH_PRIME;
+                return Hash::fnv1a_byte(Hash::fnv1a_text(digest, text), 0);
             }
 
             /**
@@ -111,7 +103,7 @@ namespace SushiAI
             {
                 std::string spelled;
                 std::size_t left = 0;
-                std::uint64_t digest = K_HASH_BASIS;
+                std::uint64_t digest = Hash::K_FNV1A_OFFSET_BASIS;
 
                 for (const std::unique_ptr<Optimizer>& held : parts)
                 {
