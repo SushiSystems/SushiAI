@@ -62,11 +62,12 @@ SushiAI adds nothing to what the chosen toolchain and MSVC need, so its environm
 toolchain's folders on the search path. The sibling checkouts in the cache key come from
 `PROFILE` and are not listed a second time.
 
-## sycl_jit_cache.py
+## The kernel cache
 
 Every binary `sa` runs gets `SYCL_CACHE_PERSISTENT=1` and `SYCL_CACHE_DIR` pointing at
 `sycl_cache/` of its build tree, so the SYCL runtime compiles a kernel from SPIR-V once per
-tree, not once per process. A value the environment already sets is kept.
+tree, not once per process. `sushicore.sycl_jit_cache` sets both and keeps a value the
+environment already has.
 
 ## memory_limit.py
 
@@ -170,8 +171,9 @@ which run every edge through the memory gate, and the compile runs `hardware_thr
 it gained.
 
 `test` and `run` take the tree from `--type` and `--sanitize`. The commands that forward their
-arguments to a program, `train`, `lr-find`, `inspect`, `audit`, `inference`, `import`, `prune`,
-`quantize`, `tokenize` and `demo`, would take any option of their own as the program's, so they read the default tree.
+arguments to a program, `train`, `lr-find`, `inspect`, `audit`, `inference`, `import`, `export`,
+`prune`, `quantize`, `tokenize` and `demo`, read the default tree. `train` alone declares an option
+of its own, `--distributed`, and then reads the distributed one.
 `clean` removes the build trees its filters select, and only with `--yes`; the rest of `build/`
 stays.
 

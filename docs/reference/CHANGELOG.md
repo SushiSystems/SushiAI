@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-25 — cli: Raised sushicore to 0.28.1, whose one table names the SYCL toolchains; the CLI keeps no kernel cache unit of its own (`cli/pyproject.toml`).
 - 2026-12-25 — optim: Fixed the refusal of an unknown gradient transform leaving out which entry states it (`gradient_transform_registry.cpp`).
 - 2026-12-25 — programs: Refused a file with an averaged `teacher` in `sushiai lr-find` by name; the sweep leaves out the `ema` it reads (`rate_find_program.cpp`).
 - 2026-12-25 — cli: Added `sa toolchain`, which chooses the SYCL toolchain of SushiAI and of the SushiRuntime and SushiBLAS packages it builds (`cli.py`).

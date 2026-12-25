@@ -27,6 +27,7 @@ from sushicore.ninja_log import NinjaLogMark, mark_ninja_log
 from sushicore.testing import ModuleTests, TestLabel, run_tests, select_labels
 from sushicore.testing.program_runner import ProgramRunner
 from sushicore.provision.sushi_packages import PackageError, PackageSet, configure_arguments
+from sushicore.sycl_jit_cache import keep_jit_cache
 from sushicore.toolchain_args import vcpkg_prefix as _vcpkg_prefix
 from sushicore.toolchain_tree import refuse_another_toolchain, toolchain_definition
 from sushicore.tree_guard import VariantClaim, refuse_unfit_tree
@@ -38,7 +39,6 @@ from .build_trees import TreeChoice
 from .distributed import K_DISTRIBUTED_VARIABLE
 from .sanitizer import Sanitizer, sanitize_define
 from .service_console import ServiceConsole
-from .sycl_jit_cache import keep_jit_cache
 from .sycl_targets import read_sycl_targets, record_sycl_targets
 from .toolbox import Toolbox
 

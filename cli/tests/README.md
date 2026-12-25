@@ -5,14 +5,10 @@ below hold the reasoning that the test files cite.
 
 ## conftest.py
 
-`sushiai` imports `sushicore`, the shared core underneath every Sushi CLI, at module load,
-so the suite cannot be collected without it.
-
-These tests once ran against a hand-written stub of that package. The stub was a liability
-in two ways. It had to grow every time sushicore did, and a test could end up pinning the
-imitation and not the contract; one of them asserted on an attribute only the fake had.
-sushicore ships inside the SushiStack repository, so the real package is reachable, either
-installed in the environment or in a checkout next door, and the tests use it.
+`sushiai` imports `sushicore`, the shared core under every Sushi CLI, at module load, so the suite needs
+the CLI installed with its dependencies: `pip install -e .` in `cli/`. The tests run against that
+package. A stub of it would have to grow with every sushicore release, and a test could then pin
+the imitation in place of the contract.
 
 ## test_console_lazy.py
 
@@ -184,11 +180,6 @@ tests configure a shared library, a target with a kernel and one without on each
 project that enables no language, with a compiler that is a path and packages that record how
 `add_sycl_to_target()` was called. So the four toolchains run on every machine, and a function sushicore
 renames fails here and not in the next build.
-
-## test_sycl_jit_cache.py
-
-An empty environment gets the persistent SYCL cache in the build tree, and a cache the
-environment already names is kept.
 
 ## test_package.py
 
