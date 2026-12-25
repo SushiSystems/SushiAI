@@ -107,9 +107,9 @@ jobs:
       PIP_CONSTRAINT: ${{ github.workspace }}/sushiai/.github/constraints.txt
       SA_CXX: icpx
     steps:
-      - name: sa build, sa test --label small, sa test --label medium
+      - name: sa build, sa test --label small, sa test --label medium, all with --distributed
         working-directory: .
-        run: echo "sa build; sa test --label small; sa test --label medium"
+        run: echo "sa build --distributed; sa test --label small --distributed; sa test --label medium --distributed"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: sushiai
@@ -147,20 +147,22 @@ jobs:
           restore-keys: |
             ccache-linux-icpx-release-${{ hashFiles('sushiai/**/CMakeLists.txt', 'sushiai/cmake/**') }}-
             ccache-linux-icpx-release-
-      - name: sa build -D CMAKE_C_COMPILER=icx
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa build -D CMAKE_C_COMPILER=icx
+      # The distributed tree holds every module of the default one and the distribution module; the
+      # Windows job builds the default tree.
+      - name: sa build --distributed -D CMAKE_C_COMPILER=icx
+        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa build --distributed -D CMAKE_C_COMPILER=icx
       # Saved even when a later step fails or times out, so the next run starts warm.
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: always()
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
-      - name: sa test --label small
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa test --label small
-      - name: sa test --label medium
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa test --label medium
-      - name: sa test --label package
-        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa test --label package
+      - name: sa test --label small --distributed
+        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa test --label small --distributed
+      - name: sa test --label medium --distributed
+        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa test --label medium --distributed
+      - name: sa test --label package --distributed
+        run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa test --label package --distributed
       - name: Print the tests over their time limit
         if: failure()
         shell: bash
