@@ -32,12 +32,32 @@ add_library(sushiai_device_link INTERFACE)
 # The device optimisation of a device unit, -O3 in every build type.
 set(K_SUSHIAI_DEVICE_OPTIMISATION "SHELL:-Xarch_device -O3")
 
+# sushiai_take_device_options(<target>)
+#   Compiles every unit of <target> with the options of SushiBLAS::device_code, and links <target>
+#   with them when it is a program or a shared library. SushiBLAS publishes the options for Intel
+#   oneAPI as well as for intel-llvm; without them <target> keeps what it has.
+function(sushiai_take_device_options target)
+    if(NOT TARGET SushiBLAS::device_code)
+        return()
+    endif()
+    get_target_property(type ${target} TYPE)
+    get_target_property(device_compile SushiBLAS::device_code INTERFACE_COMPILE_OPTIONS)
+    get_target_property(device_link SushiBLAS::device_code INTERFACE_LINK_OPTIONS)
+    if(device_compile)
+        target_compile_options(${target} PRIVATE ${device_compile})
+    endif()
+    if(device_link AND type MATCHES "^(EXECUTABLE|SHARED_LIBRARY)$")
+        target_link_options(${target} PRIVATE ${device_link})
+    endif()
+endfunction()
+
 # sushiai_apply_sycl(<target> [DEVICE_SOURCES <src>...] [DEVICE_LINK])
 #   Applies the SYCL policy to <target>. On intel-llvm (SA_SYCL_PER_SOURCE):
 #     - DEVICE_SOURCES compiles only those sources with SushiBLAS::device_code's compile options.
 #     - Executables and shared libraries receive SushiBLAS::device_code's link options PRIVATE
 #       only when DEVICE_SOURCES or DEVICE_LINK is given; pure-host executables take no -fsycl link.
-#   Without per-source compilation every unit takes the device pass, and -fsycl is PUBLIC.
+#   Without per-source compilation every unit takes the device pass, -fsycl is PUBLIC, and the
+#   options of SushiBLAS::device_code hold for the whole target.
 function(sushiai_apply_sycl target)
     cmake_parse_arguments(ARG "DEVICE_LINK" "" "DEVICE_SOURCES" ${ARGN})
     if(ARG_UNPARSED_ARGUMENTS)
@@ -51,6 +71,7 @@ function(sushiai_apply_sycl target)
             target_compile_options(${target} PUBLIC -fsycl)
             target_link_options(${target} PUBLIC -fsycl)
         endif()
+        sushiai_take_device_options(${target})
         return()
     endif()
 

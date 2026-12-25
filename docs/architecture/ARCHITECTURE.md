@@ -149,8 +149,9 @@ A module's or test program's `DEVICE_SOURCES` name the `SOURCES` that instantiat
 kernel, such as the five lowering files of `graph` that do and the three optimizer steps of
 `optim`. On the intel-llvm path only those compile with `-fsycl` and the options of
 `SushiBLAS::device_code`; every other unit compiles for the host with the SYCL headers that
-`SushiBLAS::sushiblas` publishes. A unit that submits a kernel and is left off the list fails at
-compile time or at run time, so `tools/layering/check_device_sources.py` checks the list.
+`SushiBLAS::sushiblas` publishes. With Intel oneAPI every unit of a target takes those options. A
+unit that submits a kernel and is left off the list fails at compile time or at run time, so
+`tools/layering/check_device_sources.py` checks the list.
 `sushiai_add_library()` links each library `PUBLIC` to the external targets its modules name in
 `EXTERNAL_PUBLIC`, such as `SushiRuntime::core` and `SushiBLAS::sushiblas`, and the vision library
 adds `DEPENDS sushiai`.
