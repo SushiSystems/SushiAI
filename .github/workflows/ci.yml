@@ -43,7 +43,9 @@ env:
   CMAKE_CXX_COMPILER_LAUNCHER: ccache
   # The SYCL runtime keeps each kernel it JIT-compiles on disk, so the time limits measure a test
   # and not the first compile of its kernels, which a rerun alone in a new process would repeat.
+  # The jobs with medium tests keep that folder for the next run on the same processor.
   SYCL_CACHE_PERSISTENT: "1"
+  SYCL_CACHE_DIR: ${{ github.workspace }}/.sycl_cache
 
 jobs:
   checks:
@@ -96,7 +98,7 @@ jobs:
 
   linux:
     name: Linux (small, medium)
-    timeout-minutes: 150
+    timeout-minutes: 240
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -157,10 +159,19 @@ jobs:
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - uses: ./sushiai/.github/actions/restore-kernel-cache
+        id: kernels
+        with:
+          build: linux-icpx-debug
       - name: sa test --label small --distributed
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa test --label small --distributed
       - name: sa test --label medium --distributed
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa test --label medium --distributed
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always() && steps.kernels.outputs.key != ''
+        with:
+          path: .sycl_cache
+          key: ${{ steps.kernels.outputs.key }}
       - name: sa test --label package --distributed
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa test --label package --distributed
       - name: Print the tests over their time limit
@@ -173,7 +184,7 @@ jobs:
       # This job checks the repository out into sushiai/.
       PIP_CONSTRAINT: ${{ github.workspace }}/sushiai/.github/constraints.txt
     name: Windows (small, medium)
-    timeout-minutes: 150
+    timeout-minutes: 330
     runs-on: windows-latest
     defaults:
       run:
@@ -240,10 +251,19 @@ jobs:
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - uses: ./sushiai/.github/actions/restore-kernel-cache
+        id: kernels
+        with:
+          build: windows-intel-llvm-debug
       - name: sa test --label small
         run: sa test --label small
       - name: sa test --label medium
         run: sa test --label medium
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always() && steps.kernels.outputs.key != ''
+        with:
+          path: .sycl_cache
+          key: ${{ steps.kernels.outputs.key }}
       - name: Print the tests over their time limit
         if: failure()
         shell: bash
@@ -334,7 +354,7 @@ jobs:
     name: ThreadSanitizer (small, medium)
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || inputs.post_merge
     # The four Sushi packages are built with TSan as well, as SushiBLAS's own TSan job does.
-    timeout-minutes: 180
+    timeout-minutes: 240
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -397,10 +417,19 @@ jobs:
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - uses: ./sushiai/.github/actions/restore-kernel-cache
+        id: kernels
+        with:
+          build: linux-icpx-tsan
       - name: sa test --type relwithdebinfo --sanitize thread --label small
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa test --type relwithdebinfo --sanitize thread --label small
       - name: sa test --type relwithdebinfo --sanitize thread --label medium
         run: source /opt/intel/oneapi/setvars.sh --force > /dev/null && sa test --type relwithdebinfo --sanitize thread --label medium
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always() && steps.kernels.outputs.key != ''
+        with:
+          path: .sycl_cache
+          key: ${{ steps.kernels.outputs.key }}
       - name: Print the tests over their time limit
         if: failure()
         shell: bash

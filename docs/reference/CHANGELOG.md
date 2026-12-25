@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-25 — ci: Kept the kernels the CPU runtime compiles from one run to the next on the same processor (`restore-kernel-cache/action.yml`), and raised the limits of the jobs with medium tests (`ci.yml`).
 - 2026-12-25 — ci: Built and tested the distributed tree in the Linux job, so a change to the `distribution` module is checked (`.github/workflows/ci.yml`).
 - 2026-12-25 — ci: Left the vectorizer of the OpenCL CPU runtime on; without it a kernel that needs sub-groups gives wrong values or does not build (`.github/workflows/ci.yml`).
 - 2026-12-25 — cmake: Gave a build with Intel oneAPI the device options SushiBLAS publishes, which put every kernel into a module of its own and leave out its debug information (`SushiAISyclTarget.cmake`).
