@@ -88,7 +88,7 @@ At $T = 2048, H = 12, N = 4$, one attention matrix alone is 768 MB in float32.
   `window_size`. Outputs are `O [N, H_q, T_q, D]`, log-sum-exp vector `L [N, H_q, T_q]`
   (needed for FlashAttention backward without storing `P`).
 - **Two-lane lowering (`modules/core/graph`)**:
-  - *Lane A (immediate, SushiBLAS v0.4.2)*: Composed lowering emitting GQA repeat + batched GEMM +
+  - *Lane A (immediate, the pinned SushiBLAS)*: Composed lowering emitting GQA repeat + batched GEMM +
     causal and window mask + row softmax + GEMM, identical to today's numerics and passing full
     `autograd` checks on `K_SDPA_BACKWARD`.
   - *Lane B (phase 12, tagged SushiBLAS release)*: Single fused tiled FlashAttention-2 call keeping
@@ -120,7 +120,7 @@ Supports quantisation-aware training with learned step sizes (`ADAPTATION` phase
 ### Fusion catalog expansion (`modules/core/graph`, `modules/core/device_kernels`)
 
 Every fused kernel below can be built immediately in `modules/core/device_kernels` (`sushiai_device`)
-on the pinned SushiBLAS v0.4.2 tag using `SushiBLAS::Dispatch` (matching `adamw_kernels.cpp` and
+on the pinned SushiBLAS tag using `SushiBLAS::Dispatch` (matching `adamw_kernels.cpp` and
 `fused_kernels.cpp`), without waiting for a sibling release. Every new fusion keeps the unfused
 path intact as a reference oracle and is gated by `FusionSelector` measurements (`performance`
 skill: never claim a speedup without a timed run):

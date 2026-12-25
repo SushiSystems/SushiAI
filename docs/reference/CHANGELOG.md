@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-25 — cli: Raised SushiRuntime to v0.10.0 and SushiBLAS to v0.5.0, whose cluster takes its secret with the transport (`applications/programs/source/master_cluster.cpp`).
 - 2026-12-25 — cmake: Copied the DLLs that the programs of a folder load once, before they link; a copy after each link raced in a parallel Windows build and could stop it (`SushiAIRuntimeDlls.cmake`).
 - 2026-12-25 — docs: Described what `sushiai_worker` does once a run has ended, with and without `--no-reconnect` (`docs/guides/TRAINING_ON_A_CLUSTER.md`).
 - 2026-12-25 — distribution: Refused an `attach_timeout_ms` above one year, since one the clock could not hold ended the wait at once; `wait_ms` above one day is refused by name (`cluster_section.cpp`).

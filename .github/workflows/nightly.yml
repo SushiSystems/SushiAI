@@ -15,8 +15,8 @@ permissions:
 env:
   # Every pip install of every job reads the sushicore version this file pins.
   PIP_CONSTRAINT: ${{ github.workspace }}/.github/constraints.txt
-  SUSHIRUNTIME_REF: v0.8.1
-  SUSHIBLAS_REF: v0.4.2
+  SUSHIRUNTIME_REF: v0.10.0
+  SUSHIBLAS_REF: v0.5.0
   SUSHILOG_REF: v0.5.3
   SUSHIPROFILER_REF: v0.5.2
   # The OpenCL CPU JIT vectorizer crashes on one SushiBLAS kernel; see SushiBLAS's KNOWN_ISSUES.md.

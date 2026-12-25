@@ -46,13 +46,13 @@ commit  = "cc871c113748646c07ccc42034dd4143826fa610"
 
 # SushiRuntime, the task graph and devices. The CLI builds or reuses its package at this tag, so no checkout beside this one is needed.
 [sushisystems.sushiruntime]
-version = "v0.8.1"
-commit  = "8a071f77a29d0b299ae59962532b9654ff72b73b"
+version = "v0.10.0"
+commit  = "3ded08b179e8664e313ba8dfbf5d48b3a8303b51"
 
 # SushiBLAS, the tensor and BLAS engine, pinned the same way.
 [sushisystems.sushiblas]
-version = "v0.4.2"
-commit  = "606e050366ffe363eb225bf83262cb9ddb4ac6b3"
+version = "v0.5.0"
+commit  = "df076179155031f861529a8f9177913bdb40e86f"
 
 [nlohmann-json]
 description   = "Header-only JSON parser. Read by modules/core/config/source/*.cpp alone, to turn a configuration file into Config::Value; the library's name appears in no public header, so it links PRIVATE and no consumer of SushiAI inherits it."

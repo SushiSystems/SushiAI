@@ -122,14 +122,15 @@ namespace SushiAI
             {
                 Distributed::TCPMasterOptions transport;
                 transport.bind = listen.endpoint;
+                transport.secret = std::move(secret.value());
 
                 Distributed::ClusterOptions options;
-                options.secret = std::move(secret.value());
                 // The rules choose each replica's machine, so a task of any size may leave.
                 options.policy = std::make_shared<Distributed::LeastLoadedOffloadPolicy>(0);
 
                 SushiRuntime::Result<Distributed::Cluster> attached = Distributed::Cluster::attach(
-                    runtime, Distributed::TCPTransport::make_master(transport), std::move(options));
+                    runtime, Distributed::TCPTransport::make_master(std::move(transport)),
+                    std::move(options));
                 if (!attached)
                     return Detail::status_of_error(attached.error(), SeamPhase::Allocate);
 
