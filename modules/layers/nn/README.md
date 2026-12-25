@@ -11,10 +11,7 @@ The module depends on `failure`, `dtype`, `shape`, `seam`, `execution`, `allocat
 builder and `Graph::StateID`) and on `config` (`Config::Value`, `Config::ModelSpec`). `model_state.hpp`
 also takes a `SushiBLAS::Engine`, and `init.hpp` an `ExecutionBackend`; they are the only headers here that do.
 
-Two designs are the source of most headers. `MG` below is
-the model graph spec in the version history and `CV` is
-`docs/agent/2026_10_07_CV_CLOSE/SPEC.md`. `PLAN` is
-the model graph plan in the version history, which lists the public symbols of each unit.
+`CV` below is `docs/agent/2026_10_07_CV_CLOSE/SPEC.md`, whose decisions some headers follow.
 
 Two error contracts meet in this module. `Buffer::define`, `Trace::update`, every `Node`,
 `ModelOutputs`, `ModelGraph`, the node factories, `make_node` and `build_model` return `Status`
@@ -129,8 +126,6 @@ yield one kind. `parameter_count`, `buffer_count` and `parameter_elements` count
 walks yield; the last sums the element count of every parameter's shape. `ParameterVisitor`
 refers to its callable and owns none; `walk_parameters` takes one.
 
-Source: MG 2.2, with the identity from MG 2.1. PLAN unit U2.
-
 ### buffer.hpp
 
 A `Buffer` is a tensor of model state that no optimizer moves. `define()` fixes the shape, the
@@ -138,15 +133,11 @@ element type and the starting value, draws the identity and returns a `Status`. 
 declares the buffer's leaf in the builder's graph once per graph. A buffer that is defined and
 never read adds no leaf. A copy is new state, and a move leaves the source undefined.
 
-Source: MG 2.2. PLAN unit U2.
-
 ### module_list.hpp
 
 `ModuleList<T>` holds a run-time count of children of one type, and the walk names each by its
 index. `T` must be nothrow move constructible, so that growing the list keeps each child's
 state identity.
-
-Source: MG 2.2, and its use in MG 2.10. PLAN unit U2.
 
 ### model_state.hpp
 
@@ -164,8 +155,6 @@ of entries, in order, and refuses a repeated name or identity with `InvalidDescr
 `tensor()` returns an entry's tensor by name or by identity. `attach` binds the storage of every
 state leaf of a graph to a `TensorPool`, so the pool and the state read the same numbers; a leaf
 with no entry, or one whose shape or dtype differs, gives `Incompatible`. The state is move-only.
-
-Source: PLAN unit U14, task T14.1.
 
 ## Tracing
 
@@ -238,7 +227,7 @@ The step built from the trace writes the values once. Two declarations are two l
 under one debug name. `RotaryEmbedding` of `language/blocks` declares its cosines and sines
 this way. `tests/layers/nn/test_host_table.cpp` covers the declaration and its refusals.
 
-Source: MG 2.3. PLAN unit U6. The carrying form: `docs/design/LANGUAGE/README.md`, phase 5.
+Source of the carrying form: `docs/design/LANGUAGE/README.md`, phase 5.
 
 ### norm_fold.hpp
 
@@ -274,8 +263,6 @@ holds a failure, the trace `forward` returns the value it has and traces no late
 `output_shape` returns the first child's failure.
 
 Source: the per-sample `output_shape(const Shape&)` of each type is CV section 2, decision 6.
-`Sequential`'s trace `forward` and its `output_shape` are MG 2.3, PLAN unit U6. The types
-themselves predate both specs.
 
 ### cosine_linear.hpp
 
@@ -300,8 +287,6 @@ Source: CV section 3, with the name `leaky_relu` from CV section 2, decision 9.
 
 `SiLU` applies x * sigmoid(x), elementwise, over an input of any rank. It has no parameter.
 
-Source: MG 2.10. PLAN unit U8.
-
 ### mish.hpp
 
 `Mish` applies x * tanh(softplus(x)), elementwise, over an input of any rank. It has no
@@ -315,14 +300,10 @@ Source: `docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md`, section 2.1.
 `Identity` passes its input through and emits no node. It stands where a block takes no
 activation: `ConvLinear` is `ConvNorm<Conv2d, Identity>`.
 
-Source: MG 2.10. PLAN unit U8.
-
 ### unflatten.hpp
 
 `Unflatten` views an [N, height * width * channels] value as [N, height, width, channels]
 through one K_RESHAPE.
-
-Source: CV section 2, decision 1. MG 2.9 keeps it as a layer and a registry row.
 
 ### flatten.hpp
 
@@ -350,8 +331,7 @@ A layer whose `groups` equal both channel counts, above 1, is depthwise: it trac
 channel with `broadcast_add`, and refuses a trailing pad. The model-file row `conv2d` has no
 separate depthwise type; it states `groups`.
 
-Source: CV section 2, decisions 3 and 4. `same_padded` is MG 2.10 and `bias_init` is MG 2.8;
-both are PLAN unit U9.
+Source: CV section 2, decisions 3 and 4.
 
 `weight_standardization` (off) brings each filter to zero mean and unit deviation, with 1e-5
 added to the variance, in the traced graph; the stored weight keeps its own values, and a
@@ -463,8 +443,6 @@ gamma, one unless a block states another.
 `updated_statistic` returns `(1 - momentum) * running + momentum * source_scale * batch` on
 the host. `make_batch_norm2d_node` builds the node of a `batchnorm2d` row with the optional
 keys `bn_epsilon` and `bn_momentum`.
-
-Source: MG 2.7. PLAN unit U7.
 
 ### embedding.hpp
 
@@ -622,8 +600,6 @@ file carries no mark, so `residual_depth` and `zero_residual_norm` are refused f
 default. A training file states the section as `initialization`, which `start_state` of the
 programs reads ([ADAPTATION](../../../docs/design/ADAPTATION/README.md)).
 
-Source: PLAN unit U14, task T14.2.
-
 ## The run-time layer seam
 
 ### layer.hpp
@@ -636,7 +612,7 @@ mode of a `Trace`, which an adapter reads; its default hands `forward` the trace
 buffer anywhere in its `fields()` tree. `walk_state` hands on the parameters and the adapter
 slots of `L`, which is how a training run attaches an adapter to a layer of a model file.
 
-Source: CV section 2, decision 2. The buffer assertion is MG 2.2, PLAN unit U8.
+Source: CV section 2, decision 2.
 
 ### layer_stack.hpp
 
@@ -660,8 +636,7 @@ for one; `layers.hpp` declares those of `linear`, `gelu`, `relu`, `tanh` and `si
 `build_layer_stack` builds a chain: every row must read the row before it, row
 0 the model input, and `outputs` must be empty or publish the last row whole.
 
-Source: CV section 2, decisions 2 and 9. The chain rule of `build_layer_stack` is MG 3.5, and
-the `silu` row is PLAN unit U12.
+Source: CV section 2, decisions 2 and 9.
 
 ## The node seam
 
@@ -700,8 +675,6 @@ names a node and not a value.
 `find_embedding` in `embedding.hpp` returns the `Embedding` a node built by
 `make_embedding_node` holds, or null for any other node.
 
-Source: MG 2.4. PLAN unit U8.
-
 ### module_node.hpp
 
 `ModuleNode<L>` presents a `Traceable` layer that has `output_shape(const Shape&)` as a
@@ -710,23 +683,17 @@ layer in the form `trace_layer` picks. `forward_incremental` calls the layer's o
 `forward_incremental` with the per-sample shape `create` was given, and returns the base's
 `Unsupported` for a layer that has none.
 
-Source: MG 2.4. PLAN unit U8.
-
 ### layer_node.hpp
 
 `LayerNode` presents a run-time `Layer` as a one-in one-out node. It owns the layer, traces it
 through `trace_forward` and walks its parameters and adapter slots; it has no buffer. It
 keeps the base's `forward_incremental`, so a layer row has no incremental form.
 
-Source: MG 2.4. PLAN unit U8.
-
 ### concat.hpp
 
 `Concat` joins its [H, W, C_i] inputs into one [H, W, sum(C_i)] result through one
 K_CONCAT_CHANNELS and holds no state. `Concat::create` refuses an empty list, an input that is
 not rank 3, and two inputs that disagree on H or W. `make_concat_node` takes no key.
-
-Source: MG 2.5 and MG 2.10. PLAN unit U8.
 
 ### add.hpp
 
@@ -743,8 +710,6 @@ Source: `docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md`, section 2.1.
 `ModelOutputs` holds the values one trace of a model produced, by name, in the order they were
 published. A name is unique within one set. The set stores graph ids and owns no graph.
 `at(name)` returns one value and `only()` returns the value of a set that holds exactly one.
-
-Source: MG 2.5. PLAN unit U5.
 
 ### model_graph.hpp
 
@@ -776,8 +741,6 @@ without an incremental form fails the walk as `Unsupported` under "node '<name>'
 `forward_incremental` returns the single published output of that walk, so a nested graph is
 a node that has the form.
 
-Source: MG 2.5. PLAN unit U10.
-
 ### node_registry.hpp
 
 `NodeRegistry` holds the rows a model file may name, by type. A node row is a type a layer
@@ -794,6 +757,3 @@ among the three kinds. `make_node` looks a type up among the node rows, then the
 rows, then the layer rows, and hands a linked factory the `BuiltRows` it was given;
 `build_model` passes the rows above each row. The message for an unknown type lists the
 linked types after the node types.
-
-Source: MG 2.4 for the table and `make_node`, MG 2.5 and MG 3.5 for `build_model`, and MG 2.6
-for the file it reads. PLAN unit U12.
