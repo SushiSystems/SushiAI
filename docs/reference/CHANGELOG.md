@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-26 — cli: Raised sushicore to 0.29.4, whose build gate stands before the driver of SushiSYCL and counts its memory (`cli/pyproject.toml`).
 - 2026-12-25 — cli: Raised sushicore to 0.29.3 with the other repositories of the stack (`cli/pyproject.toml`).
 - 2026-12-25 — cli: Raised SushiRuntime to v0.11.0 and SushiBLAS to v0.6.0, whose packages carry their SYCL toolchain and devices (`cli/sushistack.deps.toml`).
 - 2026-12-25 — cli: Fixed `sa test --label package` giving the consumer of a ThreadSanitizer tree packages built without it (`package_check.py`).
