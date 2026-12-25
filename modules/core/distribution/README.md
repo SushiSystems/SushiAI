@@ -62,7 +62,7 @@ in a training file.
 | `listen` | yes | The address the master listens on, as text. The module checks that it is not empty; the runtime's cluster reads its grammar |
 | `secret_file` | yes | The file that holds the cluster's secret. A relative path resolves against the training file's directory, as `model` does. The module does not open it |
 | `attach_timeout_ms` | no | How long the master waits for every worker to attach, in milliseconds, from 1 to 31536000000, one year; 60000 (`K_DEFAULT_ATTACH_TIMEOUT`) when absent. A larger `wait_ms` of a replica raises it |
-| `step_timeout_ms` | no | How long a replica's step may be out on a worker without a byte from it, in milliseconds, from 1 to 86400000, the longest deadline a placement rule takes; 1800000 (`K_DEFAULT_STEP_TIMEOUT`) when absent. A worker's first step also compiles the model's kernels for its device, which took 124 s on the CPU of a Ryzen 5 7600X |
+| `step_timeout_ms` | no | How long a replica's step may be out on a worker without a byte from it, in milliseconds, from 1 to 86400000, the longest deadline a placement rule takes; 1800000 (`K_DEFAULT_STEP_TIMEOUT`) when absent. A worker's first step also compiles the model's kernels for its device, about a second for a one-layer model on the CPU of a Ryzen 5 7600X |
 | `replicas` | yes | A list with at least one entry. Entry `k` is replica `k` |
 
 | Key of a replica | Required | Holds |

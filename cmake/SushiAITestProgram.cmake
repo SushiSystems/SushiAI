@@ -63,10 +63,10 @@ set(SUSHIAI_SIZE_GROUPS
 
 # The seconds a test that reaches a device gets on top for the first compile of its kernels, in a
 # plain and in a sanitized program alike. A CPU device compiles a kernel in the process that first
-# runs it, and the persistent kernel cache keeps it for the next one. The medium cases draw 115 MB
-# of compiled kernels, which one shard may have to compile alone: about 15 minutes on four cores of
-# a Ryzen 7600X and 33 on a hosted CI runner, by the rates measured on 2026-12-24.
-set(SUSHIAI_KERNEL_COMPILE_SECONDS 3600)
+# runs it, and the persistent kernel cache keeps it for the next one. One shard may have to compile
+# every kernel of its program: with an empty cache the 617 medium cases of sushiai_core_tests ran in
+# 26 s on four cores of a Ryzen 5 7600X, kernels included, measured on 2026-12-25.
+set(SUSHIAI_KERNEL_COMPILE_SECONDS 600)
 
 # Where each shard writes its per-case GoogleTest XML; the time reader reads the folder, so the
 # per-case limits of the testing skill still apply to a case run inside a shard.

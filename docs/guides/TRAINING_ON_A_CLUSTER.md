@@ -67,9 +67,9 @@ The two may start in either order. A worker dials for 60 seconds (`--connect-tim
 master waits until every worker the section names has attached.
 
 The first step on a worker compiles the model's kernels for its device. On the CPU of a Ryzen 5
-7600X the first step of a one-layer model took 124 seconds, and 0.5 seconds with the kernels kept
-from an earlier start. `SYCL_CACHE_PERSISTENT=1` in the worker's environment keeps them on its disk;
-`sa run` sets it.
+7600X a run of five epochs over a one-layer model took 2.3 seconds, and 1.2 seconds with the kernels
+kept from an earlier start (median of four runs each). `SYCL_CACHE_PERSISTENT=1` in the worker's
+environment keeps them on its disk; `sa run` sets it.
 
 A worker outlives the run. When the master ends, the worker logs the master as lost and dials the
 same address again, so the next `sushiai_train` with this training file finds it waiting with its

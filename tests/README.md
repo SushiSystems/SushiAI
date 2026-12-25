@@ -39,7 +39,7 @@ one shard holds, rounded up and at least 1: `SUSHIAI_SHARD_CASES_SMALL` (300), `
 parametrised suite counts once and N is a floor.
 
 A shard's timeout is the size's timeout times the cases it holds, four times that under a
-sanitizer. A `medium` or `large` shard gets an hour on top (`SUSHIAI_KERNEL_COMPILE_SECONDS`): a
+sanitizer. A `medium` or `large` shard gets ten minutes on top (`SUSHIAI_KERNEL_COMPILE_SECONDS`): a
 CPU device compiles each kernel in the process that first runs it, and with an empty kernel cache
 one shard may compile them all. A case that ran over its budget for that reason is run again alone,
 with its kernels in the cache.
