@@ -23,6 +23,15 @@ from layering.check_device_sources import (  # noqa: E402
 )
 
 K_KERNEL_INCLUDE = "#include <SushiBLAS/elementwise/dispatch.hpp>"
+K_SEAM_FAMILIES = (
+    "blas",
+    "broadcast",
+    "elementwise",
+    "logic",
+    "nonlinear",
+    "random",
+    "reductions",
+)
 K_ROOT = Path("repo")
 K_MODULE_FILES = {
     "modules/core/optim/include/SushiAI/optim/step.hpp": K_KERNEL_INCLUDE,
@@ -113,6 +122,17 @@ class RuleDeviceSourceMissingTest(unittest.TestCase):
         for name, tree, message in rows:
             with self.subTest(reach=name):
                 self.assertEqual(_messages(rule_device_source_missing, tree), [message])
+
+    def test_reports_a_unit_that_reaches_any_dispatch_seam(self) -> None:
+        """Names a unit that includes the dispatch header of any operation family of SushiBLAS."""
+        for family in K_SEAM_FAMILIES:
+            header = f"SushiBLAS/{family}/dispatch.hpp"
+            unit = {"modules/core/optim/source/seam.cpp": f"#include <{header}>"}
+            with self.subTest(family=family):
+                self.assertEqual(
+                    _messages(rule_device_source_missing, _tree(["source/seam.cpp"], [], unit)),
+                    [f"seam.cpp reaches a kernel through {header} and is not in DEVICE_SOURCES of optim"],
+                )
 
     def test_ignores_a_kernel_name_in_a_comment(self) -> None:
         """Gives no issue for a unit that names a launch only in a comment."""
