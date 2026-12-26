@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-26 — device_kernels: Moved each GEMM fused with an activation into a unit of its own, and the GEMM with a bias alone onto the kernels SushiBLAS holds (`fused_kernels.cpp`).
 - 2026-12-26 — tools: Fixed the check of `DEVICE_SOURCES` missing a unit whose only kernel comes from the GEMM, logic, nonlinear or reductions seam of SushiBLAS (`check_device_sources.py`).
 - 2026-12-26 — cli: Raised sushicore to 0.29.4, whose build gate stands before the driver of SushiSYCL and counts its memory (`cli/pyproject.toml`).
 - 2026-12-25 — cli: Raised sushicore to 0.29.3 with the other repositories of the stack (`cli/pyproject.toml`).

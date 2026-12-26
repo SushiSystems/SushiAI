@@ -16,7 +16,11 @@ sushiai_add_module(
         source/agreement_mask_kernels.cpp
         source/elementwise_kernels.cpp
         source/ema_kernels.cpp
+        source/fused_gelu_kernels.cpp
         source/fused_kernels.cpp
+        source/fused_relu_kernels.cpp
+        source/fused_sigmoid_kernels.cpp
+        source/fused_tanh_kernels.cpp
         source/gradient_clip_kernels.cpp
         source/gradient_transform_kernels.cpp
         source/lamb_kernels.cpp
@@ -37,7 +41,11 @@ sushiai_add_module(
         source/agreement_mask_kernels.cpp
         source/elementwise_kernels.cpp
         source/ema_kernels.cpp
+        source/fused_gelu_kernels.cpp
         source/fused_kernels.cpp
+        source/fused_relu_kernels.cpp
+        source/fused_sigmoid_kernels.cpp
+        source/fused_tanh_kernels.cpp
         source/gradient_clip_kernels.cpp
         source/gradient_transform_kernels.cpp
         source/lamb_kernels.cpp
