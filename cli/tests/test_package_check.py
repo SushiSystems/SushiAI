@@ -11,7 +11,6 @@ from sushicore.provision.sushi_packages import PackageError
 
 from sushiai.services import library_packages
 from sushiai.services.build_trees import TreeChoice
-from sushiai.services.build_type import K_DEFAULT_TYPE
 from sushiai.services.consumer_libraries import deploy_libraries
 from sushiai.services.package_check import check_package
 from sushiai.services.sanitizer import Sanitizer
@@ -30,10 +29,10 @@ def recorded() -> Recorded:
 @pytest.mark.medium
 def test_the_package_suite_stops_on_a_stale_prefix_it_could_not_remove(recorded, tmp_path):
     """A prefix left by an earlier run that cannot be removed ends the suite before install."""
-    prefix = tmp_path / "build" / "package" / "prefix"
+    prefix = TreeChoice().directory(tmp_path) / "package" / "prefix"
     prefix.parent.mkdir(parents=True)
     prefix.write_text("a file where a folder was", encoding="utf-8")
-    assert check_package(recorded.tools, offline_config(), tmp_path, tmp_path / "build", {}) == 1
+    assert check_package(recorded.tools, offline_config(), tmp_path, TreeChoice(), {}) == 1
     assert recorded.runner.commands == []
     assert str(prefix) in recorded.errors()[0]
 
@@ -56,13 +55,14 @@ def test_the_consumer_takes_the_packages_of_the_trees_sanitizer(sanitizer, recor
     """The consumer of a ThreadSanitizer tree was handed packages without the instrumentation."""
     asked: list[Sanitizer | None] = []
 
-    def refuse(*args, **_kwargs):
+    def refuse(_console, _cfg, _root, choice, _sycl_targets):
         """Records the sanitizer the packages are asked for and ends the check."""
-        asked.append(args[8])
+        asked.append(choice.sanitizer)
         raise PackageError("enough")
 
     monkeypatch.setattr(library_packages, "resolve", refuse)
-    TreeChoice(K_DEFAULT_TYPE.value, sanitizer).directory(project_root).mkdir(parents=True)
+    choice = TreeChoice(sanitizer=sanitizer)
+    choice.directory(project_root).mkdir(parents=True)
 
-    assert run_tests(recorded.tools, Suite.package, memory_limit_gb=0.0, sanitizer=sanitizer) == 1
+    assert run_tests(recorded.tools, Suite.package, memory_limit_gb=0.0, choice=choice) == 1
     assert asked == [sanitizer]

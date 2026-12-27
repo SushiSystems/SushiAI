@@ -9,14 +9,15 @@ The reasoning is in cli/README.md under "services/build_trees.py".
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
-from sushicore.build_purpose import Purpose, PurposeSwitch
+from sushicore.build_purpose import Purpose, PurposeSwitch, choose_purpose
 from sushicore.provision.config import K_DEFAULT_TOOLCHAIN
 from sushicore.toolchain_tree import toolchain_base
 from sushicore.tree_variants import TreeFeature, TreeVariants
 
+from .build_type import K_CMAKE_BUILD_TYPE, K_DEFAULT_TYPE, BuildType
 from .distributed import K_DISTRIBUTED_VARIABLE
 from .sanitizer import Sanitizer
 
@@ -45,18 +46,29 @@ class TreeChoice:
     """Identifies one build tree by what it is built as.
 
     Attributes:
-        build_type: The build type, such as ``release``.
+        build_type: The build type of the tree.
         sanitizer: The sanitizer set; none and None are the plain tree.
         distributed: Whether the tree is built with the distribution module.
         toolchain: The SYCL toolchain of the tree, which the settings choose.
-        purpose: The machines the tree is built for.
+        runs_on: The machines the tree is built for; None leaves it to the settings, and without
+            one it is this machine.
     """
 
-    build_type: str
+    build_type: BuildType = K_DEFAULT_TYPE
     sanitizer: Sanitizer | None = None
     distributed: bool = False
     toolchain: str = K_DEFAULT_TOOLCHAIN
-    purpose: Purpose = Purpose.THIS_MACHINE
+    runs_on: Purpose | None = None
+
+    def built_with(self, toolchain: str, runs_on: str = "") -> TreeChoice:
+        """Returns this choice for *toolchain*, and for *runs_on* of the settings where it is open."""
+        return replace(self, toolchain=toolchain,
+                       runs_on=choose_purpose("build", runs_on, self.runs_on))
+
+    @property
+    def purpose(self) -> Purpose:
+        """Returns the machines the tree is built for."""
+        return self.runs_on or Purpose.THIS_MACHINE
 
     @property
     def features(self) -> tuple[str, ...]:
@@ -64,11 +76,18 @@ class TreeChoice:
         distributed = (K_DISTRIBUTED_WORD,) if self.distributed else ()
         return (*distributed, *K_PURPOSE_SWITCH.words(self.purpose))
 
-    def directory(self, root: Path) -> Path:
-        """Returns the tree under *root*, ``build/<name>-<type>``."""
+    @property
+    def cmake_type(self) -> str:
+        """Returns the CMAKE_BUILD_TYPE value of the tree."""
+        return K_CMAKE_BUILD_TYPE[self.build_type]
+
+    def directory(self, root: Path, requested: str | Path | None = None) -> Path:
+        """Returns the tree under *root*: ``build/<name>-<type>``, or *requested* below *root*."""
+        if requested is not None:
+            return root / requested
         name = K_SANITIZER_TREES.get(self.sanitizer, K_DEFAULT_TREE)
         return K_TREE_VARIANTS.directory(
-            root, toolchain_base(name, self.toolchain), self.build_type, self.features)
+            root, toolchain_base(name, self.toolchain), self.build_type.value, self.features)
 
     def build_command(self) -> str:
         """Returns the `sa build` command line that makes this tree."""
@@ -81,7 +100,11 @@ class TreeChoice:
 
     def _filter(self, *toolchain: str) -> list[str]:
         """Returns the options `build` and `clean` share, *toolchain*'s after the type."""
-        words = ["--type", self.build_type, *toolchain]
+        words = ["--type", self.build_type.value, *toolchain]
         if self.sanitizer not in (None, Sanitizer.none):
             words += ["--sanitize", self.sanitizer.value]
         return words
+
+
+#: The choice of a command that is told no other tree.
+K_DEFAULT_CHOICE = TreeChoice()

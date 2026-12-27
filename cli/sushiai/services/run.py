@@ -9,33 +9,26 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
-from sushicore.build_purpose import Purpose, choose_purpose
 from sushicore.errors import ProjectRootNotFoundError
 from sushicore.example_catalog import ExampleCatalog
 
 from ..config import find_project_root
 from . import discovery
-from .build_trees import TreeChoice
-from .build_type import K_DEFAULT_TYPE, BuildType
+from .build_trees import K_DEFAULT_CHOICE, TreeChoice
 from .built_tree import built_tree, run_environment
 from .memory_ceiling import enter_memory_limit
-from .sanitizer import Sanitizer
 from .toolbox import Toolbox
 
 
 def run(tools: Toolbox, target: str | None = None, sort: bool = False,
         app_args: list[str] | None = None, memory_limit_gb: float | None = None,
-        build_type: BuildType = K_DEFAULT_TYPE, sanitizer: Sanitizer | None = None,
-        list_all: bool = False, distributed: bool = False,
-        runs_on: Purpose | None = None) -> int:
-    """Runs an executable of the tree of *build_type* and *sanitizer*, forwarding *app_args*."""
+        choice: TreeChoice = K_DEFAULT_CHOICE, list_all: bool = False) -> int:
+    """Runs an executable of the tree *choice* names, forwarding *app_args*."""
     console = tools.console
     console.header("Project Run")
     root = find_project_root()
     cfg = tools.load_config()
-    tree = built_tree(
-        console, root, TreeChoice(build_type.value, sanitizer, distributed, cfg.toolchain,
-                                  choose_purpose("run", cfg.runs_on, runs_on)))
+    tree = built_tree(console, root, choice.built_with(cfg.toolchain, cfg.runs_on))
     if tree is None:
         return 1
 
@@ -51,8 +44,8 @@ def run(tools: Toolbox, target: str | None = None, sort: bool = False,
 
 
 def run_app(tools: Toolbox, target: str, title: str, app_args: Sequence[str],
-            distributed: bool = False, runs_on: Purpose | None = None) -> int:
-    """Runs the built program *target* of the default or the distributed tree with *app_args*.
+            choice: TreeChoice = K_DEFAULT_CHOICE) -> int:
+    """Runs the built program *target* of the tree *choice* names with *app_args*.
 
     Returns:
         1 when the tree or the program is missing, otherwise the program's own exit code.
@@ -61,10 +54,7 @@ def run_app(tools: Toolbox, target: str, title: str, app_args: Sequence[str],
     console.header(title)
     root = find_project_root()
     cfg = tools.load_config()
-    tree = built_tree(
-        console, root,
-        TreeChoice(K_DEFAULT_TYPE.value, distributed=distributed, toolchain=cfg.toolchain,
-                   purpose=choose_purpose("run", cfg.runs_on, runs_on)))
+    tree = built_tree(console, root, choice.built_with(cfg.toolchain, cfg.runs_on))
     if tree is None:
         return 1
 
@@ -82,8 +72,7 @@ def is_built(tools: Toolbox, target: str) -> bool:
     except ProjectRootNotFoundError:
         return False
     cfg = tools.load_config()
-    tree = TreeChoice(K_DEFAULT_TYPE.value, toolchain=cfg.toolchain,
-                      purpose=choose_purpose("run", cfg.runs_on)).directory(root)
+    tree = K_DEFAULT_CHOICE.built_with(cfg.toolchain, cfg.runs_on).directory(root)
     return tree.is_dir() and discovery.match_by_name(tree, target) is not None
 
 

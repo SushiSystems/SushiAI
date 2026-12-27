@@ -42,11 +42,13 @@ from .services import build_trees
 from .services import profiler as profiler_svc
 from .services import api_docs as docs_svc
 from .services import build as build_svc
+from .services.build_request import BuildRequest
 from .services import clean_target as clean_svc
 from .services import demo as demo_svc
 from .services.diag import DIAGNOSTICS
 from .services import run as run_svc
 from .services import testing as test_svc
+from .services.build_trees import TreeChoice
 from .services.build_type import K_DEFAULT_TYPE, BuildType
 from .services.suite import Suite
 from .services.sanitizer import Sanitizer
@@ -173,9 +175,9 @@ def build(
     flag on a later run does not unset them; pass VAR= to clear one, or
     remove the tree with `sa clean --yes` to start over.
     """
-    raise typer.Exit(build_svc.build(_toolbox(), type, define, sanitize, distributed,
-                                       sycl_targets, report=report, jobs=jobs,
-                                       build_dir=build_dir, lean=lean, runs_on=runs_on))
+    raise typer.Exit(build_svc.build(_toolbox(), BuildRequest(
+        TreeChoice(type, sanitize, distributed, runs_on=runs_on), build_dir=build_dir,
+        defines=define or (), lean=lean, sycl_targets=sycl_targets, jobs=jobs, report=report)))
 
 
 @app.command(
@@ -225,9 +227,9 @@ def test(
     --label package is the exception: it runs no CTest at all, so --filter,
     --repeat and --jobs are rejected there.
     """
-    raise typer.Exit(test_svc.test(_toolbox(), suite, filter, repeat, memory_limit, cli, jobs,
-                                      build_type=type, sanitizer=sanitize,
-                                      distributed=distributed, runs_on=runs_on))
+    raise typer.Exit(test_svc.test(
+        _toolbox(), suite, filter, repeat, memory_limit, cli, jobs,
+        TreeChoice(type, sanitize, distributed, runs_on=runs_on)))
 
 
 @app.command(
@@ -266,11 +268,10 @@ def run(
     runs_on: Optional[Purpose] = runs_on_option("run"),
 ) -> None:
     """Run a built executable. Args after `--` are forwarded to it."""
-    raise typer.Exit(run_svc.run(_toolbox(), target=target, sort=pick or sort,
-                                     app_args=list(ctx.args),
-                                     memory_limit_gb=memory_limit, build_type=type,
-                                     sanitizer=sanitize, list_all=list_all,
-                                     distributed=distributed, runs_on=runs_on))
+    raise typer.Exit(run_svc.run(
+        _toolbox(), target=target, sort=pick or sort, app_args=list(ctx.args),
+        memory_limit_gb=memory_limit, list_all=list_all,
+        choice=TreeChoice(type, sanitize, distributed, runs_on=runs_on)))
 
 
 register_clean_command(
@@ -368,7 +369,7 @@ def train(
     _show_page_while_unbuilt(ctx, K_TRAIN_TARGET)
     raise typer.Exit(
         run_svc.run_app(_toolbox(), K_TRAIN_TARGET, "SushiAI Train", list(ctx.args),
-                            distributed, runs_on))
+                        TreeChoice(distributed=distributed, runs_on=runs_on)))
 
 
 @app.command(

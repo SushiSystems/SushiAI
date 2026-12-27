@@ -14,7 +14,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sushicore import build_admission, build_report
-from sushicore.build_purpose import Purpose, choose_purpose
 from sushicore.job_resolution import resolve_jobs
 from sushicore.ninja_log import NinjaLogMark, mark_ninja_log
 from sushicore.provision.sushi_packages import PackageError, PackageSet
@@ -23,56 +22,37 @@ from sushicore.tree_guard import VariantClaim, refuse_unfit_tree
 
 from ..config import Config, find_project_root
 from . import library_packages
+from .build_request import BuildRequest
 from .build_trees import K_TREE_VARIANTS, TreeChoice
-from .build_type import K_CMAKE_BUILD_TYPE, BuildType
 from .caller_defines import K_LEAN_DEFINES, DefineError, define_arguments
 from .configure_arguments import project_arguments
-from .sanitizer import Sanitizer, sanitize_define
+from .sanitizer import sanitize_define
 from .service_console import ServiceConsole
 from .sycl_targets import read_sycl_targets, record_sycl_targets
 from .toolbox import Toolbox
 
 
 @dataclass(frozen=True, slots=True)
-class _Request:
-    """What one build works on.
+class _Site:
+    """Where one build works.
 
     Attributes:
         root: The project root.
         cfg: The resolved configuration.
+        choice: What the tree is built as.
         tree: The tree that is configured and compiled.
-        build_type: The value of CMAKE_BUILD_TYPE.
         environment: The environment cmake and the compiler run under.
     """
 
     root: Path
     cfg: Config
+    choice: TreeChoice
     tree: Path
-    build_type: str
     environment: dict[str, str]
 
 
-def build(tools: Toolbox, build_type: BuildType,
-          defines: Sequence[str] | None = None,
-          sanitizer: Sanitizer | None = None,
-          distributed: bool = False,
-          sycl_targets: str | None = None,
-          report: bool = False,
-          jobs: int | None = None,
-          build_dir: str | Path | None = None,
-          lean: bool = False,
-          runs_on: Purpose | None = None) -> int:
-    """Configures and builds the tree of *build_type*; a malformed -D entry returns 2.
-
-    Args:
-        sanitizer: Picks the tree and sets the sanitizers of its host code.
-        distributed: Builds the distributed layer, in a tree of its own.
-        sycl_targets: The device targets of the SushiBLAS package; the recorded ones when None.
-        report: Prints and writes the measurements of the compile.
-        jobs: The compile jobs; the build_jobs key when None, else the hardware threads.
-        build_dir: The tree to build in, below the checkout; the tree of the type when None.
-        lean: Skips tests, programs and examples, as a package is built.
-        runs_on: The machines to build for; the settings when None, else this machine.
+def build(tools: Toolbox, request: BuildRequest) -> int:
+    """Configures and builds the tree *request* names; a malformed -D entry returns 2.
 
     Raises:
         sushicore.errors.ConfigError: The tree was configured as another build type or with
@@ -81,75 +61,70 @@ def build(tools: Toolbox, build_type: BuildType,
     """
     console = tools.console
     console.header("Project Build")
-    K_TREE_VARIANTS.refuse_defines(defines or ())
+    K_TREE_VARIANTS.refuse_defines(request.defines)
     root, cfg = find_project_root(), tools.load_config()
-    choice = TreeChoice(build_type.value, sanitizer, distributed, cfg.toolchain,
-                        choose_purpose("build", cfg.runs_on, runs_on))
+    choice = request.choice.built_with(cfg.toolchain, cfg.runs_on)
     try:
         define_args = define_arguments([
-            *(K_LEAN_DEFINES if lean else ()), *(defines or ()), *sanitize_define(sanitizer),
-            *K_TREE_VARIANTS.defines(choice.features)])
+            *(K_LEAN_DEFINES if request.lean else ()), *request.defines,
+            *sanitize_define(choice.sanitizer), *K_TREE_VARIANTS.defines(choice.features)])
     except DefineError as error:
         console.error(str(error))
         return 2
 
-    tree = root / build_dir if build_dir is not None else choice.directory(root)
-    _refuse_tree(tools, cfg, root, tree, choice, defines or (), names_its_tree=build_dir is not None)
+    tree = choice.directory(root, request.build_dir)
+    _refuse_tree(tools, cfg, root, tree, choice, request)
     console.info(f"SYCL toolchain: {cfg.toolchain} ({cfg.resolved_compiler(root)})")
-    request = _Request(root, cfg, tree, K_CMAKE_BUILD_TYPE[build_type],
-                       tools.load_build_env(cfg, tree))
+    site = _Site(root, cfg, choice, tree, tools.load_build_env(cfg, tree))
     fresh = tools.driver.needs_configure(tree, cfg.generator, root=root)
-    console.info(f"Configuring CMake... (type={build_type.value})" if fresh
+    console.info(f"Configuring CMake... (type={choice.build_type.value})" if fresh
                  else "Reconfiguring in place...")
 
-    targets = sycl_targets if sycl_targets is not None else read_sycl_targets(tree)
+    targets = (request.sycl_targets if request.sycl_targets is not None
+               else read_sycl_targets(tree))
     try:
-        packages = library_packages.resolve(
-            cfg, root, build_type.value, cfg.resolved_compiler(root), distributed, targets,
-            console.info, console.warn, sanitizer, choice.purpose)
+        packages = library_packages.resolve(console, cfg, root, choice, targets)
     except PackageError as error:
         console.error(str(error))
         return 1
-    code = _configure(tools, request, packages, define_args)
+    code = _configure(tools, site, packages, define_args)
     if code != 0:
         return code
     record_sycl_targets(tree, targets)
-    return _compile(tools, request, jobs, report)
+    return _compile(tools, site, request.jobs, request.report)
 
 
 def _refuse_tree(tools: Toolbox, cfg: Config, root: Path, tree: Path, choice: TreeChoice,
-                 defines: Sequence[str], names_its_tree: bool) -> None:
-    """Refuses a tree CMake cannot turn into the one *choice* names.
+                 request: BuildRequest) -> None:
+    """Refuses a *tree* CMake cannot turn into the one *choice* names.
 
-    Args:
-        names_its_tree: The caller named the tree, so its name claims no variant.
+    A tree the caller named claims no variant by its name.
     """
-    claim = None if names_its_tree else VariantClaim(
+    claim = None if request.build_dir is not None else VariantClaim(
         K_TREE_VARIANTS, choice.features, choice.clean_command())
-    refuse_unfit_tree(tools.driver, tree,
-                      build_type=K_CMAKE_BUILD_TYPE[BuildType(choice.build_type)],
-                      generator=cfg.generator, source=root, program="sa", defines=defines,
-                      variant=claim)
+    refuse_unfit_tree(tools.driver, tree, build_type=choice.cmake_type,
+                      generator=cfg.generator, source=root, program="sa",
+                      defines=request.defines, variant=claim)
     refuse_another_toolchain(tree, cfg.toolchain)
 
 
-def _configure(tools: Toolbox, request: _Request, packages: PackageSet,
+def _configure(tools: Toolbox, site: _Site, packages: PackageSet,
                define_args: Sequence[str]) -> int:
     """Configures the tree against *packages* and returns CMake's exit code.
 
     The folders the packages load from go first on the search path of the environment, and are
     recorded in the tree. *define_args* come last, so no default outranks a caller's -D.
     """
-    cfg, tree = request.cfg, request.tree
+    cfg, tree = site.cfg, site.tree
     run_dirs = packages.run_dirs(cfg.platform)
-    library_packages.prepend_run_dirs(cfg, request.environment, run_dirs)
+    library_packages.prepend_run_dirs(cfg, site.environment, run_dirs)
     launchers = build_admission.launcher_defines(tree, build_admission.compiler_cache(cfg.ccache_exe))
     code = tools.driver.configure(
-        [tools.driver.cmake(cfg), "-S", str(request.root), "-B", str(tree), "-G", cfg.generator,
-         f"-DCMAKE_BUILD_TYPE={request.build_type}",
-         *project_arguments(cfg, request.root, packages),
+        [tools.driver.cmake(cfg), "-S", str(site.root), "-B", str(tree), "-G", cfg.generator,
+         f"-DCMAKE_BUILD_TYPE={site.choice.cmake_type}",
+         *project_arguments(cfg, site.root, packages),
          *(f"-D{entry}" for entry in launchers), *define_args],
-        cwd=request.root, env=request.environment)
+        cwd=site.root, env=site.environment)
     if code != 0:
         tools.console.error("CMake configure failed.")
         return code
@@ -157,16 +132,16 @@ def _configure(tools: Toolbox, request: _Request, packages: PackageSet,
     return 0
 
 
-def _compile(tools: Toolbox, request: _Request, jobs: int | None, report: bool) -> int:
+def _compile(tools: Toolbox, site: _Site, jobs: int | None, report: bool) -> int:
     """Compiles the configured tree and returns the exit code."""
-    console, cfg = tools.console, request.cfg
+    console, cfg = tools.console, site.cfg
     console.info("Building...")
-    mark = mark_ninja_log(request.tree)
+    mark = mark_ninja_log(site.tree)
     code = tools.driver.compile(
-        cfg, request.tree, cwd=request.root, env=request.environment, config=request.build_type,
+        cfg, site.tree, cwd=site.root, env=site.environment, config=site.choice.cmake_type,
         jobs=resolve_jobs(jobs, cfg.build_jobs, build_admission.hardware_threads))
     if report:
-        _print_report(console, request.tree, mark)
+        _print_report(console, site.tree, mark)
     if code == 0:
         console.success("Build completed successfully!")
     else:

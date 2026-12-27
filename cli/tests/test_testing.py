@@ -16,6 +16,7 @@ from sushicore.console_memory import RecordingConsole
 from sushicore.proc_memory import RecordingRunner
 
 from sushiai.services import testing
+from sushiai.services.build_trees import TreeChoice
 from sushiai.services.sanitizer import Sanitizer
 from sushiai.services.suite import Suite
 
@@ -96,7 +97,7 @@ def test_only_an_unsanitized_tree_is_judged_by_the_time_limits(sanitizer, tree_n
     monkeypatch.setattr(testing, "run_tests",
                         lambda *args, **options: asked.update(options) or 0)
 
-    assert testing.test(recorded.tools, sanitizer=sanitizer, memory_limit_gb=0.0) == 0
+    assert testing.test(recorded.tools, choice=TreeChoice(sanitizer=sanitizer), memory_limit_gb=0.0) == 0
 
     assert asked["time_limits"] is judged
 

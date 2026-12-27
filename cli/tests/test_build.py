@@ -12,7 +12,7 @@ import pytest
 from sushicore.errors import ConfigError
 
 from sushiai.services.build import build
-from sushiai.services.build_type import K_DEFAULT_TYPE
+from sushiai.services.build_request import BuildRequest
 
 from recorded_tools import Recorded, recorded_tools
 
@@ -34,8 +34,7 @@ def tree(project_root: Path) -> Path:
 @pytest.mark.medium
 def test_build_rejects_a_malformed_define_before_it_touches_the_tree(recorded, tree):
     """`sa build -D BAD` exits 2 and leaves build/ as it was."""
-    assert build(recorded.tools, K_DEFAULT_TYPE,
-                 defines=["SA_BUILD_TESTS"]) == 2
+    assert build(recorded.tools, BuildRequest(defines=["SA_BUILD_TESTS"])) == 2
     assert recorded.runner.commands == []
     assert (tree / "build" / "CMakeCache.txt").is_file()
     assert "SA_BUILD_TESTS" in recorded.errors()[0]
@@ -50,7 +49,7 @@ def test_build_refuses_a_tree_of_another_generator_and_keeps_it(recorded, tree):
     (default / "object.o").write_text("", encoding="utf-8")
 
     with pytest.raises(ConfigError) as refused:
-        build(recorded.tools, K_DEFAULT_TYPE)
+        build(recorded.tools, BuildRequest())
 
     assert "`sa clean`" in str(refused.value)
     assert recorded.runner.commands == []

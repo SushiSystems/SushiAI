@@ -13,18 +13,14 @@ import shutil
 from pathlib import Path
 
 from sushicore import build_admission
-from sushicore.build_purpose import Purpose
-from sushicore.build_tree import K_DEFAULT_BUILD_TYPE
-from sushicore.cmake_cache import cached_value
 from sushicore.job_resolution import resolve_jobs
 from sushicore.provision.sushi_packages import PackageError, PackageSet
 
 from ..config import Config
 from . import discovery, library_packages
+from .build_trees import TreeChoice
 from .configure_arguments import consumer_arguments
 from .consumer_libraries import consumer_environment, deploy_libraries
-from .distributed import K_DISTRIBUTED_VARIABLE
-from .sanitizer import Sanitizer
 from .service_console import ServiceConsole
 from .sycl_targets import read_sycl_targets
 from .toolbox import Toolbox
@@ -34,22 +30,18 @@ K_CONSUMER_SOURCE = Path("tests") / "package"
 K_CONSUMER_PROGRAM = "sushiai_package_consumer"
 
 
-def check_package(tools: Toolbox, cfg: Config, root: Path, tree: Path,
-                  env: dict[str, str], sanitizer: Sanitizer | None = None,
-                  purpose: Purpose = Purpose.THIS_MACHINE) -> int:
-    """Installs *tree* and builds and runs `tests/package/` against it, as a consumer would.
+def check_package(tools: Toolbox, cfg: Config, root: Path, choice: TreeChoice,
+                  env: dict[str, str]) -> int:
+    """Installs the tree of *choice* and builds and runs `tests/package/` against it.
 
-    The prefix and the consumer lie in the tree, so `sa clean` removes them.
-
-    Args:
-        sanitizer: The set `sa build` made the tree with, which chose the packages it links.
-        purpose: The machines `sa build` made the tree for, which chose them too.
+    The consumer links the packages the tree links. The prefix and the consumer lie in the tree,
+    so `sa clean` removes them.
 
     Returns:
         0 when the consumer builds and runs, non-zero otherwise.
     """
     console = tools.console
-    build_type = cached_value(tree, "CMAKE_BUILD_TYPE") or K_DEFAULT_BUILD_TYPE
+    tree, build_type = choice.directory(root), choice.cmake_type
     prefix, consumer = tree / "package" / "prefix", tree / "package" / "consumer"
 
     # The prefix and the consumer directory start from nothing; see cli/README.md.
@@ -64,10 +56,7 @@ def check_package(tools: Toolbox, cfg: Config, root: Path, tree: Path,
         return code
 
     try:
-        packages = library_packages.resolve(
-            cfg, root, build_type.lower(), cfg.resolved_compiler(root),
-            cached_value(tree, K_DISTRIBUTED_VARIABLE) == "ON", read_sycl_targets(tree),
-            console.info, console.warn, sanitizer, purpose)
+        packages = library_packages.resolve(console, cfg, root, choice, read_sycl_targets(tree))
     except PackageError as error:
         console.error(str(error))
         return 1

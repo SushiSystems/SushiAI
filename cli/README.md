@@ -111,7 +111,7 @@ SushiProfiler, SushiRuntime and SushiBLAS, building a missing one once with the 
 build; `--distributed` becomes `--distributed` of the SushiRuntime and SushiBLAS packages,
 `--runs-on any-machine` becomes the same option of both, and
 the packages are the build type sushicore's `package_build_type` names: release for every type but
-`relwithdebinfo`. A `--sanitize thread` tree takes relwithdebinfo packages built with
+`relwithdebinfo`, and release for a sanitized tree. A `--sanitize thread` tree takes relwithdebinfo packages built with
 ThreadSanitizer, since TSan cannot see a synchronisation edge inside an uninstrumented library:
 SushiLog, SushiProfiler and SushiBLAS take `--sanitize thread` and SushiRuntime `--type tsan`. `build` writes the run-time folders of the
 packages to `.sushiai_package_dirs.json` in its tree, and `test`, `run`, `train`, `inference`
@@ -143,7 +143,7 @@ line that names SushiProfiler and where to get it, and returns 1.
 
 | Module | Holds |
 | --- | --- |
-| `services/build.py` | `sa build`: refuse an unfit tree, choose the packages, configure, compile, report |
+| `services/build.py`, `build_request.py` | `sa build`: refuse an unfit tree, choose the packages, configure, compile, report; what one build was asked for |
 | `services/testing.py`, `suite.py` | `sa test` and what each `--label` selects |
 | `services/package_check.py`, `consumer_libraries.py` | `sa test --label package`: the install, the consumer and its libraries |
 | `services/run.py`, `demo.py` | `sa run`, the commands that forward to one program, and the demos |
@@ -171,7 +171,9 @@ folders are left out, since the consumer also sees the install prefix and resolv
 `TreeChoice` of `services/build_trees.py` names the tree of a command: `build/<name>-<type>`, where the
 name is `default`, or `asan` and `tsan` for the two sanitizer sets, so a sanitizer set is fixed by its
 tree. A SYCL toolchain other than intel-llvm adds its own word, as in `sushisycl-debug`; the word comes
-from the settings, so every command works in the tree of the chosen toolchain.
+from the settings, so every command works in the tree of the chosen toolchain. `build`, `test`, `run`
+and the package check take one `TreeChoice`, whose `built_with` adds what the settings answer, and
+`BuildRequest` holds a choice beside the other options of `sa build`.
 `--distributed` adds its word to the name, as in `distributed-release`, through sushicore's
 `TreeVariants`. `--runs-on any-machine` adds `any-machine` the same way, through sushicore's
 `PurposeSwitch` and the CMake variable `SA_ANY_MACHINE`. `build`, `test`, `run`, `train` and

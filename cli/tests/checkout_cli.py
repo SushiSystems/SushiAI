@@ -18,7 +18,7 @@ from sushiai.services.build_type import K_DEFAULT_TYPE
 K_CLI_ROOT = Path(__file__).resolve().parents[1]
 
 #: The tree `sa build` makes with no option, which the commands that run a program read.
-K_DEFAULT_TREE = build_trees.TreeChoice(K_DEFAULT_TYPE.value).directory(K_CLI_ROOT.parent)
+K_DEFAULT_TREE = build_trees.TreeChoice(K_DEFAULT_TYPE).directory(K_CLI_ROOT.parent)
 
 
 def run_cli(*args: str, cwd: Path, timeout: float) -> subprocess.CompletedProcess:

@@ -12,13 +12,11 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from sushicore.build_purpose import Purpose, choose_purpose
 from sushicore.testing import ModuleTests, TestLabel, run_tests, select_labels
 from sushicore.testing.program_runner import ProgramRunner
 
 from ..config import PROFILE, Config, find_project_root
-from .build_trees import TreeChoice
-from .build_type import K_DEFAULT_TYPE, BuildType
+from .build_trees import K_DEFAULT_CHOICE, TreeChoice
 from .built_tree import built_tree, run_environment
 from .memory_ceiling import enter_memory_limit
 from .package_check import check_package
@@ -29,10 +27,8 @@ from .toolbox import Toolbox
 
 def test(tools: Toolbox, suite: Suite = Suite.gating, filter: str | None = None, repeat: int = 0,
          memory_limit_gb: float | None = None, cli: bool = False,
-         jobs: int | None = None, build_type: BuildType = K_DEFAULT_TYPE,
-         sanitizer: Sanitizer | None = None, distributed: bool = False,
-         runs_on: Purpose | None = None) -> int:
-    """Runs the tests of *suite* in the tree of *build_type* and *sanitizer*.
+         jobs: int | None = None, choice: TreeChoice = K_DEFAULT_CHOICE) -> int:
+    """Runs the tests of *suite* in the tree *choice* names.
 
     `Suite.package` installs the tree and builds a consumer in place of CTest, and *cli* runs the
     CLI's own tests, which need no tree.
@@ -43,9 +39,8 @@ def test(tools: Toolbox, suite: Suite = Suite.gating, filter: str | None = None,
     if cli:
         return _test_cli(tools, root, suite)
     cfg = tools.load_config()
-    purpose = choose_purpose("test", cfg.runs_on, runs_on)
-    tree = built_tree(console, root, TreeChoice(
-        build_type.value, sanitizer, distributed, cfg.toolchain, purpose))
+    chosen = choice.built_with(cfg.toolchain, cfg.runs_on)
+    tree = built_tree(console, root, chosen)
     if tree is None:
         return 1
 
@@ -58,7 +53,7 @@ def test(tools: Toolbox, suite: Suite = Suite.gating, filter: str | None = None,
             # All three are ctest knobs, and this suite runs no ctest.
             console.error("--filter, --repeat and --jobs do not apply to the package suite.")
             return 2
-        return check_package(tools, cfg, root, tree, env, sanitizer, purpose)
+        return check_package(tools, cfg, root, chosen, env)
 
     if suite is Suite.all:
         console.info(
@@ -69,7 +64,7 @@ def test(tools: Toolbox, suite: Suite = Suite.gating, filter: str | None = None,
     return run_tests(_module_tests(tools, cfg, root, tree, env),
                      select_labels(labels, every_size=suite is Suite.all), name_filter=filter,
                      repeat=repeat, jobs=jobs, every_size=suite in (Suite.all, Suite.large),
-                     time_limits=sanitizer in (None, Sanitizer.none))
+                     time_limits=choice.sanitizer in (None, Sanitizer.none))
 
 
 def _module_tests(tools: Toolbox, cfg: Config, root: Path, tree: Path,

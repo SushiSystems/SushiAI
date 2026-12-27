@@ -193,7 +193,7 @@ def test_the_api_source_reads_the_xml_doxygen_writes_under_the_site_folder(proje
 def test_train_forwards_profile(project_root, command, target, positional):
     """`--profile <config>` reaches the program whole, wherever it stands on the line."""
     recorded = recorded_tools()
-    write_executable(build_trees.TreeChoice(K_DEFAULT_TYPE.value).directory(project_root) / target)
+    write_executable(build_trees.TreeChoice(K_DEFAULT_TYPE).directory(project_root) / target)
     runner = CliRunner()
 
     after = runner.invoke(
