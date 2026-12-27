@@ -38,7 +38,7 @@ namespace SushiAI
     namespace DeviceKernels
     {
         void record_ema_slot(SushiBLAS::TaskRecorder& recorder, SushiBLAS::Tensor& shadow,
-                             SushiBLAS::Tensor& source, const float* weight,
+                             SushiBLAS::Tensor& source, StepScalarView weight,
                              const SushiBLAS::Tensor* overflow, const char* task_name,
                              SushiRuntime::OperationID op_id)
         {
@@ -49,7 +49,7 @@ namespace SushiAI
                 [weight](auto& average, auto& live, auto... reads)
                 {
                     using T = std::decay_t<decltype(average)>;
-                    const T share = static_cast<T>(*weight);
+                    const T share = weight.at<T>(0);
 
                     if (Detail::step_overflowed<T>(reads...) || share == static_cast<T>(0))
                         return;

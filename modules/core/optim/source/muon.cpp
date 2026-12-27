@@ -47,6 +47,7 @@
 
 #include "attribute_reader.hpp"
 #include "record_initial_values.hpp"
+#include "scalar_view.hpp"
 
 namespace SushiAI
 {
@@ -205,7 +206,6 @@ namespace SushiAI
 
         std::size_t Muon::record_update(SushiBLAS::TaskRecorder& recorder)
         {
-            const float* const scalars = scalars_.device_pointer();
             // Null without a loss scaler, and then no task declares a read of the count.
             const SushiBLAS::Tensor* const overflow = step_overflow();
             // Null without a clip, and then no task declares a read of the factor.
@@ -215,11 +215,12 @@ namespace SushiAI
             for (std::size_t i = 0; i < directions_.size(); ++i)
             {
                 ParameterSlot& slot = slots()[i];
-                const float* const tuple = scalars + i * K_MUON_SCALAR_COUNT;
+                const std::size_t tuple = i * K_MUON_SCALAR_COUNT;
 
-                recorded += directions_[i].record(recorder, slot.gradient, tuple, overflow, clip);
-                recorded += directions_[i].record_apply(recorder, slot.parameter, tuple,
-                                                        overflow);
+                recorded += directions_[i].record(recorder, slot.gradient, scalars_, tuple,
+                                                 overflow, clip);
+                recorded += directions_[i].record_apply(recorder, slot.parameter, scalars_,
+                                                        tuple, overflow);
             }
 
             return recorded;

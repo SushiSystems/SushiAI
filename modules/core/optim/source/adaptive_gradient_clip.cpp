@@ -45,6 +45,7 @@
 #include <SushiAI/seam/seam.hpp>
 
 #include "attribute_reader.hpp"
+#include "scalar_view.hpp"
 #include "scratch_arena.hpp"
 #include "transform_slots.hpp"
 
@@ -157,7 +158,6 @@ namespace SushiAI
         {
             return Detail::guard_value(Detail::SeamPhase::Record, [&]()
             {
-                const float* const scalars = scalars_.device_pointer();
                 for (Entry& entry : entries_)
                 {
                     const std::size_t units = entry.layout.units;
@@ -170,7 +170,7 @@ namespace SushiAI
                                                      K_NORM_TASK);
                     DeviceKernels::record_unit_clip(recorder, entry.gradient,
                                                     entry.gradient_norms, entry.parameter_norms,
-                                                    units, inner, scalars, K_CLIP_TASK);
+                                                    units, inner, view_of(scalars_), K_CLIP_TASK);
                 }
 
                 return entries_.size() * K_TASKS_PER_SLOT;
@@ -179,11 +179,11 @@ namespace SushiAI
 
         void AdaptiveGradientClip::before_replay(float inverse_loss_scale) noexcept
         {
-            std::array<float, Scalar::K_COUNT> values{};
-            values[Scalar::K_CLIPPING] = static_cast<float>(options_.clipping);
-            values[Scalar::K_FLOOR] = static_cast<float>(options_.eps);
+            std::array<double, Scalar::K_COUNT> values{};
+            values[Scalar::K_CLIPPING] = options_.clipping;
+            values[Scalar::K_FLOOR] = options_.eps;
             values[Scalar::K_INVERSE_LOSS_SCALE] = inverse_loss_scale;
-            scalars_.write(SushiRuntime::span<const float>(values.data(), values.size()));
+            scalars_.write(SushiRuntime::span<const double>(values.data(), values.size()));
         }
 
         Result<std::unique_ptr<GradientTransform>> make_adaptive_gradient_clip(

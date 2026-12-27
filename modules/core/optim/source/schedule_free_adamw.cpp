@@ -43,6 +43,7 @@
 
 #include "attribute_reader.hpp"
 #include "record_initial_values.hpp"
+#include "scalar_view.hpp"
 #include "schedule_free_average.hpp"
 
 namespace SushiAI
@@ -159,33 +160,28 @@ namespace SushiAI
 
         void ScheduleFreeAdamW::write_step_scalars()
         {
-            std::array<float, Scalar::K_COUNT> values{};
+            std::array<double, Scalar::K_COUNT> values{};
             const double t = static_cast<double>(step_count() + 1);
-            values[Scalar::K_BETA1] = static_cast<float>(options_.beta1);
-            values[Scalar::K_BETA2] = static_cast<float>(options_.beta2);
-            values[Scalar::K_ONE_MINUS_BETA2] = static_cast<float>(1.0 - options_.beta2);
-            values[Scalar::K_INVERSE_BC2] =
-                static_cast<float>(1.0 / (1.0 - std::pow(options_.beta2, t)));
-            values[Scalar::K_EPSILON] = static_cast<float>(options_.eps);
+            values[Scalar::K_BETA1] = options_.beta1;
+            values[Scalar::K_BETA2] = options_.beta2;
+            values[Scalar::K_ONE_MINUS_BETA2] = 1.0 - options_.beta2;
+            values[Scalar::K_INVERSE_BC2] = 1.0 / (1.0 - std::pow(options_.beta2, t));
+            values[Scalar::K_EPSILON] = options_.eps;
             values[Scalar::K_INVERSE_LOSS_SCALE] = inverse_loss_scale();
             // The average follows the optimizer's rate, so a group's scale leaves c as it is.
-            values[Scalar::K_AVERAGING] =
-                static_cast<float>(average_->prepare(learning_rate()));
+            values[Scalar::K_AVERAGING] = average_->prepare(learning_rate());
 
             for (std::size_t group = 0; group < groups().size(); ++group)
             {
-                values[Scalar::K_WEIGHT_DECAY] =
-                    static_cast<float>(group_weight_decay(group, options_.weight_decay));
-                values[Scalar::K_LEARNING_RATE] =
-                    static_cast<float>(group_learning_rate(group));
+                values[Scalar::K_WEIGHT_DECAY] = group_weight_decay(group, options_.weight_decay);
+                values[Scalar::K_LEARNING_RATE] = group_learning_rate(group);
                 scalars_.write_at(group * Scalar::K_COUNT,
-                                  SushiRuntime::span<const float>(values.data(), values.size()));
+                                  SushiRuntime::span<const double>(values.data(), values.size()));
             }
         }
 
         std::size_t ScheduleFreeAdamW::record_update(SushiBLAS::TaskRecorder& recorder)
         {
-            const float* const scalars = scalars_.device_pointer();
             // Null without a loss scaler and without a clip; then no update declares a read.
             const SushiBLAS::Tensor* const overflow = step_overflow();
             const SushiBLAS::Tensor* const clip = clip_scale();
@@ -194,8 +190,8 @@ namespace SushiAI
                 ParameterSlot& slot = slots()[i];
                 DeviceKernels::record_schedule_free_adamw_slot(
                     recorder, slot.parameter, slot.gradient, second_moments_[i],
-                    average_->offset(i), scalars + slot.group_id * Scalar::K_COUNT, overflow,
-                    clip, slot_decays(slot, options_.decay_all), K_TASK,
+                    average_->offset(i), view_of(scalars_, slot.group_id * Scalar::K_COUNT),
+                    overflow, clip, slot_decays(slot, options_.decay_all), K_TASK,
                     Ops::K_SCHEDULE_FREE_ADAMW_UPDATE.id);
             }
 

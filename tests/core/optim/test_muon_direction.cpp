@@ -185,10 +185,10 @@ namespace
                 SA_EXPECT_OK(SushiAI::Detail::record_and_run(
                     backend, [&](SushiBLAS::TaskRecorder& recorder) -> Status
                 {
-                    const float* const tuple = scalars.device_pointer();
-                    recorded = direction.record(recorder, slot.gradient, tuple, overflow, clip);
+                    recorded = direction.record(recorder, slot.gradient, scalars, 0, overflow,
+                                                clip);
                     if (apply)
-                        recorded += direction.record_apply(recorder, slot.parameter, tuple,
+                        recorded += direction.record_apply(recorder, slot.parameter, scalars, 0,
                                                            overflow);
                     return Status();
                 }));

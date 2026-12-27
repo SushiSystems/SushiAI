@@ -74,6 +74,9 @@ namespace
     /** @brief Bounds a float32 value of order one after five updates, each within one bound. */
     constexpr double K_RUN_TOLERANCE = 5.0 * K_UPDATE_TOLERANCE;
 
+    /** @brief Bounds the same error of a float64 value, whose scalars are doubles too. */
+    constexpr double K_DOUBLE_RUN_TOLERANCE = 5.0 * 32.0 * TestSupport::unit_roundoff<double>();
+
     /** @brief Holds the gradient of the one parameter; signs and sizes differ per element. */
     const std::vector<double> K_GRADIENT{2.0, -3.0, 0.5};
 
@@ -103,13 +106,14 @@ namespace
             }
 
             /** @brief Returns one slot "weight" that holds @p start, with a gradient of zeros. */
-            std::vector<Optim::ParameterSlot> make_slots_of(const std::vector<double>& start)
+            std::vector<Optim::ParameterSlot> make_slots_of(const std::vector<double>& start,
+                                                            DType dtype = DType::Float32)
             {
                 const int64_t elements = static_cast<int64_t>(start.size());
                 Result<SushiBLAS::Tensor> parameter =
-                    allocate_tensor(backend.engine(), Shape{elements}, DType::Float32);
+                    allocate_tensor(backend.engine(), Shape{elements}, dtype);
                 Result<SushiBLAS::Tensor> gradient =
-                    allocate_tensor(backend.engine(), Shape{elements}, DType::Float32);
+                    allocate_tensor(backend.engine(), Shape{elements}, dtype);
                 EXPECT_TRUE(parameter.status().is_ok());
                 EXPECT_TRUE(gradient.status().is_ok());
 
@@ -431,6 +435,34 @@ TEST_P(Small_AdamWCaution, FiveStepsEqualTheReferenceSpelling)
 
     EXPECT_THAT(stepped, ::testing::Pointwise(::testing::DoubleNear(K_RUN_TOLERANCE),
                                               reference_run(row_options())));
+}
+
+/** @brief Tests that five steps of a float64 slot end within roundoffs of double of the reference. */
+TEST_P(Small_AdamWCaution, AFloat64SlotStepsWithinRoundoffsOfDouble)
+{
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<AdamW> optimizer,
+        AdamW::make(backend, make_slots_of(K_RUN_START, DType::Float64), row_options()));
+
+    const std::vector<double> stepped = run(*optimizer, K_RUN_GRADIENTS);
+
+    EXPECT_THAT(stepped, ::testing::Pointwise(::testing::DoubleNear(K_DOUBLE_RUN_TOLERANCE),
+                                              reference_run(row_options())));
+}
+
+/** @brief Tests that each kernel steps a float64 slot to where the reference ends. */
+TEST_P(Small_AdamWKernel, AFloat64SlotStepsWithinRoundoffsOfDouble)
+{
+    AdamWOptions options = stepping(0.5);
+    options.kernel = GetParam().kernel;
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<AdamW> optimizer,
+        AdamW::make(backend, make_slots_of(K_RUN_START, DType::Float64), options));
+
+    const std::vector<double> stepped = run(*optimizer, K_RUN_GRADIENTS);
+
+    EXPECT_THAT(stepped, ::testing::Pointwise(::testing::DoubleNear(K_DOUBLE_RUN_TOLERANCE),
+                                              reference_run(options)));
 }
 
 /** @brief Tests that the row's five steps end elsewhere than those of the plain update. */

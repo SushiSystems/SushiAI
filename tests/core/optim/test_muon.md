@@ -7,8 +7,8 @@ Tests `Optim::Muon`, `Optim::check_muon_options` and `Optim::muon_update_scale` 
 the host backend, over one slot "weight" that starts at ones. The oracle is `MuonTest::MuonSlot`
 of `muon_reference.hpp`: the published rule in double, with the triples of Polar Express the
 reference lists and its factor 1.01. The rate 0.125, the momentum 0.875 and the gradients of
-`OptimTest::gradient_of`, multiples of 0.25, are exact in float32, the type every step scalar
-reaches a kernel in.
+`OptimTest::gradient_of`, multiples of 0.25, are exact in float32, so both element types read the
+same step scalars.
 
 A float64 parameter is compared within 1048576 unit roundoffs of double. A round sums terms below
 48 over at most eight products, so it rounds within 512 roundoffs, and the rounds after it multiply

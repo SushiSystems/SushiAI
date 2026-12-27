@@ -147,24 +147,26 @@ namespace SushiAI
 
                 /**
                  * @brief Records the momentum, the normalisation and the iteration.
-                 * @param scalars The address write_scalars() writes this direction's scalars to.
+                 * @param offset The offset write_scalars() writes this direction's scalars at.
                  * @param overflow The step's overflow count, or null.
                  * @param clip The step's clip factor, or null.
                  * @return The number of tasks recorded.
                  */
                 std::size_t record(SushiBLAS::TaskRecorder& recorder, SushiBLAS::Tensor& gradient,
-                                   const float* scalars, const SushiBLAS::Tensor* overflow,
+                                   const StepScalars& scalars, std::size_t offset,
+                                   const SushiBLAS::Tensor* overflow,
                                    const SushiBLAS::Tensor* clip);
 
                 /**
                  * @brief Records the task that subtracts rate times scale times the direction.
                  * @param parameter A tensor of the description make() was given.
-                 * @param scalars The address write_scalars() writes this direction's scalars to.
+                 * @param offset The offset write_scalars() writes this direction's scalars at.
                  * @param overflow The step's overflow count, or null.
                  * @return The number of tasks recorded, which is 1.
                  */
                 std::size_t record_apply(SushiBLAS::TaskRecorder& recorder,
-                                         SushiBLAS::Tensor& parameter, const float* scalars,
+                                         SushiBLAS::Tensor& parameter, const StepScalars& scalars,
+                                         std::size_t offset,
                                          const SushiBLAS::Tensor* overflow);
 
                 /** @brief Returns the momentum, the one tensor of the direction a run keeps. */

@@ -46,6 +46,8 @@
 #include <SushiAI/ops/ops.hpp>
 #include <SushiAI/seam/seam.hpp>
 
+#include "scalar_view.hpp"
+
 namespace SushiAI
 {
     namespace Optim
@@ -232,7 +234,7 @@ namespace SushiAI
 
                 for (std::size_t i = 0; i < sources_.size(); ++i)
                     DeviceKernels::record_ema_slot(recorder, shadows_[i].tensor, sources_[i],
-                                                   share_.device_pointer(), overflow, K_TASK,
+                                                   view_of(share_), overflow, K_TASK,
                                                    Ops::K_EMA_UPDATE.id);
 
                 return sources_.size();
@@ -285,8 +287,8 @@ namespace SushiAI
                         "A step replays while its weights are exchanged with their average; "
                         "call WeightEMA::leave_evaluation() before the step runs");
 
-            const float share = static_cast<float>(ema_weight_at(options_, followed_));
-            share_.write(SushiRuntime::span<const float>(&share, 1));
+            const double share = ema_weight_at(options_, followed_);
+            share_.write(SushiRuntime::span<const double>(&share, 1));
         }
 
         void WeightEMA::after_replay()

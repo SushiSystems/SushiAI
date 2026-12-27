@@ -89,3 +89,9 @@ the same branch.
 
 The same five steps without either option end at other parameters, so a row whose option was
 ignored fails.
+
+## Small_AdamWCaution and Small_AdamWKernel, AFloat64SlotStepsWithinRoundoffsOfDouble
+
+The same five steps over a float64 slot, once per cautious row and once per `UpdateKernel` without a
+cautious option, end within 160 unit roundoffs of double of `reference_run`. The rate 0.1 and the
+betas are not exact in float32, so a scalar rounded to float32 misses the bound.

@@ -57,28 +57,28 @@ namespace SushiAI
 
             /** @brief Applies one element's ADOPT update from its unscaled gradient. */
             template<typename T>
-            void apply_adopt_update(T& theta, T g, T& m, T& v, const float* s, bool decays)
+            void apply_adopt_update(T& theta, T g, T& m, T& v, StepScalarView s, bool decays)
             {
                 // The first step measures the gradient and moves nothing.
-                if (s[Scalar::K_FIRST_STEP] != 0.0f)
+                if (s.at<T>(Scalar::K_FIRST_STEP) != static_cast<T>(0))
                 {
                     v = g * g;
                     return;
                 }
 
-                const T decay = static_cast<T>(s[Scalar::K_DECAY_FACTOR]);
+                const T decay = s.at<T>(Scalar::K_DECAY_FACTOR);
                 if (decays && decay != static_cast<T>(1)) theta = theta * decay;
 
                 T denom = SushiBLAS::Dispatch::safe_sqrt(v);
-                const T floor = static_cast<T>(s[Scalar::K_EPSILON]);
+                const T floor = s.at<T>(Scalar::K_EPSILON);
                 if (denom < floor) denom = floor;
 
-                const T normed = clamp_to(g / denom, static_cast<T>(s[Scalar::K_CLIP]));
-                m = m * static_cast<T>(s[Scalar::K_BETA1])
-                  + static_cast<T>(s[Scalar::K_ONE_MINUS_BETA1]) * normed;
-                theta = theta + static_cast<T>(s[Scalar::K_NEG_LEARNING_RATE]) * m;
-                v = v * static_cast<T>(s[Scalar::K_BETA2])
-                  + static_cast<T>(s[Scalar::K_ONE_MINUS_BETA2]) * (g * g);
+                const T normed = clamp_to(g / denom, s.at<T>(Scalar::K_CLIP));
+                m = m * s.at<T>(Scalar::K_BETA1)
+                  + s.at<T>(Scalar::K_ONE_MINUS_BETA1) * normed;
+                theta = theta + s.at<T>(Scalar::K_NEG_LEARNING_RATE) * m;
+                v = v * s.at<T>(Scalar::K_BETA2)
+                  + s.at<T>(Scalar::K_ONE_MINUS_BETA2) * (g * g);
             }
         } // namespace
 
@@ -87,7 +87,7 @@ namespace SushiAI
                                      SushiBLAS::Tensor& gradient,
                                      SushiBLAS::Tensor& first_moment,
                                      SushiBLAS::Tensor& second_moment,
-                                     const float* scalars,
+                                     StepScalarView scalars,
                                      const SushiBLAS::Tensor* overflow,
                                      const SushiBLAS::Tensor* clip,
                                      bool decays,
@@ -105,7 +105,7 @@ namespace SushiAI
                     using T = std::decay_t<decltype(theta)>;
                     if (Detail::step_overflowed<T>(reads...)) return;
 
-                    const T g = g_scaled * static_cast<T>(scalars[Scalar::K_INVERSE_LOSS_SCALE])
+                    const T g = g_scaled * scalars.at<T>(Scalar::K_INVERSE_LOSS_SCALE)
                               * Detail::clip_factor<T>(reads...);
                     apply_adopt_update<T>(theta, g, m, v, scalars, decays);
                 });

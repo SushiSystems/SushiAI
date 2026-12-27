@@ -50,6 +50,7 @@
 
 #include "attribute_reader.hpp"
 #include "record_initial_values.hpp"
+#include "scalar_view.hpp"
 
 namespace SushiAI
 {
@@ -197,11 +198,11 @@ namespace SushiAI
             const double bias_correction2 = 1.0 - std::pow(options_.beta2, t);
 
             // Invariant: Floats match separate path precision for bit-identical comparison.
-            std::array<float, Scalar::K_COUNT> values{};
-            values[Scalar::K_BETA2] = static_cast<float>(options_.beta2);
-            values[Scalar::K_ONE_MINUS_BETA2] = static_cast<float>(1.0 - options_.beta2);
-            values[Scalar::K_INVERSE_BC2] = static_cast<float>(1.0 / bias_correction2);
-            values[Scalar::K_EPSILON] = static_cast<float>(options_.eps);
+            std::array<double, Scalar::K_COUNT> values{};
+            values[Scalar::K_BETA2] = options_.beta2;
+            values[Scalar::K_ONE_MINUS_BETA2] = 1.0 - options_.beta2;
+            values[Scalar::K_INVERSE_BC2] = 1.0 / bias_correction2;
+            values[Scalar::K_EPSILON] = options_.eps;
 
             // Invariant: Inverse loss scale is an exact power of two or unit identity.
             values[Scalar::K_INVERSE_LOSS_SCALE] = inverse_loss_scale();
@@ -213,13 +214,13 @@ namespace SushiAI
                 const double bias_correction1 = 1.0 - std::pow(beta1, t);
                 const double rate = group_learning_rate(group);
                 const double decay = group_weight_decay(group, options_.weight_decay);
-                values[Scalar::K_BETA1] = static_cast<float>(beta1);
-                values[Scalar::K_ONE_MINUS_BETA1] = static_cast<float>(1.0 - beta1);
-                values[Scalar::K_DECAY_FACTOR] = static_cast<float>(1.0 - rate * decay);
-                values[Scalar::K_STEP_SIZE] = static_cast<float>(-rate / bias_correction1);
+                values[Scalar::K_BETA1] = beta1;
+                values[Scalar::K_ONE_MINUS_BETA1] = 1.0 - beta1;
+                values[Scalar::K_DECAY_FACTOR] = 1.0 - rate * decay;
+                values[Scalar::K_STEP_SIZE] = -rate / bias_correction1;
 
                 scalars_.write_at(group * Scalar::K_COUNT,
-                                  SushiRuntime::span<const float>(values.data(), values.size()));
+                                  SushiRuntime::span<const double>(values.data(), values.size()));
             }
         }
 
@@ -256,7 +257,6 @@ namespace SushiAI
 
         std::size_t AdamW::record_cautious(SushiBLAS::TaskRecorder& recorder)
         {
-            const float* const scalars = scalars_.device_pointer();
             const SushiBLAS::Tensor* const overflow = step_overflow();
             const SushiBLAS::Tensor* const clip = clip_scale();
 
@@ -265,7 +265,7 @@ namespace SushiAI
             {
                 ParameterSlot& slot = slots()[i];
                 State& state = state_[i];
-                const float* const s = scalars + slot.group_id * Scalar::K_COUNT;
+                const std::size_t tuple = slot.group_id * Scalar::K_COUNT;
 
                 DeviceKernels::AdamWCaution caution;
                 caution.decay = options_.cautious_weight_decay;
@@ -274,8 +274,9 @@ namespace SushiAI
                     AgreementOperands operands;
                     operands.gradient = &slot.gradient;
                     operands.momentum = &state.first;
-                    operands.beta = s + Scalar::K_BETA1;
-                    operands.inverse_loss_scale = s + Scalar::K_INVERSE_LOSS_SCALE;
+                    operands.scalars = &scalars_;
+                    operands.beta = tuple + Scalar::K_BETA1;
+                    operands.inverse_loss_scale = tuple + Scalar::K_INVERSE_LOSS_SCALE;
                     operands.clip = clip;
                     caution.agreement = &agreement_->record(recorder, i, operands);
                     recorded += K_AGREEMENT_TASKS;
@@ -283,7 +284,8 @@ namespace SushiAI
 
                 DeviceKernels::record_adamw_cautious_slot(
                     recorder, slot.parameter, slot.gradient, state.first, state.second, caution,
-                    s, overflow, clip, slot_decays(slot, options_.decay_all), K_TASK_NAME,
+                    view_of(scalars_, tuple), overflow, clip,
+                    slot_decays(slot, options_.decay_all), K_TASK_NAME,
                     Ops::K_ADAMW_UPDATE.id);
                 ++recorded;
             }
@@ -292,9 +294,6 @@ namespace SushiAI
 
         std::size_t AdamW::record_fused(SushiBLAS::TaskRecorder& recorder)
         {
-            // Device pointer captures step scalars by reference across replays.
-            const float* const s = scalars_.device_pointer();
-
             // Null without a loss scaler, and then no update declares a read of the count.
             const SushiBLAS::Tensor* const overflow = step_overflow();
 
@@ -310,8 +309,8 @@ namespace SushiAI
                 // The kernel reads the tuple of the slot's group.
                 DeviceKernels::record_adamw_fused_slot(
                     recorder, slot.parameter, slot.gradient, state.first, state.second,
-                    s + slot.group_id * Scalar::K_COUNT, overflow, clip, decays, K_TASK_NAME,
-                    Ops::K_ADAMW_UPDATE.id);
+                    view_of(scalars_, slot.group_id * Scalar::K_COUNT), overflow, clip, decays,
+                    K_TASK_NAME, Ops::K_ADAMW_UPDATE.id);
             }
 
             return slots().size();
@@ -322,9 +321,6 @@ namespace SushiAI
             SushiBLAS::BLASOps blas(recorder);
             SushiBLAS::ElementwiseOps elementwise(recorder);
 
-            // Invariant: Separate reference path reads identical device scalar constants.
-            const float* const scalars = scalars_.device_pointer();
-
             std::size_t recorded = 0;
 
             for (std::size_t i = 0; i < slots().size(); ++i)
@@ -332,19 +328,20 @@ namespace SushiAI
                 ParameterSlot& slot = slots()[i];
                 State& state = state_[i];
 
-                // The tuple of the slot's group, as the fused kernel reads it.
-                const float* const s = scalars + slot.group_id * Scalar::K_COUNT;
-                const float decay_factor = s[Scalar::K_DECAY_FACTOR];
-                const float beta1 = s[Scalar::K_BETA1];
-                const float one_minus_beta1 = s[Scalar::K_ONE_MINUS_BETA1];
-                const float beta2 = s[Scalar::K_BETA2];
-                const float one_minus_beta2 = s[Scalar::K_ONE_MINUS_BETA2];
-                const float inverse_correction2 = s[Scalar::K_INVERSE_BC2];
-                const float eps = s[Scalar::K_EPSILON];
-                const float step_size = s[Scalar::K_STEP_SIZE];
+                // The tuple of the slot's group; the kernels round it to the element type.
+                const double* const s =
+                    scalars_.double_device_pointer() + slot.group_id * Scalar::K_COUNT;
+                const double decay_factor = s[Scalar::K_DECAY_FACTOR];
+                const double beta1 = s[Scalar::K_BETA1];
+                const double one_minus_beta1 = s[Scalar::K_ONE_MINUS_BETA1];
+                const double beta2 = s[Scalar::K_BETA2];
+                const double one_minus_beta2 = s[Scalar::K_ONE_MINUS_BETA2];
+                const double inverse_correction2 = s[Scalar::K_INVERSE_BC2];
+                const double eps = s[Scalar::K_EPSILON];
+                const double step_size = s[Scalar::K_STEP_SIZE];
 
                 // 1. Decoupled decay, on theta_{t-1}, before anything else.
-                if (decay_factor != 1.0f && slot_decays(slot, options_.decay_all))
+                if (decay_factor != 1.0 && slot_decays(slot, options_.decay_all))
                 {
                     blas.scal(decay_factor, slot.parameter);
                     ++recorded;

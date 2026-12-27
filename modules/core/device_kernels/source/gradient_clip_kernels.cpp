@@ -46,7 +46,7 @@ namespace SushiAI
         void record_gradient_clip_scale(SushiBLAS::TaskRecorder& recorder,
                                         SushiBLAS::Tensor& scale,
                                         const SushiBLAS::Tensor& norms,
-                                        const float* scalars,
+                                        StepScalarView scalars,
                                         std::size_t gradient_count,
                                         const char* task_name,
                                         SushiRuntime::OperationID op_id)
@@ -63,8 +63,8 @@ namespace SushiAI
                             squares = squares + norm_values[k] * norm_values[k];
 
                         const T norm = SushiBLAS::Dispatch::safe_sqrt(squares)
-                                     * static_cast<T>(scalars[K_INVERSE_LOSS_SCALE]);
-                        const T limit = static_cast<T>(scalars[K_MAX_NORM]);
+                                     * scalars.at<T>(K_INVERSE_LOSS_SCALE);
+                        const T limit = scalars.at<T>(K_MAX_NORM);
 
                         return norm > limit ? limit / norm : static_cast<T>(1);
                     },

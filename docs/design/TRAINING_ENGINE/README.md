@@ -105,7 +105,7 @@ Every new unit keeps SushiAI's acyclic tier DAG (`core` < `layers` < domains) in
 ### Compile-once and determinism invariants
 
 - `CompiledStep::compile_count()` stays `1` on every single-plan step; `MicroBatchStep` compiles two plans (`micro_step` and `update_step`), each with `compile_count() == 1`, and allocates zero bytes in `TensorPool` after step 1.
-- Every per-step hyperparameter (group learning rates, bias corrections, EMA decay, reciprocal accumulation scale, cautious flag) travels via `Optim::StepScalars` pinned host memory rewritten in `before_replay()`.
+- Every per-step hyperparameter (group learning rates, bias corrections, EMA decay, reciprocal accumulation scale, cautious flag) travels via `Optim::StepScalars` pinned host memory rewritten in `before_replay()`. Each is held as the double it was computed in and rounded once to float32, and an update kernel reads the copy of its element type: a float64 slot steps in double, and a float32 kernel reads no double, so it runs on a device without float64.
 - Every new optimizer, schedule, accumulator, and EMA passes a deterministic resume gate: `train(20) -> save -> resume(30)` equals `train(50)` bit-for-bit when `"deterministic": true`.
 
 ## Phases

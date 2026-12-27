@@ -34,6 +34,7 @@
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiAI/device_kernels/export.hpp>
+#include <SushiAI/device_kernels/step_scalar_view.hpp>
 
 namespace SushiAI
 {
@@ -208,7 +209,7 @@ namespace SushiAI
                                                    SushiBLAS::Tensor& gradient,
                                                    SushiBLAS::Tensor& first_moment,
                                                    SushiBLAS::Tensor& second_moment,
-                                                   const float* scalars,
+                                                   StepScalarView scalars,
                                                    const SushiBLAS::Tensor* overflow,
                                                    const SushiBLAS::Tensor* clip,
                                                    bool decays,
@@ -251,7 +252,7 @@ namespace SushiAI
         SA_DEVICE_API void record_gradient_clip_scale(SushiBLAS::TaskRecorder& recorder,
                                                       SushiBLAS::Tensor& scale,
                                                       const SushiBLAS::Tensor& norms,
-                                                      const float* scalars,
+                                                      StepScalarView scalars,
                                                       std::size_t gradient_count,
                                                       const char* task_name,
                                                       SushiRuntime::OperationID op_id);
@@ -264,7 +265,7 @@ namespace SushiAI
          */
         SA_DEVICE_API void record_release_mean(SushiBLAS::TaskRecorder& recorder,
                                                SushiBLAS::Tensor& value, SushiBLAS::Tensor& sum,
-                                               const float* factor, const char* task_name,
+                                               StepScalarView factor, const char* task_name,
                                                SushiRuntime::OperationID op_id);
 
         /**
@@ -276,7 +277,7 @@ namespace SushiAI
          */
         SA_DEVICE_API void record_ema_slot(SushiBLAS::TaskRecorder& recorder,
                                            SushiBLAS::Tensor& shadow, SushiBLAS::Tensor& source,
-                                           const float* weight,
+                                           StepScalarView weight,
                                            const SushiBLAS::Tensor* overflow,
                                            const char* task_name,
                                            SushiRuntime::OperationID op_id);
@@ -301,7 +302,7 @@ namespace SushiAI
         SA_DEVICE_API void record_sgd_fused_plain(SushiBLAS::TaskRecorder& recorder,
                                                   SushiBLAS::Tensor& parameter,
                                                   SushiBLAS::Tensor& gradient,
-                                                  const float* scalars,
+                                                  StepScalarView scalars,
                                                   const SushiBLAS::Tensor* overflow,
                                                   const SushiBLAS::Tensor* clip,
                                                   bool decays,
@@ -318,7 +319,7 @@ namespace SushiAI
                                                      SushiBLAS::Tensor& parameter,
                                                      SushiBLAS::Tensor& gradient,
                                                      SushiBLAS::Tensor& buffer,
-                                                     const float* scalars,
+                                                     StepScalarView scalars,
                                                      const SushiBLAS::Tensor* overflow,
                                                      const SushiBLAS::Tensor* clip,
                                                      bool decays,
@@ -337,7 +338,7 @@ namespace SushiAI
                                                 SushiBLAS::Tensor& gradient,
                                                 SushiBLAS::Tensor& momentum,
                                                 SushiBLAS::Tensor& direction,
-                                                const float* scalars,
+                                                StepScalarView scalars,
                                                 const SushiBLAS::Tensor* overflow,
                                                 const SushiBLAS::Tensor* clip,
                                                 const char* task_name,
@@ -351,7 +352,7 @@ namespace SushiAI
         SA_DEVICE_API void record_muon_normalise(SushiBLAS::TaskRecorder& recorder,
                                                  SushiBLAS::Tensor& direction,
                                                  const SushiBLAS::Tensor& norm,
-                                                 const float* scalars,
+                                                 StepScalarView scalars,
                                                  const char* task_name,
                                                  SushiRuntime::OperationID op_id);
 
@@ -364,7 +365,7 @@ namespace SushiAI
         SA_DEVICE_API void record_muon_apply(SushiBLAS::TaskRecorder& recorder,
                                              SushiBLAS::Tensor& parameter,
                                              SushiBLAS::Tensor& direction,
-                                             const float* scalars,
+                                             StepScalarView scalars,
                                              const SushiBLAS::Tensor* overflow,
                                              const char* task_name,
                                              SushiRuntime::OperationID op_id);
@@ -380,7 +381,7 @@ namespace SushiAI
                                                   SushiBLAS::Tensor& parameter,
                                                   SushiBLAS::Tensor& gradient,
                                                   SushiBLAS::Tensor& momentum,
-                                                  const float* scalars,
+                                                  StepScalarView scalars,
                                                   const SushiBLAS::Tensor* overflow,
                                                   const SushiBLAS::Tensor* clip,
                                                   bool decays,
@@ -401,7 +402,7 @@ namespace SushiAI
                                                  SushiBLAS::Tensor& momentum,
                                                  SushiBLAS::Tensor& velocity,
                                                  SushiBLAS::Tensor& direction,
-                                                 const float* scalars,
+                                                 StepScalarView scalars,
                                                  const SushiBLAS::Tensor* overflow,
                                                  const SushiBLAS::Tensor* clip, bool decays,
                                                  const char* task_name,
@@ -417,7 +418,7 @@ namespace SushiAI
                                              SushiBLAS::Tensor& ratio,
                                              const SushiBLAS::Tensor& parameter_norm,
                                              const SushiBLAS::Tensor& direction_norm,
-                                             const float* scalars, const char* task_name,
+                                             StepScalarView scalars, const char* task_name,
                                              SushiRuntime::OperationID op_id);
 
         /**
@@ -428,7 +429,7 @@ namespace SushiAI
          */
         SA_DEVICE_API void record_lamb_apply(SushiBLAS::TaskRecorder& recorder,
                                              SushiBLAS::Tensor& parameter,
-                                             SushiBLAS::Tensor& direction, const float* scalars,
+                                             SushiBLAS::Tensor& direction, StepScalarView scalars,
                                              const SushiBLAS::Tensor* overflow,
                                              const SushiBLAS::Tensor* ratio,
                                              const char* task_name,
@@ -445,7 +446,7 @@ namespace SushiAI
         SA_DEVICE_API void record_schedule_free_adamw_slot(
             SushiBLAS::TaskRecorder& recorder, SushiBLAS::Tensor& parameter,
             SushiBLAS::Tensor& gradient, SushiBLAS::Tensor& second_moment,
-            SushiBLAS::Tensor& offset, const float* scalars, const SushiBLAS::Tensor* overflow,
+            SushiBLAS::Tensor& offset, StepScalarView scalars, const SushiBLAS::Tensor* overflow,
             const SushiBLAS::Tensor* clip, bool decays, const char* task_name,
             SushiRuntime::OperationID op_id);
 
@@ -455,7 +456,7 @@ namespace SushiAI
          */
         SA_DEVICE_API void record_schedule_free_sgd_slot(
             SushiBLAS::TaskRecorder& recorder, SushiBLAS::Tensor& parameter,
-            SushiBLAS::Tensor& gradient, SushiBLAS::Tensor& offset, const float* scalars,
+            SushiBLAS::Tensor& gradient, SushiBLAS::Tensor& offset, StepScalarView scalars,
             const SushiBLAS::Tensor* overflow, const SushiBLAS::Tensor* clip, bool decays,
             const char* task_name, SushiRuntime::OperationID op_id);
 
@@ -471,7 +472,7 @@ namespace SushiAI
                                                    SushiBLAS::Tensor& gradient,
                                                    SushiBLAS::Tensor& first_moment,
                                                    SushiBLAS::Tensor& second_moment,
-                                                   const float* scalars,
+                                                   StepScalarView scalars,
                                                    const SushiBLAS::Tensor* overflow,
                                                    const SushiBLAS::Tensor* clip,
                                                    bool decays,
@@ -489,8 +490,8 @@ namespace SushiAI
                                                  SushiBLAS::Tensor& mask,
                                                  SushiBLAS::Tensor& gradient,
                                                  SushiBLAS::Tensor& momentum,
-                                                 const float* beta,
-                                                 const float* inverse_loss_scale,
+                                                 StepScalarView beta,
+                                                 StepScalarView inverse_loss_scale,
                                                  const SushiBLAS::Tensor* clip,
                                                  const char* task_name,
                                                  SushiRuntime::OperationID op_id);
@@ -529,7 +530,7 @@ namespace SushiAI
                                                       SushiBLAS::Tensor& first_moment,
                                                       SushiBLAS::Tensor& second_moment,
                                                       const AdamWCaution& caution,
-                                                      const float* scalars,
+                                                      StepScalarView scalars,
                                                       const SushiBLAS::Tensor* overflow,
                                                       const SushiBLAS::Tensor* clip,
                                                       bool decays,
@@ -548,7 +549,7 @@ namespace SushiAI
          */
         SA_DEVICE_API void record_gradient_clamp(SushiBLAS::TaskRecorder& recorder,
                                                  SushiBLAS::Tensor& gradient,
-                                                 const float* bound,
+                                                 StepScalarView bound,
                                                  const char* task_name,
                                                  SushiRuntime::OperationID op_id);
 
@@ -560,7 +561,7 @@ namespace SushiAI
         SA_DEVICE_API void record_gradient_block_rms(SushiBLAS::TaskRecorder& recorder,
                                                      SushiBLAS::Tensor& gradient,
                                                      const SushiBLAS::Tensor& norm,
-                                                     const float* scalars,
+                                                     StepScalarView scalars,
                                                      const char* task_name,
                                                      SushiRuntime::OperationID op_id);
 
@@ -605,7 +606,7 @@ namespace SushiAI
                                             const SushiBLAS::Tensor& gradient_norms,
                                             const SushiBLAS::Tensor& parameter_norms,
                                             std::size_t units, std::size_t inner,
-                                            const float* scalars,
+                                            StepScalarView scalars,
                                             const char* task_name);
 
         /** @brief Records the task that takes the mean of its unit off each element. */

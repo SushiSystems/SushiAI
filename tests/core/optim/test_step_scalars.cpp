@@ -56,6 +56,13 @@ namespace
                                           scalars.device_pointer() + scalars.count());
             }
 
+            /** @brief Reads the float64 slots of @p scalars into a vector. */
+            static std::vector<double> double_slots_of(const StepScalars& scalars)
+            {
+                return std::vector<double>(scalars.double_device_pointer(),
+                                           scalars.double_device_pointer() + scalars.count());
+            }
+
             /** @brief Holds the host adapter the buffers are allocated from. */
             HostExecutionBackend backend;
     };
@@ -64,9 +71,9 @@ namespace
     constexpr std::size_t K_COUNT = 3;
 
     /** @brief Views @p values as the span write() takes. */
-    SushiRuntime::span<const float> span_of(const std::vector<float>& values)
+    SushiRuntime::span<const double> span_of(const std::vector<double>& values)
     {
-        return SushiRuntime::span<const float>(values.data(), values.size());
+        return SushiRuntime::span<const double>(values.data(), values.size());
     }
 } // namespace
 
@@ -86,17 +93,19 @@ TEST_F(Small_StepScalars, ANewBufferHoldsZeros)
     ASSERT_NE(scalars.device_pointer(), nullptr);
     EXPECT_EQ(scalars.count(), K_COUNT);
     EXPECT_EQ(slots_of(scalars), std::vector<float>(K_COUNT, 0.0f));
+    EXPECT_EQ(double_slots_of(scalars), std::vector<double>(K_COUNT, 0.0));
 }
 
-/** @brief Tests that a write replaces every value. */
-TEST_F(Small_StepScalars, AWriteReplacesEveryValue)
+/** @brief Tests that a write keeps every value in float64 and rounds it once to float32. */
+TEST_F(Small_StepScalars, AWriteKeepsEveryValueAndItsFloat32Rounding)
 {
     SA_ASSERT_OK_AND_ASSIGN(StepScalars scalars, StepScalars::make(backend.engine(), K_COUNT));
-    const std::vector<float> values{0.5f, -2.0f, 3.25f};
+    const std::vector<double> values{0.1, -2.0, 0.999};
 
     scalars.write(span_of(values));
 
-    EXPECT_EQ(slots_of(scalars), values);
+    EXPECT_EQ(double_slots_of(scalars), values);
+    EXPECT_EQ(slots_of(scalars), (std::vector<float>{0.1f, -2.0f, 0.999f}));
 }
 
 /** @brief Tests that a write leaves the buffer at the address a kernel captured. */
@@ -104,10 +113,12 @@ TEST_F(Small_StepScalars, AWriteKeepsTheAddress)
 {
     SA_ASSERT_OK_AND_ASSIGN(StepScalars scalars, StepScalars::make(backend.engine(), K_COUNT));
     const float* const before = scalars.device_pointer();
+    const double* const doubles_before = scalars.double_device_pointer();
 
-    scalars.write(span_of(std::vector<float>{0.5f, -2.0f, 3.25f}));
+    scalars.write(span_of(std::vector<double>{0.5, -2.0, 3.25}));
 
     EXPECT_EQ(scalars.device_pointer(), before);
+    EXPECT_EQ(scalars.double_device_pointer(), doubles_before);
 }
 
 /** @brief Tests that a moved buffer keeps the address a kernel captured. */
@@ -115,10 +126,12 @@ TEST_F(Small_StepScalars, AMoveKeepsTheAddress)
 {
     SA_ASSERT_OK_AND_ASSIGN(StepScalars scalars, StepScalars::make(backend.engine(), K_COUNT));
     const float* const captured = scalars.device_pointer();
+    const double* const captured_doubles = scalars.double_device_pointer();
 
     const StepScalars moved(std::move(scalars));
 
     EXPECT_EQ(moved.device_pointer(), captured);
+    EXPECT_EQ(moved.double_device_pointer(), captured_doubles);
     EXPECT_EQ(moved.count(), K_COUNT);
 }
 
@@ -139,11 +152,12 @@ TEST(Small_StepScalarsWriteLength, AWriteOfTheBuffersCountIsAccepted)
 TEST_F(Small_StepScalars, AWriteAtReplacesOnlyItsRange)
 {
     SA_ASSERT_OK_AND_ASSIGN(StepScalars scalars, StepScalars::make(backend.engine(), K_COUNT));
-    scalars.write(span_of(std::vector<float>{0.5f, -2.0f, 3.25f}));
+    scalars.write(span_of(std::vector<double>{0.5, -2.0, 3.25}));
 
-    scalars.write_at(1, span_of(std::vector<float>{8.0f}));
+    scalars.write_at(1, span_of(std::vector<double>{0.1}));
 
-    EXPECT_EQ(slots_of(scalars), (std::vector<float>{0.5f, 8.0f, 3.25f}));
+    EXPECT_EQ(slots_of(scalars), (std::vector<float>{0.5f, 0.1f, 3.25f}));
+    EXPECT_EQ(double_slots_of(scalars), (std::vector<double>{0.5, 0.1, 3.25}));
 }
 
 /** @brief Tests that a ranged write that runs past the buffer is refused with its numbers. */

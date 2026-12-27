@@ -52,6 +52,7 @@
 
 #include "attribute_reader.hpp"
 #include "record_initial_values.hpp"
+#include "scalar_view.hpp"
 
 namespace SushiAI
 {
@@ -190,10 +191,10 @@ namespace SushiAI
                         "Nesterov momentum needs a momentum buffer, and this SGD was "
                         "constructed without one.");
 
-            std::array<float, Scalar::K_COUNT> values{};
-            values[Scalar::K_RETAINED] = static_cast<float>(1.0 - options_.dampening);
-            values[Scalar::K_FIRST_STEP] = step_count() == 0 ? 1.0f : 0.0f;
-            values[Scalar::K_NESTEROV] = options_.nesterov ? 1.0f : 0.0f;
+            std::array<double, Scalar::K_COUNT> values{};
+            values[Scalar::K_RETAINED] = 1.0 - options_.dampening;
+            values[Scalar::K_FIRST_STEP] = step_count() == 0 ? 1.0 : 0.0;
+            values[Scalar::K_NESTEROV] = options_.nesterov ? 1.0 : 0.0;
 
             // Write inverse loss scale factor for exact gradient descaling.
             values[Scalar::K_INVERSE_LOSS_SCALE] = inverse_loss_scale();
@@ -201,15 +202,12 @@ namespace SushiAI
             // A group changes the step size, decay and momentum of its tuple and nothing else.
             for (std::size_t group = 0; group < groups().size(); ++group)
             {
-                values[Scalar::K_MOMENTUM] =
-                    static_cast<float>(group_momentum(group, options_.momentum));
-                values[Scalar::K_NEG_LEARNING_RATE] =
-                    -static_cast<float>(group_learning_rate(group));
-                values[Scalar::K_WEIGHT_DECAY] =
-                    static_cast<float>(group_weight_decay(group, options_.weight_decay));
+                values[Scalar::K_MOMENTUM] = group_momentum(group, options_.momentum);
+                values[Scalar::K_NEG_LEARNING_RATE] = -group_learning_rate(group);
+                values[Scalar::K_WEIGHT_DECAY] = group_weight_decay(group, options_.weight_decay);
 
                 scalars_.write_at(group * Scalar::K_COUNT,
-                                  SushiRuntime::span<const float>(values.data(), values.size()));
+                                  SushiRuntime::span<const double>(values.data(), values.size()));
             }
         }
 
@@ -221,8 +219,6 @@ namespace SushiAI
 
         std::size_t SGD::record_fused(SushiBLAS::TaskRecorder& recorder)
         {
-            const float* const scalars = scalars_.device_pointer();
-
             // Null without a loss scaler, and then no update declares a read of the count.
             const SushiBLAS::Tensor* const overflow = step_overflow();
 
@@ -235,7 +231,8 @@ namespace SushiAI
                 const bool decays = slot_decays(slot, options_.decay_all);
 
                 // The kernel reads the tuple of the slot's group.
-                const float* const s = scalars + slot.group_id * Scalar::K_COUNT;
+                const DeviceKernels::StepScalarView s =
+                    view_of(scalars_, slot.group_id * Scalar::K_COUNT);
 
                 if (has_momentum_)
                     DeviceKernels::record_sgd_fused_momentum(
@@ -252,9 +249,6 @@ namespace SushiAI
 
         std::size_t SGD::record_separate(SushiBLAS::TaskRecorder& recorder)
         {
-            // Read scalar parameters from common device buffer for separate kernel launches.
-            const float* const scalars = scalars_.device_pointer();
-
             SushiBLAS::BLASOps blas(recorder);
 
             std::size_t recorded = 0;
@@ -264,20 +258,21 @@ namespace SushiAI
                 ParameterSlot& slot = slots()[i];
                 State& state = state_[i];
 
-                // The tuple of the slot's group, as the fused kernel reads it.
-                const float* const s = scalars + slot.group_id * Scalar::K_COUNT;
-                const float neg_learning_rate = s[Scalar::K_NEG_LEARNING_RATE];
-                const float momentum = s[Scalar::K_MOMENTUM];
-                const float decay = s[Scalar::K_WEIGHT_DECAY];
-                const float retained = s[Scalar::K_RETAINED];
-                const bool first = s[Scalar::K_FIRST_STEP] != 0.0f;
-                const bool nesterov = s[Scalar::K_NESTEROV] != 0.0f;
+                // The tuple of the slot's group; the kernels round it to the element type.
+                const double* const s =
+                    scalars_.double_device_pointer() + slot.group_id * Scalar::K_COUNT;
+                const double neg_learning_rate = s[Scalar::K_NEG_LEARNING_RATE];
+                const double momentum = s[Scalar::K_MOMENTUM];
+                const double decay = s[Scalar::K_WEIGHT_DECAY];
+                const double retained = s[Scalar::K_RETAINED];
+                const bool first = s[Scalar::K_FIRST_STEP] != 0.0;
+                const bool nesterov = s[Scalar::K_NESTEROV] != 0.0;
 
                 // Copy gradient into staging buffer to avoid modifying forward graph memory.
                 blas.copy(slot.gradient, state.staged);
                 ++recorded;
 
-                if (decay != 0.0f && slot_decays(slot, options_.decay_all))
+                if (decay != 0.0 && slot_decays(slot, options_.decay_all))
                 {
                     blas.axpy(decay, slot.parameter, state.staged);
                     ++recorded;

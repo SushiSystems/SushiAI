@@ -69,32 +69,46 @@ namespace SushiAI
                           allocate_tensor(engine, Shape{static_cast<int64_t>(count)},
                                           DType::Float32, TensorAccess::Host));
 
-            // The buffer is pinned host memory the kernels read; the host zeroes it in place.
+            SA_TRY_ASSIGN(SushiBLAS::Tensor double_buffer,
+                          allocate_tensor(engine, Shape{static_cast<int64_t>(count)},
+                                          DType::Float64, TensorAccess::Host));
+
+            // The buffers are pinned host memory the kernels read; the host zeroes them in place.
             std::fill_n(buffer.data_as<float>(), count, 0.0f);
-            return StepScalars(std::move(buffer), count);
+            std::fill_n(double_buffer.data_as<double>(), count, 0.0);
+            return StepScalars(std::move(buffer), std::move(double_buffer), count);
         }
 
-        StepScalars::StepScalars(SushiBLAS::Tensor buffer, std::size_t count) noexcept
-            : buffer_(std::move(buffer)), data_(buffer_.data_as<float>()), count_(count)
+        StepScalars::StepScalars(SushiBLAS::Tensor buffer, SushiBLAS::Tensor double_buffer,
+                                 std::size_t count) noexcept
+            : buffer_(std::move(buffer)), double_buffer_(std::move(double_buffer)),
+              data_(buffer_.data_as<float>()), doubles_(double_buffer_.data_as<double>()),
+              count_(count)
         {
 
         }
 
-        void StepScalars::write(SushiRuntime::span<const float> values) noexcept
+        void StepScalars::set(std::size_t index, double value) noexcept
+        {
+            data_[index] = static_cast<float>(value);
+            doubles_[index] = value;
+        }
+
+        void StepScalars::write(SushiRuntime::span<const double> values) noexcept
         {
             const Status checked = check_scalar_write(count_, values.size());
             SA_FATAL_IF(!checked.is_ok(), "{}", checked.message());
 
-            for (std::size_t i = 0; i < count_; ++i) data_[i] = values[i];
+            for (std::size_t i = 0; i < count_; ++i) set(i, values[i]);
         }
 
         void StepScalars::write_at(std::size_t offset,
-                                   SushiRuntime::span<const float> values) noexcept
+                                   SushiRuntime::span<const double> values) noexcept
         {
             const Status checked = check_scalar_range(count_, offset, values.size());
             SA_FATAL_IF(!checked.is_ok(), "{}", checked.message());
 
-            for (std::size_t i = 0; i < values.size(); ++i) data_[offset + i] = values[i];
+            for (std::size_t i = 0; i < values.size(); ++i) set(offset + i, values[i]);
         }
 
     } // namespace Optim

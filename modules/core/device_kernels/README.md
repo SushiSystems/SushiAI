@@ -12,6 +12,9 @@ once per build instead of once per executable.
 - `<SushiAI/device_kernels/optim_kernels.hpp>`: stateless device-kernel launchers invoked by
   `core/optim` (the optimizers, `AgreementMask`, `GradientAccumulator`, `GradientClip`, the
   gradient transforms, `LossScaler`, `MuonDirection` and `WeightEMA`).
+- `<SushiAI/device_kernels/step_scalar_view.hpp>`: `StepScalarView`, the address an update kernel reads
+  the scalars of a step from; it holds a float32 and a float64 copy and reads the one of the
+  element type.
 - `sushiai_device`: shared library target (`SushiAI::device`) with `PRIVATE` SYCL device link flags.
 
 ## Depends on

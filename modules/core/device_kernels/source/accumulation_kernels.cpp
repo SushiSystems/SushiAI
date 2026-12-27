@@ -38,7 +38,7 @@ namespace SushiAI
     namespace DeviceKernels
     {
         void record_release_mean(SushiBLAS::TaskRecorder& recorder, SushiBLAS::Tensor& value,
-                                 SushiBLAS::Tensor& sum, const float* factor,
+                                 SushiBLAS::Tensor& sum, StepScalarView factor,
                                  const char* task_name, SushiRuntime::OperationID op_id)
         {
             const std::array<SushiBLAS::Tensor*, 2> operands{&value, &sum};
@@ -48,7 +48,7 @@ namespace SushiAI
             {
                 using T = std::decay_t<decltype(element)>;
 
-                element = total * static_cast<T>(*factor);
+                element = total * factor.at<T>(0);
                 total = static_cast<T>(0);
             });
         }

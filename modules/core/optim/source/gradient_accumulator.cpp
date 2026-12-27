@@ -42,6 +42,7 @@
 #include <SushiAI/seam/seam.hpp>
 
 #include "record_initial_values.hpp"
+#include "scalar_view.hpp"
 
 namespace SushiAI
 {
@@ -164,7 +165,7 @@ namespace SushiAI
             return Detail::guard_value(Detail::SeamPhase::Record, [&]()
             {
                 // The kernel reads the factor at execution, so a replay sees the last write.
-                const float* const factor = owner.factor_.device_pointer();
+                const DeviceKernels::StepScalarView factor = view_of(owner.factor_);
                 SushiBLAS::TaskRecorder& recorder = recording.tasks();
                 for (std::size_t i = 0; i < owner.gradients_.size(); ++i)
                     DeviceKernels::record_release_mean(recorder, owner.gradients_[i],
@@ -180,10 +181,10 @@ namespace SushiAI
                         "A gradient accumulator releases the replays it has summed, and none "
                         "has run since the last release");
 
-            const float factor = owner_->reduction_ == GradientReduction::Sum
-                                     ? 1.0f
-                                     : 1.0f / static_cast<float>(owner_->pending_);
-            owner_->factor_.write(SushiRuntime::span<const float>(&factor, 1));
+            const double factor = owner_->reduction_ == GradientReduction::Sum
+                                      ? 1.0
+                                      : 1.0 / static_cast<double>(owner_->pending_);
+            owner_->factor_.write(SushiRuntime::span<const double>(&factor, 1));
         }
 
         void GradientAccumulator::Releasing::after_replay()

@@ -46,12 +46,12 @@ namespace SushiAI
 
             /** @brief Moves one element's momentum and writes the direction it gives. */
             template<typename T>
-            void apply_momentum(T staged, T& m, T& d, const float* s)
+            void apply_momentum(T staged, T& m, T& d, StepScalarView s)
             {
-                const T beta = static_cast<T>(s[Scalar::K_MOMENTUM]);
-                const T fresh = static_cast<T>(s[Scalar::K_ONE_MINUS_MOMENTUM]) * staged;
+                const T beta = s.at<T>(Scalar::K_MOMENTUM);
+                const T fresh = s.at<T>(Scalar::K_ONE_MINUS_MOMENTUM) * staged;
                 m = m * beta + fresh;
-                if (static_cast<T>(s[Scalar::K_NESTEROV]) != static_cast<T>(0))
+                if (s.at<T>(Scalar::K_NESTEROV) != static_cast<T>(0))
                     d = m * beta + fresh;
                 else
                     d = m;
@@ -62,7 +62,7 @@ namespace SushiAI
                                   SushiBLAS::Tensor& gradient,
                                   SushiBLAS::Tensor& momentum,
                                   SushiBLAS::Tensor& direction,
-                                  const float* scalars,
+                                  StepScalarView scalars,
                                   const SushiBLAS::Tensor* overflow,
                                   const SushiBLAS::Tensor* clip,
                                   const char* task_name,
@@ -75,7 +75,7 @@ namespace SushiAI
                 {
                     using T = std::decay_t<decltype(g)>;
                     if (Detail::step_overflowed<T>(reads...)) return;
-                    const T staged = g * static_cast<T>(scalars[Scalar::K_INVERSE_LOSS_SCALE])
+                    const T staged = g * scalars.at<T>(Scalar::K_INVERSE_LOSS_SCALE)
                                    * Detail::clip_factor<T>(reads...);
                     apply_momentum<T>(staged, m, d, scalars);
                 });
@@ -84,7 +84,7 @@ namespace SushiAI
         void record_muon_normalise(SushiBLAS::TaskRecorder& recorder,
                                    SushiBLAS::Tensor& direction,
                                    const SushiBLAS::Tensor& norm,
-                                   const float* scalars,
+                                   StepScalarView scalars,
                                    const char* task_name,
                                    SushiRuntime::OperationID op_id)
         {
@@ -96,7 +96,7 @@ namespace SushiAI
                     [scalars](auto& d, const auto* length)
                     {
                         using T = std::decay_t<decltype(d)>;
-                        d = d / (length[0] + static_cast<T>(scalars[Scalar::K_EPSILON]));
+                        d = d / (length[0] + scalars.at<T>(Scalar::K_EPSILON));
                     },
                     Dispatch::read_as_element(norm)));
         }
@@ -104,7 +104,7 @@ namespace SushiAI
         void record_muon_apply(SushiBLAS::TaskRecorder& recorder,
                                SushiBLAS::Tensor& parameter,
                                SushiBLAS::Tensor& direction,
-                               const float* scalars,
+                               StepScalarView scalars,
                                const SushiBLAS::Tensor* overflow,
                                const char* task_name,
                                SushiRuntime::OperationID op_id)
@@ -116,8 +116,8 @@ namespace SushiAI
                 {
                     using T = std::decay_t<decltype(theta)>;
                     if (Detail::step_overflowed<T>(reads...)) return;
-                    theta = theta * static_cast<T>(scalars[Scalar::K_DECAY_FACTOR])
-                          + static_cast<T>(scalars[Scalar::K_NEG_RATE]) * d;
+                    theta = theta * scalars.at<T>(Scalar::K_DECAY_FACTOR)
+                          + scalars.at<T>(Scalar::K_NEG_RATE) * d;
                 });
         }
     } // namespace DeviceKernels

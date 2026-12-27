@@ -49,6 +49,8 @@
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/failure/status.hpp>
 
+#include "scalar_view.hpp"
+
 namespace SushiAI
 {
     namespace Optim
@@ -189,11 +191,11 @@ namespace SushiAI
                 }
 
                 // The kernel reads the scalars at execution, so a replay sees the last write.
-                const float* const s = scalars_.device_pointer();
                 const std::size_t count = norm_views_.size();
 
                 DeviceKernels::record_gradient_clip_scale(
-                    recorder, scale_, norms_, s, count, K_TASK_NAME, Ops::K_CLIP_SCALE.id);
+                    recorder, scale_, norms_, view_of(scalars_), count, K_TASK_NAME,
+                    Ops::K_CLIP_SCALE.id);
 
                 return count + 1;
             });
@@ -201,11 +203,11 @@ namespace SushiAI
 
         void GradientClip::before_replay(float inverse_loss_scale) noexcept
         {
-            std::array<float, K_SCALAR_COUNT> values{};
-            values[K_MAX_NORM] = static_cast<float>(max_norm_);
+            std::array<double, K_SCALAR_COUNT> values{};
+            values[K_MAX_NORM] = max_norm_;
             values[K_INVERSE_LOSS_SCALE] = inverse_loss_scale;
 
-            scalars_.write(SushiRuntime::span<const float>(values.data(), values.size()));
+            scalars_.write(SushiRuntime::span<const double>(values.data(), values.size()));
         }
 
         Status check_clip_norm(double max_norm) noexcept

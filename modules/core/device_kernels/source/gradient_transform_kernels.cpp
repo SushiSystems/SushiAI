@@ -108,7 +108,7 @@ namespace SushiAI
             {
                 std::size_t units;    /**< @brief The extent of the unit axis. */
                 std::size_t inner;    /**< @brief The elements behind each index of that axis. */
-                const float* scalars; /**< @brief The UnitClipScalar tuple, in device memory. */
+                StepScalarView scalars; /**< @brief The UnitClipScalar tuple, in device memory. */
 
                 /** @brief Scales gradient[i] when its unit's norm is over its parameter's share. */
                 template<typename T>
@@ -116,11 +116,11 @@ namespace SushiAI
                                 T* gradient) const
                 {
                     const std::size_t unit = (i / inner) % units;
-                    const T floor = static_cast<T>(scalars[UnitClipScalar::K_FLOOR]);
+                    const T floor = scalars.at<T>(UnitClipScalar::K_FLOOR);
                     const T weight = parameter_norms[unit] > floor ? parameter_norms[unit] : floor;
-                    const T limit = static_cast<T>(scalars[UnitClipScalar::K_CLIPPING]) * weight;
+                    const T limit = scalars.at<T>(UnitClipScalar::K_CLIPPING) * weight;
                     const T norm = gradient_norms[unit]
-                                 * static_cast<T>(scalars[UnitClipScalar::K_INVERSE_LOSS_SCALE]);
+                                 * scalars.at<T>(UnitClipScalar::K_INVERSE_LOSS_SCALE);
                     if (norm > limit)
                         gradient[i] = gradient[i] * (limit / norm);
                 }
@@ -164,7 +164,7 @@ namespace SushiAI
 
         void record_gradient_clamp(SushiBLAS::TaskRecorder& recorder,
                                    SushiBLAS::Tensor& gradient,
-                                   const float* bound,
+                                   StepScalarView bound,
                                    const char* task_name,
                                    SushiRuntime::OperationID op_id)
         {
@@ -173,7 +173,7 @@ namespace SushiAI
                 [bound](auto value)
                 {
                     using T = std::decay_t<decltype(value)>;
-                    const T limit = static_cast<T>(bound[0]);
+                    const T limit = bound.at<T>(0);
                     if (value > limit) return limit;
                     if (value < -limit) return static_cast<T>(-limit);
                     return value;
@@ -183,7 +183,7 @@ namespace SushiAI
         void record_gradient_block_rms(SushiBLAS::TaskRecorder& recorder,
                                        SushiBLAS::Tensor& gradient,
                                        const SushiBLAS::Tensor& norm,
-                                       const float* scalars,
+                                       StepScalarView scalars,
                                        const char* task_name,
                                        SushiRuntime::OperationID op_id)
         {
@@ -200,8 +200,8 @@ namespace SushiAI
                             using T = std::decay_t<decltype(value)>;
                             const T root_mean_square =
                                 norms[0] * inverse_root_of_count
-                                * static_cast<T>(scalars[K_INVERSE_LOSS_SCALE]);
-                            const T threshold = static_cast<T>(scalars[K_THRESHOLD]);
+                                * scalars.at<T>(K_INVERSE_LOSS_SCALE);
+                            const T threshold = scalars.at<T>(K_THRESHOLD);
                             return root_mean_square > threshold
                                        ? value * (threshold / root_mean_square)
                                        : value;
@@ -254,7 +254,7 @@ namespace SushiAI
                               const SushiBLAS::Tensor& gradient_norms,
                               const SushiBLAS::Tensor& parameter_norms,
                               std::size_t units, std::size_t inner,
-                              const float* scalars,
+                              StepScalarView scalars,
                               const char* task_name)
         {
             SushiBLAS::IndexOps index(recorder);

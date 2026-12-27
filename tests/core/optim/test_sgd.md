@@ -43,3 +43,10 @@ step, so the parameter is 0.9, within 1e-6.
 
 The buffer is 0.9 times the first buffer plus the gradient after the second step, so the parameter
 is 0.71, within 1e-6.
+
+## Small_SGDKernel, AFloat64SlotStepsWithinRoundoffsOfDouble
+
+Rows over `UpdateKernel`: two steps of a float64 slot at a rate of 0.1, momentum 0.9 and a weight
+decay of 0.01 end where the same two steps written in double end, within 32 unit roundoffs of
+double. None of the three options is exact in float32, so a rate rounded to float32 misses the
+bound by a factor of about a million.

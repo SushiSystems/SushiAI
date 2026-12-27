@@ -46,6 +46,8 @@
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/shape/shape.hpp>
 
+#include "scalar_view.hpp"
+
 namespace SushiAI
 {
     namespace Optim
@@ -195,29 +197,31 @@ namespace SushiAI
         void MuonDirection::write_scalars(StepScalars& scalars, std::size_t offset,
                                           const MuonStep& step) const noexcept
         {
-            std::array<float, Scalar::K_COUNT> values{};
-            values[Scalar::K_MOMENTUM] = static_cast<float>(step.momentum);
-            values[Scalar::K_ONE_MINUS_MOMENTUM] = static_cast<float>(1.0 - step.momentum);
-            values[Scalar::K_NESTEROV] = step.nesterov ? 1.0f : 0.0f;
+            std::array<double, Scalar::K_COUNT> values{};
+            values[Scalar::K_MOMENTUM] = step.momentum;
+            values[Scalar::K_ONE_MINUS_MOMENTUM] = 1.0 - step.momentum;
+            values[Scalar::K_NESTEROV] = step.nesterov ? 1.0 : 0.0;
             values[Scalar::K_INVERSE_LOSS_SCALE] = step.inverse_loss_scale;
-            values[Scalar::K_EPSILON] = static_cast<float>(K_MUON_EPSILON);
-            values[Scalar::K_NEG_RATE] = -static_cast<float>(step.rate * scale_);
-            values[Scalar::K_DECAY_FACTOR] = static_cast<float>(step.decay_factor);
+            values[Scalar::K_EPSILON] = K_MUON_EPSILON;
+            values[Scalar::K_NEG_RATE] = -(step.rate * scale_);
+            values[Scalar::K_DECAY_FACTOR] = step.decay_factor;
             scalars.write_at(offset,
-                             SushiRuntime::span<const float>(values.data(), values.size()));
+                             SushiRuntime::span<const double>(values.data(), values.size()));
         }
 
         std::size_t MuonDirection::record(SushiBLAS::TaskRecorder& recorder,
-                                          SushiBLAS::Tensor& gradient, const float* scalars,
+                                          SushiBLAS::Tensor& gradient,
+                                          const StepScalars& scalars, std::size_t offset,
                                           const SushiBLAS::Tensor* overflow,
                                           const SushiBLAS::Tensor* clip)
         {
-            DeviceKernels::record_muon_momentum(recorder, gradient, momentum_, staged_, scalars,
+            const DeviceKernels::StepScalarView tuple = view_of(scalars, offset);
+            DeviceKernels::record_muon_momentum(recorder, gradient, momentum_, staged_, tuple,
                                                 overflow, clip, K_MOMENTUM_TASK,
                                                 Ops::K_MUON_MOMENTUM.id);
             SushiBLAS::ReductionOps reductions(recorder);
             reductions.nrm2(staged_, norm_);
-            DeviceKernels::record_muon_normalise(recorder, staged_, norm_, scalars,
+            DeviceKernels::record_muon_normalise(recorder, staged_, norm_, tuple,
                                                  K_NORMALISE_TASK, Ops::K_MUON_NORMALISE.id);
             iteration_.record(recorder, matrix_);
 
@@ -226,11 +230,12 @@ namespace SushiAI
 
         std::size_t MuonDirection::record_apply(SushiBLAS::TaskRecorder& recorder,
                                                 SushiBLAS::Tensor& parameter,
-                                                const float* scalars,
+                                                const StepScalars& scalars, std::size_t offset,
                                                 const SushiBLAS::Tensor* overflow)
         {
-            DeviceKernels::record_muon_apply(recorder, parameter, direction_, scalars, overflow,
-                                             K_APPLY_TASK, Ops::K_MUON_APPLY.id);
+            DeviceKernels::record_muon_apply(recorder, parameter, direction_,
+                                             view_of(scalars, offset), overflow, K_APPLY_TASK,
+                                             Ops::K_MUON_APPLY.id);
             return 1;
         }
 

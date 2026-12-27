@@ -49,11 +49,11 @@ namespace SushiAI
              */
             template<typename T>
             inline void schedule_free_move(T& theta, T& offset, T direction,
-                                           const float* scalars)
+                                           StepScalarView scalars)
             {
-                const T averaging = static_cast<T>(scalars[Scalar::K_AVERAGING]);
-                const T rate = static_cast<T>(scalars[Scalar::K_LEARNING_RATE]);
-                const T beta1 = static_cast<T>(scalars[Scalar::K_BETA1]);
+                const T averaging = scalars.at<T>(Scalar::K_AVERAGING);
+                const T rate = scalars.at<T>(Scalar::K_LEARNING_RATE);
+                const T beta1 = scalars.at<T>(Scalar::K_BETA1);
                 const T kept = static_cast<T>(1) - averaging;
                 theta = theta + averaging * offset
                       - rate * (static_cast<T>(1) - beta1 * kept) * direction;
@@ -64,7 +64,7 @@ namespace SushiAI
         void record_schedule_free_adamw_slot(
             SushiBLAS::TaskRecorder& recorder, SushiBLAS::Tensor& parameter,
             SushiBLAS::Tensor& gradient, SushiBLAS::Tensor& second_moment,
-            SushiBLAS::Tensor& offset, const float* scalars, const SushiBLAS::Tensor* overflow,
+            SushiBLAS::Tensor& offset, StepScalarView scalars, const SushiBLAS::Tensor* overflow,
             const SushiBLAS::Tensor* clip, bool decays, const char* task_name,
             SushiRuntime::OperationID op_id)
         {
@@ -77,7 +77,7 @@ namespace SushiAI
                     using T = std::decay_t<decltype(theta)>;
                     if (Detail::step_overflowed<T>(reads...)) return;
                     const auto s = [scalars](std::size_t at)
-                    { return static_cast<T>(scalars[at]); };
+                    { return scalars.at<T>(at); };
                     const T staged = g * s(Scalar::K_INVERSE_LOSS_SCALE)
                                    * Detail::clip_factor<T>(reads...);
                     v = v * s(Scalar::K_BETA2)
@@ -92,7 +92,7 @@ namespace SushiAI
 
         void record_schedule_free_sgd_slot(
             SushiBLAS::TaskRecorder& recorder, SushiBLAS::Tensor& parameter,
-            SushiBLAS::Tensor& gradient, SushiBLAS::Tensor& offset, const float* scalars,
+            SushiBLAS::Tensor& gradient, SushiBLAS::Tensor& offset, StepScalarView scalars,
             const SushiBLAS::Tensor* overflow, const SushiBLAS::Tensor* clip, bool decays,
             const char* task_name, SushiRuntime::OperationID op_id)
         {
@@ -103,11 +103,11 @@ namespace SushiAI
                 {
                     using T = std::decay_t<decltype(theta)>;
                     if (Detail::step_overflowed<T>(reads...)) return;
-                    T direction = g * static_cast<T>(scalars[Scalar::K_INVERSE_LOSS_SCALE])
+                    T direction = g * scalars.at<T>(Scalar::K_INVERSE_LOSS_SCALE)
                                 * Detail::clip_factor<T>(reads...);
                     if (decays)
                         direction = direction
-                                  + static_cast<T>(scalars[Scalar::K_WEIGHT_DECAY]) * theta;
+                                  + scalars.at<T>(Scalar::K_WEIGHT_DECAY) * theta;
                     schedule_free_move(theta, d, direction, scalars);
                 });
         }

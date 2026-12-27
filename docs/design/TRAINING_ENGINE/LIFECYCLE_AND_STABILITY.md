@@ -76,7 +76,7 @@ struct EMAOptions
 Source: `modules/core/optim/include/SushiAI/optim/weight_ema.hpp`
 
 - `WeightEMA final : public Graph::StepRecorder, public Optim::RunStateKeeper` plugs into `TrainingStepOptions::after_update` and `TrainerOptions::after_update`.
-- `before_replay()` writes the share of the live value, `ema_weight_at(options, followed)`, into a 1-float `StepScalars` buffer: `1 - d(n)` with `d(n) = decay * (1 - exp(-n / warmup_tau))` for the n-th averaged update, `1 / n` in `swa_mode`, and 0 for an update the average leaves out.
+- `before_replay()` writes the share of the live value, `ema_weight_at(options, followed)`, into a one-element `StepScalars`: `1 - d(n)` with `d(n) = decay * (1 - exp(-n / warmup_tau))` for the n-th averaged update, `1 / n` in `swa_mode`, and 0 for an update the average leaves out.
 - `record_into_step()` records one `DeviceKernels::record_ema_slot` task per slot, which reads the overflow count of the `LossScaler` the average was made with and leaves the shadow on a non-zero count.
 - `append_run_state()` lists every `"ema." + slot.name` tensor and the `"ema.updates"` count, and `IO::save_run_checkpoint()` and `IO::load_run_checkpoint()` take a list of `RunStateKeeper`s, so the average is saved and restored through the SACP version 2 run-state section.
 - In `layers/train`, `Train::bind_ema_slots(NN::ModelState&)` lists every float32 and float64 parameter and buffer, BatchNorm running statistics included.

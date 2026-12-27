@@ -63,18 +63,22 @@ namespace
      */
     constexpr double K_UPDATE_TOLERANCE = 32.0 * TestSupport::unit_roundoff<float>();
 
+    /** @brief Bounds the same error of a float64 value, whose scalars are doubles too. */
+    constexpr double K_DOUBLE_TOLERANCE = 32.0 * TestSupport::unit_roundoff<double>();
+
     /** @brief Provides the host backend and one parameter slot with a gradient the case chooses. */
     class Small_SGD : public ::testing::Test
     {
         protected:
             /** @brief Returns one slot "weight" of K_START with the gradient @p gradient. */
-            std::vector<Optim::ParameterSlot> make_slots(const std::vector<double>& gradient)
+            std::vector<Optim::ParameterSlot> make_slots(const std::vector<double>& gradient,
+                                                         DType dtype = DType::Float32)
             {
                 const int64_t elements = static_cast<int64_t>(gradient.size());
                 Result<SushiBLAS::Tensor> parameter =
-                    allocate_tensor(backend.engine(), Shape{elements}, DType::Float32);
+                    allocate_tensor(backend.engine(), Shape{elements}, dtype);
                 Result<SushiBLAS::Tensor> slope =
-                    allocate_tensor(backend.engine(), Shape{elements}, DType::Float32);
+                    allocate_tensor(backend.engine(), Shape{elements}, dtype);
                 EXPECT_TRUE(parameter.status().is_ok());
                 EXPECT_TRUE(slope.status().is_ok());
 
@@ -189,4 +193,25 @@ TEST_F(Small_SGD, MomentumAccumulatesFromTheSecondStep)
     const std::vector<double> second = step_once(*optimizer);
 
     EXPECT_NEAR(second[0], K_START - 0.1 - 0.1 * 1.9, K_UPDATE_TOLERANCE);
+}
+
+/** @brief Tests that each kernel steps a float64 slot by doubles, not by scalars rounded to float32. */
+TEST_P(Small_SGDKernel, AFloat64SlotStepsWithinRoundoffsOfDouble)
+{
+    SGDOptions options;
+    options.learning_rate = 0.1;
+    options.momentum = 0.9;
+    options.weight_decay = 0.01;
+    options.kernel = GetParam().kernel;
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<SGD> optimizer,
+                            SGD::make(backend, make_slots({1.0}, DType::Float64), options));
+
+    static_cast<void>(step_once(*optimizer));
+    const std::vector<double> second = step_once(*optimizer);
+
+    // b1 = 1 + 0.01, w1 = 1 - 0.1 b1, b2 = 0.9 b1 + 1 + 0.01 w1, w2 = w1 - 0.1 b2.
+    const double first_buffer = 1.01;
+    const double first = K_START - 0.1 * first_buffer;
+    const double second_buffer = 0.9 * first_buffer + 1.0 + 0.01 * first;
+    EXPECT_NEAR(second[0], first - 0.1 * second_buffer, K_DOUBLE_TOLERANCE);
 }

@@ -46,6 +46,7 @@
 #include <SushiAI/seam/seam.hpp>
 
 #include "attribute_reader.hpp"
+#include "scalar_view.hpp"
 #include "transform_slots.hpp"
 
 namespace SushiAI
@@ -101,19 +102,18 @@ namespace SushiAI
         {
             return Detail::guard_value(Detail::SeamPhase::Record, [&]()
             {
-                const float* const bound = scalars_.device_pointer();
                 for (SushiBLAS::Tensor& gradient : gradients_)
-                    DeviceKernels::record_gradient_clamp(recorder, gradient, bound, K_TASK_NAME,
-                                                         Ops::K_GRADIENT_CLAMP.id);
+                    DeviceKernels::record_gradient_clamp(recorder, gradient, view_of(scalars_),
+                                                         K_TASK_NAME, Ops::K_GRADIENT_CLAMP.id);
                 return gradients_.size();
             });
         }
 
         void ClipByValue::before_replay(float inverse_loss_scale) noexcept
         {
-            const std::array<float, 1> values{
-                static_cast<float>(limit_ / static_cast<double>(inverse_loss_scale))};
-            scalars_.write(SushiRuntime::span<const float>(values.data(), values.size()));
+            const std::array<double, 1> values{limit_ /
+                                               static_cast<double>(inverse_loss_scale)};
+            scalars_.write(SushiRuntime::span<const double>(values.data(), values.size()));
         }
 
         Result<std::unique_ptr<GradientTransform>> make_clip_by_value(

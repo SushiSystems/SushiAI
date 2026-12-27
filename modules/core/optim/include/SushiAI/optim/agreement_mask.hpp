@@ -40,6 +40,7 @@
 
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/optim/optimizer.hpp>
+#include <SushiAI/optim/step_scalars.hpp>
 
 namespace SushiAI
 {
@@ -63,11 +64,14 @@ namespace SushiAI
             /** @brief The momentum of the slot before this step's update. */
             SushiBLAS::Tensor* momentum = nullptr;
 
-            /** @brief Points at beta with 1 - beta behind it; read when the task runs. */
-            const float* beta = nullptr;
+            /** @brief The scalars of the step, which the task reads when it runs. */
+            const StepScalars* scalars = nullptr;
 
-            /** @brief Points at 1 / the gradient loss scale; read when the task runs. */
-            const float* inverse_loss_scale = nullptr;
+            /** @brief The slot of @ref scalars that holds beta, with 1 - beta behind it. */
+            std::size_t beta = 0;
+
+            /** @brief The slot of @ref scalars that holds 1 / the gradient loss scale. */
+            std::size_t inverse_loss_scale = 0;
 
             /** @brief The step's one-element clip factor, or null. */
             const SushiBLAS::Tensor* clip = nullptr;

@@ -67,12 +67,13 @@ namespace
     {
         protected:
             /** @brief Returns one slot "weight" of @p elements that hold K_START. */
-            std::vector<Optim::ParameterSlot> make_slots(int64_t elements, bool decays = true)
+            std::vector<Optim::ParameterSlot> make_slots(int64_t elements, bool decays = true,
+                                                         DType dtype = DType::Float32)
             {
                 Result<SushiBLAS::Tensor> parameter =
-                    allocate_tensor(backend.engine(), Shape{elements}, DType::Float32);
+                    allocate_tensor(backend.engine(), Shape{elements}, dtype);
                 Result<SushiBLAS::Tensor> gradient =
-                    allocate_tensor(backend.engine(), Shape{elements}, DType::Float32);
+                    allocate_tensor(backend.engine(), Shape{elements}, dtype);
                 EXPECT_TRUE(parameter.status().is_ok());
                 EXPECT_TRUE(gradient.status().is_ok());
                 SaTest::write_tensor(
@@ -134,6 +135,21 @@ INSTANTIATE_TEST_SUITE_P(
                       OptionRow{"ANegativeBeta2", [](LionOptions& o) { o.beta2 = -0.1; },
                                 "beta2"}),
     option_row_name);
+
+/** @brief Tests that a float64 slot is stepped by the rate in double. */
+TEST_F(Small_Lion, AFloat64SlotStepsWithinRoundoffsOfDouble)
+{
+    LionOptions options;
+    options.learning_rate = 0.1;
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Lion> optimizer,
+                            Lion::make(backend, make_slots(2, true, DType::Float64), options));
+
+    const std::vector<double> stepped = step(*optimizer, {0.5, -2.0});
+
+    constexpr double K_DOUBLE_TOLERANCE = 8.0 * TestSupport::unit_roundoff<double>();
+    EXPECT_THAT(stepped, ::testing::Pointwise(::testing::DoubleNear(K_DOUBLE_TOLERANCE),
+                                              std::vector<double>{0.9, 1.1}));
+}
 
 /** @brief Tests that every element steps by the rate against the sign of its gradient. */
 TEST_F(Small_Lion, TheFirstStepIsTheRateAgainstTheSignOfTheGradient)

@@ -56,11 +56,11 @@ namespace SushiAI
 
         /**
          * @class StepScalars
-         * @brief A tiny float vector in pinned host memory, rewritten from the host per step.
+         * @brief A tiny vector in pinned host memory, rewritten from the host per step.
          *
-         * Non-copyable: the whole point of the object is the stability of the
-         * one address its kernels captured, and a copy would suggest there can
-         * be two.
+         * Every scalar is held as it was given and rounded to float32, so an update reads its
+         * own element type and a float32 one runs on a device without float64. The object is not
+         * copyable, since its kernels captured the one address it has.
          */
         class StepScalars final
         {
@@ -68,7 +68,7 @@ namespace SushiAI
                 /**
                  * @brief Allocates and zeroes the pinned host buffer for step scalars.
                  * @param engine Engine whose context owns the allocator.
-                 * @param count Number of float scalars the buffer holds; must be positive.
+                 * @param count Number of scalars the buffer holds; must be positive.
                  * @return The buffer, or InvalidDescription for a zero count, or the failure
                  *         allocate_tensor returns.
                  */
@@ -82,7 +82,7 @@ namespace SushiAI
                 ~StepScalars() = default;
 
                 /**
-                 * @brief The address a device kernel captures by value.
+                 * @brief Returns the address of the float32 scalars, which a kernel captures.
                  *
                  * Stable for the life of this object, which is what makes the
                  * capture legal across replays.
@@ -92,35 +92,52 @@ namespace SushiAI
                 const float* device_pointer() const noexcept { return data_; }
 
                 /**
+                 * @brief The address of the float64 scalars, as stable as device_pointer().
+                 * @return A pointer to element 0, for an update of float64 elements.
+                 */
+                const double* double_device_pointer() const noexcept { return doubles_; }
+
+                /**
                  * @brief Overwrites buffer contents from the host before replay.
                  * @pre @p values holds exactly count() elements; a mismatch stops the process.
                  */
-                void write(SushiRuntime::span<const float> values) noexcept;
+                void write(SushiRuntime::span<const double> values) noexcept;
 
                 /**
                  * @brief Overwrites @p values.size() scalars from @p offset on, before a replay.
                  * @pre @p offset + @p values.size() is at most count(); more stops the process.
                  */
-                void write_at(std::size_t offset, SushiRuntime::span<const float> values) noexcept;
+                void write_at(std::size_t offset, SushiRuntime::span<const double> values) noexcept;
 
                 /** @brief How many scalars the buffer holds. */
                 std::size_t count() const noexcept { return count_; }
 
             private:
                 /**
-                 * @brief Takes ownership of an allocated buffer.
-                 * @param buffer Tensor of @p count float elements, owned from here on.
-                 * @param count Number of elements in @p buffer.
+                 * @brief Takes ownership of the two allocated buffers.
+                 * @param buffer Tensor of @p count float32 elements, owned from here on.
+                 * @param double_buffer Tensor of @p count float64 elements, owned from here on.
+                 * @param count Number of elements in each.
                  */
-                StepScalars(SushiBLAS::Tensor buffer, std::size_t count) noexcept;
+                StepScalars(SushiBLAS::Tensor buffer, SushiBLAS::Tensor double_buffer,
+                            std::size_t count) noexcept;
 
-                /// @brief The tensor that owns the device storage.
+                /** @brief Writes @p value into both copies of slot @p index. */
+                void set(std::size_t index, double value) noexcept;
+
+                /// @brief The tensor that owns the float32 scalars.
                 SushiBLAS::Tensor buffer_;
+
+                /// @brief The tensor that owns the float64 scalars.
+                SushiBLAS::Tensor double_buffer_;
 
                 /// @brief Element 0 of buffer_, cached so that device_pointer() is free.
                 float* data_ = nullptr;
 
-                /// @brief Number of elements in buffer_.
+                /// @brief Element 0 of double_buffer_.
+                double* doubles_ = nullptr;
+
+                /// @brief Number of elements in each buffer.
                 std::size_t count_ = 0;
         };
 

@@ -46,6 +46,7 @@
 
 #include "attribute_reader.hpp"
 #include "record_initial_values.hpp"
+#include "scalar_view.hpp"
 
 namespace SushiAI
 {
@@ -176,28 +177,25 @@ namespace SushiAI
 
         void MuSGD::write_step_scalars()
         {
-            const float nesterov = options_.nesterov ? 1.0f : 0.0f;
+            const double nesterov = options_.nesterov ? 1.0 : 0.0;
 
-            std::array<float, SGDTuple::K_COUNT> sgd{};
-            sgd[SGDTuple::K_RETAINED] = 1.0f;
-            sgd[SGDTuple::K_FIRST_STEP] = 0.0f;
+            std::array<double, SGDTuple::K_COUNT> sgd{};
+            sgd[SGDTuple::K_RETAINED] = 1.0;
+            sgd[SGDTuple::K_FIRST_STEP] = 0.0;
             sgd[SGDTuple::K_NESTEROV] = nesterov;
             sgd[SGDTuple::K_INVERSE_LOSS_SCALE] = inverse_loss_scale();
             for (std::size_t group = 0; group < groups().size(); ++group)
             {
                 const double rate = group_learning_rate(group);
-                sgd[SGDTuple::K_MOMENTUM] =
-                    static_cast<float>(group_momentum(group, options_.momentum));
-                sgd[SGDTuple::K_WEIGHT_DECAY] =
-                    static_cast<float>(group_weight_decay(group, options_.weight_decay));
+                sgd[SGDTuple::K_MOMENTUM] = group_momentum(group, options_.momentum);
+                sgd[SGDTuple::K_WEIGHT_DECAY] = group_weight_decay(group, options_.weight_decay);
                 // The tuple of a matrix slot comes first, the tuple of any other slot second.
-                sgd[SGDTuple::K_NEG_LEARNING_RATE] =
-                    -static_cast<float>(rate * options_.sgd_weight);
+                sgd[SGDTuple::K_NEG_LEARNING_RATE] = -(rate * options_.sgd_weight);
                 scalars_.write_at(group_offset(group),
-                                  SushiRuntime::span<const float>(sgd.data(), sgd.size()));
-                sgd[SGDTuple::K_NEG_LEARNING_RATE] = -static_cast<float>(rate);
+                                  SushiRuntime::span<const double>(sgd.data(), sgd.size()));
+                sgd[SGDTuple::K_NEG_LEARNING_RATE] = -rate;
                 scalars_.write_at(group_offset(group) + SGDTuple::K_COUNT,
-                                  SushiRuntime::span<const float>(sgd.data(), sgd.size()));
+                                  SushiRuntime::span<const double>(sgd.data(), sgd.size()));
             }
 
             MuonStep step;
@@ -215,7 +213,6 @@ namespace SushiAI
 
         std::size_t MuSGD::record_update(SushiBLAS::TaskRecorder& recorder)
         {
-            const float* const scalars = scalars_.device_pointer();
             // Null without a loss scaler, and then no task declares a read of the count.
             const SushiBLAS::Tensor* const overflow = step_overflow();
             // Null without a clip, and then no task declares a read of the factor.
@@ -228,17 +225,17 @@ namespace SushiAI
                 const bool is_matrix = state.direction.has_value();
                 if (is_matrix)
                 {
-                    const float* const tuple = scalars + state.muon_offset;
-                    recorded += state.direction->record(recorder, slot.gradient, tuple, overflow,
-                                                        clip);
-                    recorded += state.direction->record_apply(recorder, slot.parameter, tuple,
-                                                              overflow);
+                    recorded += state.direction->record(recorder, slot.gradient, scalars_,
+                                                        state.muon_offset, overflow, clip);
+                    recorded += state.direction->record_apply(recorder, slot.parameter, scalars_,
+                                                              state.muon_offset, overflow);
                 }
                 // The decay of the SGD half reads the parameter the direction has moved.
-                const float* const tuple = scalars + group_offset(slot.group_id)
-                                         + (is_matrix ? 0 : SGDTuple::K_COUNT);
+                const std::size_t tuple =
+                    group_offset(slot.group_id) + (is_matrix ? 0 : SGDTuple::K_COUNT);
                 DeviceKernels::record_sgd_fused_momentum(
-                    recorder, slot.parameter, slot.gradient, state.buffer, tuple, overflow, clip,
+                    recorder, slot.parameter, slot.gradient, state.buffer,
+                    view_of(scalars_, tuple), overflow, clip,
                     slot_decays(slot, options_.decay_all), K_SGD_TASK, Ops::K_SGD_UPDATE.id);
                 ++recorded;
             }

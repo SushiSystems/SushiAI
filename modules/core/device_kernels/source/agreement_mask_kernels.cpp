@@ -45,8 +45,8 @@ namespace SushiAI
                                    SushiBLAS::Tensor& mask,
                                    SushiBLAS::Tensor& gradient,
                                    SushiBLAS::Tensor& momentum,
-                                   const float* beta,
-                                   const float* inverse_loss_scale,
+                                   StepScalarView beta,
+                                   StepScalarView inverse_loss_scale,
                                    const SushiBLAS::Tensor* clip,
                                    const char* task_name,
                                    SushiRuntime::OperationID op_id)
@@ -58,9 +58,9 @@ namespace SushiAI
                 [beta, inverse_loss_scale](auto& agrees, auto& g_scaled, auto& m, auto... reads)
                 {
                     using T = std::decay_t<decltype(agrees)>;
-                    const T g = g_scaled * static_cast<T>(inverse_loss_scale[0])
+                    const T g = g_scaled * inverse_loss_scale.at<T>(0)
                               * Detail::clip_factor<T>(reads...);
-                    const T blended = m * static_cast<T>(beta[0]) + static_cast<T>(beta[1]) * g;
+                    const T blended = m * beta.at<T>(0) + beta.at<T>(1) * g;
                     agrees = blended * g > static_cast<T>(0) ? static_cast<T>(1)
                                                              : static_cast<T>(0);
                 });

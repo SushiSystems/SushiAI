@@ -46,41 +46,41 @@ namespace SushiAI
 
             /** @brief Applies one element's SGD update without momentum. */
             template<typename T>
-            void apply_plain(T& theta, T staged, const float* s, bool decays)
+            void apply_plain(T& theta, T staged, StepScalarView s, bool decays)
             {
-                const T decay = static_cast<T>(s[Scalar::K_WEIGHT_DECAY]);
+                const T decay = s.at<T>(Scalar::K_WEIGHT_DECAY);
                 if (decays && decay != static_cast<T>(0)) staged = staged + decay * theta;
 
-                theta = theta + static_cast<T>(s[Scalar::K_NEG_LEARNING_RATE]) * staged;
+                theta = theta + s.at<T>(Scalar::K_NEG_LEARNING_RATE) * staged;
             }
 
             /** @brief Applies one element's SGD update through its momentum buffer @p b. */
             template<typename T>
-            void apply_momentum(T& theta, T staged, T& b, const float* s, bool decays)
+            void apply_momentum(T& theta, T staged, T& b, StepScalarView s, bool decays)
             {
-                const T decay = static_cast<T>(s[Scalar::K_WEIGHT_DECAY]);
+                const T decay = s.at<T>(Scalar::K_WEIGHT_DECAY);
                 if (decays && decay != static_cast<T>(0)) staged = staged + decay * theta;
 
-                const T momentum = static_cast<T>(s[Scalar::K_MOMENTUM]);
+                const T momentum = s.at<T>(Scalar::K_MOMENTUM);
 
-                if (static_cast<T>(s[Scalar::K_FIRST_STEP]) != static_cast<T>(0))
+                if (s.at<T>(Scalar::K_FIRST_STEP) != static_cast<T>(0))
                     b = staged;
                 else
-                    b = b * momentum + static_cast<T>(s[Scalar::K_RETAINED]) * staged;
+                    b = b * momentum + s.at<T>(Scalar::K_RETAINED) * staged;
 
-                if (static_cast<T>(s[Scalar::K_NESTEROV]) != static_cast<T>(0))
+                if (s.at<T>(Scalar::K_NESTEROV) != static_cast<T>(0))
                     staged = staged + momentum * b;
                 else
                     staged = b;
 
-                theta = theta + static_cast<T>(s[Scalar::K_NEG_LEARNING_RATE]) * staged;
+                theta = theta + s.at<T>(Scalar::K_NEG_LEARNING_RATE) * staged;
             }
         } // namespace
 
         void record_sgd_fused_plain(SushiBLAS::TaskRecorder& recorder,
                                     SushiBLAS::Tensor& parameter,
                                     SushiBLAS::Tensor& gradient,
-                                    const float* scalars,
+                                    StepScalarView scalars,
                                     const SushiBLAS::Tensor* overflow,
                                     const SushiBLAS::Tensor* clip,
                                     bool decays,
@@ -97,7 +97,7 @@ namespace SushiAI
 
                     if (Detail::step_overflowed<T>(reads...)) return;
 
-                    const T staged = g * static_cast<T>(scalars[Scalar::K_INVERSE_LOSS_SCALE])
+                    const T staged = g * scalars.at<T>(Scalar::K_INVERSE_LOSS_SCALE)
                                    * Detail::clip_factor<T>(reads...);
                     apply_plain<T>(theta, staged, scalars, decays);
                 });
@@ -107,7 +107,7 @@ namespace SushiAI
                                        SushiBLAS::Tensor& parameter,
                                        SushiBLAS::Tensor& gradient,
                                        SushiBLAS::Tensor& buffer,
-                                       const float* scalars,
+                                       StepScalarView scalars,
                                        const SushiBLAS::Tensor* overflow,
                                        const SushiBLAS::Tensor* clip,
                                        bool decays,
@@ -124,7 +124,7 @@ namespace SushiAI
 
                     if (Detail::step_overflowed<T>(reads...)) return;
 
-                    const T staged = g * static_cast<T>(scalars[Scalar::K_INVERSE_LOSS_SCALE])
+                    const T staged = g * scalars.at<T>(Scalar::K_INVERSE_LOSS_SCALE)
                                    * Detail::clip_factor<T>(reads...);
                     apply_momentum<T>(theta, staged, b, scalars, decays);
                 });

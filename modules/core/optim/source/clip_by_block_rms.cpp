@@ -47,6 +47,7 @@
 #include <SushiAI/seam/seam.hpp>
 
 #include "attribute_reader.hpp"
+#include "scalar_view.hpp"
 #include "scratch_arena.hpp"
 #include "transform_slots.hpp"
 
@@ -116,12 +117,11 @@ namespace SushiAI
             return Detail::guard_value(Detail::SeamPhase::Record, [&]()
             {
                 SushiBLAS::ReductionOps reductions(recorder);
-                const float* const scalars = scalars_.device_pointer();
                 for (std::size_t i = 0; i < gradients_.size(); ++i)
                 {
                     reductions.nrm2(gradients_[i], norms_[i]);
                     DeviceKernels::record_gradient_block_rms(
-                        recorder, gradients_[i], norms_[i], scalars, K_TASK_NAME,
+                        recorder, gradients_[i], norms_[i], view_of(scalars_), K_TASK_NAME,
                         Ops::K_GRADIENT_BLOCK_RMS.id);
                 }
 
@@ -131,9 +131,8 @@ namespace SushiAI
 
         void ClipByBlockRMS::before_replay(float inverse_loss_scale) noexcept
         {
-            const std::array<float, 2> values{static_cast<float>(threshold_),
-                                              inverse_loss_scale};
-            scalars_.write(SushiRuntime::span<const float>(values.data(), values.size()));
+            const std::array<double, 2> values{threshold_, inverse_loss_scale};
+            scalars_.write(SushiRuntime::span<const double>(values.data(), values.size()));
         }
 
         Result<std::unique_ptr<GradientTransform>> make_clip_by_block_rms(

@@ -39,7 +39,7 @@ paths are relative to `include/SushiAI/` of the module that owns them, `modules/
 | Epilogue | Work folded into the end of a GEMM: the bias add and, for some entries, the activation |
 | Spill | The second value a fused GELU node writes, holding the pre-activation its gradient reads |
 | Rematerialisation | The pass that recomputes a stored `K_IM2COL` result at its later consumers (`graph/rematerialise.hpp`) |
-| Step scalars | A small device-resident float vector the host rewrites each step, for numbers that change between replays (`Optim::StepScalars`) |
+| Step scalars | A small vector in pinned host memory, held in float32 and in float64, that the host rewrites each step, for numbers that change between replays (`Optim::StepScalars`) |
 
 ## Training
 

@@ -53,6 +53,7 @@
 
 #include "attribute_reader.hpp"
 #include "record_initial_values.hpp"
+#include "scalar_view.hpp"
 
 namespace SushiAI
 {
@@ -167,12 +168,12 @@ namespace SushiAI
             // A skipped step does not count, so the step that measures is the first applied.
             const std::uint64_t taken = step_count();
 
-            std::array<float, Scalar::K_COUNT> values{};
-            values[Scalar::K_BETA2] = static_cast<float>(options_.beta2);
-            values[Scalar::K_ONE_MINUS_BETA2] = static_cast<float>(1.0 - options_.beta2);
-            values[Scalar::K_EPSILON] = static_cast<float>(options_.eps);
-            values[Scalar::K_CLIP] = static_cast<float>(adopt_clip_bound(taken));
-            values[Scalar::K_FIRST_STEP] = taken == 0 ? 1.0f : 0.0f;
+            std::array<double, Scalar::K_COUNT> values{};
+            values[Scalar::K_BETA2] = options_.beta2;
+            values[Scalar::K_ONE_MINUS_BETA2] = 1.0 - options_.beta2;
+            values[Scalar::K_EPSILON] = options_.eps;
+            values[Scalar::K_CLIP] = adopt_clip_bound(taken);
+            values[Scalar::K_FIRST_STEP] = taken == 0 ? 1.0 : 0.0;
             values[Scalar::K_INVERSE_LOSS_SCALE] = inverse_loss_scale();
 
             // A group changes the step size, decay and beta1 of its tuple and nothing else.
@@ -181,19 +182,17 @@ namespace SushiAI
                 const double beta1 = group_momentum(group, options_.beta1);
                 const double rate = group_learning_rate(group);
                 const double decay = group_weight_decay(group, options_.weight_decay);
-                values[Scalar::K_BETA1] = static_cast<float>(beta1);
-                values[Scalar::K_ONE_MINUS_BETA1] = static_cast<float>(1.0 - beta1);
-                values[Scalar::K_DECAY_FACTOR] = static_cast<float>(1.0 - rate * decay);
-                values[Scalar::K_NEG_LEARNING_RATE] = -static_cast<float>(rate);
+                values[Scalar::K_BETA1] = beta1;
+                values[Scalar::K_ONE_MINUS_BETA1] = 1.0 - beta1;
+                values[Scalar::K_DECAY_FACTOR] = 1.0 - rate * decay;
+                values[Scalar::K_NEG_LEARNING_RATE] = -rate;
                 scalars_.write_at(group * Scalar::K_COUNT,
-                                  SushiRuntime::span<const float>(values.data(), values.size()));
+                                  SushiRuntime::span<const double>(values.data(), values.size()));
             }
         }
 
         std::size_t Adopt::record_update(SushiBLAS::TaskRecorder& recorder)
         {
-            const float* const scalars = scalars_.device_pointer();
-
             // Null without a loss scaler, and then no update declares a read of the count.
             const SushiBLAS::Tensor* const overflow = step_overflow();
 
@@ -205,8 +204,8 @@ namespace SushiAI
                 ParameterSlot& slot = slots()[i];
                 DeviceKernels::record_adopt_fused_slot(
                     recorder, slot.parameter, slot.gradient, moments_[i].first,
-                    moments_[i].second, scalars + slot.group_id * Scalar::K_COUNT, overflow,
-                    clip, slot_decays(slot, options_.decay_all), K_TASK_NAME,
+                    moments_[i].second, view_of(scalars_, slot.group_id * Scalar::K_COUNT),
+                    overflow, clip, slot_decays(slot, options_.decay_all), K_TASK_NAME,
                     Ops::K_ADOPT_UPDATE.id);
             }
             return slots().size();

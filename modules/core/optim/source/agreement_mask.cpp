@@ -46,6 +46,8 @@
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/shape/shape.hpp>
 
+#include "scalar_view.hpp"
+
 namespace SushiAI
 {
     namespace Optim
@@ -101,16 +103,16 @@ namespace SushiAI
                         "This agreement mask covers {} slots; there is no slot {}",
                         entries_.size(), index);
             SA_FATAL_IF(operands.gradient == nullptr || operands.momentum == nullptr
-                            || operands.beta == nullptr
-                            || operands.inverse_loss_scale == nullptr,
-                        "The agreement mask of slot {} needs a gradient, a momentum, a beta "
-                        "and a loss scale", index);
+                            || operands.scalars == nullptr,
+                        "The agreement mask of slot {} needs a gradient, a momentum and the "
+                        "scalars of the step", index);
 
             Entry& entry = entries_[index];
             DeviceKernels::record_agreement_mask(
-                recorder, entry.mask, *operands.gradient, *operands.momentum, operands.beta,
-                operands.inverse_loss_scale, operands.clip, K_MASK_TASK,
-                Ops::K_AGREEMENT_MASK.id);
+                recorder, entry.mask, *operands.gradient, *operands.momentum,
+                view_of(*operands.scalars, operands.beta),
+                view_of(*operands.scalars, operands.inverse_loss_scale), operands.clip,
+                K_MASK_TASK, Ops::K_AGREEMENT_MASK.id);
 
             SushiBLAS::ReductionOps reductions(recorder);
             reductions.mean(entry.mask, entry.mean);

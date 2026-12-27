@@ -42,3 +42,8 @@ The same step with `decay_all` leaves 0.985.
 ## TheUpdateReplays
 
 `is_replay_invariant()` is true.
+
+## AFloat64SlotStepsWithinRoundoffsOfDouble
+
+At a rate of 0.1, one step of a float64 slot over the gradients 0.5 and -2 leaves 0.9 and 1.1 within 8
+unit roundoffs of double.

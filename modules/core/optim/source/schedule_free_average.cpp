@@ -102,7 +102,7 @@ namespace SushiAI
                 for (std::size_t i = 0; i < slots_.size(); ++i)
                 {
                     blas.copy(slots_[i].parameter, exchange_[i]);
-                    blas.axpy(static_cast<float>(-ratio_), offsets_[i], exchange_[i]);
+                    blas.axpy(-ratio_, offsets_[i], exchange_[i]);
                     blas.swap(slots_[i].parameter, exchange_[i]);
                 }
 

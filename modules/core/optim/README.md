@@ -17,7 +17,7 @@ and `K_ORTHOGONALIZER_REGISTRY` names the coefficients of its rounds. `route_slo
 part of a composite takes a slot, by the name patterns of `name_pattern.hpp` and by rank.
 `Optimizer::learning_rate` and `set_learning_rate` read and set the step size of
 any of them through the base class. `StepScalars` holds the scalars the update kernels read from pinned host
-memory, which the host writes before every replay. `LossScaler` applies dynamic loss scaling for
+memory, which the host writes before every replay, each in float32 and in float64. `LossScaler` applies dynamic loss scaling for
 mixed precision, `read_loss_scaling` reads its options from a training file, and `GradientClip`
 clips a step's gradients to a global norm. `GradientTransform` is the interface of what
 rewrites the gradients before an update, `GradientTransformChain` the ordered list an
@@ -579,10 +579,13 @@ does except the schedule-free ones, SGD only with a positive momentum, and `make
 that does not. `check_slot_groups` refuses a slot whose `group_id` names no group; both run in `make` before
 anything is allocated.
 
-The scalar buffer of an optimizer holds one tuple per group, in group order: nine floats for
+The scalar buffer of an optimizer holds one tuple per group, in group order: nine scalars for
 AdamW and seven for SGD. `write_step_scalars` fills every tuple before each replay through
-`StepScalars::write_at`, and the update of a slot is recorded with the address of its group's
-tuple. A rate set with `set_learning_rate`, by a schedule or by hand, therefore reaches every
+`StepScalars::write_at`, and the update of a slot is recorded with a view of its group's
+tuple. `StepScalars` keeps each scalar as the double it was given and rounded once to float32: a
+kernel over float64 elements reads the first, every other kernel the second. A rate of 0.1 is
+therefore 0.1 in double for a float64 slot, and a float32 update reads no double, which a device
+without float64 could not run. A rate set with `set_learning_rate`, by a schedule or by hand, therefore reaches every
 group scaled, with the step compiled once and the kernels unchanged.
 
 `ParameterSlot::original_shape` carries the shape a parameter has in its layer, and

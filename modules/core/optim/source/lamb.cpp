@@ -48,6 +48,7 @@
 
 #include "attribute_reader.hpp"
 #include "record_initial_values.hpp"
+#include "scalar_view.hpp"
 
 namespace SushiAI
 {
@@ -172,39 +173,34 @@ namespace SushiAI
         void Lamb::write_step_scalars()
         {
             const double t = static_cast<double>(step_count() + 1);
-            std::array<float, Scalar::K_COUNT> values{};
-            values[Scalar::K_BETA2] = static_cast<float>(options_.beta2);
-            values[Scalar::K_ONE_MINUS_BETA2] = static_cast<float>(1.0 - options_.beta2);
-            values[Scalar::K_INVERSE_BC2] =
-                static_cast<float>(1.0 / (1.0 - std::pow(options_.beta2, t)));
-            values[Scalar::K_EPSILON] = static_cast<float>(options_.eps);
+            std::array<double, Scalar::K_COUNT> values{};
+            values[Scalar::K_BETA2] = options_.beta2;
+            values[Scalar::K_ONE_MINUS_BETA2] = 1.0 - options_.beta2;
+            values[Scalar::K_INVERSE_BC2] = 1.0 / (1.0 - std::pow(options_.beta2, t));
+            values[Scalar::K_EPSILON] = options_.eps;
             values[Scalar::K_INVERSE_LOSS_SCALE] = inverse_loss_scale();
-            values[Scalar::K_NORM_FLOOR] = static_cast<float>(options_.weight_norm_floor);
+            values[Scalar::K_NORM_FLOOR] = options_.weight_norm_floor;
             values[Scalar::K_NORM_CEILING] =
                 options_.weight_norm_ceiling
-                    ? static_cast<float>(*options_.weight_norm_ceiling)
-                    : std::numeric_limits<float>::infinity();
+                    ? *options_.weight_norm_ceiling
+                    : std::numeric_limits<double>::infinity();
 
             // A group changes the step size, decay and beta1 of its tuple and nothing else.
             for (std::size_t group = 0; group < groups().size(); ++group)
             {
                 const double beta1 = group_momentum(group, options_.beta1);
-                values[Scalar::K_BETA1] = static_cast<float>(beta1);
-                values[Scalar::K_ONE_MINUS_BETA1] = static_cast<float>(1.0 - beta1);
-                values[Scalar::K_INVERSE_BC1] =
-                    static_cast<float>(1.0 / (1.0 - std::pow(beta1, t)));
-                values[Scalar::K_WEIGHT_DECAY] =
-                    static_cast<float>(group_weight_decay(group, options_.weight_decay));
-                values[Scalar::K_NEG_LEARNING_RATE] =
-                    -static_cast<float>(group_learning_rate(group));
+                values[Scalar::K_BETA1] = beta1;
+                values[Scalar::K_ONE_MINUS_BETA1] = 1.0 - beta1;
+                values[Scalar::K_INVERSE_BC1] = 1.0 / (1.0 - std::pow(beta1, t));
+                values[Scalar::K_WEIGHT_DECAY] = group_weight_decay(group, options_.weight_decay);
+                values[Scalar::K_NEG_LEARNING_RATE] = -group_learning_rate(group);
                 scalars_.write_at(group * Scalar::K_COUNT,
-                                  SushiRuntime::span<const float>(values.data(), values.size()));
+                                  SushiRuntime::span<const double>(values.data(), values.size()));
             }
         }
 
         std::size_t Lamb::record_update(SushiBLAS::TaskRecorder& recorder)
         {
-            const float* const scalars = scalars_.device_pointer();
             // Null without a loss scaler, and then no update declares a read of the count.
             const SushiBLAS::Tensor* const overflow = step_overflow();
             // Null without a clip, and then no update declares a read of the factor.
@@ -214,7 +210,8 @@ namespace SushiAI
             {
                 ParameterSlot& slot = slots()[i];
                 State& state = state_[i];
-                const float* const group = scalars + slot.group_id * Scalar::K_COUNT;
+                const DeviceKernels::StepScalarView group =
+                    view_of(scalars_, slot.group_id * Scalar::K_COUNT);
                 const bool decays = slot_decays(slot, options_.decay_all);
                 DeviceKernels::record_lamb_direction(
                     recorder, slot.parameter, slot.gradient, state.momentum, state.velocity,

@@ -47,7 +47,7 @@ namespace SushiAI
         void record_lamb_direction(SushiBLAS::TaskRecorder& recorder,
                                    SushiBLAS::Tensor& parameter, SushiBLAS::Tensor& gradient,
                                    SushiBLAS::Tensor& momentum, SushiBLAS::Tensor& velocity,
-                                   SushiBLAS::Tensor& direction, const float* scalars,
+                                   SushiBLAS::Tensor& direction, StepScalarView scalars,
                                    const SushiBLAS::Tensor* overflow,
                                    const SushiBLAS::Tensor* clip, bool decays,
                                    const char* task_name, SushiRuntime::OperationID op_id)
@@ -61,7 +61,7 @@ namespace SushiAI
                     using T = std::decay_t<decltype(theta)>;
                     if (Detail::step_overflowed<T>(reads...)) return;
                     const auto s = [scalars](std::size_t at)
-                    { return static_cast<T>(scalars[at]); };
+                    { return scalars.at<T>(at); };
                     const T staged = g * s(Scalar::K_INVERSE_LOSS_SCALE)
                                    * Detail::clip_factor<T>(reads...);
                     m = m * s(Scalar::K_BETA1) + s(Scalar::K_ONE_MINUS_BETA1) * staged;
@@ -76,7 +76,7 @@ namespace SushiAI
 
         void record_lamb_ratio(SushiBLAS::TaskRecorder& recorder, SushiBLAS::Tensor& ratio,
                                const SushiBLAS::Tensor& parameter_norm,
-                               const SushiBLAS::Tensor& direction_norm, const float* scalars,
+                               const SushiBLAS::Tensor& direction_norm, StepScalarView scalars,
                                const char* task_name, SushiRuntime::OperationID op_id)
         {
             namespace Dispatch = SushiBLAS::Dispatch;
@@ -87,8 +87,8 @@ namespace SushiAI
                     [scalars](auto previous, auto weights, auto directions)
                     {
                         using T = std::decay_t<decltype(previous)>;
-                        const T floor = static_cast<T>(scalars[Scalar::K_NORM_FLOOR]);
-                        const T ceiling = static_cast<T>(scalars[Scalar::K_NORM_CEILING]);
+                        const T floor = scalars.at<T>(Scalar::K_NORM_FLOOR);
+                        const T ceiling = scalars.at<T>(Scalar::K_NORM_CEILING);
                         T weight = weights[0] < floor ? floor : weights[0];
                         weight = weight > ceiling ? ceiling : weight;
                         const bool usable = weight > static_cast<T>(0) &&
@@ -100,7 +100,7 @@ namespace SushiAI
         }
 
         void record_lamb_apply(SushiBLAS::TaskRecorder& recorder, SushiBLAS::Tensor& parameter,
-                               SushiBLAS::Tensor& direction, const float* scalars,
+                               SushiBLAS::Tensor& direction, StepScalarView scalars,
                                const SushiBLAS::Tensor* overflow, const SushiBLAS::Tensor* ratio,
                                const char* task_name, SushiRuntime::OperationID op_id)
         {
@@ -112,7 +112,7 @@ namespace SushiAI
                 {
                     using T = std::decay_t<decltype(theta)>;
                     if (Detail::step_overflowed<T>(reads...)) return;
-                    theta = theta + static_cast<T>(scalars[Scalar::K_NEG_LEARNING_RATE])
+                    theta = theta + scalars.at<T>(Scalar::K_NEG_LEARNING_RATE)
                                   * Detail::clip_factor<T>(reads...) * d;
                 });
         }

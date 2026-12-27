@@ -15,19 +15,21 @@ copy. `compile_step_scalars.cpp` checks that the buffer cannot be copied.
 
 ## ANewBufferHoldsZeros
 
-A buffer of three slots reports `count()` 3, a non-null address and three zeros.
+A buffer of three slots reports `count()` 3, a non-null address and three zeros in float32 and in
+float64.
 
-## AWriteReplacesEveryValue
+## AWriteKeepsEveryValueAndItsFloat32Rounding
 
-`write()` of three values leaves the buffer holding exactly those values.
+`write()` of 0.1, -2 and 0.999 leaves those doubles behind `double_device_pointer()` and `0.1f`, -2
+and `0.999f` behind `device_pointer()`.
 
 ## AWriteKeepsTheAddress
 
-`write()` leaves `device_pointer()` where it was.
+`write()` leaves `device_pointer()` and `double_device_pointer()` where they were.
 
 ## AMoveKeepsTheAddress
 
-A buffer moved into a new object keeps the address taken before the move and its count.
+A buffer moved into a new object keeps the two addresses taken before the move and its count.
 
 ## AWriteOfAnotherLengthIsRefusedWithBothCounts
 
@@ -40,7 +42,8 @@ A buffer moved into a new object keeps the address taken before the move and its
 
 ## AWriteAtReplacesOnlyItsRange
 
-After a write of 0.5, -2 and 3.25, `write_at(1, {8})` leaves the buffer at 0.5, 8 and 3.25.
+After a write of 0.5, -2 and 3.25, `write_at(1, {0.1})` leaves the buffer at 0.5, 0.1 and 3.25 in
+both types.
 
 ## AWriteAtPastTheBufferIsRefusedWithItsNumbers
 

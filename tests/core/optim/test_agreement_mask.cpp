@@ -70,8 +70,8 @@ namespace
     {
         std::vector<double> momentum; /**< @brief Holds the momentum before the step. */
         std::vector<double> gradient; /**< @brief Holds the gradient as the step wrote it. */
-        float beta = 0.5f;            /**< @brief Holds the weight of the momentum. */
-        float inverse_scale = 1.0f;   /**< @brief Holds 1 / the gradient loss scale. */
+        double beta = 0.5;            /**< @brief Holds the weight of the momentum. */
+        double inverse_scale = 1.0;   /**< @brief Holds 1 / the gradient loss scale. */
         double clip = 0.0;            /**< @brief Holds the clip factor, or 0 for no clip. */
     };
 
@@ -104,15 +104,16 @@ namespace
 
                 Optim::StepScalars scalars =
                     SaTest::require_value(Optim::StepScalars::make(backend.engine(), 3));
-                const std::array<float, 3> values{stated.beta, 1.0f - stated.beta,
-                                                  stated.inverse_scale};
-                scalars.write(SushiRuntime::span<const float>(values.data(), values.size()));
+                const std::array<double, 3> values{stated.beta, 1.0 - stated.beta,
+                                                   stated.inverse_scale};
+                scalars.write(SushiRuntime::span<const double>(values.data(), values.size()));
 
                 Optim::AgreementOperands operands;
                 operands.gradient = &gradient;
                 operands.momentum = &momentum;
-                operands.beta = scalars.device_pointer();
-                operands.inverse_loss_scale = scalars.device_pointer() + 2;
+                operands.scalars = &scalars;
+                operands.beta = 0;
+                operands.inverse_loss_scale = 2;
                 operands.clip = stated.clip == 0.0 ? nullptr : &clip;
 
                 SA_EXPECT_OK(SushiAI::Detail::record_and_run(

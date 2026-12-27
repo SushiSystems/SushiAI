@@ -2996,8 +2996,11 @@ namespace SushiAI::Optim
         noexcept(std::declval<const StepScalars&>().device_pointer()),
         "device_pointer is noexcept");
     static_assert(
-        noexcept(std::declval<StepScalars&>().write(std::declval<SushiRuntime::span<const float>>(
-                ))),
+        noexcept(std::declval<const StepScalars&>().double_device_pointer()),
+        "double_device_pointer is noexcept");
+    static_assert(
+        noexcept(std::declval<StepScalars&>().write(
+            std::declval<SushiRuntime::span<const double>>())),
         "write is noexcept");
     static_assert(noexcept(std::declval<const StepScalars&>().count()), "count is noexcept");
 } // namespace SushiAI::Optim
