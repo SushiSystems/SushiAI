@@ -1,6 +1,6 @@
 # Training engine
 
-**Status:** Open — phases 10-12 to be verified
+**Status:** Shipped — 2026-12-27
 
 **About:** How SushiAI trains a model: its optimizers, rate schedules, parameter groups, gradient accumulation, weight averaging, update gate and the life of a training run.
 **Modules:** modules/core/optim, modules/layers/train, applications/programs
@@ -12,11 +12,9 @@ compiles a step once and replays it with no steady-state allocation; the choices
 are what decide model quality: optimizer, rate schedule, parameter groups, accumulation, weight
 averaging, stability, validation and checkpoints.
 
-One gap remains large. The classification run reads all of those from the training file, while the
-anchor and anchor-free detection runs drive their own loops and refuse `validation`,
-`early_stopping`, `checkpoint_policy`, `spike_guard`, `metric_sinks`, `save_on_signal`,
-accumulation and a thaw. A detector, which is what most vision training here produces, is trained
-without seeing its validation score.
+Every run needs the same loop. Were the anchor and anchor-free detection runs to drive loops of
+their own, a detector, which is what most vision training here produces, would be trained without
+seeing its validation score.
 
 ## Solution
 
@@ -126,9 +124,9 @@ test that closes it.
 | 7 | `GradientTransformChain`: zero NaNs, clip by value, by global norm and by block RMS, adaptive clipping and centralisation, one type per transform, recorded before the update. Done when: a chain of the six equals its host reference and the `clip_norm` key of today is the chain's global-norm clip | verified |
 | 8 | `CompositeOptimizer` and the pure Muon row with Polar Express coefficients. Done when: Muon on the matrices with AdamW on the rest equals the two run apart, under one compile | verified |
 | 9 | ADOPT, cautious weight decay and cautious update masking on the AdamW kernel. Done when: each equals its reference spelling over five steps and resumes bit-identically | verified |
-| 10 | Schedule-Free AdamW and SGD as registry rows. Done when: each equals its reference over five steps and resumes bit-identically | building |
-| 11 | LAMB as a registry row. Done when: it equals its reference over five steps and resumes bit-identically | building |
-| 12 | SAM and ASAM as `SAMStep`, a two-pass step over one pair of compiled plans. Done when: the update from the perturbed gradient equals its host reference and each plan compiles once | building |
+| 10 | Schedule-Free AdamW and SGD as registry rows. Done when: each equals its reference over five steps and resumes bit-identically | verified |
+| 11 | LAMB as a registry row. Done when: it equals its reference over five steps and resumes bit-identically | verified |
+| 12 | SAM and ASAM as `SAMStep`, a two-pass step over one pair of compiled plans. Done when: the update from the perturbed gradient equals its host reference and each plan compiles once | verified |
 | 13 | `LRFinder` and `sushiai inspect`, a host dry run of a training file. Done when: inspect prints parameter counts, arena bytes and fusion declines with no device, and the finder's curve equals a sweep run by hand | verified |
 | 14 | Interrupt-time save: SIGINT and SIGTERM end the run after the current update with a run checkpoint. Done when: an interrupted run, resumed, reaches the loss of an uninterrupted one | verified |
 | 15 | One epoch loop for every run: the anchor and anchor-free runs drive `run_epochs` through `EpochSteps`. Done when: a detection run accepts `checkpoint_policy`, `metric_sinks`, `spike_guard`, `save_on_signal` and a thaw, and no program refuses one of them by objective type | verified |

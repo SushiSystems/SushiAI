@@ -6,10 +6,10 @@
 
 ## Problem
 
-SushiAI compiles only 10 SYCL device units in the entire repository (8 library units across
-`modules/core/graph` and `modules/core/optim`, plus 2 test units), yet device linking dominates
-every build. Existing `.ninja_log` recordings (summing latest recorded durations per edge rather
-than a single clean wall run) show:
+The sources before phase 1 compiled only 10 SYCL device units in the entire repository (8 library
+units across `modules/core/graph` and `modules/core/optim`, plus 2 test units), yet device linking
+dominated every build. Existing `.ninja_log` recordings (summing latest recorded durations per edge
+rather than a single clean wall run) show:
 
 - **`build/default-debug` (140.8 CPU-min total):** 12 SYCL device links take 3,697.4 s (61.6
   CPU-min, 44% of the build; mean 308.1 s, max 392.8 s in `tests/sushiai_core_tests.exe`), while
@@ -74,16 +74,13 @@ accelerate host compiles with shared PCH, unity test batches and single-pass run
 
 ### SOLID boundaries
 
-- **Single Responsibility & Link Isolation (shared device boundary).** Only 8 of 649 library `.cpp`
-  files compile SYCL kernels: 5 lowering files in `modules/core/graph` (`elementwise.cpp`,
-  `fused.cpp`, `loss.cpp`, `mask.cpp` and its sibling lowering unit) and 3 optimizer files in
-  `modules/core/optim` (`adamw.cpp`, `gradient_clip.cpp`, `sgd.cpp`). Moving them behind one
-  `SHARED` library boundary isolates the single reason to run a SYCL device link. Every other module
-  and executable stays pure host code that links an import library.
-- **Interface Segregation (`SushiAI::vision_c` and host consumers).** `sushiai_vision_c` already
-  demonstrates a clean shared boundary in `cmake/SushiAIModule.cmake`; extending that shared-library
-  model to the device-owning core prevents SYCL link flags from leaking into C-ABI tests, CLI apps
-  and domain test binaries.
+- **Single Responsibility & Link Isolation (shared device boundary).** Every library unit that compiles
+  SYCL kernels stands in `modules/core/device_kernels`. That one `SHARED` library is the single reason
+  to run a SYCL device link; every other module and executable is host code that links an import
+  library.
+- **Interface Segregation (`SushiAI::vision_c` and host consumers).** `sushiai_vision_c` was the first
+  shared boundary in `cmake/SushiAIModule.cmake`. `sushiai_device` follows it, so no SYCL link flag
+  reaches the C-ABI tests, the CLI applications or the domain test binaries.
 - **Dependency Inversion (`include(SushiBuild)`).** `cmake/SushiAIBuildPolicy.cmake` puts no device
   option onto a target and delegates toolchain, LLD linking,
   ABI pinning, `-gline-tables-only`, PCH, unity tests and SYCL targeting to `sushicore`.
@@ -92,12 +89,11 @@ accelerate host compiles with shared PCH, unity test batches and single-pass run
   only two test binaries carrying a tiny device pass or delegate their smoke kernels through the
   shared device library so every test executable links host-only.
 
-### Expected link reduction (to be verified by measurement)
+### What the shared library saves
 
-Replacing 12–13 static-archive device links with 1 shared-library device link removes ~90% of
-SushiAI's link CPU time (~55 CPU-min in Debug, ~220 CPU-min in Release) before any host PCH or
-unity gains are counted. Exact before/after numbers will be recorded with `sa build --report` on
-`build/default-debug` once approved.
+With intel-llvm the 17 links of a Debug build took 488 s together on 2026-12-26, against 3,697 s for
+the 12 device links above. The two builds differ in their sources and in the options of the device
+code, so the shared library is one cause among several. A Release build has not been timed since.
 
 ### Alternatives set aside
 
@@ -139,7 +135,7 @@ toolchain).
 | 1 | Adopt `include(SushiBuild)` on CMake 3.29, unify the workspace `sushicore` launcher and consume private-link SushiBLAS. Done when: the tree configures with no local copy of the toolchain and ABI policy | built |
 | 2 | Move the library's SYCL device units into a shared library. Done when: one build runs one library device link, whatever the number of executables | built |
 | 3 | Single-pass `SushiVcpkgRuntime` staging in place of per-executable `z-applocal` hooks. Done when: each output directory receives the runtime libraries once | built |
-| 4 | Reused precompiled headers and unity batching across host library and test targets. Done when: `sa build --report` shows both and their before and after build times | building |
+| 4 | Reused precompiled headers and unity batching across host library and test targets. Done when: `sa build --report` shows both and their before and after build times. Missing: the unity batches and those times | building |
 | 5 | Take the SYCL toolchain from sushicore's one choice: sa toolchain, and sushi_sycl_target() in place of SA_SYCL_PER_SOURCE. Done when: cmake/ names no toolchain, and the CLI tests configure intel-llvm and sushisycl | verified |
 
 ## Open questions

@@ -1,6 +1,6 @@
 # Language
 
-**Status:** Open — phases 4, 6, 8-16 to be verified
+**Status:** Open — phases 6, 8-16 to be verified
 
 **About:** How SushiAI trains and runs a decoder-only transformer on text and an encoder that answers typed questions, as the second domain after vision.
 **Modules:** modules/language
@@ -19,7 +19,7 @@ Made by the owner on 2026-10-11.
 | Scope | A language domain is inside the feature freeze of 0.1.0 |
 | First model | A decoder-only transformer of nanoGPT scale |
 | Reference | A PyTorch model of that scale, run outside the repository to produce tensors. Nothing of its source enters the repository |
-| Several machines | Training across the owner's five machines through SushiRuntime's distributed layer is wanted. Its design is [`LAYERED_EXECUTION.md`](../LAYERED_EXECUTION/README.md) |
+| Several machines | Training across the owner's five machines through SushiRuntime's distributed layer is wanted. Its design is [LAYERED_EXECUTION](../LAYERED_EXECUTION/README.md) |
 | Mixture of experts | Asked about. Phase 7 below; possible on one machine with the operations phases 1 and 2 add |
 | Decision model | A non-autoregressive model that answers typed questions about a text, of the kind TypeSafe AI's Jev is; the owner will use it in his games. Phase 6 below |
 
@@ -46,7 +46,7 @@ binary, and `SA_BUILD_LANGUAGE`. No module of it depends on `vision`, nor the re
 | --- | --- |
 | `text` | The token type, the byte-pair tokenizer (its trainer and its encoder are two units), the vocabulary file |
 | `blocks` | Causal self-attention, the feed-forward block, the transformer block, the output head, built from `nn` layers |
-| `datasets` | The reader of a tokenised file as fixed-length windows, and its collator into the roles of [`DATASETS.md`](../DATASETS/README.md) |
+| `datasets` | The reader of a tokenised file as fixed-length windows, and its collator into the roles of [DATASETS](../DATASETS/README.md) |
 | `training` | The next-token objective and its metrics (loss, perplexity) |
 | `generation` | Sampling by temperature, top-k and nucleus, and the cache of keys and values |
 | `registration`, `umbrella` | As in vision |
@@ -62,7 +62,7 @@ and a gradient rule in the core tier, in its operation's domain file.
 | Operation | Needed for | Gradient |
 | --- | --- | --- |
 | Gather of rows by an integer index | The token embedding, and later the routing of experts | Scatter-add into the table |
-| An integer input leaf | Token ids reach the graph as int32, where every input is floating today | None |
+| An integer input leaf | Token ids, which reach the graph as int32 | None |
 | Layer normalisation over the last axis | Every block | Its own rule, as batch normalisation has |
 | A causal mask on attention scores | Attention that does not read the future | Passes through the kept entries |
 | Cross entropy over `[B, T, V]` | The objective | None of its own: `NextTokenObjective` reshapes the logits to `B * T` rows over the log-softmax that exists |
@@ -102,13 +102,13 @@ warm-up, and one weight bound to two places (the embedding table and the output 
 
 ### What phase 4 decided and left open
 
-- **The loss reads integer labels through the row gather**, not a one-hot leaf, which would be
+- **The loss reads integer labels through `take_along`**, not a one-hot leaf, which would be
   256 MiB written from the host at each step for a batch of 32 windows of 256 over 8192
-  tokens. The cost: the gradient goes through the scatter-add and the unfused log-softmax
-  rule, and `N * T * V` must fit in int32.
+  tokens. No product of rows and vocabulary enters an index, so int32 bounds no batch size.
+  The cost: the gradient goes through the unfused log-softmax rule.
 - **`Trainer` runs it.** An objective fills its own leaves and reports its own metrics, so
-  the loop names no task. What `sushiai train` still lacks is a dataset row that publishes
-  token windows, and node rows for the blocks.
+  the loop names no task. The `tokens` dataset publishes the windows, and
+  `language/registration` holds the node rows of the blocks.
 - **Weight decay reaches weights only.** The rule is in one place, by parameter role, and
   holds for every run through `bind_parameters`; `decay_all` restores decay on every slot.
 - **The clip is recorded in the step**: one norm per gradient, one factor, and each update
@@ -186,7 +186,7 @@ is a model of the same kind and not a copy of it.
 | --- | --- | --- |
 | Encoder | `blocks` | The transformer block of phase 2 without the causal mask, and a pooled output |
 | Typed heads | `blocks` | One head per answer type over the pooled output: a choice from a list, yes or no, a number |
-| Objectives | `training` | Those of [`DATASETS.md`](../DATASETS/README.md): classification, binary, regression, one per head, summed with stated weights |
+| Objectives | `training` | Those of [DATASETS](../DATASETS/README.md): classification, binary, regression, one per head, summed with stated weights |
 | Calibration | `training` | Temperature scaling fitted on a held-out split, and the expected calibration error as a metric |
 | Pretraining | `training`, `datasets` | The masked-token objective and its collator |
 
@@ -218,9 +218,9 @@ phase is planned and waits until vision and the phases before it are finished.
 | 1 | Gather and scatter-add, the integer leaf and `Embedding`. Done when: a gradient check on an engine passes | verified |
 | 2 | Layer normalisation, the causal mask, `LayerNorm` and the attention and transformer blocks. Done when: one block's forward pass equals the reference's | verified |
 | 3 | The tokenizer, the vocabulary file and the windowed reader. Done when: a text encodes and decodes to itself and a window batch has the stated roles | verified |
-| 4 | The objective, clipping, parameter groups, the schedule and weight tying. Done when: the model's loss and one update equal the reference's, then it overfits one batch | building |
+| 4 | The objective, clipping, parameter groups, the schedule and weight tying. Done when: the model's loss and one update equal the reference's, then it overfits one batch | verified |
 | 5 | Generation with the key and value cache. Done when: greedy generation from imported weights equals the reference's tokens | verified |
-| 6 | The decision model below: the encoder, the typed heads and calibration. Done when: a model trained on a labelled set answers each question type and its expected calibration error on a held-out split is under a stated bound | building |
+| 6 | The decision model below: the encoder, the typed heads and calibration. Done when: a model trained on a labelled set answers each question type and its expected calibration error on a held-out split is under a stated bound. Missing: the run of `Large_DecisionModel`, which trains the example and measures that error | building |
 | 7 | Mixture of experts: a top-k router, the dispatch and gather of expert outputs and the balance term. Done when: a block with experts trains on one machine and its balance term keeps every expert in use | verified |
 | 8 | Norm and feed-forward choice in `TransformerBlock`: `norm` (`layer_norm`, `rms_norm`), `ffn` (`gelu`, `swiglu`, `geglu`), `layer_scale` and `drop_path`, over `nn` layers. Waits on: [ADAPTATION](../ADAPTATION/README.md) phases 4 and 5. Done when: a model file without the keys builds the block of phase 2 unchanged and a Llama-style block equals its reference forward and backward tensors | planned |
 | 9 | `PackedTokenDataset`: documents packed into full windows with document ids, position ids and a block-diagonal mask. Done when: a packed window carries no gradient across a document boundary | planned |
@@ -252,4 +252,4 @@ Each is the owner's decision unless it says otherwise.
   own format, version 1, and its own BPE trainer.
 - **The decision model's frame budget and its training data.** Not stated yet.
 - **The multi-machine run.** Its plan is the Phases table of
-  [`LAYERED_EXECUTION.md`](../LAYERED_EXECUTION/README.md).
+  [LAYERED_EXECUTION](../LAYERED_EXECUTION/README.md).

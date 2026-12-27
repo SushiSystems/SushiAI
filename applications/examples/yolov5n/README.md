@@ -3,7 +3,7 @@
 `model.json` describes YOLOv5n, release 7.0, in version 2 of the model file: 32 rows read by
 `NN::build_model`. It follows `yolov5s.yaml` at depth 0.33 and width 0.25, with 80 classes and a
 `[640, 640, 3]` input. `train.json` and `eval.json` sit beside it for `sa train` and `sa inference`. There is no C++ in
-this directory, and no run has been made with this model.
+this directory, and no run with this model is recorded.
 
 ## Build
 

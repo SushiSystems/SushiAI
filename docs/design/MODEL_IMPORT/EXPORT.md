@@ -57,10 +57,9 @@ section 9.
 | The ONNX, Caffe and Darknet exporters and their row tables | `modules/vision/exporters`, a new module that mirrors `vision/importers` |
 | `export.cpp` and `sa export` | `applications/programs`, `cli/sushiai` |
 
-A record carries no layout today, so a weight export cannot tell a kernel from another rank-4
-record. The ruling adds `NN::StateLayout` (`Plain`, `KernelLast`, `DepthwiseKernelLast`) to
-`StateEntry` and to `Parameter`, set by `Conv2d` and `DepthwiseConv2d` when they declare the
-weight.
+A weight export tells a kernel from another rank-4 record by `NN::StateLayout` (`Plain`,
+`KernelLast`, `DepthwiseKernelLast`), which `StateEntry` and `Parameter` carry and `Conv2d` and
+`DepthwiseConv2d` set when they declare the weight.
 
 ## Phases
 
@@ -70,5 +69,3 @@ weight.
 | 11 | The ONNX exporter | `silu_resize.onnx` imported, exported and imported again to the same model text and tensors |
 | 12 | The Caffe exporter | The LeNet fixture through the same round trip |
 | 13 | The Darknet exporter | A `.cfg` and `.weights` written by the test through the same round trip |
-
-When `modules/vision/exporters` exists, it joins the topic's `**Modules:**` line.

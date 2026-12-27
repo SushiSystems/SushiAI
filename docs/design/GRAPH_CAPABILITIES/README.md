@@ -1,6 +1,6 @@
 # Graph capabilities
 
-**Status:** Open — phases 1, 3-13 to be verified
+**Status:** Open — phases 3-6, 8-13 to be verified
 
 **About:** The changes below SushiAI's layers tier that lift the limits found while the language, dataset, model-import and Darknet work was written in October 2026.
 **Modules:** modules/core/autograd, modules/core/graph, modules/core/ops, modules/core/device_kernels
@@ -12,12 +12,13 @@ model-import and Darknet work was written in October 2026. The session that owns
 and SushiBLAS carries out the three pages for them; the SushiAI session carries out the graph page.
 
 How to read a path: one that starts with `sushiblas/` or `sushiruntime/` is in that sibling
-checkout, and every other path is in this repository. A path under a heading "Adds" does not
-exist yet. Line numbers are those of the checkouts when the plan was written; their commits are in
-the graph capabilities sources report in the version history.
+checkout, and every other path is in this repository. A path under a heading "Adds" comes with the
+phase of its item. Line numbers are those of the checkouts when the plan was written; their commits
+are in the graph capabilities sources report in the version history.
 
-Nothing in this plan was built or measured when it was written. Every cost stated here is read from the code or is an estimate, and each
-estimate names the benchmark that would replace it.
+The item pages state each limit as the code had it before its phase; the Phases table says which
+items are built. A cost stated there was read from the code or estimated before the work, and each
+estimate names the benchmark that replaces it.
 
 ## Solution
 
@@ -35,12 +36,12 @@ the engineer of the SushiAI session, who took the recommendation in each case:
 | 3 | `BroadcastOps` and `ColumnMajor` | Refused in the first release. If SushiEngine needs it, the geometry rule gets a second arm | Engineer |
 | 4 | Bilinear sampling | Half-pixel centres, integer scales. An `align_corners` form would be a further pair of operations, added when a model needs it | Engineer |
 | 5 | The positioned random fill | `PositionedRandomOps` as its own view with one fill (Bernoulli); more distributions on evidence | Engineer |
-| 6 | R1 and layer 2 of `GRAPH_REPLAY.md` | Open: the session that owns that design confirms the sentence or rewords it | That session |
+| 6 | R1 and layer 2 of `GRAPH_REPLAY.md` | The sentence stands as SushiRuntime's contract in `sushiruntime/modules/engine/graph/README.md`, and `Medium_ReplayHostWrite` replays a plan around a host write on every device | Engineer |
 | 7 | B6, the error-function GELU | Not now. It waits for a model trained with that form to be imported | Engineer |
 | 8 | Releases | SushiBLAS tags a MINOR release at the end of phase 2 and of phase 3; SushiAI moves its pin in one `build(deps)` commit each time | Engineer |
 | 9 | B7 and B8 | Inside the last build of the v0.4.0 migration: two test files and two paragraphs | Engineer |
 | 10 | Phases 4 to 13 (2026-12-19) | Inline execution for activation checkpointing, `K_SDPA`, `K_FAKE_QUANTIZE`, expanded fusion and the mixed-precision gradient check, on the pinned SushiBLAS tag. Phases 6, 12 and 13 advance only on tagged SushiBLAS MINOR releases ([TRAINING_GRAPH_SCALING.md](TRAINING_GRAPH_SCALING.md)) | Owner / Engineer |
-| 11 | Modules | This topic owns `modules/core/ops` and `modules/core/device_kernels`: the operation identities and the fused kernels are below the layers tier. A run over several machines is [`LAYERED_EXECUTION.md`](../LAYERED_EXECUTION/README.md) | Engineer |
+| 11 | Modules | This topic owns `modules/core/ops` and `modules/core/device_kernels`: the operation identities and the fused kernels are below the layers tier. A run over several machines is [LAYERED_EXECUTION](../LAYERED_EXECUTION/README.md) | Engineer |
 
 ## Literature review
 
@@ -60,7 +61,7 @@ included: small is 1 to 3, medium 4 to 8, large more than 8.
 | Id | Limit | Owner | Unblocks in SushiAI | Size | Depends on |
 | --- | --- | --- | --- | --- | --- |
 | R1 | Host-written memory read by a replayed plan is relied on and stated nowhere | R | G1, and what the gather offsets, the mask vectors and `StepScalars` already do | small | none |
-| R2 | A run over several machines | R | Moved to [`LAYERED_EXECUTION.md`](../LAYERED_EXECUTION/README.md) | not sized | that design's phase 1 |
+| R2 | A run over several machines | R | Moved to [LAYERED_EXECUTION](../LAYERED_EXECUTION/README.md) | not sized | that design's phase 1 |
 | B1 | A random fill fixes its seed and offset when recorded | B | Dropout (G1) | medium | R1 |
 | B2 | Row gather goes through a sparse product: int32 `r * V + label`, no bounds rule, host-filled offsets | B | Losses over integer labels of any size (G5), the embedding | large | none |
 | B3 | No broadcasting: operands of one elementwise call share one shape | B | Broadcast operations in the IR (G3), shorter special forms (G4) | large | none |
@@ -137,27 +138,23 @@ a top-k, a sort and a compaction do not.
 
 ### What the plan leaves out
 
-- **A design for several machines.** [`LAYERED_EXECUTION.md`](../LAYERED_EXECUTION/README.md) holds it.
+- **A design for several machines.** [LAYERED_EXECUTION](../LAYERED_EXECUTION/README.md) holds it.
 - **Removing a special form.** `K_LAYER_NORM`, `K_CAUSAL_MASK`, `K_BIAS_ADD` and
   `K_LOG_SOFTMAX_BACKWARD` stay as nodes. G4 changes how they lower, row by row, and only on a
   measured gain. Whether a composition from G2 and G3 could replace a node is not claimed: it
   would add IR values the memory plan has to place, and nothing here measures that.
-- **A fused row-wise log-softmax, a fused `K_NLL_LOSS`, bfloat16, skipping a whole step on
-  overflow, feeding a batch without two copies, a contiguous `K_RESHAPE` as a view.** They are
-  older entries of `docs/backlog/README.md` under "Memory planning", "Fusion and the
-  IR" and "Convolutional networks", outside the sections this plan was asked to read. The
-  batch copy grows with A1, which feeds three leaves.
+- **Feeding a batch without two copies.** The copy grows with A1, which feeds three leaves. A
+  fused log-softmax and loss are phase 8, bfloat16 is phase 6, and skipping a whole step on
+  overflow is phase 1 of [TRAINING_ENGINE](../TRAINING_ENGINE/README.md).
 - **A row write for the key and value cache.** B2 in [BLAS_RANDOM_AND_INDEX.md](BLAS_RANDOM_AND_INDEX.md): the copy it would save is 98 304
   elements per buffer per token.
 - **A parallel `add_rows`.** B2 in [BLAS_RANDOM_AND_INDEX.md](BLAS_RANDOM_AND_INDEX.md): gated on a profile.
 - **Sine and cosine in the IR.** Nothing needs them: rotary positions compute their angles on
   the host (`modules/language/blocks/include/SushiAI/language/blocks/rotary_positions.hpp`).
   SushiBLAS has both kernels; the work would be the shape of G2.
-- **Restoring the random stream on resume.** After G1 a resumed run draws its masks from
-  offset 0, because `RNGStream::reseed` rewinds the offset and nothing sets it
-  (`sushiblas/modules/engine/engine/include/SushiBLAS/engine/rng_stream.hpp:57-62`).
-  `sushiblas/modules/README.md`, under `RNGStream::reseed`, already names the shape such a
-  method would take. It belongs with A3 and is raised when A3 is designed.
+- **Restoring the random stream on resume.** A step draws its masks from its run count, which the
+  run state holds (`modules/layers/io/include/SushiAI/io/run_progress.hpp`), so a resumed run draws
+  the masks of an uninterrupted one and no stream position is stored.
 - **A top-k node for the mixture of experts.** The router keeps the largest scores of a row with
   nodes that exist (`modules/language/blocks/source/top_scores.hpp`), and every expert runs on
   every token. Running an expert on its own rows alone is not planned.
@@ -173,15 +170,15 @@ the migrated tree, which the pinned tags now are.
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | Items: R1 (free); B7, B8 (after); G2, G6, G8, G9 (written now). Done when: `sr build` and `sr test` pass with the R1 test, `sb build` and `sb test --suite unit` with the B7 and B8 tests, and SushiAI's `sa test --suite unit` passes the gradient checks of G2 and G6, the half-precision mask test of G8 and the recorder-only step of G9 | building |
+| 1 | Items: R1 (free); B7, B8 (after); G2, G6, G8, G9 (written now). Done when: `sr build` and `sr test` pass with the R1 test, `sb build` and `sb test --suite unit` with the B7 and B8 tests, and SushiAI's `sa test --suite unit` passes the gradient checks of G2 and G6, the half-precision mask test of G8 and the recorder-only step of G9 | verified |
 | 2 | Items: B1, B4, B5, B6 (after); then G1, G7, G10, A11. Done when: a tagged SushiBLAS release is pinned in `cli/sushistack.deps.toml`, a dropout step draws two different masks from one compile, a bilinear head passes the one-batch overfit test of segmentation and `measure_segmentation` equals its host form | verified |
-| 3 | Items: B2, B3 (after); then G5, G3, G4, A12. Done when: the next-token and per-pixel losses and gradients equal their current values within their tests' tolerances with the int32 refusals removed, the two benchmarks of B2 and B3 are recorded on the RTX 3080 Ti, and each re-lowering of G4 lands with its before and after timing | building |
+| 3 | Items: B2, B3 (after); then G5, G3, G4, A12. Done when: the next-token and per-pixel losses and gradients equal their current values within their tests' tolerances with the int32 refusals removed, the two benchmarks of B2 and B3 are recorded on the RTX 3080 Ti, and each re-lowering of G4 lands with its before and after timing. Missing: the timings of the G4 re-lowerings | building |
 | 4 | Segment activation checkpointing (`Graph::checkpoint_segments`) that replays the same random draws. Done when: a 12-block checkpointed transformer matches the uncheckpointed gradients and cuts `MemoryPlan::arena_bytes()` by at least 50 % | planned |
 | 5 | `K_SDPA` and `K_SDPA_BACKWARD` with the composed reference lowering and the seam a tiled kernel replaces. Done when: the node's output and gradient equal the composition of the nodes attention lowers to today | planned |
 | 6 | BFloat16 from a tagged SushiBLAS release (B-109): the type, the `bfloat16` preset of `MixedPrecisionPolicy` and stochastic weight rounding for an update without a float32 master. Done when: the pinned tag builds and a bf16 step trains with the loss scale fixed at 1 | planned |
-| 7 | `K_FAKE_QUANTIZE` with a straight-through gradient. Done when: its forward equals a host rounding reference and its gradient check passes inside and outside the clamp range | building |
+| 7 | `K_FAKE_QUANTIZE` with a straight-through gradient. Done when: its forward equals a host rounding reference and its gradient check passes inside and outside the clamp range | verified |
 | 8 | Fused loss kernels: `K_FUSED_LOG_SOFTMAX_NLL` (B-106, B-107) and the chunked cross entropy over row chunks. Done when: each equals the unfused loss and gradient within tolerance and the chunked form's peak arena is measured | planned |
-| 9 | Fused batch normalisation (B-218): one forward and one backward task for `K_BATCHNORM2D`. Done when: the fused step equals the three-task form within tolerance and its YOLOv4 step time is measured | building |
+| 9 | Fused batch normalisation (B-218): one forward and one backward task for `K_BATCHNORM2D`. Done when: the fused step equals the three-task form within tolerance and its YOLOv4 step time is measured. Missing: one task a pass, since each pass records four, and the YOLOv4 step time | building |
 | 10 | Fused layer kernels behind `FusionSelector`: `K_GEMM_BIAS_SILU`, `K_FUSED_SWIGLU`, `K_FUSED_RMS_NORM` and `K_FUSED_ROPE`. Done when: each equals its unfused form and lands with its before and after timing | planned |
 | 11 | Mixed-precision gradient check (B-205). Done when: `gradcheck_mixed_precision` compares the half-precision backward of a graph with float64 differences within a derived tolerance | planned |
 | 12 | A tiled attention kernel from a tagged SushiBLAS release behind `K_SDPA`. Done when: the pinned tag builds and the tiled lane equals the composed lane on a sequence longer than one tile | planned |
@@ -199,4 +196,4 @@ No open work.
 
 ## Open questions
 
-- Decision 6 above: the session that owns `GRAPH_REPLAY.md` confirms the sentence on R1 and layer 2, or rewords it.
+None.

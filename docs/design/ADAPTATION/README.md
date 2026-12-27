@@ -1,24 +1,24 @@
 # Adaptation
 
-**Status:** Open — phases 3-15 to be verified
+**Status:** Open — phases 4, 5 to be verified
 
 **About:** How SushiAI adapts, regularises, distils and quantises a model of any domain: parameter freezing, initialisers, shared layers, adapters, objectives and quantisation-aware training.
 **Modules:** modules/layers/nn
 
 ## Problem
 
-Training from scratch with plain cross-entropy is a small part of real work on a model. Five gaps
-limit model quality, transfer learning and edge deployment:
+Training from scratch with plain cross-entropy is a small part of real work on a model. Model
+quality, transfer learning and edge deployment bring five needs:
 
 1. Freezing a backbone for a linear probe, transfer learning or a low-rank adapter needs a
    parameter that can be held still while its neighbours train.
 2. `NN::initialize` needs depth-scaled residual projections, a zero residual norm and truncated
    normal draws, or activation variance drifts in deep transformers and residual vision stacks.
 3. The layers that modern backbones share (`RMSNorm`, `GroupNorm`, `LayerScale`, `DropPath`,
-   `ConvTranspose2d`, `GatedFeedForward`, `RotaryTurn`) are absent from `modules/layers/nn`, and
-   domain tiers cannot include each other, so a copy in `language` or `vision` cannot be shared.
-4. `layers/train` lacks label smoothing, soft targets (MixUp and CutMix need them), focal and
-   varifocal losses, noise-tolerant losses, hard example mining, contrastive losses,
+   `ConvTranspose2d`, `GatedFeedForward`, `RotaryTurn`) belong below the domains: domain tiers
+   cannot include each other, so a copy in `language` or `vision` could not be shared.
+4. A training recipe asks for label smoothing, soft targets (MixUp and CutMix need them), focal
+   and varifocal losses, noise-tolerant losses, hard example mining, contrastive losses,
    distillation and probability calibration.
 5. Running on phones and in `SushiEngine` needs quantisation-aware training, post-training
    calibration and structured pruning with recovery.
@@ -100,19 +100,19 @@ Dependency order: `layers/nn` before `layers/train` before `layers/io`.
 | --- | --- | --- |
 | 1 | Parameter freezing: `NN::Parameter::set_trainable`, the freeze rules of a training file and the skip in `pair_with_gradients`. Done when: a frozen layer emits no backward node, its values are unchanged after a step, and an unfrozen parameter without a gradient is still refused | verified |
 | 2 | Initialisers: truncated normal, orthogonal, residual-depth scaling, zero residual norm and prior-probability bias, chosen by the `initialization` key of a training file. Done when: each draw under a fixed seed has its stated bounds, moments or orthogonality, and two runs of one file start from the same weights | verified |
-| 3 | Calibration in `layers/train`: temperature fitting, negative log-likelihood, expected calibration error and Brier score, with `language/training` forwarding to them. Done when: a classifier of either domain fits a temperature through `train/calibration.hpp` | building |
-| 4 | Normalisation and scaling layers in `nn`: `RMSNorm`, `GroupNorm`, `LayerScale`, `DropPath` and the weight standardisation of `Conv2d`. Done when: each passes its gradient check and traces from a model-file row | building |
-| 5 | Projection layers in `nn`: `GatedFeedForward`, `RotaryTurn` and `ConvTranspose2d`. Done when: each passes its gradient check and traces from a model-file row | building |
-| 6 | LoRA: `LoraAdapter` on `Linear` and `Conv2d`, rsLoRA scaling, LoRA+ groups, the `adapters` key of a training file, adapter-only checkpoints and `merge_adapters`. Waits on: 1. Done when: an adapter run trains only adapter slots, equals the base model at step 0, and a merged file matches the adapted outputs to 1e-5 | building |
-| 7 | DoRA: `DoraAdapter`. Waits on: 6. Done when: it equals the base model at step 0 and its merged weight matches its adapted outputs to 1e-5 | building |
-| 8 | Classification objectives: label smoothing and soft targets on `cross_entropy`, `soft_bce`, `focal`, `varifocal`, `logit_adjusted_ce`, `symmetric_ce` and `generalized_ce`, each with `class_weights` and the `sample_weight` role. Done when: each passes its gradient check and composes inside `SumObjective` | building |
-| 9 | Wrapping objectives: `cosine_margin`, `ohem` and `ScheduledSumObjective`. Waits on: 8. Done when: each passes its gradient check and a scheduled sum moves its weights from step scalars without a recompile | building |
-| 10 | Contrastive objectives: `infonce` and `siglip`. Done when: each passes its gradient check and its loss falls on a batch of paired embeddings | building |
-| 11 | `DistillationObjective`: forward and reverse KL, generalised Jensen-Shannon, feature distillation and the EMA teacher. Done when: each mode passes its gradient check and a student's divergence from a frozen teacher falls | building |
-| 12 | Quantisation-aware training: `FakeQuantAdapter` over `K_FAKE_QUANTIZE` on `Linear` and `Conv2d`, 2 to 8 bits, with learned step sizes as an option. Waits on: [GRAPH_CAPABILITIES](../GRAPH_CAPABILITIES/README.md) phase 7. Done when: a 4-bit and an 8-bit model pass their gradient checks, converge on a fixture and export their scales | building |
-| 13 | Post-training calibration: `QuantizationCalibrator` with MinMax and percentile scales. Done when: each calibrated model's output error is under the bound its test derives from the bit width | building |
-| 14 | Structured channel pruning with distillation recovery. Waits on: 11. Done when: a pruned `ModelSpec` has the stated widths and recovers a fixture's accuracy under `DistillationObjective` | building |
-| 15 | Post-training quantisation of a float model: `sushiai quantize` fits its scales from a training file without training, and `sushiai inference --training` rounds weights and activations onto them. Waits on: 12, 13. Done when: a quantised classifier keeps the float accuracy within the test bound and unfitted scales are refused | building |
+| 3 | Calibration in `layers/train`: temperature fitting, negative log-likelihood, expected calibration error and Brier score, with `language/training` forwarding to them. Done when: a classifier of either domain fits a temperature through `train/calibration.hpp` | verified |
+| 4 | Normalisation and scaling layers in `nn`: `RMSNorm`, `GroupNorm`, `LayerScale`, `DropPath` and the weight standardisation of `Conv2d`. Done when: each passes its gradient check and traces from a model-file row. Missing: the gradient checks of `DropPath` and of the weight standardisation | building |
+| 5 | Projection layers in `nn`: `GatedFeedForward`, `RotaryTurn` and `ConvTranspose2d`. Done when: each passes its gradient check and traces from a model-file row. Missing: the gradient check of `RotaryTurn` | building |
+| 6 | LoRA: `LoraAdapter` on `Linear` and `Conv2d`, rsLoRA scaling, LoRA+ groups, the `adapters` key of a training file, adapter-only checkpoints and `merge_adapters`. Waits on: 1. Done when: an adapter run trains only adapter slots, equals the base model at step 0, and a merged file matches the adapted outputs to 1e-5 | verified |
+| 7 | DoRA: `DoraAdapter`. Waits on: 6. Done when: it equals the base model at step 0 and its merged weight matches its adapted outputs to 1e-5 | verified |
+| 8 | Classification objectives: label smoothing and soft targets on `cross_entropy`, `soft_bce`, `focal`, `varifocal`, `logit_adjusted_ce`, `symmetric_ce` and `generalized_ce`, each with `class_weights` and the `sample_weight` role. Done when: each passes its gradient check and composes inside `SumObjective` | verified |
+| 9 | Wrapping objectives: `cosine_margin`, `ohem` and `ScheduledSumObjective`. Waits on: 8. Done when: each passes its gradient check and a scheduled sum moves its weights from step scalars without a recompile | verified |
+| 10 | Contrastive objectives: `infonce` and `siglip`. Done when: each passes its gradient check and its loss falls on a batch of paired embeddings | verified |
+| 11 | `DistillationObjective`: forward and reverse KL, generalised Jensen-Shannon, feature distillation and the EMA teacher. Done when: each mode passes its gradient check and a student's divergence from a frozen teacher falls | verified |
+| 12 | Quantisation-aware training: `FakeQuantAdapter` over `K_FAKE_QUANTIZE` on `Linear` and `Conv2d`, 2 to 8 bits, with learned step sizes as an option. Waits on: [GRAPH_CAPABILITIES](../GRAPH_CAPABILITIES/README.md) phase 7. Done when: a 4-bit and an 8-bit model pass their gradient checks, converge on a fixture and export their scales | verified |
+| 13 | Post-training calibration: `QuantizationCalibrator` with MinMax and percentile scales. Done when: each calibrated model's output error is under the bound its test derives from the bit width | verified |
+| 14 | Structured channel pruning with distillation recovery. Waits on: 11. Done when: a pruned `ModelSpec` has the stated widths and recovers a fixture's accuracy under `DistillationObjective` | verified |
+| 15 | Post-training quantisation of a float model: `sushiai quantize` fits its scales from a training file without training, and `sushiai inference --training` rounds weights and activations onto them. Waits on: 12, 13. Done when: a quantised classifier keeps the float accuracy within the test bound and unfitted scales are refused | verified |
 | 16 | Weights into another class count: a `fresh_weights` list in a training file (training format 7) names records that are initialised instead of loaded; any other missing, extra or misshapen tensor still refuses the run. Done when: a one-class YOLOX checkpoint loads into a three-class model with its class convolutions fresh, and a name that matches no record is refused | verified |
 
 ### Work

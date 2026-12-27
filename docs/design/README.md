@@ -18,6 +18,6 @@ Each topic maps to one design document.
 | [MODEL_IMPORT](MODEL_IMPORT/README.md) | Open | How a model of another framework enters SushiAI once, through one door, and is trained and run afterwards from SushiAI's own files; and how a SushiAI model leaves as another framework's files. |
 | [PROFILING](PROFILING/README.md) | Open | How SushiAI measures where a training step and an inference batch spend their time, through SushiProfiler alone, down to the IR node each kernel belongs to. |
 | [PROGRAMME](PROGRAMME/README.md) | Open | What SushiAI is being built towards, in what order, and the owner's rulings that fix the shape of the work. |
-| [TRAINING_ENGINE](TRAINING_ENGINE/README.md) | Open | How SushiAI trains a model: its optimizers, rate schedules, parameter groups, gradient accumulation, weight averaging, update gate and the life of a training run. |
+| [TRAINING_ENGINE](TRAINING_ENGINE/README.md) | Shipped | How SushiAI trains a model: its optimizers, rate schedules, parameter groups, gradient accumulation, weight averaging, update gate and the life of a training run. |
 | [VISION](VISION/README.md) | Open | How SushiAI trains and runs detection, segmentation and classification models on images, as the first domain. |
 <!-- topics:end -->

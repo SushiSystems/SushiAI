@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 2026-12-27 — programs: Closed B-261: the seven defects of SAM, adapters, teachers, ViT tokens, augmented views and host checkpoints are fixed, each with a passing test (`test_adapter_merge.cpp`).
+- 2026-12-27 — tests: Closed B-178: the four cases that broke a limit on the CI runners take 1 to 6 ms (`tests/budget_exemptions.toml`).
+- 2026-12-27 — tests: Closed B-234: the code written after build 4 of 2026-12-20 passed the suites of the Release tree (`docs/design/ADAPTATION/README.md`).
 - 2026-12-26 — device_kernels: Moved each GEMM fused with an activation into a unit of its own, and the GEMM with a bias alone onto the kernels SushiBLAS holds (`fused_kernels.cpp`).
 - 2026-12-26 — tools: Fixed the check of `DEVICE_SOURCES` missing a unit whose only kernel comes from the GEMM, logic, nonlinear or reductions seam of SushiBLAS (`check_device_sources.py`).
 - 2026-12-26 — cli: Raised sushicore to 0.29.4, whose build gate stands before the driver of SushiSYCL and counts its memory (`cli/pyproject.toml`).

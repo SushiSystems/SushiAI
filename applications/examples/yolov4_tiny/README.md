@@ -5,7 +5,7 @@ Two JSON files for `sa train` and `sa inference` over a YOLOv4-tiny model that
 file are not committed: they come from the import step into `build/yolov4_tiny`, and both
 files here point at them.
 
-No run has been made with `train.json`; its values are the import's recipe with a data block
+No run with `train.json` is recorded; its values are the import's recipe with a data block
 added. `eval.json` was written from the same data block.
 
 ## What has to be on disk

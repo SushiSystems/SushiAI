@@ -6,8 +6,7 @@ it and continue a prompt with it. There is no C++ in this directory.
 the files, as they do for [`mnist_cnn`](../mnist_cnn/README.md), and
 `applications/programs/source/tokenize.cpp` prepares the data.
 
-No run has been made with these files, and the programs have not been built since the rows
-they name were written. The values are untuned first guesses.
+No run has been made with these files. The values are untuned first guesses.
 
 ## The data
 

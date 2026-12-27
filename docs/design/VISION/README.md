@@ -8,19 +8,18 @@
 
 How SushiAI builds, trains and runs a model that reads images: a classifier, a detector with anchor
 boxes, a detector without them, and a semantic segmenter. Vision was the first domain and grew one
-programme stage at a time, so its intent sits in five work folders and in the phase tables of three
-other topics. Four things are unplaced or missing:
+programme stage at a time, so before this topic its intent sat in five work folders and in the
+phase tables of three other topics. The topic answers four needs:
 
-1. No page says which module of `modules/vision/` holds what, the way
+1. One page that says which module of `modules/vision/` holds what, the way
    [LANGUAGE](../LANGUAGE/README.md) does for text.
-2. `modules/vision/blocks` holds the convolutional blocks of the YOLO family and two heads. It has
-   no patch embedding, no transformer block and no ConvNeXt block, so a model file cannot compose a
-   ViT or a ConvNeXt backbone.
-3. The detection losses stop at what the imported models train with: the anchor delta, the
-   distribution focal loss and the IoU terms. A classification loss weighted by box quality, an
+2. A patch embedding, a transformer block and a ConvNeXt block beside the convolutional blocks of
+   the YOLO family, so that a model file composes a ViT or a ConvNeXt backbone.
+3. Detection losses past those the imported models train with, which are the anchor delta, the
+   distribution focal loss and the IoU terms: a classification loss weighted by box quality, an
    assignment that keeps small targets, and a schedule between the one-to-many and the one-to-one
-   head are absent.
-4. Evaluation reads one view of an image and merges boxes by suppression alone.
+   head.
+4. An evaluation that reads flipped and scaled views of an image and fuses their boxes.
 
 ## Solution
 
@@ -150,10 +149,10 @@ refuses that task, has no objectness term and assigns by task alignment.
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | Convolutional networks: the block library and its model-file rows, a rank-4 input, batch normalisation and multi-input layers (PROGRAMME stage 4, docs/agent/2026_10_07_CV_CLOSE). Done when: a CNN trains on MNIST from a JSON file | building |
-| 2 | Anchor detectors: YOLOv3-tiny, v3, v4-tiny, v4, v5 and v7 through one anchor unit and AnchorTrainingStep (PROGRAMME stage 7, docs/agent/2026_10_09_DARKNET_YOLO). Done when: each model's forward pass on imported weights equals its reference and YOLOv3-tiny trains from the command line | building |
-| 3 | YOLO26 on the anchor-free unit with its one-to-one branch (PROGRAMME stage 6, docs/agent/2026_10_07_YOLO26 and 2026_10_26_ONE_TO_ONE_LOSS). Done when: stages a to e of its map pass: body forward, imported-weight parity, loss parity, overfit, full run | building |
-| 4 | YOLOv8 and YOLO11 on the anchor-free unit, from the command line (docs/agent/2026_10_25_ULTRALYTICS_DETECTORS). Done when: each trains on coco128 with a falling loss and prints detections and mAP@0.5 through sushiai inference | building |
+| 1 | Convolutional networks: the block library and its model-file rows, a rank-4 input, batch normalisation and multi-input layers (PROGRAMME stage 4, docs/agent/2026_10_07_CV_CLOSE). Done when: a CNN trains on MNIST from a JSON file | built |
+| 2 | Anchor detectors: YOLOv3-tiny, v3, v4-tiny, v4, v5 and v7 through one anchor unit and AnchorTrainingStep (PROGRAMME stage 7, docs/agent/2026_10_09_DARKNET_YOLO). Done when: each model's forward pass on imported weights equals its reference and YOLOv3-tiny trains from the command line | built |
+| 3 | YOLO26 on the anchor-free unit with its one-to-one branch (PROGRAMME stage 6, docs/agent/2026_10_07_YOLO26 and 2026_10_26_ONE_TO_ONE_LOSS). Done when: stages a to e of its map pass: body forward, imported-weight parity, loss parity, overfit, full run. Missing: a recorded full run | building |
+| 4 | YOLOv8 and YOLO11 on the anchor-free unit, from the command line (docs/agent/2026_10_25_ULTRALYTICS_DETECTORS). Done when: each trains on coco128 with a falling loss and prints detections and mAP@0.5 through sushiai inference. Missing: a recorded run of each | building |
 | 5 | Inference for a host program: ImagePreprocessor, the decoder registry, DetectionSession and the C interface sushiai_vision_c. Done when: a C program detects on a frame through the library with one compile of the step | verified |
 | 6 | Transformer and ConvNeXt backbones in vision/blocks: PatchEmbed with register tokens, RotaryEmbedding2D, ViTBlock, ConvNeXtBlock and SqueezeExcite. Done when: each block passes its gradient check and a ViT-Tiny and a ConvNeXt-Tiny overfit one batch from a model file | verified |
 | 7 | Detection quality: the IoU quality target of varifocal, the matchability-aware loss, small-target-aware assignment and the ProgLoss schedule between the two heads of YOLO26. Done when: each term passes its gradient check and a small target below the floor still receives a positive match | verified |
