@@ -117,7 +117,7 @@ def _configure(tools: Toolbox, site: _Site, packages: PackageSet,
     """
     cfg, tree = site.cfg, site.tree
     run_dirs = packages.run_dirs(cfg.platform)
-    library_packages.prepend_run_dirs(cfg, site.environment, run_dirs)
+    library_packages.K_RUN_DIRS.prepend(site.environment, run_dirs, cfg.is_windows)
     launchers = build_admission.launcher_defines(tree, build_admission.compiler_cache(cfg.ccache_exe))
     code = tools.driver.configure(
         [tools.driver.cmake(cfg), "-S", str(site.root), "-B", str(tree), "-G", cfg.generator,
@@ -128,7 +128,7 @@ def _configure(tools: Toolbox, site: _Site, packages: PackageSet,
     if code != 0:
         tools.console.error("CMake configure failed.")
         return code
-    library_packages.record_run_dirs(tree, run_dirs)
+    library_packages.K_RUN_DIRS.save(tree, run_dirs)
     return 0
 
 

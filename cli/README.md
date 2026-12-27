@@ -108,13 +108,13 @@ this repository is never offered as SushiAI's own executable.
 
 A thin adapter over sushicore's `sushi_packages`. `resolve` returns a built package of SushiLog,
 SushiProfiler, SushiRuntime and SushiBLAS, building a missing one once with the compiler of the
-build; `--distributed` becomes `--distributed` of the SushiRuntime and SushiBLAS packages,
-`--runs-on any-machine` becomes the same option of both, and
-the packages are the build type sushicore's `package_build_type` names: release for every type but
-`relwithdebinfo`, and release for a sanitized tree. A `--sanitize thread` tree takes relwithdebinfo packages built with
-ThreadSanitizer, since TSan cannot see a synchronisation edge inside an uninstrumented library:
-SushiLog, SushiProfiler and SushiBLAS take `--sanitize thread` and SushiRuntime `--type tsan`. `build` writes the run-time folders of the
-packages to `.sushiai_package_dirs.json` in its tree, and `test`, `run`, `train`, `inference`
+build. `K_PACKAGE_RULES` is sushicore's `PackageRules` with the names of the four libraries, and the
+rules themselves are sushicore's. `--distributed` and `--runs-on any-machine` become the same options of
+the SushiRuntime and SushiBLAS packages. A `--sanitize thread` tree has all four built with
+ThreadSanitizer, which SushiLog, SushiProfiler and SushiBLAS take as `--sanitize thread` and
+SushiRuntime as `--type tsan`. `package_options` adds the list of device targets, which SushiAI alone
+hands on. `build` writes the run-time folders of the packages through `K_RUN_DIRS` to
+`.sushiai_package_dirs.json` in its tree, and `test`, `run`, `train`, `inference`
 and the demos prepend them to the library search path through `run_environment`, without resolving
 again. The package suite resolves once more, because its consumer needs the folders as
 `-D<Package>_DIR`; on Windows the consumer runs without them on `PATH`.

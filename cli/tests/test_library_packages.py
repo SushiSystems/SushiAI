@@ -98,15 +98,14 @@ def _configured_tree(root: Path, build_type: BuildType = BuildType.release) -> P
 @pytest.mark.small
 @pytest.mark.parametrize(("build_type", "sanitizer", "expected"), [
     (BuildType.debug, None, "release"),
-    (BuildType.release, None, "release"),
-    (BuildType.relwithdebinfo, None, "relwithdebinfo"),
     (BuildType.relwithdebinfo, Sanitizer.none, "relwithdebinfo"),
     (BuildType.relwithdebinfo, Sanitizer.address_undefined, "release"),
     (BuildType.debug, Sanitizer.thread, "relwithdebinfo"),
 ])
-def test_a_tree_links_the_package_type_sushicore_names_for_it(build_type, sanitizer, expected):
-    """A sanitized tree links Release packages; only TSan needs the symbols, to name a race."""
-    assert library_packages.package_type(TreeChoice(build_type, sanitizer)) == expected
+def test_the_package_rules_know_the_words_of_the_sanitizers(build_type, sanitizer, expected):
+    """Each sanitizer set of `sa` is the one sushicore's rules take its word for."""
+    assert library_packages.K_PACKAGE_RULES.build_type(
+        TreeChoice(build_type, sanitizer)) == expected
 
 
 @pytest.mark.small
@@ -126,8 +125,6 @@ def test_a_build_for_any_machine_asks_the_same_of_the_libraries_with_kernels():
         "sushiruntime": (*any_machine, "--distributed"),
         "sushiblas": (*any_machine, "--distributed", "-D", "SB_SYCL_TARGETS=spir64")}
     assert library_packages.package_options(TreeChoice(runs_on=Purpose.THIS_MACHINE)) == {}
-    assert library_packages.package_gpus(Purpose.ANY_MACHINE)() == ""
-    assert library_packages.package_gpus(Purpose.THIS_MACHINE) is None
 
 
 @pytest.mark.medium
@@ -176,25 +173,6 @@ def test_resolve_asks_for_the_closure_with_its_inputs(key, expected):
                              "spir64")
 
     assert cfg.asked[0][key] == expected
-
-
-@pytest.mark.medium
-@pytest.mark.parametrize(("platform", "variable"),
-                         [("linux", "LD_LIBRARY_PATH"), ("windows", "PATH")])
-def test_the_run_dirs_are_written_read_and_put_first_on_the_path(platform, variable, tmp_path):
-    """The dirs a tree recorded come back and lead the search path of the platform."""
-    env = {variable: "/old"}
-
-    library_packages.record_run_dirs(tmp_path / "build", K_RUN_DIRS)
-    library_packages.prepend_run_dirs(Config(platform=platform), env,
-                                      library_packages.read_run_dirs(tmp_path / "build"))
-
-    assert env[variable].split(os.pathsep) == [*K_RUN_DIRS, "/old"]
-
-
-@pytest.mark.medium
-def test_a_tree_that_recorded_nothing_has_no_run_dirs(tmp_path):
-    assert library_packages.read_run_dirs(tmp_path) == []
 
 
 @pytest.mark.medium
@@ -265,7 +243,7 @@ def test_the_run_dirs_lead_the_build_environment_and_a_later_run(parts):
 
     configure_env = _configures(recorded)[0].env
     assert configure_env["LD_LIBRARY_PATH"].split(os.pathsep) == [*K_RUN_DIRS, "/old"]
-    assert library_packages.read_run_dirs(_tree(root)) == K_RUN_DIRS
+    assert library_packages.K_RUN_DIRS.read(_tree(root)) == K_RUN_DIRS
     run_env = run_environment(recorded.tools, cfg, _tree(root))
     assert run_env["LD_LIBRARY_PATH"].split(os.pathsep) == [*K_RUN_DIRS, "/old"]
 
@@ -284,7 +262,7 @@ def test_a_refused_closure_is_one_error_to_the_build(parts):
 @pytest.mark.medium
 def test_a_program_runs_under_the_recorded_run_dirs(parts):
     root, cfg, recorded = parts
-    library_packages.record_run_dirs(_tree(root, BuildType.debug), K_RUN_DIRS)
+    library_packages.K_RUN_DIRS.save(_tree(root, BuildType.debug), K_RUN_DIRS)
     write_executable(_tree(root, BuildType.debug) / "sushiai_train")
 
     assert run_app(recorded.tools, "sushiai_train", "Train", []) == 0

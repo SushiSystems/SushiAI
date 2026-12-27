@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-27 — cli: Changed the rules for the packages of a tree to sushicore's `PackageRules`, with the names of the libraries declared here (`library_packages.py`).
 - 2026-12-27 — cli: Added `sa build --keep-going`, which goes on after an error with every step that does not need the failed one; it needs `sushicore` 0.31.1.
 - 2026-12-27 — cli: Fixed `sa build --type relwithdebinfo --sanitize address-undefined` linking relwithdebinfo packages; it takes Release ones, as SushiCore's rule and `sb` do (`library_packages.py`).
 - 2026-12-27 — deps: Raised `sushicore` to 0.31.0, which reads both versions of a benchmark's results and leaves slowed rows out of a report (`cli/pyproject.toml`).

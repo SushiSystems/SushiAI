@@ -11,8 +11,8 @@ from pathlib import Path
 from sushicore.sycl_jit_cache import keep_jit_cache
 
 from ..config import Config
-from . import library_packages
 from .build_trees import TreeChoice
+from .library_packages import K_RUN_DIRS
 from .service_console import ServiceConsole
 from .toolbox import Toolbox
 
@@ -33,6 +33,6 @@ def run_environment(tools: Toolbox, cfg: Config, tree: Path) -> dict[str, str]:
     on the search path, and the SYCL runtime's persistent cache in the tree.
     """
     env = tools.load_build_env(cfg, tree)
-    library_packages.prepend_run_dirs(cfg, env, library_packages.read_run_dirs(tree))
+    K_RUN_DIRS.prepend(env, K_RUN_DIRS.read(tree), cfg.is_windows)
     keep_jit_cache(env, tree)
     return env
