@@ -250,9 +250,10 @@ image. No expected value comes from running Ultralytics or the unit itself.
 ## The comparison
 
 When the units are done, someone who did not write them compares each new `.cpp` with the one it
-replaces, as token sequences with comments and names of the public headers left out. The longest
-shared run and its place go into the report. A run that is more than a language idiom is written
-again.
+replaces, as token sequences without comments. A shared run is written again when it states a rule in
+words or an order this page does not fix. Signatures, setting checks, plan fields and loops over labels
+are SushiAI's own form, which the public headers and the style of the repository give both authors; a
+run of them stays.
 
 ## Sources
 
