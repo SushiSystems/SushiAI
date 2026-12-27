@@ -29,6 +29,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <vector>
 #include <gtest/gtest.h>
 #include <SushiAI/failure/status.hpp>
@@ -92,20 +93,28 @@ namespace
         return truth;
     }
 
-    /** @brief Runs the default rule over @p truth and returns its assignments. */
-    std::vector<TargetAssignment> assign(const GroundTruthBatch& truth)
+    /** @brief Returns the input that assigns @p truth to the one head of @p layout. */
+    AssignmentInput make_input(const AnchorLayout& layout, const GroundTruthBatch& truth)
     {
-        const AnchorLayout layout = make_layout();
         AssignmentInput input;
         input.layout = &layout;
         input.head_index = 0;
         input.shape = K_SHAPE;
+        input.shape.batch = truth.batch;
         input.classes = 3;
         input.truth = &truth;
         input.network = K_NETWORK;
+        return input;
+    }
+
+    /** @brief Runs the rule of @p options over @p truth and returns its assignments. */
+    std::vector<TargetAssignment> assign(const GroundTruthBatch& truth,
+                                         const ShapeRatioOptions& options = ShapeRatioOptions())
+    {
+        const AnchorLayout layout = make_layout();
 
         std::vector<TargetAssignment> result;
-        SA_EXPECT_OK(ShapeRatioAssignment(ShapeRatioOptions()).assign(input, result));
+        SA_EXPECT_OK(ShapeRatioAssignment(options).assign(make_input(layout, truth), result));
         return result;
     }
 
@@ -166,6 +175,57 @@ TEST(Small_DetectAnchorShapeRatioAssignment, ACentreAtTheBorderGainsNoNeighbour)
     expect_entry(result[0], 0, 0, 0, 0.25f, 0.25f, 0);
 }
 
+/** @brief Tests that a centre in the last cell gains no neighbour beyond the grid. */
+TEST(Small_DetectAnchorShapeRatioAssignment, ACentreAtTheFarBorderGainsNoNeighbour)
+{
+    const std::vector<TargetAssignment> result = assign(make_truth({{62.0f, 16.0f}}));
+
+    ASSERT_EQ(result.size(), 1u);
+    expect_entry(result[0], 0, 7, 7, 0.75f, 0.75f, 0);
+}
+
+/** @brief Tests that a centre farther from every cell edge than the offset takes one cell. */
+TEST(Small_DetectAnchorShapeRatioAssignment, ACentreBeyondTheOffsetGainsNoNeighbour)
+{
+    ShapeRatioOptions options;
+    options.neighbour_offset = 0.25f;
+
+    // Pixel 34 is grid 4.25: the fraction equals the offset and is not below it.
+    const std::vector<TargetAssignment> result = assign(make_truth({{34.0f, 16.0f}}), options);
+
+    ASSERT_EQ(result.size(), 1u);
+    expect_entry(result[0], 0, 4, 4, 0.25f, 0.25f, 0);
+}
+
+/** @brief Tests that an anchor within the limit on one side alone is not assigned. */
+TEST(Small_DetectAnchorShapeRatioAssignment, EachSideMustStayBelowTheRatioLimit)
+{
+    // 2 by 8 cells: the height is 4 times that of anchor 0, the width a quarter of anchor 1.
+    GroundTruthBatch truth = make_truth({{36.0f, 16.0f}});
+    truth.boxes = {28.0f, 4.0f, 44.0f, 68.0f};
+
+    EXPECT_TRUE(assign(truth).empty());
+}
+
+/** @brief Tests that rows without a truth are skipped and images keep their order. */
+TEST(Small_DetectAnchorShapeRatioAssignment, EachImageTakesItsOwnValidRows)
+{
+    GroundTruthBatch truth =
+        make_truth({{36.0f, 16.0f}, {20.0f, 16.0f}, {44.0f, 16.0f}, {12.0f, 16.0f}});
+    truth.batch = 2;
+    truth.max_boxes = 2;
+    truth.valid = {0, 1, 0, 1};
+
+    const std::vector<TargetAssignment> result = assign(truth);
+
+    ASSERT_EQ(result.size(), 2u);
+    expect_entry(result[0], 0, 2, 2, 0.5f, 0.5f, 1);
+    EXPECT_EQ(result[1].image, 1);
+    EXPECT_EQ(result[1].row, 1);
+    EXPECT_EQ(result[1].col, 1);
+    EXPECT_EQ(result[1].truth_row, 1);
+}
+
 /** @brief Tests that an anchor whose side ratio reaches the limit is not assigned. */
 TEST(Small_DetectAnchorShapeRatioAssignment, AnAnchorAtTheRatioLimitIsRejected)
 {
@@ -211,5 +271,45 @@ TEST(Small_DetectAnchorShapeRatioAssignment, RefusesBadSettingsNamingTheKey)
     SA_EXPECT_FAILURE(validate_shape_ratio_options(offset), StatusCode::InvalidDescription,
                       "'neighbour_offset'");
 
+    ShapeRatioOptions broken;
+    broken.neighbour_offset = std::numeric_limits<float>::quiet_NaN();
+    SA_EXPECT_FAILURE(validate_shape_ratio_options(broken), StatusCode::InvalidDescription,
+                      "'neighbour_offset'");
+
     SA_EXPECT_OK(validate_shape_ratio_options(ShapeRatioOptions()));
+}
+
+/** @brief Tests that a head outside the layout and a grid without cells are refused. */
+TEST(Small_DetectAnchorShapeRatioAssignment, RefusesAHeadOrAGridTheLayoutCannotHold)
+{
+    const AnchorLayout layout = make_layout();
+    const GroundTruthBatch truth = make_truth({{36.0f, 16.0f}});
+    const ShapeRatioAssignment rule{ShapeRatioOptions()};
+    std::vector<TargetAssignment> result;
+
+    AssignmentInput outside = make_input(layout, truth);
+    outside.head_index = 1;
+    SA_EXPECT_FAILURE(rule.assign(outside, result), StatusCode::InvalidDescription, "head 1",
+                      "1 heads");
+
+    AssignmentInput flat = make_input(layout, truth);
+    flat.shape.width = 0;
+    SA_EXPECT_FAILURE(rule.assign(flat, result), StatusCode::InvalidDescription, "8 by 0");
+}
+
+/** @brief Tests that unchecked options and a missing truth stop the process. */
+TEST(Medium_DetectAnchorShapeRatioAssignmentFatal, StopsOnBadOptionsOrAMissingTruth)
+{
+    ShapeRatioOptions options;
+    options.ratio_limit = 0.5f;
+    SA_EXPECT_FATAL((void)ShapeRatioAssignment(options), "'ratio_limit'");
+
+    const AnchorLayout layout = make_layout();
+    const GroundTruthBatch truth = make_truth({{36.0f, 16.0f}});
+    AssignmentInput input = make_input(layout, truth);
+    input.truth = nullptr;
+    std::vector<TargetAssignment> result;
+    SA_EXPECT_FATAL(
+        (void)ShapeRatioAssignment(ShapeRatioOptions()).assign(input, result),
+        "needs a layout and a truth");
 }

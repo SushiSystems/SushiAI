@@ -32,6 +32,7 @@
 
 #include <gtest/gtest.h>
 
+#include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/vision/detect/yolox/yolox_anchors.hpp>
 
 namespace
@@ -53,4 +54,16 @@ TEST(Small_YoloxAnchors, ListsCellsRowByRowLevelAfterLevel)
     EXPECT_EQ(anchors.centres, (std::vector<float>{4.0f, 4.0f, 12.0f, 4.0f, 4.0f, 12.0f, 12.0f,
                                                    12.0f, 8.0f, 8.0f}));
     EXPECT_EQ(anchors.strides, (std::vector<float>{8.0f, 8.0f, 8.0f, 8.0f, 16.0f}));
+}
+
+/** @brief Tests that a level without a column or without a stride stops the process. */
+TEST(Medium_YoloxAnchors, StopsOnALevelWithoutCellsOrStride)
+{
+    const std::array<YoloxGrid, 1> empty = {YoloxGrid{2, 0, 8}};
+    const std::array<YoloxGrid, 1> still = {YoloxGrid{2, 2, 0}};
+
+    SA_EXPECT_FATAL(static_cast<void>(build_yolox_anchors(empty)), "build_yolox_anchors",
+                    "2 by 0");
+    SA_EXPECT_FATAL(static_cast<void>(build_yolox_anchors(still)), "build_yolox_anchors",
+                    "stride 0");
 }

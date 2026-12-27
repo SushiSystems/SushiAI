@@ -1,13 +1,8 @@
 # tests/vision/detect/yolox/test_yolox_target_leaves.cpp
 
-Suites: `Small_YoloxAnchors` and `Small_YoloxTargetLeaves`. The cases run on plain arrays.
+Suites: `Small_YoloxTargetLeaves`. The cases run on plain arrays.
 
-Tests `build_yolox_anchors` and `build_yolox_target_leaves` against arrays worked by hand.
-
-## ListsEveryCellWithItsCentre
-
-A 2 by 2 grid of stride 8 and a 1 by 1 grid of stride 16 give five cells: their column and row,
-their pixel centres at `(g + 0.5) * stride` and their strides.
+Tests `build_yolox_target_leaves` against arrays worked by hand.
 
 ## WritesTheMatchedCellInCells
 
@@ -23,3 +18,18 @@ An image weight of 0.5 halves every weight and leaves the targets and the foregr
 ## RefusesWeightsForAnotherBatch
 
 Two weights for one image are refused.
+
+## EachImageTakesItsOwnWeightAndMatches
+
+Two images over the same two cells, the first matched at its second cell and the second at its
+first, with the weights 1 and 0.5. Each row holds its own image's weight, the grid repeats, and the
+foreground count is 2.
+
+## ABatchWithoutAMatchDividesByOne
+
+With no foreground flag set the count is 1, every objectness weight is 1 and the other weights and
+the class targets are 0, although the assignment still holds a score.
+
+## RefusesCellsTheAssignmentWasNotMadeOver
+
+An assignment over two cells is refused with the anchors of three.

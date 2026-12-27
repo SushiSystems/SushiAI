@@ -63,9 +63,10 @@ namespace SushiAI
         };
 
         /**
-         * @brief Assigns ground-truth boxes to cells as YOLOX 0.3.0 does: the cells inside a box
-         *        or near its centre are candidates, a truth takes as many of the cheapest as its
-         *        best IoUs sum to, and a contested cell goes to the cheapest truth.
+         * @brief Assigns ground-truth boxes to cells by SimOTA (Ge et al., 2021): the cells
+         *        inside a box or near its centre are candidates, a truth takes as many of the
+         *        cheapest as its best IoUs sum to, and a contested cell goes to the cheapest
+         *        truth. A cell inside the box and near the centre comes before every other.
          * @see modules/vision/detect/README.md
          */
         class SimOTAAssigner final
@@ -99,11 +100,14 @@ namespace SushiAI
                 /** @brief Fills the IoU and the cost of every candidate against every truth. */
                 void price_candidates(const SimOTAInputs& inputs, std::size_t image);
 
-                /** @brief Matches each truth to its cheapest candidates, its count from IoUs. */
-                void match_cheapest();
+                /** @brief Returns how many candidates the truth at @p truth of truths_ takes. */
+                [[nodiscard]] std::size_t count_matches(std::size_t truth);
 
-                /** @brief Leaves each contested candidate with its cheapest truth. */
-                void resolve_conflicts();
+                /** @brief Tells whether pair @p left comes before pair @p right: central first. */
+                [[nodiscard]] bool is_cheaper(std::size_t left, std::size_t right) const noexcept;
+
+                /** @brief Gives each truth its cheapest candidates and each candidate one truth. */
+                void match_cheapest();
 
                 /** @brief Writes one image's targets from the matches. */
                 void write_targets(const SimOTAInputs& inputs, std::size_t image,
@@ -125,10 +129,10 @@ namespace SushiAI
                 std::vector<float> ious_;
 
                 /// @brief Holds `[K, G]` costs.
-                std::vector<float> costs_;
+                std::vector<double> costs_;
 
-                /// @brief Holds `[K, G]`; 1 where a truth matched a candidate.
-                std::vector<std::uint8_t> matches_;
+                /// @brief Holds the index in truths_ of each candidate's truth, `[K]`.
+                std::vector<std::size_t> owners_;
 
                 /// @brief Holds one truth's IoUs while the best are summed.
                 std::vector<float> ranked_;

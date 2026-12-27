@@ -7,9 +7,6 @@
 /*                         https://sushisystems.io                        */
 /**************************************************************************/
 /* Copyright (c) 2026-present Mustafa Garip & Sushi Systems               */
-/* Adapted from YOLOX 0.3.0, yolox/models/yolo_head.py:                   */
-/* Copyright (c) Megvii Inc. All rights reserved.                         */
-/* YOLOX is licensed under the Apache License, Version 2.0.               */
 /*                                                                        */
 /* Licensed under the Apache License, Version 2.0 (the "License"); you    */
 /* may not use this file except in compliance with the License. You may   */
@@ -35,9 +32,8 @@
 
 #include <cmath>
 #include <cstddef>
-#include <utility>
 
-#include <SushiAI/vision/detect/yolox/yolox_head_contract.hpp>
+#include <SushiAI/vision/detect/box_format.hpp>
 
 namespace SushiAI
 {
@@ -45,66 +41,77 @@ namespace SushiAI
     {
         namespace
         {
-            /** @brief Returns the logistic function of @p logit. */
-            [[nodiscard]] float sigmoid(float logit) noexcept
+            /** @brief Returns the logistic of a logit. */
+            [[nodiscard]] float probability(float logit) noexcept
             {
                 return 1.0f / (1.0f + std::exp(-logit));
             }
 
-            /** @brief Returns the number of cells of @p level in one image. */
-            [[nodiscard]] std::int64_t cells_of(const YoloxLevel& level) noexcept
+            /** @brief Returns the cells of one level. */
+            [[nodiscard]] std::size_t count_cells(const YoloxLevel& level) noexcept
             {
-                return level.height * level.width;
+                return static_cast<std::size_t>(level.height * level.width);
             }
 
-            /** @brief Checks that @p level and the three spans of its batch agree. */
-            Status check_level(const YoloxLevel& level, std::size_t index, std::int64_t batch,
-                               std::int64_t classes)
+            /** @brief Returns InvalidDescription unless an output holds the values it needs. */
+            [[nodiscard]] Status check_output(std::size_t level, const char* name,
+                                              std::size_t held, std::size_t needed) noexcept
             {
-                SA_FAIL_IF(level.height < 1 || level.width < 1, StatusCode::InvalidDescription,
-                           "yolox level {} has the grid {} by {}; both must be positive", index,
-                           level.height, level.width);
-                SA_FAIL_IF(!(level.stride > 0.0f) || !std::isfinite(level.stride),
-                           StatusCode::InvalidDescription,
-                           "yolox level {} has the stride {}; it must be positive and finite",
-                           index, level.stride);
+                SA_FAIL_IF(held != needed, StatusCode::InvalidDescription,
+                           "decode_yolox: level {} holds {} {} values; its cells need {}", level,
+                           held, name, needed);
 
-                const std::int64_t cells = batch * cells_of(level);
-                SA_FAIL_IF(static_cast<std::int64_t>(level.classes.size()) != cells * classes,
-                           StatusCode::InvalidDescription,
-                           "yolox level {} holds {} class values; {} cells of {} classes need {}",
-                           index, level.classes.size(), cells, classes, cells * classes);
-                SA_FAIL_IF(static_cast<std::int64_t>(level.boxes.size())
-                               != cells * static_cast<std::int64_t>(K_YOLOX_BOX_CHANNELS),
-                           StatusCode::InvalidDescription,
-                           "yolox level {} holds {} box values; {} cells need {}", index,
-                           level.boxes.size(), cells,
-                           cells * static_cast<std::int64_t>(K_YOLOX_BOX_CHANNELS));
-                SA_FAIL_IF(static_cast<std::int64_t>(level.objectness.size()) != cells,
-                           StatusCode::InvalidDescription,
-                           "yolox level {} holds {} objectness values; {} cells need {}", index,
-                           level.objectness.size(), cells, cells);
                 return Status();
             }
 
-            /** @brief Writes the box and the scores of the cell at @p cell of @p level. */
-            void decode_cell(const YoloxLevel& level, std::int64_t cell, std::int64_t classes,
-                             float* box, float* scores) noexcept
+            /** @brief Returns InvalidDescription unless a level has cells and fitting outputs. */
+            [[nodiscard]] Status check_level(const YoloxLevel& level, std::size_t index,
+                                             std::size_t batch, std::size_t classes) noexcept
             {
-                const std::int64_t row = cell % cells_of(level);
-                const float grid_x = static_cast<float>(row % level.width);
-                const float grid_y = static_cast<float>(row / level.width);
-                const float* raw = level.boxes.data() + cell * K_YOLOX_BOX_CHANNELS;
+                SA_FAIL_IF(level.height < 1 || level.width < 1, StatusCode::InvalidDescription,
+                           "decode_yolox: level {} is a grid of {} by {}; each side must be above "
+                           "0",
+                           index, level.height, level.width);
+                SA_FAIL_IF(!std::isfinite(level.stride) || !(level.stride > 0.0f),
+                           StatusCode::InvalidDescription,
+                           "decode_yolox: level {} has a stride of {}; it must be above 0", index,
+                           level.stride);
 
-                box[0] = (grid_x + raw[0]) * level.stride;
-                box[1] = (grid_y + raw[1]) * level.stride;
-                box[2] = std::exp(raw[2]) * level.stride;
-                box[3] = std::exp(raw[3]) * level.stride;
+                const std::size_t cells = batch * count_cells(level);
+                SA_TRY(check_output(index, "class", level.classes.size(), cells * classes));
+                SA_TRY(check_output(index, "box", level.boxes.size(), cells * K_BOX_VALUES));
+                return check_output(index, "objectness", level.objectness.size(), cells);
+            }
 
-                const float objectness = sigmoid(level.objectness[static_cast<std::size_t>(cell)]);
-                const float* logits = level.classes.data() + cell * classes;
-                for (std::int64_t at = 0; at < classes; ++at)
-                    scores[at] = objectness * sigmoid(logits[at]);
+            /** @brief Decodes the cells of one level and image into rows that follow each other. */
+            void decode_cells(const YoloxLevel& level, std::size_t image, std::size_t classes,
+                              float* boxes, float* scores) noexcept
+            {
+                const std::size_t first = image * count_cells(level);
+                const float* raw = level.boxes.data() + first * K_BOX_VALUES;
+                const float* logits = level.classes.data() + first * classes;
+                const float* objectness = level.objectness.data() + first;
+
+                for (std::int64_t row = 0; row < level.height; ++row)
+                {
+                    for (std::int64_t column = 0; column < level.width; ++column)
+                    {
+                        boxes[0] = (static_cast<float>(column) + raw[0]) * level.stride;
+                        boxes[1] = (static_cast<float>(row) + raw[1]) * level.stride;
+                        boxes[2] = std::exp(raw[2]) * level.stride;
+                        boxes[3] = std::exp(raw[3]) * level.stride;
+
+                        const float object = probability(*objectness);
+                        for (std::size_t c = 0; c < classes; ++c)
+                            scores[c] = object * probability(logits[c]);
+
+                        raw += K_BOX_VALUES;
+                        boxes += K_BOX_VALUES;
+                        logits += classes;
+                        scores += classes;
+                        ++objectness;
+                    }
+                }
             }
         } // namespace
 
@@ -112,38 +119,36 @@ namespace SushiAI
                             std::int64_t classes, YoloxDecoded& decoded) noexcept
         {
             SA_FAIL_IF(levels.empty(), StatusCode::InvalidDescription,
-                       "yolox decoding needs at least one level and was given none");
+                       "decode_yolox: a head needs at least one level");
             SA_FAIL_IF(batch < 1 || classes < 1, StatusCode::InvalidDescription,
-                       "yolox decoding needs a positive batch and class count; it was given {} "
-                       "and {}",
-                       batch, classes);
+                       "decode_yolox: a batch of {} and {} classes; each must be above 0", batch,
+                       classes);
 
-            std::int64_t anchors = 0;
+            const auto images = static_cast<std::size_t>(batch);
+            const auto width = static_cast<std::size_t>(classes);
+            std::size_t anchors = 0;
             for (std::size_t index = 0; index < levels.size(); ++index)
             {
-                SA_TRY(check_level(levels[index], index, batch, classes));
-                anchors += cells_of(levels[index]);
+                SA_TRY(check_level(levels[index], index, images, width));
+                anchors += count_cells(levels[index]);
             }
 
-            YoloxDecoded result;
-            result.shape = PredictionShape{batch, anchors, classes};
-            result.boxes.resize(static_cast<std::size_t>(batch * anchors * K_YOLOX_BOX_CHANNELS));
-            result.scores.resize(static_cast<std::size_t>(batch * anchors * classes));
+            decoded.shape = PredictionShape{batch, static_cast<std::int64_t>(anchors), classes};
+            decoded.boxes.resize(images * anchors * K_BOX_VALUES);
+            decoded.scores.resize(images * anchors * width);
 
-            for (std::int64_t image = 0; image < batch; ++image)
+            std::size_t written = 0;
+            for (std::size_t image = 0; image < images; ++image)
             {
-                std::int64_t anchor = image * anchors;
                 for (const YoloxLevel& level : levels)
                 {
-                    const std::int64_t cells = cells_of(level);
-                    for (std::int64_t row = 0; row < cells; ++row, ++anchor)
-                        decode_cell(level, image * cells + row, classes,
-                                    result.boxes.data() + anchor * K_YOLOX_BOX_CHANNELS,
-                                    result.scores.data() + anchor * classes);
+                    decode_cells(level, image, width,
+                                 decoded.boxes.data() + written * K_BOX_VALUES,
+                                 decoded.scores.data() + written * width);
+                    written += count_cells(level);
                 }
             }
 
-            decoded = std::move(result);
             return Status();
         }
 
@@ -152,11 +157,10 @@ namespace SushiAI
             NMSConfig config;
             config.confidence_threshold = task.score_threshold;
             config.iou_threshold = task.suppression.threshold;
-            config.label_mode = LabelMode::BestClass;
-            config.class_mode = ClassMode::ClassAware;
             config.criterion = task.suppression.criterion;
             config.distance_exponent = task.suppression.distance_exponent;
-
+            config.label_mode = LabelMode::BestClass;
+            config.class_mode = ClassMode::ClassAware;
             return config;
         }
 
@@ -168,10 +172,9 @@ namespace SushiAI
             YoloxDecoded decoded;
             SA_TRY(decode_yolox(levels, batch, classes, decoded));
 
-            return select_nms_detections(
-                SushiRuntime::span<const float>(decoded.boxes.data(), decoded.boxes.size()),
-                SushiRuntime::span<const float>(decoded.scores.data(), decoded.scores.size()),
-                decoded.shape, make_yolox_nms_config(task), detections);
+            return select_nms_detections({decoded.boxes.data(), decoded.boxes.size()},
+                                         {decoded.scores.data(), decoded.scores.size()},
+                                         decoded.shape, make_yolox_nms_config(task), detections);
         }
 
     } // namespace Vision::Detect::Yolox

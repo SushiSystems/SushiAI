@@ -167,7 +167,7 @@ what while writing them. No interface changes.
 | 8 | FocalTverskyObjective beside dice. Done when: it passes its gradient check and equals dice at alpha = beta = 0.5, gamma = 1 | verified |
 | 9 | WeightedBoxFusion in vision/detect and the detection and classification evaluators over flipped and scaled views. Done when: fusing one view returns its boxes unchanged and fusing a view with its flip equals the host reference | verified |
 | 10 | YOLOX training: a `yolox` objective with SimOTA assignment, on a two-pass step shared with the anchor-free unit. Done when: its loss terms and port gradients equal a YOLOX reference dump on a fixed input, anchor-free runs report the losses they reported before, and a small YOLOX model file halves its loss on one batch | verified |
-| 11 | The shape-ratio assignment and loss of YOLOv5 and the five YOLOX units written anew from the rules of [TRAINING_RULES.md](TRAINING_RULES.md), by an author who has read neither Ultralytics, YOLOX nor the units they replace. Done when: the central difference of the loss equals the delta, the YOLOX terms and gradients equal the reference dump of phase 10, and the comparison of the page finds no run of shared code | planned |
+| 11 | The shape-ratio assignment and loss of YOLOv5 and the five YOLOX units written anew from the rules of [TRAINING_RULES.md](TRAINING_RULES.md), by an author who has read neither Ultralytics, YOLOX nor the units they replace. Done when: the central difference of the loss equals the delta, the YOLOX terms and gradients equal the reference dump of phase 10, and the comparison of the page finds no run of shared code | built |
 
 ## Open questions
 

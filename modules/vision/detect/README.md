@@ -19,8 +19,9 @@ splitmix64 sequence of `anchor/seeded_sequence.hpp`. It adds no IR operation, so
 `docs/agent/2026_10_07_YOLO26/SPEC.md`; the rulings that put label assignment on the host and ask
 for both validation heads are in `docs/design/PROGRAMME/README.md`.
 
-Each unit's page states the method it implements and names the paper it comes from. `yolox/` is
-adapted from YOLOX 0.3.0 (Apache License 2.0), which `NOTICE.md` lists. "The reference" below is
+Each unit's page states the method it implements and names the paper it comes from. The rules of the
+shape-ratio units and of `yolox/` are in
+[`TRAINING_RULES.md`](../../../docs/design/VISION/TRAINING_RULES.md). "The reference" below is
 Ultralytics at commit `ce1399439b93c490b648b55dedd0a6334f0199da`, run by
 `tools/reference/export_yolo26_reference.py`: the tests compare with the numbers it wrote, and no
 code of it is in the module. Arithmetic is float32 unless a page says otherwise; the build compiles
@@ -109,18 +110,15 @@ truth's centre `g = (x * W, y * H)`, its size `(w * W, h * H)`, an anchor's size
 
 A slot's anchor takes a truth when `max(r, 1 / r) < ratio_limit` for `r` the ratio of truth
 to anchor on both sides; `ratio_limit` defaults to 4. Each taken anchor is assigned in the
-truth's cell and in each neighbour its centre lies near, with `o = neighbour_offset`, 0.5 by
-default:
+truth's cell and in each neighbour its centre lies near. On each axis, with `f` the fraction of the
+centre's coordinate and `o = neighbour_offset`, 0.5 by default:
 
-| Cell | Taken when | Column, row |
-| --- | --- | --- |
-| Own | always | `int(gx)`, `int(gy)` |
-| Left | fraction of `gx` below `o`, `gx > 1` | `int(gx - o)`, `int(gy)` |
-| Top | fraction of `gy` below `o`, `gy > 1` | `int(gx)`, `int(gy - o)` |
-| Right | fraction of `W - gx` below `o`, `W - gx > 1` | `int(gx + o)`, `int(gy)` |
-| Bottom | fraction of `H - gy` below `o`, `H - gy > 1` | `int(gx)`, `int(gy + o)` |
+| Neighbour | Taken when |
+| --- | --- |
+| The lower one, left or above | `f < o` and the grid has it |
+| The upper one, right or below | `f > 1 - o` and the grid has it |
 
-Each index is clamped to the grid. The box target is `g` minus the cell's column and row, and
+The box target is `g` minus the cell's column and row, and
 the truth's size. When two truths take the same slot of the same cell, the one whose
 `shape_iou` with the slot's anchor is higher keeps it, the lower truth row on a tie. The list
 is ordered by image, slot, row and column.
@@ -161,13 +159,14 @@ and the training objective both take their levels from it, so both refuse the sa
 
 ## yolox/simota_assigner.hpp
 
-`SimOTAAssigner` matches truth boxes to cells as YOLOX 0.3.0 does, over the cells that
+`SimOTAAssigner` matches truth boxes to cells by the SimOTA of the YOLOX paper, over the cells that
 `build_yolox_anchors` lists in `decode_yolox` order. A cell is a candidate when its centre
 `((col + 0.5) * stride, (row + 0.5) * stride)` lies inside a truth box or within `center_radius`
 strides of the box centre. Its cost against a truth is the class cross entropy of
-`sqrt(class * objectness)` plus `iou_weight` times `-log(IoU + 1e-8)`, plus 1e5 unless it is both.
-A truth takes as many candidates, cheapest first, as the sum of its `candidate_topk` best IoUs
-rounded down, at least 1, and a cell two truths take goes to the cheaper one. The class target of
+`sqrt(class * objectness)` plus `iou_weight` times `-log(IoU + 1e-8)`. A truth takes as many
+candidates as the sum of its `candidate_topk` best IoUs rounded down, at least 1: first the cells
+for which both conditions hold, cheapest first, then the others. A cell two truths take goes to the
+one that ranks it first by the same order. The class target of
 a matched cell is its box's IoU at its class. `SimOTAConfig` holds the three settings
 (2.5, 10, 3.0), which a model file states under `task.assignment`.
 

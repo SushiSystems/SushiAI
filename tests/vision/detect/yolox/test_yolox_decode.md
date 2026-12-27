@@ -35,6 +35,15 @@ centre is 0 and its score 0.25.
 
 An empty level list fails with "at least one level".
 
+## RefusesABatchAndAClassCountBelowOne
+
+A batch of 0 and a class count of 0 fail and are named.
+
+## ARefusedCallLeavesTheResultAsItWas
+
+A good level is decoded, and then a call whose second level has a stride of 0 fails. The result still
+holds the one box of the first call.
+
 ## RefusesASpanThatDoesNotFitItsLevel
 
 A class span of 5 values over a 2 by 2 level of 3 classes fails with "level 0", "5 class

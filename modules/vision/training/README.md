@@ -176,8 +176,8 @@ head carries the same batch.
 head. Its section holds `box_gain` (5.0), `l1_epochs` (15) and `sample_weight`; strides, ports and
 classes come from the traced model, and the assigner settings from the model file's task section.
 `YoloxHostAssignment` decodes the ports, matches the truth with `Detect::Yolox::SimOTAAssigner`
-and writes each level's targets, the foreground count and the L1 switch. The loss is the one of
-YOLOX 0.3.0: `box_gain` times the sum of `1 - IoU^2` over the matched cells, the objectness cross
+and writes each level's targets, the foreground count and the L1 switch. The loss, stated in
+[`TRAINING_RULES.md`](../../../docs/design/VISION/TRAINING_RULES.md), is `box_gain` times the sum of `1 - IoU^2` over the matched cells, the objectness cross
 entropy over every cell, the class cross entropy over the matched cells against one-hot times IoU,
 and in the last `l1_epochs` epochs the L1 of the raw boxes, each divided by the foreground count
 of the batch. `emit_yolox_detection_loss` multiplies the L1 term by the switch leaf, so the step

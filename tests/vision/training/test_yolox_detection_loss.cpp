@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -309,6 +310,34 @@ namespace
             std::vector<ValueID> gradients_;     /**< @brief Holds the three port gradients. */
     };
 
+    /** @brief Declares one level of 1 by 2 cells and two classes, without the L1 values. */
+    YoloxLossValues declare_level_without_l1(const GraphBuilder& builder)
+    {
+        const auto declare = [&builder](std::int64_t channels, const char* name)
+        {
+            return builder.input(Shape{1, 1, 2, channels}, name, DType::Float32);
+        };
+
+        YoloxLevelLossValues level;
+        level.boxes = declare(4, "boxes");
+        level.objectness = declare(1, "objectness");
+        level.classes = declare(2, "classes");
+        level.grid = declare(2, "grid");
+        level.box_mask = declare(4, "box_mask");
+        level.box_targets = declare(4, "box_targets");
+        level.box_weights = declare(1, "box_weights");
+        level.objectness_targets = declare(1, "objectness_targets");
+        level.objectness_weights = declare(1, "objectness_weights");
+        level.class_targets = declare(2, "class_targets");
+        level.class_weights = declare(2, "class_weights");
+
+        YoloxLossValues values;
+        values.levels.push_back(level);
+        values.foreground_count = builder.input(Shape{1}, "foreground", DType::Float32);
+        return values;
+    }
+
+    /** @brief Runs the loss on the test engine. */
     class Medium_YoloxDetectionLoss : public SaTest::EngineTest {};
 } // namespace
 
@@ -365,4 +394,36 @@ TEST_F(Medium_YoloxDetectionLoss, ThePortGradientsMatchNumericOnes)
         probe_point);
 
     EXPECT_TRUE(result.passed);
+}
+
+/** @brief Tests that a loss without an L1 switch emits no L1 term and reads no L1 leaf. */
+TEST(Small_YoloxDetectionLoss, WithoutASwitchThereIsNoL1Term)
+{
+    Graph::Graph graph;
+    const YoloxLossValues values = declare_level_without_l1(GraphBuilder(graph));
+
+    const Result<YoloxLossTermIDs> terms = Vision::Training::emit_yolox_detection_loss(
+        GraphBuilder(graph), graph, values, K_BOX_GAIN);
+
+    SA_EXPECT_OK(terms);
+    EXPECT_EQ(terms.value().l1, Graph::K_NO_VALUE);
+    EXPECT_NE(terms.value().total, Graph::K_NO_VALUE);
+}
+
+/** @brief Tests that a missing leaf and a leaf of another shape stop the process. */
+TEST(Medium_YoloxDetectionLossFatal, ALeafThatIsMissingOrMisshapenStopsTheProcess)
+{
+    Graph::Graph graph;
+    const GraphBuilder builder(graph);
+    YoloxLossValues missing = declare_level_without_l1(builder);
+    YoloxLossValues misshapen = missing;
+    missing.levels[0].grid = Graph::K_NO_VALUE;
+    misshapen.levels[0].grid = misshapen.levels[0].box_weights;
+
+    SA_EXPECT_FATAL(static_cast<void>(Vision::Training::emit_yolox_detection_loss(
+                        builder, graph, missing, K_BOX_GAIN)),
+                    "is missing the grid");
+    SA_EXPECT_FATAL(static_cast<void>(Vision::Training::emit_yolox_detection_loss(
+                        builder, graph, misshapen, K_BOX_GAIN)),
+                    "reads the grid");
 }

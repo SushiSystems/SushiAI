@@ -117,6 +117,22 @@ namespace
         std::vector<std::uint8_t> flags; /**< `[M]`. */
     };
 
+    /** @brief Returns the row of @p first followed by @p second, the arrays of two images. */
+    Row join(const Row& first, const Row& second)
+    {
+        Row joined = first;
+        const auto append = [](auto& to, const auto& from)
+        {
+            to.insert(to.end(), from.begin(), from.end());
+        };
+        append(joined.scores, second.scores);
+        append(joined.boxes, second.boxes);
+        append(joined.labels, second.labels);
+        append(joined.truths, second.truths);
+        append(joined.flags, second.flags);
+        return joined;
+    }
+
     /** @brief Assigns @p row with @p config and returns the assignment. */
     Assignment assign(const Row& row, const SimOTAConfig& config = SimOTAConfig{})
     {
@@ -190,7 +206,136 @@ TEST(Small_SimOTAAssigner, AContestedCellGoesToTheCheaperTruth)
     EXPECT_EQ(assignment.target_scores[0], 0.0f);
 }
 
-/** @brief Tests that a padding row and a batch without truth leave every cell off. */
+/** @brief Tests that the IoU weight decides between a better box and a better class score. */
+TEST(Small_SimOTAAssigner, TheIouWeightSetsWhatAnOverlapIsWorth)
+{
+    Row row;
+    row.add_truth(0, 0.0f, 0.0f, 20.0f, 10.0f);
+    row.predict(0, 10.0f, 5.0f, 10.0f, 10.0f);
+    row.scores[0] = 0.81f;
+    row.predict(1, 10.0f, 5.0f, 20.0f, 10.0f);
+    SimOTAConfig light;
+    light.iou_weight = 0.5f;
+
+    // Cell 0 costs -log 0.9 + w log 2 and cell 1 costs log 2: they cross at w = 0.85.
+    EXPECT_EQ(assign(row).foreground_mask, (std::vector<std::uint8_t>{0, 1, 0, 0}));
+    EXPECT_EQ(assign(row, light).foreground_mask, (std::vector<std::uint8_t>{1, 0, 0, 0}));
+}
+
+/** @brief Tests that a cell inside the box and near its centre comes before a cheaper one. */
+TEST(Small_SimOTAAssigner, ACentralCellComesBeforeACheaperOne)
+{
+    Row row;
+    row.add_truth(0, 0.0f, 0.0f, 40.0f, 10.0f);
+    row.predict(0, 20.0f, 5.0f, 40.0f, 10.0f);
+    SimOTAConfig config;
+    config.center_radius = 0.6f;
+
+    const Assignment assignment = assign(row, config);
+
+    // Within 6 pixels of the centre (20, 5) lie the cells 1 and 2, at 15 and 25.
+    EXPECT_EQ(assignment.foreground_mask, (std::vector<std::uint8_t>{0, 1, 0, 0}));
+    EXPECT_EQ(assignment.target_scores[1], 0.0f);
+}
+
+/** @brief Tests that a truth no box overlaps takes one cell, the lowest of those that tie. */
+TEST(Small_SimOTAAssigner, ATruthWithoutOverlapTakesTheLowestCellOfATie)
+{
+    Row row;
+    row.add_truth(0, 0.0f, 0.0f, 40.0f, 10.0f);
+
+    EXPECT_EQ(assign(row).foreground_mask, (std::vector<std::uint8_t>{1, 0, 0, 0}));
+}
+
+/** @brief Tests that two equal truths leave their contested cell with the lower row. */
+TEST(Small_SimOTAAssigner, AContestedCellOfEqualTruthsGoesToTheLowerRow)
+{
+    Row row;
+    row.add_truth(0, 0.0f, 0.0f, 10.0f, 10.0f);
+    row.add_truth(0, 0.0f, 0.0f, 10.0f, 10.0f);
+    row.predict(0, 5.0f, 5.0f, 10.0f, 10.0f);
+
+    const Assignment assignment = assign(row);
+
+    EXPECT_EQ(assignment.foreground_mask, (std::vector<std::uint8_t>{1, 0, 0, 0}));
+    EXPECT_EQ(assignment.target_indices[0], 0);
+}
+
+/** @brief Tests that the candidate count limits the IoUs a truth sums. */
+TEST(Small_SimOTAAssigner, TheCandidateCountLimitsTheIouSum)
+{
+    Row row;
+    row.add_truth(0, 0.0f, 0.0f, 20.0f, 10.0f);
+    row.predict(0, 10.0f, 5.0f, 20.0f, 10.0f);
+    row.predict(1, 10.0f, 5.0f, 20.0f, 10.0f);
+    SimOTAConfig config;
+    config.candidate_topk = 1;
+
+    EXPECT_EQ(assign(row, config).foreground_mask, (std::vector<std::uint8_t>{1, 0, 0, 0}));
+}
+
+/** @brief Tests that a centre on the border of a box and far from its middle is no candidate. */
+TEST(Small_SimOTAAssigner, ACentreOnTheBorderOfABoxIsOutside)
+{
+    Row row;
+    row.add_truth(0, 5.0f, 0.0f, 15.0f, 10.0f);
+    SimOTAConfig config;
+    config.center_radius = 0.25f;
+
+    EXPECT_EQ(assign(row, config).foreground_mask, (std::vector<std::uint8_t>{0, 0, 0, 0}));
+}
+
+/** @brief Tests that a centre on the border of the central square is no candidate. */
+TEST(Small_SimOTAAssigner, ACentreOnTheBorderOfTheCentralSquareIsOutside)
+{
+    Row row;
+    row.add_truth(0, 7.0f, 0.0f, 13.0f, 10.0f);
+    SimOTAConfig config;
+    config.center_radius = 0.5f;
+
+    EXPECT_EQ(assign(row, config).foreground_mask, (std::vector<std::uint8_t>{0, 0, 0, 0}));
+}
+
+/** @brief Tests that a centre near a box it lies outside of is a candidate. */
+TEST(Small_SimOTAAssigner, ACentreNearASmallBoxIsACandidate)
+{
+    Row row;
+    row.add_truth(0, 9.0f, 4.0f, 11.0f, 6.0f);
+
+    EXPECT_EQ(assign(row).foreground_mask, (std::vector<std::uint8_t>{1, 0, 0, 0}));
+}
+
+/** @brief Tests that each image of a batch reads its own predictions and truths. */
+TEST(Small_SimOTAAssigner, EachImageReadsItsOwnRows)
+{
+    Row first;
+    first.add_truth(0, 0.0f, 0.0f, 20.0f, 10.0f);
+    first.predict(0, 10.0f, 5.0f, 20.0f, 10.0f);
+    Row second;
+    second.add_truth(0, 20.0f, 0.0f, 40.0f, 10.0f);
+    second.predict(3, 30.0f, 5.0f, 20.0f, 10.0f);
+    const Row both = join(first, second);
+    SimOTAInputs inputs = both.inputs();
+    inputs.batch = 2;
+    inputs.max_boxes = 1;
+    auto assigner = SimOTAAssigner::make(SimOTAConfig{});
+    ASSERT_TRUE(assigner.has_value());
+
+    Assignment assignment;
+    SA_EXPECT_OK(assigner.value().assign(inputs, assignment));
+
+    EXPECT_EQ(assignment.foreground_mask, (std::vector<std::uint8_t>{1, 0, 0, 0, 0, 0, 0, 1}));
+    EXPECT_EQ(assignment.target_boxes[0 * 4 + 2], 20.0f);
+    EXPECT_EQ(assignment.target_boxes[7 * 4 + 2], 40.0f);
+}
+
+/** @brief Tests that an image without a truth row leaves every cell off. */
+TEST(Small_SimOTAAssigner, AnImageWithoutTruthHasNoForeground)
+{
+    EXPECT_EQ(assign(Row()).foreground_mask, (std::vector<std::uint8_t>{0, 0, 0, 0}));
+}
+
+/** @brief Tests that a padding row leaves every cell off. */
 TEST(Small_SimOTAAssigner, APaddingRowTakesNoCell)
 {
     Row row;
@@ -210,4 +355,30 @@ TEST(Small_SimOTAAssigner, RefusesACentreRadiusOfZero)
 
     SA_EXPECT_FAILURE(SimOTAAssigner::make(config), StatusCode::InvalidDescription,
                       "'center_radius'");
+}
+
+/** @brief Tests that a valid truth of a class the head has not is refused. */
+TEST(Small_SimOTAAssigner, RefusesALabelOutsideTheClasses)
+{
+    Row row;
+    row.add_truth(1, 0.0f, 0.0f, 20.0f, 10.0f);
+    auto assigner = SimOTAAssigner::make(SimOTAConfig{});
+    ASSERT_TRUE(assigner.has_value());
+
+    Assignment assignment;
+    SA_EXPECT_FAILURE(assigner.value().assign(row.inputs(), assignment),
+                      StatusCode::InvalidDescription, "class 1 of 1");
+}
+
+/** @brief Tests that an array that does not fit the extents is refused. */
+TEST(Small_SimOTAAssigner, RefusesArraysThatDoNotFitTheExtents)
+{
+    Row row;
+    row.strides.pop_back();
+    auto assigner = SimOTAAssigner::make(SimOTAConfig{});
+    ASSERT_TRUE(assigner.has_value());
+
+    Assignment assignment;
+    SA_EXPECT_FAILURE(assigner.value().assign(row.inputs(), assignment),
+                      StatusCode::InvalidDescription, "3 strides");
 }

@@ -7,9 +7,6 @@
 /*                         https://sushisystems.io                        */
 /**************************************************************************/
 /* Copyright (c) 2026-present Mustafa Garip & Sushi Systems               */
-/* Adapted from YOLOX 0.3.0, yolox/models/yolo_head.py:                   */
-/* Copyright (c) Megvii Inc. All rights reserved.                         */
-/* YOLOX is licensed under the Apache License, Version 2.0.               */
 /*                                                                        */
 /* Licensed under the Apache License, Version 2.0 (the "License"); you    */
 /* may not use this file except in compliance with the License. You may   */
@@ -26,7 +23,7 @@
 
 /**
  * @file simota_assigner.cpp
- * @brief Implements SimOTAAssigner in the order of YOLOX 0.3.0's get_assignments().
+ * @brief Implements SimOTA: candidates, costs, the dynamic count and the contested cells.
  * @author Mustafa Garip
  * @see modules/vision/detect/README.md
  */
@@ -35,10 +32,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <numeric>
 
-#include <SushiAI/failure/check.hpp>
 #include <SushiAI/vision/detect/box_format.hpp>
+#include <SushiAI/vision/detect/iou.hpp>
 
 namespace SushiAI
 {
@@ -46,140 +44,165 @@ namespace SushiAI
     {
         namespace
         {
-            /** @brief Holds the cost a candidate outside a truth's box or centre pays. */
-            constexpr float K_OUTSIDE_PENALTY = 100000.0f;
+            /** @brief Holds what keeps the logarithm of an IoU finite. */
+            constexpr double K_IOU_EPSILON = 1e-8;
 
-            /** @brief Holds the epsilon of -log(IoU). */
-            constexpr float K_IOU_EPSILON = 1e-8f;
+            /** @brief Holds the least value a logarithm of the class cost takes. */
+            constexpr double K_LEAST_LOG = -100.0;
 
-            /** @brief Holds the floor torch's binary cross entropy clamps its logarithms to. */
-            constexpr float K_LOG_FLOOR = -100.0f;
+            /** @brief Marks a candidate no truth holds. */
+            constexpr std::size_t K_NO_OWNER = static_cast<std::size_t>(-1);
 
-            /** @brief Returns log(@p value) clamped to K_LOG_FLOOR. */
-            [[nodiscard]] float clamped_log(float value) noexcept
-            {
-                return value > 0.0f ? std::max(std::log(value), K_LOG_FLOOR) : K_LOG_FLOOR;
-            }
-
-            /** @brief Returns log(1 - @p value) clamped to K_LOG_FLOOR. */
-            [[nodiscard]] float clamped_log_complement(float value) noexcept
-            {
-                return value < 1.0f ? std::max(std::log1p(-value), K_LOG_FLOOR) : K_LOG_FLOOR;
-            }
-
-            /**
-             * @brief Returns the IoU of a predicted box, centre and size, and a truth box,
-             *        x1 y1 x2 y2; 0 when they do not overlap.
-             */
-            [[nodiscard]] float overlap(const float* predicted, const float* truth) noexcept
-            {
-                const float left =
-                    std::max(predicted[0] - predicted[2] * 0.5f, truth[0]);
-                const float top = std::max(predicted[1] - predicted[3] * 0.5f, truth[1]);
-                const float right = std::min(predicted[0] + predicted[2] * 0.5f, truth[2]);
-                const float bottom = std::min(predicted[1] + predicted[3] * 0.5f, truth[3]);
-                if (!(left < right) || !(top < bottom))
-                    return 0.0f;
-
-                const float inter = (right - left) * (bottom - top);
-                const float area = (truth[2] - truth[0]) * (truth[3] - truth[1])
-                                 + predicted[2] * predicted[3];
-                return inter / (area - inter);
-            }
-
-            /** @brief Reports whether (@p x, @p y) lies strictly inside x1 y1 x2 y2 @p box. */
-            [[nodiscard]] bool lies_inside(float x, float y, float x1, float y1, float x2,
-                                           float y2) noexcept
-            {
-                return x - x1 > 0.0f && y - y1 > 0.0f && x2 - x > 0.0f && y2 - y > 0.0f;
-            }
-
-            /** @brief Returns InvalidDescription unless every array of @p inputs fits its shape. */
-            [[nodiscard]] Status check_inputs(const SimOTAInputs& inputs)
+            /** @brief Returns InvalidDescription unless the arrays fit the extents. */
+            [[nodiscard]] Status check_arrays(const SimOTAInputs& inputs) noexcept
             {
                 SA_FAIL_IF(inputs.batch < 1 || inputs.anchors < 1 || inputs.classes < 1
                                || inputs.max_boxes < 0,
                            StatusCode::InvalidDescription,
-                           "SimOTA needs a positive batch, cell and class count; got {} images, "
-                           "{} cells, {} classes and {} truth rows",
+                           "SimOTA takes images, cells and classes above 0 and no negative box "
+                           "count; got {}, {}, {} and {}",
                            inputs.batch, inputs.anchors, inputs.classes, inputs.max_boxes);
 
-                const std::size_t rows = static_cast<std::size_t>(inputs.batch * inputs.anchors);
-                const std::size_t anchors = static_cast<std::size_t>(inputs.anchors);
-                const std::size_t truths =
-                    static_cast<std::size_t>(inputs.batch * inputs.max_boxes);
-                SA_FAIL_IF(
-                    inputs.scores.size() != rows * static_cast<std::size_t>(inputs.classes)
-                        || inputs.boxes.size() != rows * K_BOX_VALUES
-                        || inputs.centres.size() != anchors * 2
-                        || inputs.strides.size() != anchors,
-                    StatusCode::InvalidDescription,
-                    "SimOTA of {} images of {} cells holds {} scores, {} box values, {} centre "
-                    "values and {} strides",
-                    inputs.batch, inputs.anchors, inputs.scores.size(), inputs.boxes.size(),
-                    inputs.centres.size(), inputs.strides.size());
+                const auto cells = static_cast<std::size_t>(inputs.anchors);
+                const std::size_t rows = static_cast<std::size_t>(inputs.batch) * cells;
+                SA_FAIL_IF(inputs.scores.size() != rows * static_cast<std::size_t>(inputs.classes)
+                               || inputs.boxes.size() != rows * K_BOX_VALUES
+                               || inputs.centres.size() != cells * 2
+                               || inputs.strides.size() != cells,
+                           StatusCode::InvalidDescription,
+                           "SimOTA over [{}, {}] cells of {} classes got {} scores, {} box values, "
+                           "{} centre values and {} strides",
+                           inputs.batch, inputs.anchors, inputs.classes, inputs.scores.size(),
+                           inputs.boxes.size(), inputs.centres.size(), inputs.strides.size());
+
+                const auto truths = static_cast<std::size_t>(inputs.batch * inputs.max_boxes);
                 SA_FAIL_IF(inputs.gt_labels.size() != truths
                                || inputs.gt_boxes.size() != truths * K_BOX_VALUES
                                || inputs.gt_valid.size() != truths,
                            StatusCode::InvalidDescription,
-                           "SimOTA of {} images of {} truth rows holds {} labels, {} box values "
-                           "and {} flags",
+                           "SimOTA over [{}, {}] truths got {} labels, {} box values and {} flags",
                            inputs.batch, inputs.max_boxes, inputs.gt_labels.size(),
                            inputs.gt_boxes.size(), inputs.gt_valid.size());
 
-                for (std::size_t row = 0; row < truths; ++row)
-                {
-                    if (inputs.gt_valid[row] == 0)
-                        continue;
-                    SA_FAIL_IF(inputs.gt_labels[row] < 0 || inputs.gt_labels[row] >= inputs.classes,
-                               StatusCode::InvalidDescription,
-                               "truth row {} has the label {}; SimOTA holds {} classes", row,
-                               inputs.gt_labels[row], inputs.classes);
-                }
                 return Status();
             }
 
-            /** @brief Sizes @p assignment to @p inputs with every cell off the foreground. */
-            void clear(const SimOTAInputs& inputs, Assignment& assignment)
+            /** @brief Returns InvalidDescription for a valid truth of a class out of range. */
+            [[nodiscard]] Status check_labels(const SimOTAInputs& inputs) noexcept
             {
-                const std::size_t rows = static_cast<std::size_t>(inputs.batch * inputs.anchors);
+                for (std::size_t row = 0; row < inputs.gt_labels.size(); ++row)
+                {
+                    const std::int64_t label = inputs.gt_labels[row];
+                    SA_FAIL_IF(inputs.gt_valid[row] != 0 && (label < 0 || label >= inputs.classes),
+                               StatusCode::InvalidDescription,
+                               "SimOTA: truth row {} of the batch has class {} of {}", row, label,
+                               inputs.classes);
+                }
+
+                return Status();
+            }
+
+            /** @brief Sizes @p assignment for @p inputs, with every cell background. */
+            void clear_assignment(const SimOTAInputs& inputs, Assignment& assignment)
+            {
+                const auto rows = static_cast<std::size_t>(inputs.batch * inputs.anchors);
                 assignment.batch = inputs.batch;
                 assignment.anchors = inputs.anchors;
                 assignment.num_classes = inputs.classes;
                 assignment.foreground_mask.assign(rows, 0);
                 assignment.target_boxes.assign(rows * K_BOX_VALUES, 0.0f);
-                assignment.target_scores.assign(
-                    rows * static_cast<std::size_t>(inputs.classes), 0.0f);
+                assignment.target_scores.assign(rows * static_cast<std::size_t>(inputs.classes),
+                                                0.0f);
                 assignment.target_labels.assign(rows, 0);
                 assignment.target_indices.assign(rows, 0);
             }
-        } // namespace
 
-        Result<SimOTAAssigner> SimOTAAssigner::make(const SimOTAConfig& config) noexcept
-        {
-            SA_TRY(validate_simota_config(config, "SimOTA"));
-            return Result<SimOTAAssigner>(SimOTAAssigner(config));
-        }
+            /** @brief Tells how a cell centre lies to one truth. */
+            struct Position
+            {
+                bool is_inside; /**< Strictly inside the truth's box. */
+                bool is_near;   /**< Strictly inside the square around the truth's centre. */
+            };
+
+            /** @brief Places the point @p centre against a truth and its square of a half side. */
+            [[nodiscard]] Position locate(const float* centre, const float* truth,
+                                          float half_side) noexcept
+            {
+                const float x = centre[0];
+                const float y = centre[1];
+                const float middle_x = 0.5f * (truth[0] + truth[2]);
+                const float middle_y = 0.5f * (truth[1] + truth[3]);
+
+                return Position{x > truth[0] && x < truth[2] && y > truth[1] && y < truth[3],
+                                std::fabs(x - middle_x) < half_side
+                                    && std::fabs(y - middle_y) < half_side};
+            }
+
+            /** @brief Returns the logarithm of a probability, held at K_LEAST_LOG or above. */
+            [[nodiscard]] double held_log(double probability) noexcept
+            {
+                return std::max(std::log(probability), K_LEAST_LOG);
+            }
+
+            /** @brief Holds the class cross entropy of one cell against any one-hot class. */
+            class ClassCost final
+            {
+                public:
+                    /** @brief Reads the scores of one cell, each objectness times class. */
+                    explicit ClassCost(SushiRuntime::span<const float> scores) noexcept
+                        : scores_(scores)
+                    {
+                        for (const float score : scores)
+                            all_absent_ -= held_log(1.0 - root(score));
+                    }
+
+                    /** @brief Returns the sum over the classes against the class @p label. */
+                    [[nodiscard]] double against(std::size_t label) const noexcept
+                    {
+                        const double present = root(scores_[label]);
+                        return all_absent_ + held_log(1.0 - present) - held_log(present);
+                    }
+
+                private:
+                    /** @brief Returns the geometric mean the product @p score stands for. */
+                    [[nodiscard]] static double root(float score) noexcept
+                    {
+                        return std::sqrt(static_cast<double>(score));
+                    }
+
+                    /// @brief Holds the scores of the cell.
+                    SushiRuntime::span<const float> scores_;
+
+                    /// @brief Holds the cross entropy when no class is present.
+                    double all_absent_ = 0.0;
+            };
+        } // namespace
 
         SimOTAAssigner::SimOTAAssigner(const SimOTAConfig& config) noexcept : config_(config)
         {
 
         }
 
+        Result<SimOTAAssigner> SimOTAAssigner::make(const SimOTAConfig& config) noexcept
+        {
+            SA_TRY(validate_simota_config(config, "SimOTAConfig"));
+            return SimOTAAssigner(config);
+        }
+
         Status SimOTAAssigner::assign(const SimOTAInputs& inputs, Assignment& assignment) noexcept
         {
-            SA_TRY(check_inputs(inputs));
-            clear(inputs, assignment);
+            SA_TRY(check_arrays(inputs));
+            SA_TRY(check_labels(inputs));
 
+            clear_assignment(inputs, assignment);
             for (std::size_t image = 0; image < static_cast<std::size_t>(inputs.batch); ++image)
             {
                 find_candidates(inputs, image);
-                if (truths_.empty() || candidates_.empty())
+                if (candidates_.empty())
                     continue;
 
                 price_candidates(inputs, image);
                 match_cheapest();
-                resolve_conflicts();
                 write_targets(inputs, image, assignment);
             }
 
@@ -188,167 +211,147 @@ namespace SushiAI
 
         void SimOTAAssigner::find_candidates(const SimOTAInputs& inputs, std::size_t image)
         {
-            const std::size_t max_boxes = static_cast<std::size_t>(inputs.max_boxes);
             truths_.clear();
-            for (std::size_t row = 0; row < max_boxes; ++row)
-            {
-                if (inputs.gt_valid[image * max_boxes + row] != 0)
-                    truths_.push_back(static_cast<std::int64_t>(row));
-            }
-
             candidates_.clear();
             central_.clear();
-            const std::size_t count = truths_.size();
-            for (std::int64_t anchor = 0; anchor < inputs.anchors; ++anchor)
-            {
-                const std::size_t a = static_cast<std::size_t>(anchor);
-                const float x = inputs.centres[a * 2];
-                const float y = inputs.centres[a * 2 + 1];
-                const float reach = config_.center_radius * inputs.strides[a];
-                bool candidate = false;
-                const std::size_t held = central_.size();
-                central_.resize(held + count, 0);
 
-                for (std::size_t truth = 0; truth < count; ++truth)
+            const auto rows = static_cast<std::size_t>(inputs.max_boxes);
+            for (std::size_t row = 0; row < rows; ++row)
+                if (inputs.gt_valid[image * rows + row] != 0)
+                    truths_.push_back(static_cast<std::int64_t>(row));
+
+            const float* const boxes = inputs.gt_boxes.data() + image * rows * K_BOX_VALUES;
+            for (std::int64_t cell = 0; cell < inputs.anchors; ++cell)
+            {
+                const auto at = static_cast<std::size_t>(cell);
+                const float half_side = config_.center_radius * inputs.strides[at];
+                bool is_candidate = false;
+                for (const std::int64_t truth : truths_)
                 {
-                    const float* const box = inputs.gt_boxes.data()
-                        + (image * max_boxes + static_cast<std::size_t>(truths_[truth]))
-                              * K_BOX_VALUES;
-                    const float middle_x = (box[0] + box[2]) * 0.5f;
-                    const float middle_y = (box[1] + box[3]) * 0.5f;
-                    const bool in_box = lies_inside(x, y, box[0], box[1], box[2], box[3]);
-                    const bool in_centre =
-                        lies_inside(x, y, middle_x - reach, middle_y - reach, middle_x + reach,
-                                    middle_y + reach);
-                    candidate = candidate || in_box || in_centre;
-                    central_[held + truth] = in_box && in_centre ? 1 : 0;
+                    const Position position =
+                        locate(inputs.centres.data() + at * 2,
+                               boxes + static_cast<std::size_t>(truth) * K_BOX_VALUES, half_side);
+                    is_candidate = is_candidate || position.is_inside || position.is_near;
+                    central_.push_back(position.is_inside && position.is_near ? 1 : 0);
                 }
 
-                if (candidate)
-                    candidates_.push_back(anchor);
+                if (is_candidate)
+                    candidates_.push_back(cell);
                 else
-                    central_.resize(held);
+                    central_.resize(central_.size() - truths_.size());
             }
         }
 
         void SimOTAAssigner::price_candidates(const SimOTAInputs& inputs, std::size_t image)
         {
-            const std::size_t max_boxes = static_cast<std::size_t>(inputs.max_boxes);
-            const std::size_t classes = static_cast<std::size_t>(inputs.classes);
-            const std::size_t count = truths_.size();
-            ious_.assign(candidates_.size() * count, 0.0f);
-            costs_.assign(candidates_.size() * count, 0.0f);
+            const auto rows = static_cast<std::size_t>(inputs.max_boxes);
+            const auto classes = static_cast<std::size_t>(inputs.classes);
+            const std::size_t first_row = image * static_cast<std::size_t>(inputs.anchors);
+            const std::size_t first_truth = image * rows;
 
-            for (std::size_t k = 0; k < candidates_.size(); ++k)
+            ious_.clear();
+            costs_.clear();
+            for (const std::int64_t cell : candidates_)
             {
-                const std::size_t row = image * static_cast<std::size_t>(inputs.anchors)
-                                      + static_cast<std::size_t>(candidates_[k]);
-                const float* const scores = inputs.scores.data() + row * classes;
-                const float* const predicted = inputs.boxes.data() + row * K_BOX_VALUES;
+                const std::size_t row = first_row + static_cast<std::size_t>(cell);
+                const ClassCost class_cost(inputs.scores.subspan(row * classes, classes));
+                float predicted[K_BOX_VALUES];
+                xywh_to_xyxy(inputs.boxes.subspan(row * K_BOX_VALUES, K_BOX_VALUES), predicted);
 
-                // The cross entropy of every class against 0; a truth swaps its own class to 1.
-                float background = 0.0f;
-                for (std::size_t at = 0; at < classes; ++at)
-                    background -= clamped_log_complement(std::sqrt(scores[at]));
-
-                for (std::size_t truth = 0; truth < count; ++truth)
+                for (const std::int64_t truth : truths_)
                 {
-                    const std::size_t box = image * max_boxes
-                                          + static_cast<std::size_t>(truths_[truth]);
-                    const std::size_t label = static_cast<std::size_t>(inputs.gt_labels[box]);
-                    const float probability = std::sqrt(scores[label]);
-                    const float class_cost = background + clamped_log_complement(probability)
-                                           - clamped_log(probability);
-                    const float iou =
-                        overlap(predicted, inputs.gt_boxes.data() + box * K_BOX_VALUES);
-                    const std::size_t cell = k * count + truth;
-                    ious_[cell] = iou;
-                    costs_[cell] = class_cost
-                                 + config_.iou_weight * -std::log(iou + K_IOU_EPSILON)
-                                 + (central_[cell] != 0 ? 0.0f : K_OUTSIDE_PENALTY);
+                    const std::size_t at = first_truth + static_cast<std::size_t>(truth);
+                    const float iou = intersection_over_union(
+                        predicted, inputs.gt_boxes.subspan(at * K_BOX_VALUES, K_BOX_VALUES));
+                    const double box_cost = -std::log(iou + K_IOU_EPSILON);
+                    ious_.push_back(iou);
+                    costs_.push_back(
+                        class_cost.against(static_cast<std::size_t>(inputs.gt_labels[at]))
+                        + config_.iou_weight * box_cost);
                 }
             }
         }
 
-        void SimOTAAssigner::match_cheapest()
+        std::size_t SimOTAAssigner::count_matches(std::size_t truth)
         {
-            const std::size_t count = truths_.size();
-            const std::size_t candidates = candidates_.size();
-            const std::size_t topk = std::min(static_cast<std::size_t>(config_.candidate_topk),
-                                              candidates);
-            matches_.assign(candidates * count, 0);
+            ranked_.clear();
+            for (std::size_t pair = truth; pair < ious_.size(); pair += truths_.size())
+                ranked_.push_back(ious_[pair]);
 
-            for (std::size_t truth = 0; truth < count; ++truth)
-            {
-                ranked_.resize(candidates);
-                for (std::size_t k = 0; k < candidates; ++k)
-                    ranked_[k] = ious_[k * count + truth];
-                std::partial_sort(ranked_.begin(), ranked_.begin() + topk, ranked_.end(),
-                                  [](float a, float b) { return a > b; });
-                const float sum =
-                    std::accumulate(ranked_.begin(), ranked_.begin() + topk, 0.0f);
-                const std::size_t taken = std::max<std::size_t>(
-                    1, static_cast<std::size_t>(sum));
+            const std::size_t best =
+                std::min(ranked_.size(), static_cast<std::size_t>(config_.candidate_topk));
+            const auto end = ranked_.begin() + static_cast<std::ptrdiff_t>(best);
+            std::partial_sort(ranked_.begin(), end, ranked_.end(), std::greater<float>());
+            const double sum = std::accumulate(ranked_.begin(), end, 0.0);
 
-                order_.resize(candidates);
-                std::iota(order_.begin(), order_.end(), std::size_t{0});
-                std::partial_sort(order_.begin(), order_.begin() + taken, order_.end(),
-                                  [this, truth, count](std::size_t a, std::size_t b)
-                {
-                    const float left = costs_[a * count + truth];
-                    const float right = costs_[b * count + truth];
-                    return left < right || (left == right && a < b);
-                });
-                for (std::size_t rank = 0; rank < taken; ++rank)
-                    matches_[order_[rank] * count + truth] = 1;
-            }
+            return std::min(std::max<std::size_t>(static_cast<std::size_t>(sum), 1),
+                            ranked_.size());
         }
 
-        void SimOTAAssigner::resolve_conflicts()
+        bool SimOTAAssigner::is_cheaper(std::size_t left, std::size_t right) const noexcept
         {
-            const std::size_t count = truths_.size();
-            for (std::size_t k = 0; k < candidates_.size(); ++k)
-            {
-                std::uint8_t* const row = matches_.data() + k * count;
-                if (std::count(row, row + count, std::uint8_t{1}) < 2)
-                    continue;
+            if (central_[left] != central_[right])
+                return central_[left] != 0;
 
-                const float* const costs = costs_.data() + k * count;
-                const std::size_t cheapest = static_cast<std::size_t>(
-                    std::min_element(costs, costs + count) - costs);
-                std::fill(row, row + count, std::uint8_t{0});
-                row[cheapest] = 1;
+            return costs_[left] < costs_[right];
+        }
+
+        void SimOTAAssigner::match_cheapest()
+        {
+            const std::size_t truths = truths_.size();
+            owners_.assign(candidates_.size(), K_NO_OWNER);
+            order_.resize(candidates_.size());
+
+            for (std::size_t truth = 0; truth < truths; ++truth)
+            {
+                const std::size_t count = count_matches(truth);
+                std::iota(order_.begin(), order_.end(), std::size_t{0});
+                std::partial_sort(order_.begin(),
+                                  order_.begin() + static_cast<std::ptrdiff_t>(count),
+                                  order_.end(), [&](std::size_t a, std::size_t b)
+                {
+                    const std::size_t left = a * truths + truth;
+                    const std::size_t right = b * truths + truth;
+                    if (is_cheaper(left, right) || is_cheaper(right, left))
+                        return is_cheaper(left, right);
+
+                    return a < b;
+                });
+
+                // Truths arrive in row order, so an equal pair leaves the cell with the lower row.
+                for (std::size_t rank = 0; rank < count; ++rank)
+                {
+                    const std::size_t first = order_[rank] * truths;
+                    std::size_t& owner = owners_[order_[rank]];
+                    if (owner == K_NO_OWNER || is_cheaper(first + truth, first + owner))
+                        owner = truth;
+                }
             }
         }
 
         void SimOTAAssigner::write_targets(const SimOTAInputs& inputs, std::size_t image,
                                            Assignment& assignment) const
         {
-            const std::size_t count = truths_.size();
-            const std::size_t classes = static_cast<std::size_t>(inputs.classes);
-            const std::size_t max_boxes = static_cast<std::size_t>(inputs.max_boxes);
+            const std::size_t first_row = image * static_cast<std::size_t>(inputs.anchors);
+            const std::size_t first_truth = image * static_cast<std::size_t>(inputs.max_boxes);
+            const auto classes = static_cast<std::size_t>(inputs.classes);
 
-            for (std::size_t k = 0; k < candidates_.size(); ++k)
+            for (std::size_t at = 0; at < candidates_.size(); ++at)
             {
-                const std::uint8_t* const row = matches_.data() + k * count;
-                const std::size_t truth =
-                    static_cast<std::size_t>(std::find(row, row + count, std::uint8_t{1}) - row);
-                if (truth == count)
+                const std::size_t owner = owners_[at];
+                if (owner == K_NO_OWNER)
                     continue;
 
-                const std::size_t cell = image * static_cast<std::size_t>(inputs.anchors)
-                                       + static_cast<std::size_t>(candidates_[k]);
-                const std::size_t box =
-                    image * max_boxes + static_cast<std::size_t>(truths_[truth]);
-                const std::int64_t label = inputs.gt_labels[box];
-
-                assignment.foreground_mask[cell] = 1;
-                assignment.target_labels[cell] = label;
-                assignment.target_indices[cell] = truths_[truth];
-                std::copy_n(inputs.gt_boxes.data() + box * K_BOX_VALUES, K_BOX_VALUES,
-                            assignment.target_boxes.data() + cell * K_BOX_VALUES);
-                assignment.target_scores[cell * classes + static_cast<std::size_t>(label)] =
-                    ious_[k * count + truth];
+                const std::size_t row = first_row + static_cast<std::size_t>(candidates_[at]);
+                const std::size_t truth = first_truth + static_cast<std::size_t>(truths_[owner]);
+                const std::int64_t label = inputs.gt_labels[truth];
+                assignment.foreground_mask[row] = 1;
+                assignment.target_labels[row] = label;
+                assignment.target_indices[row] = truths_[owner];
+                assignment.target_scores[row * classes + static_cast<std::size_t>(label)] =
+                    ious_[at * truths_.size() + owner];
+                std::copy_n(inputs.gt_boxes.data() + truth * K_BOX_VALUES, K_BOX_VALUES,
+                            assignment.target_boxes.data() + row * K_BOX_VALUES);
             }
         }
 

@@ -84,7 +84,7 @@ namespace SushiAI::Vision::Training
 
     /**
      * @brief Emits box_gain * sum(1 - IoU^2) + objectness + class cross entropy + L1, each sum
-     *        over its weighted cells and divided by the foreground count, as YOLOX 0.3.0 does.
+     *        over its weighted cells and divided by the foreground count.
      * @pre Every value @p values names is of its level's shape; the foreground box targets have
      *      a positive height.
      * @return The ids, or the failure of an emission the builder refuses.

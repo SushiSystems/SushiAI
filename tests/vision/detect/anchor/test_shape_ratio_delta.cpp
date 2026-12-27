@@ -38,6 +38,7 @@
 #include <gtest/gtest.h>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
+#include <SushiAI/vision/detect/float_order.hpp>
 #include <SushiAI/vision/detect/iou_gradient.hpp>
 #include <SushiAI/vision/detect/anchor/anchor_layout.hpp>
 #include <SushiAI/vision/detect/anchor/head_delta.hpp>
@@ -318,8 +319,8 @@ TEST(Small_DetectAnchorShapeRatioDelta, TheDeltaIsTheCentralDifferenceOfTheLoss)
 namespace
 {
     /**
-     * @brief Holds the level 2 fixture of the hand cases: three levels of one anchor each, level 2 on
-     *        2 by 2 cells with an anchor of one cell and one assignment at cell (1, 0).
+     * @brief Holds the fixture of the hand cases: level 2 of three, on 2 by 2 cells with one
+     *        anchor of one cell and one assignment at cell (1, 0).
      *
      * Zero logits decode to offset 0.5 and side (2 * 0.5)^2 * 1 = 1, which the truth equals.
      */
@@ -500,6 +501,7 @@ TEST(Small_DetectAnchorShapeRatioDelta, RefusesANonFiniteHeadValue)
         StatusCode::InvalidDescription, "head 1", "at value 11", "finite");
 }
 
+/** @brief Tests that an image weight of a half halves the loss and every delta. */
 TEST(Small_DetectAnchorShapeRatioDelta, AnImageWeightScalesTheLossAndTheDeltaOfItsImage)
 {
     const HandLevel level;
@@ -527,6 +529,214 @@ TEST(Small_DetectAnchorShapeRatioDelta, AnImageWeightScalesTheLossAndTheDeltaOfI
     EXPECT_NEAR(halved.total, 0.5 * plain.total, K_HAND_TOLERANCE);
 }
 
+/** @brief Tests that the objectness target of a slot far from its truth is 0. */
+TEST(Small_DetectAnchorShapeRatioDelta, ANegativeCompleteIoUGivesATargetOfZero)
+{
+    HandLevel level;
+    level.assignments[0].box_x = 5.0f;
+
+    std::vector<float> targets;
+    SA_EXPECT_OK(build_objectness_targets(level.input(), targets));
+
+    ASSERT_EQ(targets.size(), 4u);
+    EXPECT_EQ(targets[2], 0.0f);
+}
+
+/**
+ * @brief Tests the loss and the objectness delta of a batch of two hand levels.
+ *
+ * The balance factor is 0.4 and the mean runs over 8 slots, each of cross-entropy ln 2. The loss is
+ * 2 * 0.4 * ln 2, and the delta 2 * 2 * 0.4 / 8 times the gap of 0.5.
+ */
+TEST(Small_DetectAnchorShapeRatioDelta, TheBatchSizeScalesTheLossAndAgainTheDelta)
+{
+    HandLevel level;
+    level.head.assign(static_cast<std::size_t>(2 * 2 * 2 * (5 + 1)), 0.0f);
+    ShapeRatioDeltaInput input = level.input();
+    input.shape.batch = 2;
+
+    HeadDelta delta;
+    SA_EXPECT_OK(compute_shape_ratio_delta(input, delta));
+    const std::vector<float> targets(8, 0.0f);
+    SA_ASSERT_OK_AND_ASSIGN(
+        const ShapeRatioLoss loss,
+        measure_shape_ratio_loss(
+            input, SushiRuntime::span<const float>(targets.data(), targets.size())));
+
+    EXPECT_NEAR(loss.objectness, std::log(2.0), K_HAND_TOLERANCE);
+    EXPECT_NEAR(loss.total, 0.8 * std::log(2.0), K_HAND_TOLERANCE);
+    EXPECT_NEAR(delta.delta[2 * 6 + 4], 0.1, K_HAND_TOLERANCE);
+    EXPECT_NEAR(delta.delta[6 * 6 + 4], -0.1, K_HAND_TOLERANCE);
+}
+
+/** @brief Tests that the weight of one image leaves the deltas of the other as they are. */
+TEST(Small_DetectAnchorShapeRatioDelta, AnImageWeightLeavesTheOtherImagesAlone)
+{
+    HandLevel level;
+    level.head.assign(static_cast<std::size_t>(2 * 2 * 2 * (5 + 1)), 0.0f);
+    const std::array<float, 2> weights = {1.0f, 0.5f};
+    ShapeRatioDeltaInput input = level.input();
+    input.shape.batch = 2;
+    input.weights = SushiRuntime::span<const float>(weights.data(), weights.size());
+
+    HeadDelta delta;
+    SA_EXPECT_OK(compute_shape_ratio_delta(input, delta));
+
+    EXPECT_NEAR(delta.delta[0 * 6 + 4], -0.1, K_HAND_TOLERANCE);
+    EXPECT_NEAR(delta.delta[4 * 6 + 4], -0.05, K_HAND_TOLERANCE);
+}
+
+/**
+ * @brief Tests the class loss and delta of the hand level under two classes.
+ *
+ * The factor is 0.5 * 2 / 80 * 3 / 3 over one assignment and two classes, the gap a half.
+ */
+TEST(Small_DetectAnchorShapeRatioDelta, TheClassDeltaIsTheGapToTheOneHotClass)
+{
+    HandLevel level;
+    level.head.assign(static_cast<std::size_t>(2 * 2 * (5 + 2)), 0.0f);
+    level.assignments[0].label = 1;
+    ShapeRatioDeltaInput input = level.input();
+    input.options.num_classes = 2;
+
+    HeadDelta delta;
+    SA_EXPECT_OK(compute_shape_ratio_delta(input, delta));
+    const std::vector<float> targets(4, 0.0f);
+    SA_ASSERT_OK_AND_ASSIGN(
+        const ShapeRatioLoss loss,
+        measure_shape_ratio_loss(
+            input, SushiRuntime::span<const float>(targets.data(), targets.size())));
+
+    EXPECT_NEAR(loss.classes, std::log(2.0), K_HAND_TOLERANCE);
+    EXPECT_FLOAT_EQ(delta.delta[2 * 7 + 5], -0.003125f);
+    EXPECT_FLOAT_EQ(delta.delta[2 * 7 + 6], 0.003125f);
+    EXPECT_EQ(delta.delta[0 * 7 + 5], 0.0f);
+    EXPECT_EQ(delta.assigned_class[2], 1);
+}
+
+/** @brief Tests that a head of one class has neither a class loss nor a class delta. */
+TEST(Small_DetectAnchorShapeRatioDelta, OneClassHasNoClassTerm)
+{
+    const HandLevel level;
+
+    HeadDelta delta;
+    SA_EXPECT_OK(compute_shape_ratio_delta(level.input(), delta));
+    const std::vector<float> targets(4, 0.0f);
+    SA_ASSERT_OK_AND_ASSIGN(
+        const ShapeRatioLoss loss,
+        measure_shape_ratio_loss(
+            level.input(), SushiRuntime::span<const float>(targets.data(), targets.size())));
+
+    EXPECT_EQ(loss.classes, 0.0);
+    EXPECT_EQ(delta.delta[2 * 6 + 5], 0.0f);
+}
+
+/** @brief Tests that a level without assignments has an objectness term alone. */
+TEST(Small_DetectAnchorShapeRatioDelta, ALevelWithoutAssignmentsTrainsItsObjectnessAlone)
+{
+    HandLevel level;
+    level.assignments.clear();
+
+    HeadDelta delta;
+    SA_EXPECT_OK(compute_shape_ratio_delta(level.input(), delta));
+    const std::vector<float> targets(4, 0.0f);
+    SA_ASSERT_OK_AND_ASSIGN(
+        const ShapeRatioLoss loss,
+        measure_shape_ratio_loss(
+            level.input(), SushiRuntime::span<const float>(targets.data(), targets.size())));
+
+    EXPECT_EQ(loss.box, 0.0);
+    EXPECT_NEAR(loss.total, 0.4 * std::log(2.0), K_HAND_TOLERANCE);
+    EXPECT_NEAR(delta.delta[2 * 6 + 4], -0.05, K_HAND_TOLERANCE);
+    EXPECT_EQ(delta.delta[2 * 6 + 0], 0.0f);
+    EXPECT_EQ(delta.assignments, 0);
+    EXPECT_EQ(delta.assigned_row[2], -1);
+}
+
+/** @brief Tests that a slot whose decoded sides vanish gets finite box deltas. */
+TEST(Small_DetectAnchorShapeRatioDelta, ABoxWithoutAreaKeepsItsDeltasFinite)
+{
+    HandLevel level;
+    level.head[2 * 6 + 2] = -200.0f;
+    level.head[2 * 6 + 3] = -200.0f;
+
+    HeadDelta delta;
+    SA_EXPECT_OK(compute_shape_ratio_delta(level.input(), delta));
+
+    EXPECT_EQ(SushiAI::Vision::Detect::first_non_finite(SushiRuntime::span<const float>(
+                  delta.delta.data(), delta.delta.size())),
+              -1);
+}
+
+/** @brief Tests that an assignment to a class the head has not is refused. */
+TEST(Small_DetectAnchorShapeRatioDelta, RefusesAnAssignmentToAClassOutsideTheHead)
+{
+    HandLevel level;
+    level.assignments[0].label = 1;
+    HeadDelta delta;
+
+    SA_EXPECT_FAILURE(compute_shape_ratio_delta(level.input(), delta),
+                      StatusCode::InvalidDescription, "outside head 2", "class 1");
+}
+
+/** @brief Tests that objectness targets of another size than the slots are refused. */
+TEST(Small_DetectAnchorShapeRatioDelta, RefusesTargetsThatDoNotCoverTheSlots)
+{
+    const HandLevel level;
+    const std::vector<float> targets(3, 0.0f);
+
+    SA_EXPECT_FAILURE(measure_shape_ratio_loss(level.input(), SushiRuntime::span<const float>(
+                                                                  targets.data(), targets.size())),
+                      StatusCode::InvalidDescription, "4 slots", "got 3");
+}
+
+/** @brief Tests that a missing layout, too many levels or a short head span is refused. */
+TEST(Small_DetectAnchorShapeRatioDelta, RefusesALevelItCannotWeigh)
+{
+    HandLevel level;
+    HeadDelta delta;
+
+    ShapeRatioDeltaInput bare = level.input();
+    bare.layout = nullptr;
+    SA_EXPECT_FAILURE(compute_shape_ratio_delta(bare, delta), StatusCode::InvalidDescription,
+                      "needs a layout");
+
+    ShapeRatioDeltaInput brief = level.input();
+    brief.head = SushiRuntime::span<const float>(level.head.data(), level.head.size() - 1);
+    SA_EXPECT_FAILURE(compute_shape_ratio_delta(brief, delta), StatusCode::InvalidDescription,
+                      "24 values", "got 23");
+
+    level.layout.head_anchors.resize(6, {0});
+    SA_EXPECT_FAILURE(compute_shape_ratio_delta(level.input(), delta),
+                      StatusCode::InvalidDescription, "at most 5 levels", "has 6");
+}
+
+/** @brief Tests that a refused level leaves the delta and the targets as they were. */
+TEST(Small_DetectAnchorShapeRatioDelta, ARefusedLevelLeavesItsResultsUntouched)
+{
+    HandLevel level;
+    level.assignments[0].row = 2;
+    HeadDelta delta;
+    delta.delta = {7.0f};
+    std::vector<float> targets = {3.0f};
+
+    SA_EXPECT_FAILURE(compute_shape_ratio_delta(level.input(), delta),
+                      StatusCode::InvalidDescription, "outside head 2");
+    SA_EXPECT_FAILURE(build_objectness_targets(level.input(), targets),
+                      StatusCode::InvalidDescription, "outside head 2");
+
+    EXPECT_EQ(delta.delta, std::vector<float>{7.0f});
+    EXPECT_EQ(targets, std::vector<float>{3.0f});
+}
+
+/** @brief Tests that a level outside its count and a count above five stop the process. */
+TEST(Medium_DetectAnchorShapeRatioDeltaFatal, TheBalanceStopsOnALevelItHasNoWeightFor)
+{
+    SA_EXPECT_FATAL((void)objectness_balance(3, 3), "level 3 of 3");
+    SA_EXPECT_FATAL((void)objectness_balance(6, 0), "level 0 of 6");
+}
+
+/** @brief Tests that a weight count other than the batch is refused. */
 TEST(Small_DetectAnchorShapeRatioDelta, AWeightCountThatIsNotTheBatchIsRefused)
 {
     const HandLevel level;

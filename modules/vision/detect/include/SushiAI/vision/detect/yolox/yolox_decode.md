@@ -1,28 +1,44 @@
-# yolox_decode.hpp
+# modules/vision/detect/include/SushiAI/vision/detect/yolox/yolox_decode.hpp
 
-`decode_yolox` turns the three outputs of each head level into the arrays `select_nms_detections`
-reads. A `YoloxLevel` views one level's `[N, H, W, C]` class logits, `[N, H, W, 4]` box values and
-`[N, H, W, 1]` objectness logits, with the grid and the stride of the level.
+## YoloxLevel
 
-For the cell at column `gx` and row `gy` of a level of stride `s`, with the raw box `(px, py,
-pw, ph)`:
+One level of the head: its grid of `height` by `width` cells, its stride in input pixels, and three
+outputs laid out NHWC.
 
-| Value | Formula |
+| Output | Values per cell |
 | --- | --- |
-| Centre x | `(gx + px) * s` |
-| Centre y | `(gy + py) * s` |
-| Width | `exp(pw) * s` |
-| Height | `exp(ph) * s` |
-| Score of class `c` | `sigmoid(objectness) * sigmoid(class logit c)` |
+| `classes` | One logit per class |
+| `boxes` | `p_x`, `p_y`, `p_w`, `p_h` |
+| `objectness` | One logit |
 
-Anchors run level by level, each level row by row, so `[B, A, 4]` boxes and `[B, A, C]` scores
-come out in the layout `select_nms_detections` takes, with `A` the cell count over all levels.
+## decode_yolox
 
-`make_yolox_nms_config` maps a `YoloxTask` to an `NMSConfig`: the best class of each anchor, kept
-class by class, with the task's score threshold, suppression threshold, criterion and exponent.
-`select_yolox_detections` decodes and then calls `select_nms_detections`, so the suppression is
-the one every detection path of the module shares. A score must exceed the threshold; the
-reference keeps a score equal to it.
+YOLOX predicts one box per cell (Ge et al., 2021). The cell in column `g_x` and row `g_y` of a level
+of stride `s` gives, in input pixels,
 
-`decode_yolox` refuses no level, a batch or class count below one, a grid or stride that is not
-positive, and a span whose size does not fit its level. Each refusal names the level.
+```
+centre = ((g_x + p_x) s, (g_y + p_y) s)      size = (exp(p_w) s, exp(p_h) s)
+score of class c = sigmoid(objectness) sigmoid(class logit c)
+```
+
+`YoloxDecoded` holds the boxes as `[B, A, 4]` centre and size, and the scores as `[B, A, C]`. The `A`
+cells run level by level in the order the levels are given, and row by row within a level, which is
+the order of `build_yolox_anchors`. A 640 by 640 input under strides 8, 16 and 32 has 8400 cells.
+
+Every level is checked before anything is written. No level, a batch or a class count below 1, a grid
+side below 1, a stride that is not finite and above 0, and an output of the wrong size return
+`InvalidDescription`; the last three name the level. The result then keeps what it held.
+
+A large `p_w` or `p_h` overflows to infinity here. `YoloxHostAssignment` refuses such a box before it
+reaches the assigner.
+
+## make_yolox_nms_config
+
+Takes the score threshold and the suppression section of a `YoloxTask`: criterion, threshold and
+distance exponent. Each cell gives its best class alone, and boxes of different classes do not
+suppress each other. The remaining limits are the defaults of `NMSConfig`.
+
+## select_yolox_detections
+
+Decodes the levels and passes the result to `select_nms_detections` with those settings. It writes
+one `[n, 6]` array per image, `x1 y1 x2 y2 score class`, the highest score first.

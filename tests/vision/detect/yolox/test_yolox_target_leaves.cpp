@@ -23,7 +23,7 @@
 
 /**
  * @file test_yolox_target_leaves.cpp
- * @brief Tests the YOLOX cells and the loss arrays built from a hand-made assignment.
+ * @brief Tests the arrays of the YOLOX loss built from a hand-made assignment.
  * @author Mustafa Garip
  */
 
@@ -72,18 +72,6 @@ namespace
     }
 } // namespace
 
-/** @brief Tests that the cells run level by level, row by row, with their pixel centres. */
-TEST(Small_YoloxAnchors, ListsEveryCellWithItsCentre)
-{
-    const YoloxGrid grids[] = {{2, 2, 8}, {1, 1, 16}};
-
-    const YoloxAnchors anchors = build_yolox_anchors({grids, 2});
-
-    EXPECT_EQ(anchors.grid, (std::vector<float>{0, 0, 1, 0, 0, 1, 1, 1, 0, 0}));
-    EXPECT_EQ(anchors.centres, (std::vector<float>{4, 4, 12, 4, 4, 12, 12, 12, 8, 8}));
-    EXPECT_EQ(anchors.strides, (std::vector<float>{8, 8, 8, 8, 16}));
-}
-
 /** @brief Tests that targets are in cells and every weight follows the matched cell. */
 TEST(Small_YoloxTargetLeaves, WritesTheMatchedCellInCells)
 {
@@ -131,4 +119,50 @@ TEST(Small_YoloxTargetLeaves, RefusesWeightsForAnotherBatch)
     SA_EXPECT_FAILURE(
         build_yolox_target_leaves(second_cell_matched(), two_cells(), {weights, 2}, leaves),
         StatusCode::InvalidDescription, "one weight each");
+}
+
+/** @brief Tests that each image of a batch takes its own weight, cells and matches. */
+TEST(Small_YoloxTargetLeaves, EachImageTakesItsOwnWeightAndMatches)
+{
+    Assignment batch = second_cell_matched();
+    batch.batch = 2;
+    batch.foreground_mask = {0, 1, 1, 0};
+    batch.target_boxes.insert(batch.target_boxes.end(), {0, 0, 8, 8, 0, 0, 0, 0});
+    batch.target_scores.insert(batch.target_scores.end(), {0.25f, 0, 0, 0});
+    const float weights[] = {1.0f, 0.5f};
+    YoloxTargetLeaves leaves;
+
+    ASSERT_TRUE(build_yolox_target_leaves(batch, two_cells(), {weights, 2}, leaves).is_ok());
+
+    EXPECT_EQ(leaves.grid, (std::vector<float>{0, 0, 1, 0, 0, 0, 1, 0}));
+    EXPECT_EQ(leaves.box_weights, (std::vector<float>{0, 1, 0.5f, 0}));
+    EXPECT_EQ(leaves.objectness_weights, (std::vector<float>{1, 1, 0.5f, 0.5f}));
+    EXPECT_EQ(leaves.class_targets, (std::vector<float>{0, 0, 0, 0.5f, 0.25f, 0, 0, 0}));
+    EXPECT_EQ(leaves.foreground_count, 2.0f);
+}
+
+/** @brief Tests that a batch without a match divides by 1 and still reads every objectness. */
+TEST(Small_YoloxTargetLeaves, ABatchWithoutAMatchDividesByOne)
+{
+    Assignment none = second_cell_matched();
+    none.foreground_mask = {0, 0};
+    YoloxTargetLeaves leaves;
+
+    ASSERT_TRUE(build_yolox_target_leaves(none, two_cells(), {}, leaves).is_ok());
+
+    EXPECT_EQ(leaves.foreground_count, 1.0f);
+    EXPECT_EQ(leaves.objectness_weights, (std::vector<float>{1, 1}));
+    EXPECT_EQ(leaves.box_weights, (std::vector<float>{0, 0}));
+    EXPECT_EQ(leaves.class_targets, (std::vector<float>{0, 0, 0, 0}));
+}
+
+/** @brief Tests that an assignment over another count of cells is refused. */
+TEST(Small_YoloxTargetLeaves, RefusesCellsTheAssignmentWasNotMadeOver)
+{
+    const YoloxGrid grid{1, 3, 8};
+    YoloxTargetLeaves leaves;
+
+    SA_EXPECT_FAILURE(build_yolox_target_leaves(second_cell_matched(),
+                                                build_yolox_anchors({&grid, 1}), {}, leaves),
+                      StatusCode::InvalidDescription, "2 cells", "3 strides");
 }

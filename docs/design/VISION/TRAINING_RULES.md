@@ -71,12 +71,14 @@ any other count. Those numbers and the base gains are the settings the published
 with.
 
 An image weight multiplies every term of its image; the counts the means divide by do not change.
-The delta is minus the batch size times the derivative of the loss by each logit. By the chain rule:
+The delta is minus the batch size `B` times the derivative of the loss by each logit. The loss holds a
+factor `B` of its own, so by the chain rule every delta holds `B^2`:
 
-- A box logit has `F_box / n` times the gradient of CIoU at the decoded box, times the derivative of
-  the decoding, where `n` is the number of assigned slots.
-- An objectness logit has `F_obj / slots * (target - sigmoid(t))`.
-- A class logit has `F_cls / (n C) * (one-hot - sigmoid(t))`.
+- A box logit has `B^2 F_box / n` times the gradient of CIoU at the decoded box, times the derivative
+  of the decoding, where `n` is the number of assigned slots. A value that is not finite, which a
+  decoded side of 0 gives, is written as 0.
+- An objectness logit has `B^2 F_obj / slots * (target - sigmoid(t))`.
+- A class logit has `B^2 F_cls / (n C) * (one-hot - sigmoid(t))`.
 
 The oracle is the central difference of `measure_shape_ratio_loss` with the targets held fixed. The
 order in which the terms are summed is the author's.
@@ -106,7 +108,8 @@ Per image, with the valid truths `G` and the cells `A`:
 2. **Cost.** For a candidate `j` and a truth `i`,
    `c_ij = L_cls + iou_weight * -log(IoU_ij + 1e-8)`, the pairwise cost of the paper's equation 1.
    `L_cls` is the binary cross entropy summed over the classes between the truth's one-hot class and
-   `sqrt(sigmoid(objectness) * sigmoid(class))`, each logarithm held at -100 or above.
+   `sqrt(sigmoid(objectness) * sigmoid(class))`, each logarithm held at -100 or above. The cost is
+   computed in `double`.
 3. **How many.** The truth takes `k_i` candidates, the dynamic `k` of OTA (Ge et al., 2021): the sum
    of its `candidate_topk` largest IoUs over the candidates, rounded down, and at least 1.
 4. **Which.** The `k_i` cheapest, where every central candidate comes before every other. The order is
@@ -115,7 +118,8 @@ Per image, with the valid truths `G` and the cells `A`:
    goes to the lower truth row.
 
 An image without truths or without candidates has no foreground. The class target of a matched cell
-is the IoU of its box with its truth, at the truth's class.
+is the IoU of its box with its truth, at the truth's class. A cell without a match holds label 0 and
+index 0 beside a mask of 0.
 
 ## YOLOX: the loss
 
@@ -131,7 +135,8 @@ Over the batch, with `N` the matched cells and at least 1:
 Each sum is divided by `N`. The coded truth of the L1 term is the inverse of the decoding: the
 truth's centre in cells minus the cell, and the logarithm of its sides in cells plus 1e-8. The box
 term reads corners in cells, so one graph serves every level. The leaves hold the image's weight where
-a term reads a cell and 0 elsewhere, and the graph multiplies by them.
+a term reads a cell and 0 elsewhere, and the graph multiplies by them. The union of the box term's IoU
+carries 1e-12, so a cell without a match divides by no zero.
 
 The oracle is the dump of phase 10: the terms and the port gradients of
 `tests/vision/training/fixtures/yolox_loss`, which `export_yolox_loss_reference.py` writes by running

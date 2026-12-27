@@ -7,9 +7,6 @@
 /*                         https://sushisystems.io                        */
 /**************************************************************************/
 /* Copyright (c) 2026-present Mustafa Garip & Sushi Systems               */
-/* Adapted from YOLOX 0.3.0, yolox/models/yolo_head.py:                   */
-/* Copyright (c) Megvii Inc. All rights reserved.                         */
-/* YOLOX is licensed under the Apache License, Version 2.0.               */
 /*                                                                        */
 /* Licensed under the Apache License, Version 2.0 (the "License"); you    */
 /* may not use this file except in compliance with the License. You may   */
@@ -26,37 +23,71 @@
 
 /**
  * @file yolox_anchors.cpp
- * @brief Implements the joined cells of a YOLOX head.
+ * @brief Implements the joined cells of the levels of a YOLOX head.
  * @author Mustafa Garip
  * @see modules/vision/detect/README.md
  */
 
 #include <SushiAI/vision/detect/yolox/yolox_anchors.hpp>
 
+#include <cstddef>
+
+#include <SushiAI/failure/check.hpp>
+
 namespace SushiAI
 {
     namespace Vision::Detect::Yolox
     {
+        namespace
+        {
+            /** @brief Holds the distance from a cell's corner to its centre, in cells. */
+            constexpr float K_HALF_CELL = 0.5f;
+
+            /** @brief Returns the cells of every level; stops the process on an empty one. */
+            [[nodiscard]] std::size_t count_cells(
+                SushiRuntime::span<const YoloxGrid> levels) noexcept
+            {
+                std::size_t cells = 0;
+                for (const YoloxGrid& level : levels)
+                {
+                    SA_FATAL_IF(level.height < 1 || level.width < 1 || level.stride < 1,
+                                "build_yolox_anchors: a level of {} by {} cells and stride {}; "
+                                "each must be above 0",
+                                level.height, level.width, level.stride);
+                    cells += static_cast<std::size_t>(level.height * level.width);
+                }
+
+                return cells;
+            }
+        } // namespace
+
         YoloxAnchors build_yolox_anchors(SushiRuntime::span<const YoloxGrid> levels) noexcept
         {
+            const std::size_t cells = count_cells(levels);
+
             YoloxAnchors anchors;
+            anchors.grid.reserve(2 * cells);
+            anchors.centres.reserve(2 * cells);
+            anchors.strides.reserve(cells);
+
             for (const YoloxGrid& level : levels)
             {
-                const float stride = static_cast<float>(level.stride);
+                const auto stride = static_cast<float>(level.stride);
                 for (std::int64_t row = 0; row < level.height; ++row)
                 {
                     for (std::int64_t column = 0; column < level.width; ++column)
                     {
-                        const float x = static_cast<float>(column);
-                        const float y = static_cast<float>(row);
-                        anchors.grid.push_back(x);
-                        anchors.grid.push_back(y);
-                        anchors.centres.push_back((x + 0.5f) * stride);
-                        anchors.centres.push_back((y + 0.5f) * stride);
+                        const auto x = static_cast<float>(column);
+                        const auto y = static_cast<float>(row);
+                        anchors.grid.insert(anchors.grid.end(), {x, y});
+                        anchors.centres.insert(
+                            anchors.centres.end(),
+                            {(x + K_HALF_CELL) * stride, (y + K_HALF_CELL) * stride});
                         anchors.strides.push_back(stride);
                     }
                 }
             }
+
             return anchors;
         }
 

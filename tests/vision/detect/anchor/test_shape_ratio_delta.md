@@ -1,6 +1,6 @@
 # tests/vision/detect/anchor/test_shape_ratio_delta.cpp
 
-Suites: `Small_DetectAnchorShapeRatioDelta`.
+Suites: `Small_DetectAnchorShapeRatioDelta`, `Medium_DetectAnchorShapeRatioDeltaFatal`.
 
 Tests the loss, the objectness targets, the factors and the delta in
 `modules/vision/detect/include/SushiAI/vision/detect/anchor/shape_ratio_delta.hpp`. Assignments
@@ -13,7 +13,7 @@ input), two truths: the first takes two neighbour cells of slot 0 on level 0, th
 of level 0 and slot 0 of level 1. Head logits follow `0.8 sin(0.37 i + 0.1)`. Every delta equals
 minus the central difference of the level's loss by that logit, step 1e-3, within 2048 times
 the float unit roundoff. The objectness targets stay at their base values, and so does the trade-off of each
-complete IoU, which Ultralytics computes without a gradient. The test measures each
+complete IoU, which the loss holds constant under its derivative. The test measures each
 assignment's trade-off once on the unshifted head, then replaces the box mean of every shifted
 loss with a mean in double that uses those trade-offs as constants.
 
@@ -51,9 +51,74 @@ An activated head fails with `InvalidDescription` and "logits"; a logit head who
 
 Every other case gives its heads the size form `SquaredSigmoid`.
 
+## RefusesTwoAssignmentsToOneSlot
+
+Two records for slot 1 of cell (1, 0) fail with "two assignments" and the place named, both when
+they sit side by side and when a third record stands between them.
+
+## RefusesANonFiniteHeadValue
+
+An infinity at value 11 fails with the head and the index named.
+
 ### AnImageWeightScalesTheLossAndTheDeltaOfItsImage
 
 On the hand level an image weight of 0.5 halves every delta value and the total loss.
+
+### ANegativeCompleteIoUGivesATargetOfZero
+
+The truth of the hand level moves to 5 cells from its slot. The boxes share nothing and the centre
+term makes the complete IoU negative, so the target is 0.
+
+### TheBatchSizeScalesTheLossAndAgainTheDelta
+
+Two hand levels in one batch, 8 slots of zero logits. Every cross-entropy is ln 2, which gives a
+loss of 2 x 0.4 x ln 2. The delta multiplies the derivative of that loss by the batch once more:
+2 x 2 x 0.4 / 8 x 0.5 = 0.1 at the assigned slot, and -0.1 in image 1.
+
+### AnImageWeightLeavesTheOtherImagesAlone
+
+Weights 1 and 0.5 leave the delta of image 0 at -0.1 and give -0.05 in image 1.
+
+### TheClassDeltaIsTheGapToTheOneHotClass
+
+Two classes on the hand level: the factor 0.5 x 2/80 over 1 x 2 values times a gap of 0.5 is
+0.003125, above zero for the truth's class and below it for the other.
+
+### OneClassHasNoClassTerm
+
+The class loss and the class delta of the hand level are 0.
+
+### ALevelWithoutAssignmentsTrainsItsObjectnessAlone
+
+Without assignments the loss is 0.4 x ln 2, the box delta is 0 and the slot names truth row -1.
+
+### ABoxWithoutAreaKeepsItsDeltasFinite
+
+Width and height logits of -200 decode to sides of 0, where the slope of the aspect term is not a
+number. Every delta is still finite.
+
+### RefusesAnAssignmentToAClassOutsideTheHead
+
+Class 1 on a head of one class fails with the class named.
+
+### RefusesTargetsThatDoNotCoverTheSlots
+
+Three targets for four slots fail with both counts.
+
+### RefusesALevelItCannotWeigh
+
+A missing layout, a head span one value short and a layout of six levels each fail with
+`InvalidDescription`.
+
+### ARefusedLevelLeavesItsResultsUntouched
+
+An assignment to row 2 of a 2-row head is refused, and the delta and the targets keep the values
+they held before the call.
+
+### TheBalanceStopsOnALevelItHasNoWeightFor
+
+Runs in `Medium_DetectAnchorShapeRatioDeltaFatal`, since a fatal check ends a child process. Level 3
+of 3 and a count of 6 levels both stop it.
 
 ### AWeightCountThatIsNotTheBatchIsRefused
 

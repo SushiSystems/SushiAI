@@ -218,6 +218,36 @@ TEST(Small_DetectYoloxDecode, RefusesNoLevel)
                       StatusCode::InvalidDescription, "at least one level");
 }
 
+/** @brief Tests that a batch and a class count below one are refused. */
+TEST(Small_DetectYoloxDecode, RefusesABatchAndAClassCountBelowOne)
+{
+    LevelData level(1, 1, 1, 1, 8.0f);
+    const YoloxLevel view = level.view();
+    YoloxDecoded decoded;
+
+    SA_EXPECT_FAILURE(decode_yolox(SushiRuntime::span<const YoloxLevel>(&view, 1), 0, 1, decoded),
+                      StatusCode::InvalidDescription, "a batch of 0");
+    SA_EXPECT_FAILURE(decode_yolox(SushiRuntime::span<const YoloxLevel>(&view, 1), 1, 0, decoded),
+                      StatusCode::InvalidDescription, "0 classes");
+}
+
+/** @brief Tests that a refused second level leaves the result of an earlier call as it was. */
+TEST(Small_DetectYoloxDecode, ARefusedCallLeavesTheResultAsItWas)
+{
+    LevelData good(1, 1, 1, 1, 8.0f);
+    LevelData bad(1, 1, 2, 1, 0.0f);
+    const YoloxLevel first = good.view();
+    const YoloxLevel both[] = {good.view(), bad.view()};
+    YoloxDecoded decoded;
+    SA_EXPECT_OK(decode_yolox(SushiRuntime::span<const YoloxLevel>(&first, 1), 1, 1, decoded));
+
+    SA_EXPECT_FAILURE(decode_yolox(SushiRuntime::span<const YoloxLevel>(both, 2), 1, 1, decoded),
+                      StatusCode::InvalidDescription, "level 1");
+
+    EXPECT_EQ(decoded.shape.anchors, 1);
+    EXPECT_EQ(decoded.boxes, (std::vector<float>{0.0f, 0.0f, 8.0f, 8.0f}));
+}
+
 /** @brief Tests that a span of the wrong size is refused, naming the level and both counts. */
 TEST(Small_DetectYoloxDecode, RefusesASpanThatDoesNotFitItsLevel)
 {
