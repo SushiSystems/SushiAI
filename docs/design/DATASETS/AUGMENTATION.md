@@ -8,7 +8,7 @@ delegated transform interfaces, schema keys and module placement to the engineer
 
 ## What the pipeline is for
 
-The reference pipeline is one fixed sequence: 4-image mosaic, translation and scale affine, HSV
+The default pipeline is one fixed sequence: 4-image mosaic, translation and scale affine, HSV
 jitter, horizontal flip. Classification and segmentation need random resized crops, colour and
 policy augmentation and batch mixing. Detection of small and rare objects needs IoU-aware and
 object-centred crops, Copy-Paste, Mosaic-9 and full warps. Field data needs blur, noise, CLAHE,
@@ -40,7 +40,7 @@ only when the run states its length through `begin_run`.
 A chain draws in one of two stream policies:
 
 - `Shared`: one generator per sample serves every stage in turn. The
-  `default` preset uses it, because it reproduces the draws of the reference sequence.
+  `default` preset uses it, because it draws as the transform functions do when they are called in sequence.
 - `PerStage`: stage `k` draws from the sample's generator derived by `k`, so gating one stage off
   leaves the draws of the others alone. A composed pipeline uses it.
 

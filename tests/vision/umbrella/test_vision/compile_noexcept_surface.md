@@ -22,8 +22,7 @@ What it leaves out:
   for every instantiation.
 - `use_sample_cache` of `datasets`, which calls `std::filesystem` without an error code and so
   can still throw.
-- `resample_polygons`, `to_pixel_labels`, `to_normalized_labels` and `remove_empty_boxes` of
-  `imaging`, whose declarations the wave-8 script could not pair with one definition. They stay
+- `to_pixel_labels`, `to_normalized_labels` and `remove_empty_boxes` of `imaging`, whose declarations the wave-8 script could not pair with one definition. They stay
   as they were.
 - The headers of `darknet_forward_cases`, `darknet_import_cases` and `darknet_training_cases`
   (41 functions). They are test-support modules, and the include path of this test program does

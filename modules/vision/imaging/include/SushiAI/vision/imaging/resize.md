@@ -3,18 +3,15 @@
 
 ## fit_within
 
-With `r = min(target.height / height, target.width / width)` in `double`, a ratio of exactly 1
-leaves the size alone, and otherwise each side is `min(ceil(side * r), its target side)`. A small
-image is enlarged; the reference has no guard against that. For a square target `s` the smaller
-ratio is `s / max(height, width)`, so the result is the reference's training and validation load
-(`data/base.py:297-299`) to the bit. A rectangular target, such as 800 by 1440, keeps the image's
-aspect and fits it inside both sides.
+With `r = min(target.height / height, target.width / width)` in `double`, each side is `side * r`,
+rounded to the nearest with a half upwards, and held in `[1, its target side]`. A small image is
+enlarged. `plan_letterbox` rounds by the same rule, so an image has one fitted size in training and in
+inference.
 
 ## resize_bilinear
 
-The reference calls `cv2.resize(..., interpolation=cv2.INTER_LINEAR)` for the load
-(`data/base.py:300`) and for the letterbox (`data/augment.py:1710`, `1839`). It never selects an
-area filter on the default path, so this module declares none.
+The kernel is bilinear between pixel centres, the arithmetic OpenCV documents for `INTER_LINEAR`. It
+does not widen on a reduction.
 
 For destination column `x`, with `scale = source_width / width` in `double`:
 
@@ -51,7 +48,7 @@ Each destination pixel is a copy of one source pixel, so the function never prod
 source does not hold, which is what an image of class indices needs. Destination column `x` reads
 source column `floor((x + 0.5) * source.width / width)`, computed in 64-bit integers as
 `(2x + 1) * source.width / (2 * width)` and capped at the last column; rows likewise. The
-function has no reference: the label pipeline of the reference carries polygons, not masks. It
+function
 stops the process through `check_source` and through `Image::reset`, which is where a size
 outside the bounds of an image is refused. `Datasets::fit_mask` computes the same index with its own
 kernel, because it writes into a region of a letterboxed mask.

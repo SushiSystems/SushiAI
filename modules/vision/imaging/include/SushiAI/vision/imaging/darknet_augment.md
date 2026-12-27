@@ -38,7 +38,7 @@ position outside it (`crop_image` clamps its row and column), the crop is resize
 with `resize_darknet`, and the colour goes through `apply_hsv`: the hue shifts by `dhue` of a
 turn, saturation and value scale by `dsat` and `dexp`, with the clamps and the 8-bit hexcone of
 `hsv.hpp`. Darknet distorts in float HSV; the two differ by the rounding of the 8-bit hexcone.
-The Ultralytics draw of `plan_hsv` is not used; only the plan it fills and the tables and
+The draw of `plan_hsv` is not used; only the plan it fills and the tables and
 hexcone that read it.
 
 Labels: Darknet's `correct_boxes` moves a box by the unrounded shift, so a box coordinate is

@@ -1,28 +1,44 @@
 # modules/vision/imaging/include/SushiAI/vision/imaging/boxes.hpp
 
 
-## to_pixel_box, to_normalized_box
+## NormalizedBox and PixelBox
 
-`to_pixel_box` is the reference's `xywh2xyxy` followed by `denormalize`
-(`utils/ops.py:279-284`, `utils/instance.py:282`): corners first, then the multiply by the image
-size. `to_normalized_box` is `xyxy2xywh` followed by the division in `Format`
-(`utils/ops.py:257-260`, `data/augment.py:2487-2488`).
+A label file states a `NormalizedBox`: a centre and an extent as fractions of the image. The
+transforms move a `PixelBox`: two corners in pixels. A pixel `(x, y)` is the point `(x, y)`, and an
+image of width `w` and height `h` spans `[0, w]` by `[0, h]`.
 
-## clip_box, box_area
+| Function | Result, in `float` |
+| --- | --- |
+| `to_pixel_box` | `x1 = (x_center - width / 2) * w`, `x2 = (x_center + width / 2) * w`; `y` with `h` |
+| `to_normalized_box` | `x_center = (x1 + x2) / 2 / w`, `width = (x2 - x1) / w`; `y` with `h` |
+| `scale_box` | Each `x` times `scale_x`, each `y` times `scale_y` |
+| `translate_box` | Each `x` plus `offset_x`, each `y` plus `offset_y` |
+| `clip_box` | Each `x` held in `[0, w]`, each `y` in `[0, h]` |
+| `box_area` | `(x2 - x1) * (y2 - y1)` |
 
-`clip_box` clamps x to [0, width] and y to [0, height] (`utils/instance.py:426-427`).
-`box_area` is `(x2 - x1) * (y2 - y1)` (`utils/instance.py:99`).
+Only `clip_box` clips. A box wholly outside the image collapses onto the nearest edge and has an area
+of 0.
 
-## CandidateFilter, make_polygon_filter, is_box_candidate
+## CandidateFilter and is_box_candidate
 
-The reference's `box_candidates` (`data/augment.py:1448-1451`), with its defaults
-(`data/augment.py:1413-1416`): both sides above 2 pixels, aspect ratio below 100, every
-comparison strict, `1e-16` added to each denominator. The area ratio the box must keep is 0.10
-for an object without a polygon and 0.01 for an object with one (`data/augment.py:1255`); the
-default `CandidateFilter` holds the first and `make_polygon_filter()` the second.
+A warp can push most of an object out of the image. `is_box_candidate` decides whether what remains
+is a label:
 
-The reference picks 0.01 for every object of an image as soon as the image has any polygon.
-Here the choice is per object. The two agree whenever a label file is all boxes or all
-polygons, which is the only kind of file the parser accepts; they can differ only in a mosaic
-that joins a box file with a polygon file, a mix the reference does not handle (its box and
-polygon arrays then have different lengths).
+```
+keep(before, after) =  after.width > min_side  and  after.height > min_side
+                       and area(before) > 0
+                       and area(after) > min_area_ratio * area(before)
+```
+
+`before` is the box after the warp and before the clip, `after` the part the image shows. Every
+comparison is strict. The area test is a product, so a `before` of no area divides nothing; such a box
+is dropped.
+
+| Field | Default |
+| --- | --- |
+| `min_side` | 2 pixels |
+| `min_area_ratio` | 0.10; `make_polygon_filter` sets `K_POLYGON_MIN_AREA_RATIO`, 0.01 |
+
+An object with a polygon keeps the lower ratio. The box around the visible part of a polygon is
+exact, so a small part of the object is still a true label. A box alone may enclose, in the part that
+stays, nothing of the object.

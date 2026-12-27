@@ -15,24 +15,20 @@ list in a checkpoint fell back to 640 without a word.
 ## Solution
 
 The size a transform produces is an `Imaging::ImageSize`, height and width, everywhere a side
-stood. A square is the special case, not a separate path, and it reproduces the reference to the
-bit.
+stood. A square is the special case, not a separate path.
 
 - **The load fits within the size.** `fit_within(original, target)` scales by
-  `min(target.height / height, target.width / width)` and caps each side at its target.
-  `resize_within` resizes to it. For a square target the smaller ratio is `s / max(h, w)`
-  exactly, so the reference's `data/base.py:297-299` rule is kept.
+  `min(target.height / height, target.width / width)`, rounds each side and holds it within its
+  target. `resize_within` resizes to it. For a square target the ratio is `s / max(h, w)`.
 - **The mosaic canvas is twice each side.** `mosaic_canvas(size)` is `2h` by `2w`. The centre
-  row is drawn from the height and the column from the width, each by the reference's rule
-  `int(uniform(b, 2s - b))`, `b = (s + 1) / 2`, in the reference's order: row, then column. A
-  square size makes the same draws as before.
+  is drawn per axis, the column from the width and the row from the height, by the rule of
+  [IMAGING_RULES.md](IMAGING_RULES.md), "Mosaic".
 - **The warp already took an output size**, so it reduces the canvas to `h` by `w` unchanged.
 - **The pipeline carries the size.** `AugmentOptions::image_size` is an `ImageSize`;
   `validate_mosaic_size` checks each side against `K_MAX_MOSAIC_IMAGE_SIZE`. The `default` row
   takes the input size as it is. `square_size(side)` builds the square case.
-- **Rectangular batches stay long-side.** `RectangleSettings::image_size` is the long side the
-  reference's `set_rectangle` scales every batch shape from; its shapes are rectangles already,
-  so it keeps one side.
+- **Rectangular batches stay long-side.** `RectangleSettings::image_size` is the long side every
+  batch shape is scaled from; the shapes are rectangles already, so it keeps one side.
 - **The sample cache keeps a longest side.** `longest_side` caps what is stored, not what a
   model reads, and is applied as `fit_within` of a square.
 - **The Ultralytics importer takes an `UltralyticsInputSize`.** The input shape is written

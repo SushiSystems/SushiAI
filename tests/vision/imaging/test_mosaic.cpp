@@ -93,7 +93,7 @@ namespace
     constexpr PatchSizes K_LOW_SIZES =
         {ImageSize{8, 8}, ImageSize{6, 8}, ImageSize{8, 4}, ImageSize{8, 8}};
 
-    /** @brief Holds data/augment.py:525-538 worked by hand for the low centre. */
+    /** @brief Holds the placements of the low centre, worked by hand from the offset rule. */
     constexpr Placements K_LOW_PLACEMENTS = {
         MosaicPlacement{0, 3, 5, 11, 3, 0, 8, 8, -3, 3},
         MosaicPlacement{5, 5, 13, 11, 0, 0, 8, 6, 5, 5},
@@ -110,7 +110,7 @@ namespace
     constexpr PatchSizes K_HIGH_SIZES =
         {ImageSize{8, 8}, ImageSize{8, 8}, ImageSize{8, 8}, ImageSize{8, 8}};
 
-    /** @brief Holds data/augment.py:525-538 worked by hand for the high centre. */
+    /** @brief Holds the placements of the high centre, worked by hand from the offset rule. */
     constexpr Placements K_HIGH_PLACEMENTS = {
         MosaicPlacement{2, 0, 10, 6, 0, 2, 8, 8, 2, -2},
         MosaicPlacement{10, 0, 16, 6, 0, 2, 6, 8, 10, -2},
@@ -238,14 +238,7 @@ namespace
         return {row[3 * x], row[3 * x + 1], row[3 * x + 2]};
     }
 
-    /** @brief Advances a generator by @p draws values of next_u64. */
-    void skip_draws(Random& random, std::int32_t draws)
-    {
-        for (std::int32_t i = 0; i < draws; ++i)
-            static_cast<void>(random.next_u64());
-    }
-
-    /** @brief Holds what draw_mosaic gave over a run of seeds at the reference size. */
+    /** @brief Holds what draw_mosaic gave over a run of seeds at the size 640. */
     struct CentreStatistics
     {
         /** @brief Tells whether every draw had its gate open. */
@@ -425,7 +418,8 @@ namespace
     }
 } // namespace
 
-TEST(Small_ImagingMosaic, DrawMakesPartnersThenGateThenRowThenColumn)
+/** @brief Tests that an open gate makes six draws: gate, three partners, column, row. */
+TEST(Small_ImagingMosaic, DrawMakesTheGateThenPartnersThenColumnThenRow)
 {
     const std::int32_t side = 640;
     const std::size_t pool = 1000;
@@ -438,12 +432,12 @@ TEST(Small_ImagingMosaic, DrawMakesPartnersThenGateThenRowThenColumn)
     const MosaicDraw draw = require_value(draw_mosaic(MosaicSettings{}, square_size(side), 0,
                                                       partners, random));
 
+    const bool gate = replica.bernoulli(1.0f);
     const std::uint32_t first = replica.index(static_cast<std::uint32_t>(pool));
     const std::uint32_t second = replica.index(static_cast<std::uint32_t>(pool));
     const std::uint32_t third = replica.index(static_cast<std::uint32_t>(pool));
-    const bool gate = replica.bernoulli(1.0f);
-    const std::int32_t center_y = static_cast<std::int32_t>(replica.uniform(320.0f, 960.0f));
-    const std::int32_t center_x = static_cast<std::int32_t>(replica.uniform(320.0f, 960.0f));
+    const std::int32_t center_x = 320 + static_cast<std::int32_t>(replica.index(640));
+    const std::int32_t center_y = 320 + static_cast<std::int32_t>(replica.index(640));
 
     EXPECT_TRUE(gate);
     EXPECT_TRUE(draw.is_enabled);
@@ -476,27 +470,25 @@ TEST(Small_ImagingMosaic, DisabledDrawLeavesTheFieldsZero)
     EXPECT_EQ(draw.center_y, 0);
 }
 
-/** @brief Tests that a closed gate still makes the three partner draws and the gate draw. */
-TEST(Small_ImagingMosaic, DisabledDrawMakesFourDraws)
+/** @brief Tests that a closed gate ends the draws. */
+TEST(Small_ImagingMosaic, DisabledDrawMakesOneDraw)
 {
     MosaicSettings settings;
     settings.probability = 0.0f;
-    const std::unique_ptr<DatasetPartners> partners_owner =
-        require_value(DatasetPartners::make(50));
-    DatasetPartners& partners = *partners_owner;
+    const std::unique_ptr<DatasetPartners> partners = require_value(DatasetPartners::make(50));
     Random random(7u);
     Random replica = random;
 
-    static_cast<void>(require_value(draw_mosaic(settings, square_size(640), 0, partners, random)));
+    static_cast<void>(require_value(draw_mosaic(settings, square_size(640), 0, *partners, random)));
 
-    skip_draws(replica, 4);
-    EXPECT_TRUE(random == replica) << "a closed gate made a number of draws other than four";
+    static_cast<void>(replica.next_u64());
+    EXPECT_TRUE(random == replica) << "a closed gate made a number of draws other than one";
 }
 
-/** @brief Tests that, over 5000 seeds, the centre covers the reference range and its mean. */
-TEST(Small_ImagingMosaic, CentreStaysInTheReferenceRangeOverManySeeds)
+/** @brief Tests that, over 5000 seeds, the centre covers its range and has its mean. */
+TEST(Small_ImagingMosaic, CentreStaysInTheMiddleHalfOverManySeeds)
 {
-    // int(uniform(320, 960)) at s = 640 (data/augment.py:480, 520) is a value in 320 to 959.
+    // 640 / 2 + index(640) is a value in 320 to 959, whose mean is 639.5.
     const std::uint64_t seeds = 5000;
 
     const CentreStatistics statistics = measure_centres(seeds);
@@ -509,14 +501,13 @@ TEST(Small_ImagingMosaic, CentreStaysInTheReferenceRangeOverManySeeds)
     EXPECT_GE(statistics.largest, 949) << "the high end of the range is never drawn";
 }
 
-/** @brief Tests that, for a size of 5, the centre is drawn from 3 to 6 on both axes. */
-TEST(Small_ImagingMosaic, CentreOfAnOddSizeUsesTheFlooredBorder)
+/** @brief Tests that, for a size of 5, the centre is drawn from 2 to 6 on both axes. */
+TEST(Small_ImagingMosaic, CentreOfAnOddSizeStartsAtTheFlooredHalf)
 {
-    // -5 // 2 is -3 in the reference, so the range is int(uniform(3, 7)): 3 to 6.
     const CentreSets sets = collect_centres_of_size_five(400);
 
-    EXPECT_EQ(sets.xs, (std::set<std::int32_t>{3, 4, 5, 6}));
-    EXPECT_EQ(sets.ys, (std::set<std::int32_t>{3, 4, 5, 6}));
+    EXPECT_EQ(sets.xs, (std::set<std::int32_t>{2, 3, 4, 5, 6}));
+    EXPECT_EQ(sets.ys, (std::set<std::int32_t>{2, 3, 4, 5, 6}));
 }
 
 /** @brief Tests that a rectangle draws the row from its height and the column from its width. */
@@ -530,13 +521,12 @@ TEST(Small_ImagingMosaic, DrawOnARectangleTakesTheRowFromTheHeightAndTheColumnFr
     const MosaicDraw draw =
         require_value(draw_mosaic(MosaicSettings{}, ImageSize{320, 640}, 0, *partners, random));
 
-    static_cast<void>(replica.index(pool));
-    static_cast<void>(replica.index(pool));
-    static_cast<void>(replica.index(pool));
     static_cast<void>(replica.bernoulli(1.0f));
-    // The row is int(uniform(160, 480)) from the height 320, the column int(uniform(320, 960)).
-    const std::int32_t center_y = static_cast<std::int32_t>(replica.uniform(160.0f, 480.0f));
-    const std::int32_t center_x = static_cast<std::int32_t>(replica.uniform(320.0f, 960.0f));
+    static_cast<void>(replica.index(pool));
+    static_cast<void>(replica.index(pool));
+    static_cast<void>(replica.index(pool));
+    const std::int32_t center_x = 320 + static_cast<std::int32_t>(replica.index(640));
+    const std::int32_t center_y = 160 + static_cast<std::int32_t>(replica.index(320));
 
     EXPECT_EQ(draw.center_y, center_y);
     EXPECT_EQ(draw.center_x, center_x);
@@ -553,7 +543,7 @@ TEST(Small_ImagingMosaic, GateOpensWithItsProbability)
                 mean_tolerance(1.0, seeds));
 }
 
-/** @brief Tests that the plan cuts patches against the canvas edges as the reference does. */
+/** @brief Tests that the plan cuts patches at the canvas edges. */
 TEST_P(Small_ImagingMosaicPlacement, PlanCutsPatchesAtTheEdgesOfTheCanvas)
 {
     const PlacementRow& row = GetParam();
@@ -576,6 +566,7 @@ INSTANTIATE_TEST_SUITE_P(
         return ::SushiAI::Test::parameter_name(info.param.name);
     });
 
+/** @brief Tests that the plan holds the fill value of the settings, 114 by default. */
 TEST(Small_ImagingMosaic, PlanCarriesTheFillValueOfTheSettings)
 {
     MosaicSettings settings;
@@ -666,7 +657,7 @@ TEST_P(Small_ImagingMosaicColours, EachColourLandsInItsQuadrantAroundTheCentre)
 
     SA_EXPECT_OK(apply_mosaic(view_all(patches), plan, canvas));
 
-    // int(uniform(4, 12)) at s = 8 keeps the centre and its left and upper neighbours inside.
+    // 8 / 2 + index(8) keeps the centre and its left and upper neighbours inside.
     ASSERT_GE(row.center_x, 4);
     ASSERT_LE(row.center_x, 11);
     ASSERT_GE(row.center_y, 4);
@@ -684,6 +675,7 @@ INSTANTIATE_TEST_SUITE_P(Rows, Small_ImagingMosaicColours, ::testing::ValuesIn(m
                              return info.param.name;
                          });
 
+/** @brief Tests that a cut patch keeps the pixels nearest the centre. */
 TEST(Small_ImagingMosaic, CutPatchesKeepThePixelsNearestTheCentre)
 {
     const std::array<Image, K_MOSAIC_PATCHES> patches = {
@@ -701,6 +693,7 @@ TEST(Small_ImagingMosaic, CutPatchesKeepThePixelsNearestTheCentre)
     EXPECT_EQ(count_wrong_bytes(canvas, patches, K_HIGH_PLACEMENTS, 3), 0u);
 }
 
+/** @brief Tests that a used destination takes the size and the bytes of the canvas. */
 TEST(Small_ImagingMosaic, ApplyOverwritesWhatTheDestinationHeld)
 {
     const std::array<Image, K_MOSAIC_PATCHES> patches = {
@@ -739,6 +732,7 @@ TEST(Small_ImagingMosaic, LabelBoxesAreShiftedByTheirPatchOffsetAndClippedToTheC
     expect_box(joined.boxes()[3], 7.0f, 13.0f, 11.0f, 16.0f);
 }
 
+/** @brief Tests that four patches without objects join to no object. */
 TEST(Small_ImagingMosaic, LabelsOfFourBackgroundPatchesAreEmpty)
 {
     const Labels joined = apply_mosaic(std::array<Labels, K_MOSAIC_PATCHES>{}, make_low_plan());
@@ -904,8 +898,8 @@ TEST(Small_ImagingMosaic, DrawAcceptsTheLargestSizeWhoseCanvasFits)
         random)).is_enabled);
 }
 
-/** @brief Tests that draw_mosaic asks the partner source once per call, gate open or closed. */
-TEST(Small_ImagingMosaic, DrawAsksThePartnerSourceForEverySample)
+/** @brief Tests that draw_mosaic asks the partner source only when the gate is open. */
+TEST(Small_ImagingMosaic, DrawAsksThePartnerSourceOnlyWhenTheGateIsOpen)
 {
     MosaicSettings closed;
     closed.probability = 0.0f;
@@ -917,41 +911,43 @@ TEST(Small_ImagingMosaic, DrawAsksThePartnerSourceForEverySample)
     const MosaicDraw closed_draw = require_value(draw_mosaic(closed, square_size(640), 23,
                                                              partners, random));
 
-    EXPECT_EQ(partners.asked(), (std::vector<std::size_t>{17, 23}));
+    EXPECT_EQ(partners.asked(), (std::vector<std::size_t>{17}));
     ASSERT_TRUE(open_draw.is_enabled);
     EXPECT_EQ(open_draw.partners, (MosaicPartners{4, 5, 6}));
     ASSERT_FALSE(closed_draw.is_enabled);
     EXPECT_EQ(closed_draw.partners, (MosaicPartners{0, 0, 0}));
 }
 
-/** @brief Tests that polygons are shifted with their patch, clamped to the canvas and pruned. */
-TEST(Small_ImagingMosaic, PolygonsAreShiftedClampedAndPrunedWithTheirObjects)
+/** @brief Tests that polygons are shifted with their patch, clipped to the canvas and pruned. */
+TEST(Small_ImagingMosaic, PolygonsAreShiftedClippedAndPrunedWithTheirObjects)
 {
-    const MosaicPlan plan = make_low_plan();
     std::array<Labels, K_MOSAIC_PATCHES> labels;
-    labels[0].add(3, PixelBox{4.0f, 1.0f, 7.0f, 5.0f},
-                  Polygon{Point{4.0f, 1.0f}, Point{7.0f, 5.0f}, Point{1.0f, 3.0f}});
+    labels[0].add(3, PixelBox{1.0f, 1.0f, 5.0f, 5.0f},
+                  Polygon{Point{5.0f, 1.0f}, Point{5.0f, 5.0f}, Point{1.0f, 3.0f}});
     labels[0].add(1, PixelBox{0.0f, 2.0f, 3.0f, 6.0f},
                   Polygon{Point{0.0f, 2.0f}, Point{3.0f, 2.0f}, Point{3.0f, 6.0f}});
     labels[0].add(2, PixelBox{1.0f, 0.0f, 5.0f, 2.0f});
-    labels[3].add(5, PixelBox{2.0f, 2.0f, 6.0f, 7.0f},
-                  Polygon{Point{2.0f, 2.0f}, Point{6.0f, 7.0f}, Point{6.0f, 2.0f}});
+    labels[3].add(5, PixelBox{2.0f, 3.0f, 6.0f, 7.0f},
+                  Polygon{Point{2.0f, 3.0f}, Point{6.0f, 7.0f}, Point{6.0f, 3.0f}});
 
-    const Labels joined = apply_mosaic(labels, plan);
+    const Labels joined = apply_mosaic(labels, make_low_plan());
 
-    // Patch 0 moves by (-3, 3) and patch 3 by (5, 11); the canvas is 16 by 16.
+    // Patch 0 moves by (-3, 3) and patch 3 by (5, 11); each cut edge is halved by the border.
     ASSERT_EQ(joined.size(), 3u);
     EXPECT_EQ(joined.classes(), (std::vector<std::int32_t>{3, 2, 5}));
-    ASSERT_EQ(joined.outlines()[0][0].size(), 3u);
-    expect_point(joined.outlines()[0][0][0], 1.0f, 4.0f);
-    expect_point(joined.outlines()[0][0][1], 4.0f, 8.0f);
-    expect_point(joined.outlines()[0][0][2], 0.0f, 6.0f);
+    ASSERT_EQ(joined.outlines()[0][0].size(), 4u);
+    expect_point(joined.outlines()[0][0][0], 0.0f, 5.0f);
+    expect_point(joined.outlines()[0][0][1], 2.0f, 4.0f);
+    expect_point(joined.outlines()[0][0][2], 2.0f, 8.0f);
+    expect_point(joined.outlines()[0][0][3], 0.0f, 7.0f);
+    expect_box(joined.boxes()[0], 0.0f, 4.0f, 2.0f, 8.0f);
     EXPECT_TRUE(joined.outlines()[1].empty());
-    ASSERT_EQ(joined.outlines()[2][0].size(), 3u);
-    expect_point(joined.outlines()[2][0][0], 7.0f, 13.0f);
-    expect_point(joined.outlines()[2][0][1], 11.0f, 16.0f);
-    expect_point(joined.outlines()[2][0][2], 11.0f, 13.0f);
-    expect_box(joined.boxes()[2], 7.0f, 13.0f, 11.0f, 16.0f);
+    ASSERT_EQ(joined.outlines()[2][0].size(), 4u);
+    expect_point(joined.outlines()[2][0][0], 7.0f, 14.0f);
+    expect_point(joined.outlines()[2][0][1], 9.0f, 16.0f);
+    expect_point(joined.outlines()[2][0][2], 11.0f, 16.0f);
+    expect_point(joined.outlines()[2][0][3], 11.0f, 14.0f);
+    expect_box(joined.boxes()[2], 7.0f, 14.0f, 11.0f, 16.0f);
 }
 
 /** @brief Tests that plan_mosaic refuses a size that is zero or whose canvas is too large. */

@@ -23,152 +23,130 @@
 
 /**
  * @file letterbox.cpp
- * @brief Implements the letterbox plan, its resize and padding of an image, and its box mapping.
+ * @brief Implements the letterbox: its plan, the padded resize and the move of the labels.
  * @author Mustafa Garip
  */
 
 #include <SushiAI/vision/imaging/letterbox.hpp>
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <cstring>
 #include <utility>
 
 #include <SushiAI/failure/check.hpp>
-#include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 
 #include "bilinear.hpp"
+#include "rounding.hpp"
 
 namespace SushiAI::Vision::Imaging
 {
     namespace
     {
-        /** @brief Rounds a non-negative value to the nearest integer, a half to the even one. */
-        [[nodiscard]] std::int32_t round_half_even(double value) noexcept
+        /** @brief Returns InvalidDescription unless a size can be that of an image. */
+        [[nodiscard]] Status check_size(ImageSize size, const char* role) noexcept
         {
-            const double below = std::floor(value);
-            const double fraction = value - below;
-            const auto whole = static_cast<std::int32_t>(below);
+            SA_FAIL_IF(!is_valid_size(size), StatusCode::InvalidDescription,
+                       "plan_letterbox: a {} size of {}x{} must have both sides in [1, {}]", role,
+                       size.height, size.width, K_MAX_IMAGE_SIDE);
 
-            if (fraction > 0.5)
-                return whole + 1;
-
-            if (fraction < 0.5)
-                return whole;
-
-            return whole % 2 == 0 ? whole : whole + 1;
+            return Status();
         }
 
-        /** @brief Reports whether the resized image and its four paddings tile a valid target. */
-        [[nodiscard]] bool is_tiling(const LetterboxPlan& plan) noexcept
+        /** @brief Reports whether the resized image and the four paddings add up to the target. */
+        [[nodiscard]] bool is_tiled(const LetterboxPlan& plan) noexcept
         {
-            const bool is_positive = plan.resized.height > 0 && plan.resized.width > 0 &&
-                                     plan.top >= 0 && plan.bottom >= 0 && plan.left >= 0 &&
-                                     plan.right >= 0;
+            const bool has_no_overlap =
+                plan.top >= 0 && plan.bottom >= 0 && plan.left >= 0 && plan.right >= 0;
 
-            return is_positive && is_valid_size(plan.target) &&
+            return has_no_overlap &&
                    plan.top + plan.resized.height + plan.bottom == plan.target.height &&
                    plan.left + plan.resized.width + plan.right == plan.target.width;
         }
+
+        /** @brief Copies an image row by row to @p to, whose rows are @p row_stride bytes apart. */
+        void copy_rows(ImageView source, std::uint8_t* to, std::size_t row_stride) noexcept
+        {
+            const std::size_t row_bytes =
+                static_cast<std::size_t>(source.width()) * source.channels();
+            for (std::int32_t y = 0; y < source.height(); ++y, to += row_stride)
+                std::memcpy(to, source.row(y), row_bytes);
+        }
     } // namespace
 
-    void validate_letterbox(const LetterboxSettings& settings) noexcept
+    void validate_letterbox(const LetterboxSettings&) noexcept
     {
-        static_cast<void>(settings);
+
     }
 
     Result<LetterboxPlan> plan_letterbox(const LetterboxSettings& settings, ImageSize source,
                                          ImageSize target) noexcept
     {
-        validate_letterbox(settings);
-        SA_FAIL_IF(!is_valid_size(source), StatusCode::InvalidDescription,
-                   "plan_letterbox: a source size of {}x{} is outside [1, {}]", source.height,
-                   source.width, K_MAX_IMAGE_SIDE);
-        SA_FAIL_IF(!is_valid_size(target), StatusCode::InvalidDescription,
-                   "plan_letterbox: a target size of {}x{} is outside [1, {}]", target.height,
-                   target.width, K_MAX_IMAGE_SIDE);
-
-        double ratio = std::min(static_cast<double>(target.height) / source.height,
-                                static_cast<double>(target.width) / source.width);
-        if (!settings.scale_up)
-            ratio = std::min(ratio, 1.0);
+        SA_TRY(check_size(source, "source"));
+        SA_TRY(check_size(target, "target"));
 
         LetterboxPlan plan;
         plan.source = source;
         plan.target = target;
-        plan.ratio = ratio;
-        plan.resized.height = round_half_even(source.height * ratio);
-        plan.resized.width = round_half_even(source.width * ratio);
         plan.padding_value = settings.padding_value;
 
-        SA_FAIL_IF(plan.resized.height <= 0 || plan.resized.width <= 0,
+        plan.ratio = std::min(static_cast<double>(target.height) / source.height,
+                              static_cast<double>(target.width) / source.width);
+        if (!settings.scale_up)
+            plan.ratio = std::min(plan.ratio, 1.0);
+
+        plan.resized =
+            ImageSize{static_cast<std::int32_t>(Detail::round_half_up(source.height * plan.ratio)),
+                      static_cast<std::int32_t>(Detail::round_half_up(source.width * plan.ratio))};
+        SA_FAIL_IF(plan.resized.height == 0 || plan.resized.width == 0,
                    StatusCode::InvalidDescription,
-                   "plan_letterbox: a {}x{} source in a {}x{} target leaves a resized side of "
+                   "plan_letterbox: a {}x{} source in a {}x{} target rounds to {}x{}, a side of "
                    "zero pixels",
-                   source.height, source.width, target.height, target.width);
+                   source.height, source.width, target.height, target.width, plan.resized.height,
+                   plan.resized.width);
 
-        const std::int32_t pad_height = target.height - plan.resized.height;
-        const std::int32_t pad_width = target.width - plan.resized.width;
+        const std::int32_t rows = target.height - plan.resized.height;
+        const std::int32_t columns = target.width - plan.resized.width;
+        plan.top = rows / 2;
+        plan.bottom = rows - plan.top;
+        plan.left = columns / 2;
+        plan.right = columns - plan.left;
 
-        plan.top = pad_height / 2;
-        plan.bottom = pad_height - plan.top;
-        plan.left = pad_width / 2;
-        plan.right = pad_width - plan.left;
-        return Result<LetterboxPlan>(plan);
+        return plan;
     }
 
     void apply_letterbox(ImageView source, const LetterboxPlan& plan, Image& destination) noexcept
     {
         check_source(source, destination, "apply_letterbox");
         SA_FATAL_IF(source.size() != plan.source,
-                    "apply_letterbox: the plan was made for a {}x{} source; the image is {}x{}",
+                    "apply_letterbox: the plan was made for a {}x{} source and this one is {}x{}",
                     plan.source.height, plan.source.width, source.height(), source.width());
-        SA_FATAL_IF(!is_tiling(plan),
-                    "apply_letterbox: the resized size {}x{} and the paddings do not tile the "
-                    "target {}x{}",
-                    plan.resized.height, plan.resized.width, plan.target.height,
-                    plan.target.width);
+        SA_FATAL_IF(!is_tiled(plan),
+                    "apply_letterbox: a {}x{} image and paddings of {}, {}, {} and {} do not tile "
+                    "a {}x{} target",
+                    plan.resized.height, plan.resized.width, plan.top, plan.bottom, plan.left,
+                    plan.right, plan.target.height, plan.target.width);
 
         destination.reset(plan.target, source.channels());
+        destination.fill(plan.padding_value);
 
-        const auto channels = static_cast<std::size_t>(source.channels());
-        const std::size_t left_bytes = static_cast<std::size_t>(plan.left) * channels;
-        const std::size_t right_bytes = static_cast<std::size_t>(plan.right) * channels;
-        const std::size_t content_bytes = static_cast<std::size_t>(plan.resized.width) * channels;
-        const std::size_t row_bytes = destination.row_bytes();
-        const bool is_copied = plan.resized == source.size();
+        const std::size_t row_stride =
+            static_cast<std::size_t>(plan.target.width) * source.channels();
+        std::uint8_t* const content =
+            destination.row(plan.top) + static_cast<std::size_t>(plan.left) * source.channels();
 
-        for (std::int32_t y = 0; y < plan.target.height; ++y)
-        {
-            std::uint8_t* row = destination.row(y);
-            const std::int32_t content_y = y - plan.top;
-
-            if (content_y < 0 || content_y >= plan.resized.height)
-            {
-                std::memset(row, plan.padding_value, row_bytes);
-                continue;
-            }
-
-            std::memset(row, plan.padding_value, left_bytes);
-            std::memset(row + left_bytes + content_bytes, plan.padding_value, right_bytes);
-
-            if (is_copied)
-                std::memcpy(row + left_bytes, source.row(content_y), content_bytes);
-        }
-
-        // The kernel writes content_bytes of each row and leaves the padding beside them.
-        if (!is_copied)
-            Detail::resize_rows(source, plan.resized, destination.row(plan.top) + left_bytes,
-                                row_bytes);
+        if (plan.resized == source.size())
+            copy_rows(source, content, row_stride);
+        else
+            Detail::resize_rows(source, plan.resized, content, row_stride);
     }
 
     Labels apply_letterbox(const Labels& labels, const LetterboxPlan& plan) noexcept
     {
         const auto ratio = static_cast<float>(plan.ratio);
-        const auto offset_x = static_cast<float>(plan.left);
-        const auto offset_y = static_cast<float>(plan.top);
+        const auto left = static_cast<float>(plan.left);
+        const auto top = static_cast<float>(plan.top);
 
         Labels moved;
         moved.reserve(labels.size());
@@ -176,10 +154,9 @@ namespace SushiAI::Vision::Imaging
         for (std::size_t i = 0; i < labels.size(); ++i)
         {
             Outline outline = labels.outlines()[i];
-            map_outline(outline, ratio, ratio, offset_x, offset_y);
+            map_outline(outline, ratio, ratio, left, top);
             moved.add(labels.classes()[i],
-                      translate_box(scale_box(labels.boxes()[i], ratio, ratio), offset_x,
-                                    offset_y),
+                      translate_box(scale_box(labels.boxes()[i], ratio, ratio), left, top),
                       std::move(outline));
         }
 

@@ -38,6 +38,7 @@
 #include <SushiAI/failure/status.hpp>
 
 #include "bilinear.hpp"
+#include "rounding.hpp"
 
 namespace SushiAI::Vision::Imaging
 {
@@ -89,20 +90,18 @@ namespace SushiAI::Vision::Imaging
 
     ImageSize fit_within(ImageSize original, ImageSize target) noexcept
     {
-        // For a square target the smaller ratio is target / max(height, width), exactly.
-        const double ratio =
-            std::min(static_cast<double>(target.height) / static_cast<double>(original.height),
-                     static_cast<double>(target.width) / static_cast<double>(original.width));
+        const double ratio = std::min(static_cast<double>(target.height) / original.height,
+                                      static_cast<double>(target.width) / original.width);
 
-        if (ratio == 1.0)
-            return original;
+        const auto fit_side = [ratio](std::int32_t side, std::int32_t largest)
+        {
+            const double scaled = Detail::round_half_up(side * ratio);
+            return static_cast<std::int32_t>(
+                std::clamp(scaled, 1.0, static_cast<double>(largest)));
+        };
 
-        const double height = std::ceil(static_cast<double>(original.height) * ratio);
-        const double width = std::ceil(static_cast<double>(original.width) * ratio);
-
-        return ImageSize{
-            static_cast<std::int32_t>(std::min(height, static_cast<double>(target.height))),
-            static_cast<std::int32_t>(std::min(width, static_cast<double>(target.width)))};
+        return ImageSize{fit_side(original.height, target.height),
+                         fit_side(original.width, target.width)};
     }
 
     Status resize_bilinear(ImageView source, ImageSize size, Image& destination) noexcept

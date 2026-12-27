@@ -1,37 +1,44 @@
 # modules/vision/imaging/include/SushiAI/vision/imaging/letterbox.hpp
 
 
-## LetterboxSettings
-
-The reference's validation transform is `LetterBox(new_shape=(imgsz, imgsz), scaleup=False)`
-(`data/dataset.py:339`) with the constructor's other defaults (`data/augment.py:1704-1710`):
-centred, padded with 114, no stride rounding, no stretch. `scale_up` and `padding_value` are the
-two that can be set here. `auto`, `scale_fill` and an off-centre letterbox are off by default
-and are not written. The training pipeline uses no letterbox, in the reference or here.
+A letterbox scales an image by one ratio until it fits a target and fills the rest with one level.
+`plan_letterbox` computes every number, and the two `apply_letterbox` functions apply one plan to the
+image and to its labels. Nothing is drawn.
 
 ## plan_letterbox
 
-`data/augment.py:1791-1811`:
+In `double`:
 
 ```
-ratio   = min(target.height / source.height, target.width / source.width)     (double)
-ratio   = min(ratio, 1.0) unless scale_up
-resized = (round_half_even(source.height * ratio), round_half_even(source.width * ratio))
-dw      = target.width - resized.width          dh = target.height - resized.height
-left    = floor(dw / 2)     right  = dw - left
-top     = floor(dh / 2)     bottom = dh - top
+ratio   = min(target.height / source.height, target.width / source.width)
+ratio   = min(ratio, 1)                       unless scale_up
+resized = source side * ratio, rounded to the nearest, a half upwards
+top     = floor((target.height - resized.height) / 2)     bottom = the rest
+left    = floor((target.width - resized.width) / 2)       right  = the rest
 ```
 
-The reference writes the split as `round(dw / 2 - 0.1)` and `round(dw / 2 + 0.1)` with Python's
-`round`. For an integer `dw` those are `floor(dw / 2)` and `ceil(dw / 2)`, which is what the
-lines above compute. `round_half_even` is Python's `round`.
+`fit_within` uses the same ratio and the same rounding, so with `scale_up`, or for an image larger than
+the target, `resized` is the size a training image is loaded at. `fit_within` holds a side at 1 pixel
+where this function refuses it.
 
-## apply_letterbox
+| `LetterboxSettings` | Default | Meaning |
+| --- | --- | --- |
+| `scale_up` | `false` | Allows a ratio above 1 |
+| `padding_value` | 114 | The level of every padding byte: 0.449, the ImageNet mean level of the three channels, times 255, rounded down |
 
-Image: the target is filled with `padding_value` outside the content rectangle, and the
-content is the source copied, or resized by the kernel of `resize_bilinear` straight into rows
-`top` onwards at column `left` when `plan.resized` differs from the source size
-(`data/augment.py:1838-1849`). No scratch image is allocated.
+`InvalidDescription` is returned for a source or a target with a side outside `[1, K_MAX_IMAGE_SIDE]`,
+and for a resized side that rounds to 0. `validate_letterbox` accepts every setting; it gives this
+transform the function its neighbours have.
 
-Labels: `x * ratio + left`, `y * ratio + top` for boxes and vertices (`data/augment.py:1931-1932`,
-called with `padw = left`, `padh = top` at `1893`). No clip and no filter, as in the reference.
+## apply_letterbox for an image
+
+The image is resized into the rows of the destination by the kernel of `resize_bilinear`
+([`resize.md`](resize.md)), or copied when `resized` is the source size. Every other byte is the
+padding value. A source of another size than the plan's, and a plan whose paddings do not add up to
+its target, stop the process.
+
+## apply_letterbox for labels
+
+With `r = float(ratio)`, `x` becomes `x * r + left` and `y` becomes `y * r + top` for each box edge and
+each vertex. The classes and the order stay. Nothing is clipped or removed, so a box that reached
+outside the image reaches into the padding.

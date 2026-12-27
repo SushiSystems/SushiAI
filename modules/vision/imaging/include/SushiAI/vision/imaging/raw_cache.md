@@ -1,10 +1,8 @@
 # modules/vision/imaging/include/SushiAI/vision/imaging/raw_cache.hpp
 
 
-One file holds one decoded image. A separate tool decodes the dataset once and writes these
-files; the library reads them and has no image decoder. The reference's counterpart is one
-`.npy` per image at the original resolution (`data/base.py:337-345`). The tool is not part of
-this module and is not written.
+One file holds one decoded image. The sample cache of `vision/datasets` decodes a dataset once and
+writes these files through `write_raw_image_file`; this module has no image decoder.
 
 ## Byte layout, version 1
 

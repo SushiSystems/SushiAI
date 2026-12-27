@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <utility>
 
 #include <SushiAI/seam/seam.hpp>
@@ -93,6 +94,14 @@ namespace SushiAI::Vision::Imaging
                 }
             }
         }
+
+        /** @brief Splits every edge of every outline into pieces of at most @p longest_edge. */
+        void subdivide_outlines(Labels& labels, float longest_edge)
+        {
+            for (std::size_t i = 0; i < labels.size(); ++i)
+                for (Polygon& part : labels.outline(i))
+                    part = subdivide_polygon(part, longest_edge);
+        }
     } // namespace
 
     Result<std::unique_ptr<ElasticTransform>> ElasticTransform::make(
@@ -152,6 +161,8 @@ namespace SushiAI::Vision::Imaging
                 std::swap(*canvas.mask, mask_);
             }
 
+            // The field bends an edge between two nodes, and only a vertex can follow it.
+            subdivide_outlines(canvas.labels, 0.5f * step_);
             canvas.labels = Detail::map_labels(
                 canvas.labels,
                 [&](const Point& point)

@@ -14,8 +14,9 @@ exact and a comment in the case derives them.
 ## Constants
 
 `K_SAMPLE_COUNT` is 1024, the plans or colours a property case draws from one generator seeded
-with `K_PROPERTY_SEED` (20261007). `K_ROUND_TRIP_LEVELS` is 4, the largest level error of
-`to_hsv` followed by `to_rgb` over all 2^24 colours.
+with `K_PROPERTY_SEED` (20261007). `K_ROUND_TRIP_LEVELS` is 5, the largest level error the
+roundings allow `to_hsv` followed by `to_rgb`: half a saturation step moves a level by at most 0.5, half
+a hue step by at most 4.25 and the last rounding by at most 0.5, together 5.25.
 
 ## make_row and pixel_at
 
@@ -114,14 +115,20 @@ entry is below 180.
 
 A hue gain of -0.25 maps 0 to 135, 44 to 179, 45 to 0 and 179 to 134. Every entry is below 180.
 
-## RaisedSaturationAndValueTablesScaleTruncateAndClamp
+## RaisedSaturationAndValueTablesScaleRoundAndClamp
 
-A saturation gain of 0.5 multiplies by 1.5: 3 maps to 4, which is 4.5 truncated, and 170 and
-above map to 255. A value gain of 0.25 multiplies by 1.25: 203 maps to 253 and 204 to 255.
+A saturation gain of 0.5 multiplies by 1.5: 3 maps to 5, which is 4.5 rounded upwards, and 170 and
+above map to 255. A value gain of 0.25 multiplies by 1.25: 1 maps to 1, 3 to 4, 203 to 254 and 204 to
+255.
+
+## HueTableRoundsTheGainToWholeSteps
+
+A gain of 1/64 of a turn is 2.8125 steps and shifts by 3. A gain of 1/8 is 22.5 steps and shifts by 23;
+the opposite gain is -22.5 steps and shifts by -22, so hue 0 maps to 158.
 
 ## LoweredSaturationAndValueTablesClampAtZero
 
-A saturation gain of -0.5 maps 255 to 127, and a value gain of -2 maps every level to 0.
+A saturation gain of -0.5 maps 255 to 128 and 1 to 1, and a value gain of -2 maps every level to 0.
 
 ## PrimaryColoursHaveHuesSixtyStepsApart
 
@@ -199,7 +206,7 @@ conversion.
 
 ## ValidateAcceptsZeroGainsAndTheDefaults
 
-`validate_hsv` does not throw for three zero gains or for the defaults.
+`validate_hsv` succeeds for three zero gains and for the defaults.
 
 ## RoundTripMovesNoLevelByMoreThanItsBound
 

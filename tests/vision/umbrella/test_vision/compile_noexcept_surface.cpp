@@ -1503,31 +1503,25 @@ namespace SushiAI::Vision::Imaging
 namespace SushiAI::Vision::Imaging
 {
     static_assert(
-        noexcept(resampled_point_count(std::declval<std::size_t>())),
-        "resampled_point_count is noexcept");
-    static_assert(
-        noexcept(resample_polygon(std::declval<const Polygon&>(), std::declval<std::size_t>())),
-        "resample_polygon is noexcept");
-    static_assert(
         noexcept(map_polygon(std::declval<Polygon&>(), std::declval<float>(), std::declval<float>(),
                 std::declval<float>(), std::declval<float>())),
         "map_polygon is noexcept");
     static_assert(
-        noexcept(clamp_polygon(std::declval<Polygon&>(), std::declval<const PixelBox&>())),
-        "clamp_polygon is noexcept");
+        noexcept(clip_polygon(std::declval<const Polygon&>(), std::declval<ImageSize>())),
+        "clip_polygon is noexcept");
     static_assert(
         noexcept(map_outline(std::declval<Outline&>(), std::declval<float>(), std::declval<float>(),
                 std::declval<float>(), std::declval<float>())),
         "map_outline is noexcept");
     static_assert(
-        noexcept(clamp_outline(std::declval<Outline&>(), std::declval<const PixelBox&>())),
-        "clamp_outline is noexcept");
+        noexcept(clip_outline(std::declval<const Outline&>(), std::declval<ImageSize>())),
+        "clip_outline is noexcept");
+    static_assert(
+        noexcept(subdivide_polygon(std::declval<const Polygon&>(), std::declval<float>())),
+        "subdivide_polygon is noexcept");
     static_assert(
         noexcept(visible_outline_box(std::declval<const Outline&>(), std::declval<ImageSize>())),
         "visible_outline_box is noexcept");
-    static_assert(
-        noexcept(is_point_inside(std::declval<const Polygon&>(), std::declval<Point>())),
-        "is_point_inside is noexcept");
     static_assert(
         noexcept(visible_polygon_box(std::declval<const Polygon&>(), std::declval<ImageSize>())),
         "visible_polygon_box is noexcept");

@@ -43,9 +43,8 @@ namespace SushiAI::Vision::Imaging
     /**
      * @brief Returns the size an image is loaded at so that it just fits inside @p target.
      *
-     * With r = min(target.height / height, target.width / width) in double: when r == 1 the
-     * size is returned as it is; otherwise each side becomes min(ceil(side * r), its target
-     * side). A square target is the reference's long-side rule (data/base.py:297-299).
+     * With r = min(target.height / height, target.width / width) in double, each side becomes
+     * side * r rounded to the nearest, a half upwards, and held in [1, its target side].
      * @pre Both sides of original and of target are positive.
      */
     [[nodiscard]] ImageSize fit_within(ImageSize original, ImageSize target) noexcept;

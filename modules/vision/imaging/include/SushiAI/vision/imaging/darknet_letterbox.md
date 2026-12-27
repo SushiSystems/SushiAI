@@ -12,8 +12,8 @@ dx = (w - new_w) / 2        dy = (h - new_h) / 2
 ```
 
 Every division of the second and third lines is integer division, so the sides and the offsets
-truncate. `plan_letterbox` rounds the sides half to even, splits an odd padding the other way and
-never scales up unless asked, which is the Ultralytics rule; the two plans differ on most sizes.
+truncate. `plan_letterbox` rounds the sides to the nearest, puts the odd pixel of a padding below or
+to the right, and never scales up unless asked. The two plans differ on most sizes.
 
 ## apply_darknet_letterbox
 

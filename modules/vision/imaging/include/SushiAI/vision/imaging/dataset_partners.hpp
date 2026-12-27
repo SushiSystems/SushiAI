@@ -44,9 +44,8 @@ namespace SushiAI::Vision::Imaging
     /**
      * @brief Chooses partners from the whole dataset, each index equally likely.
      *
-     * This is the reference's rule when its images are cached in memory
-     * (data/augment.py:501-502). It keeps no state, so a sample's partners depend on the
-     * sample's generator alone.
+     * It keeps no state, so a sample's partners depend on the sample's generator alone. A
+     * partner may be the sample itself or repeat another one.
      */
     class DatasetPartners final : public PartnerSource
     {

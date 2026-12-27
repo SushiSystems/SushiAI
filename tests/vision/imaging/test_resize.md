@@ -114,14 +114,22 @@ Suite `Medium_ImagingResize`. `resize_bilinear` with the image as source and des
 
 100 by 50 becomes 640 by 320, and 500 by 375 becomes 640 by 480.
 
-## FitWithinASquareRoundsTheShortSideUp
+## FitWithinASquareRoundsTheShortSideToTheNearest
 
-333 by 500 becomes 427 by 640, 7 by 3 becomes 640 by 275 and 3 by 1000 becomes 2 by 640: the
-short side is the ceiling of 426.24, 274.29 and 1.92.
+333 by 500 becomes 426 by 640, 7 by 3 becomes 640 by 274 and 3 by 1000 becomes 2 by 640, from short
+sides of 426.24, 274.29 and 1.92.
 
-## FitWithinASquareCapsBothSidesAtTheImageSize
+## FitWithinRoundsAHalfUpwards
 
-1281 by 1280 becomes 640 by 640. The short side would be the ceiling of 639.5.
+Short sides of 2.5, 3.5 and 4.5 become 3, 4 and 5.
+
+## FitWithinKeepsOnePixelOfAThinImage
+
+1 by 1000 at 400 becomes 1 by 400, although the height scales to 0.4.
+
+## FitWithinASquareMayRoundTheShortSideToTheImageSize
+
+1281 by 1280 becomes 640 by 640, since the short side scales to 639.5004.
 
 ## FitWithinASquareAlwaysPutsTheLongSideAtTheImageSize
 
@@ -133,10 +141,10 @@ and the short side lies in [1, 640]. The loop is in `expect_long_side_at_image_s
 Into 800 by 1440, 1600 by 900 halves to 800 by 450 and 400 by 360 doubles to 800 by 720: the
 ratio of the height is the smaller one in both.
 
-## FitWithinARectangleCapsTheFilledSideAtItsTarget
+## FitWithinARectangleFillsTheSideOfTheSmallerRatio
 
-Into 800 by 1440, 1080 by 1920 becomes 800 by 1423: the width is the ceiling of 1422.2 and the
-height, 800 within rounding, is held at its target.
+Into 800 by 1440, 1080 by 1920 becomes 800 by 1422: the height fills its target and the width scales to
+1422.2.
 
 ## ResizeWithinCopiesAnImageThatAlreadyFits
 

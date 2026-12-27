@@ -1,69 +1,45 @@
 # modules/vision/imaging/include/SushiAI/vision/imaging/polygon.hpp
 
 
-## Point, Polygon
+## Point, Polygon and Outline
 
-A polygon is the vertices of one object's outline in order, closed from the last vertex to the
-first. An empty polygon means the object has none. The coordinates are fractions in a
-`FileLabels` set and pixels in a `Labels` set.
+A `Polygon` is a list of vertices in order; the last joins the first. An `Outline` is the polygons of
+one object, one per part, so an object cut in two by something in front of it holds two. An object
+without a polygon has an outline of no part. The unit of a coordinate, a fraction of the image or a
+pixel, is the owner's to state.
 
-## Outline
+## map_polygon and map_outline
 
-An outline is the polygons of one object, one per part. An object whose region falls in several
-pieces holds one polygon per piece. An outline of no polygon means the object has none, and no
-part is empty.
+`x` becomes `x * scale_x + offset_x` and `y` becomes `y * scale_y + offset_y`, in `float`, the
+product first. A box edge moved with the same numbers lands on the same value.
 
-## resampled_point_count, resample_polygon
+## clip_polygon and clip_outline
 
-The reference resamples every polygon of an image to 1000 points each time it loads the image,
-or to the longest polygon's length plus one when that length is above 1000
-(`data/dataset.py:416-422`). `resample_polygon` follows `resample_segments`
-(`utils/ops.py:481-501`). With `m` the vertex count plus one (the first vertex appended) and
-`n` the wanted count:
+`clip_polygon(polygon, size)` cuts a polygon with the four half planes `x >= 0`, `x <= w`, `y >= 0`
+and `y <= h`, in that order (Sutherland and Hodgman, 1974, "Reentrant polygon clipping"). For each
+edge from `a` to `b`, the closing edge first, it emits
 
-```
-if vertex count == n:  unchanged
-if m < n:   x = linspace(0, m - 1, n - m), then the integers 0 .. m - 1 merged in,
-            each integer placed before the first x that is not below it
-otherwise:  x = linspace(0, m - 1, n)
-point(x) = vertex[j] + (vertex[j + 1] - vertex[j]) * (x - j),  j = floor(x)      (double)
-```
+1. the point where the edge meets the line, when exactly one end is inside;
+2. `b`, when `b` is inside.
 
-`linspace(0, last, k)` is `i * (last / (k - 1))` for `i < k - 1` and `last` at the end, as
-NumPy computes it. The result is cast to `float`. The resampled outline is the same closed
-curve; it has more points so that the per-point clamp of the mosaic follows the canvas edge.
+A point on the line is inside. The crossing is computed in `double` and held between the two ends of
+its edge, and its coordinate on the line is the line's own value, so no vertex of the result lies
+outside the image. A polygon wholly inside comes back vertex for vertex.
 
-## map_polygon, clamp_polygon
+A result of fewer than three vertices comes back empty. A vertex that lies on
+the border beside one outside is emitted twice, once as the crossing. A concave polygon that the
+border cuts into pieces stays one polygon whose pieces are joined along the border.
 
-`map_polygon` is `x * scale_x + offset_x`, `y * scale_y + offset_y` in `float`, multiply first.
-Every transform moves a polygon through it. `clamp_polygon` clamps each vertex to a box.
-`map_outline` and `clamp_outline` apply them to every part of an outline.
+`clip_outline` clips every part and drops the empty ones.
 
-## is_point_inside
+## subdivide_polygon
 
-Even-odd crossing count on a ray towards larger x, in `double`; a point on an edge or on a
-vertex is inside. The reference calls `cv2.pointPolygonTest` here. OpenCV's source is not in
-the Ultralytics package and was not read; the two can differ for a point within rounding of an
-edge and for a self-intersecting outline.
+`subdivide_polygon(polygon, longest_edge)` splits an edge of length `d` into `ceil(d / longest_edge)`
+equal pieces, the closing edge included. `ElasticTransform` calls it before it moves the vertices: a
+displacement field bends an edge between two of them, and only a vertex can follow the bend. A
+straight-line warp needs no split. A `longest_edge` that is not finite or not above zero stops the
+process.
 
-## visible_polygon_box
+## visible_polygon_box and visible_outline_box
 
-The reference's `segment2box` (`utils/ops.py:78-124`), in `float`:
-
-1. No vertex: four zeros.
-2. Bounds inside [0, width] by [0, height]: the bounds.
-3. Bounds wholly outside (`max < 0` or `min > extent` on an axis): four zeros.
-4. Otherwise the bounds of three sets of points: the vertices inside the image; for each edge
-   and each of the lines x = 0, x = width, y = 0, y = height, the point `start + t * delta`
-   with `t = (bound - start) / delta`, kept when `t` is in [0, 1] and its other coordinate is
-   inside the image; and each image corner that `is_point_inside` accepts. No point: four zeros.
-
-An edge parallel to a line is skipped; the reference divides by zero there and discards the
-result.
-
-## visible_outline_box
-
-The box around the part of an outline an image shows: the union of `visible_polygon_box` of every
-part whose box is not four zeros. An outline whose parts all show nothing, or that has no part,
-gives four zeros. The reference's `segment2box` takes one segment, so the union over parts is
-this module's own rule.
+The bounds of what `clip_polygon` or `clip_outline` leaves, and four zeros when nothing is left.

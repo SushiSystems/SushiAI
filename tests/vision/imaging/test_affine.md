@@ -26,7 +26,7 @@ Hoeffding's inequality, w sqrt(ln(2 / rate) / (2 n)) for draws in an interval of
 
 ## Matrix3 and multiply
 
-`Matrix3` is a row-major 3 by 3 float matrix, the form the reference builds its factors in.
+`Matrix3` is a row-major 3 by 3 float matrix, the form of a homogeneous transform.
 `multiply` returns the product of two of them with each term summed left to right.
 
 ## make_pattern_image
@@ -246,18 +246,18 @@ Scale 2 with translation (10, -5) maps the vertices (5, 10), (25, 12) and (15, 3
 ## PolygonObjectTakesTheBoxOfItsVisiblePart
 
 A triangle that reaches outside a 100 by 80 output gets the box (0, 0, `K_CROSSING_X`, 33) within
-`K_PIXEL_TOLERANCE`, the reference's `segment2box` result. The same bounds without a polygon are clipped to
+`K_PIXEL_TOLERANCE`: its edge from (70, -30) to (-30, 60) meets the axes there. The same bounds without a polygon are clipped to
 (0, 0, 70, 60).
 
-## WarpedPolygonIsClampedToItsNewBox
+## WarpedPolygonIsCutAtTheOutputBorder
 
-The same triangle's vertices become (0, 0), (`K_CROSSING_X`, 0) and (0, 33): each is clamped to the
-box rebuilt from the polygon.
+The same triangle's vertices become (0, 0), (`K_CROSSING_X`, 0) and (0, 33): the image corner inside it
+and the two crossings of its edge.
 
-## WarpedPolygonStaysInsideTheOutputWhenACrossingRoundsOutside
+## CrossingOfAWarpedPolygonLiesOnTheBorderExactly
 
-In float the edge from x = -0.03 to x = 0.25 crosses x = 0 at -1.86e-9. The box's x1 is exactly
-0, and every vertex lies inside the output and between the box's x1 and x2.
+A triangle with one vertex at x = -0.03 gives four vertices. The two crossings and the box's x1 are
+exactly 0, and every vertex lies inside the output and between the box's x1 and x2.
 
 ## PolygonObjectIsFilteredAtThePolygonAreaRatio
 

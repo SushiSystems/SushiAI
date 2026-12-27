@@ -95,7 +95,7 @@ TEST(Small_SampleLoading, AnImageOfFourChannelsIsRefused)
                       StatusCode::InvalidFile, "test", "4 channels", "image 0");
 }
 
-/** @brief Tests that a polygon is resampled into the image's pixels and bounds its box. */
+/** @brief Tests that a polygon keeps its vertices, in the pixels of the loaded image. */
 TEST(Small_SampleLoading, APolygonIsCarriedAndGivesTheBox)
 {
     InMemorySampleSource source;
@@ -115,9 +115,13 @@ TEST(Small_SampleLoading, APolygonIsCarriedAndGivesTheBox)
     EXPECT_EQ(sample.labels.boxes()[0].y1, 8.0f);
     EXPECT_EQ(sample.labels.boxes()[0].x2, 24.0f);
     EXPECT_EQ(sample.labels.boxes()[0].y2, 24.0f);
-    ASSERT_EQ(sample.labels.outlines()[0][0].size(), K_POLYGON_POINTS);
+    ASSERT_EQ(sample.labels.outlines()[0][0].size(), 3u);
     EXPECT_EQ(sample.labels.outlines()[0][0][0].x, 8.0f);
     EXPECT_EQ(sample.labels.outlines()[0][0][0].y, 8.0f);
+    EXPECT_EQ(sample.labels.outlines()[0][0][1].x, 24.0f);
+    EXPECT_EQ(sample.labels.outlines()[0][0][1].y, 8.0f);
+    EXPECT_EQ(sample.labels.outlines()[0][0][2].x, 16.0f);
+    EXPECT_EQ(sample.labels.outlines()[0][0][2].y, 24.0f);
 }
 
 /** @brief Tests that a mask with several channels is refused. */

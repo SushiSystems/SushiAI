@@ -32,7 +32,6 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
-#include <limits>
 #include <utility>
 
 #include <SushiAI/vision/imaging/boxes.hpp>
@@ -54,15 +53,12 @@ namespace SushiAI::Vision::Imaging::Detail
     /** @brief Returns the filter of an exact remap, which drops only objects of no area. */
     [[nodiscard]] inline MappedFilter exact_remap_filter() noexcept
     {
-        const CandidateFilter keep{0.0f, std::numeric_limits<float>::max(), 0.0f, 1e-16f};
+        const CandidateFilter keep{0.0f, 0.0f};
         MappedFilter filter;
         filter.box = keep;
         filter.polygon = keep;
         return filter;
     }
-
-    /** @brief Cuts a polygon to the rectangle [0, width] by [0, height] (Sutherland-Hodgman). */
-    void clip_polygon_to(Polygon& polygon, ImageSize size) noexcept;
 
     /** @brief Returns the box around every vertex of an outline; four zeros for none. */
     [[nodiscard]] PixelBox bounds_of(const Outline& outline) noexcept;
@@ -98,10 +94,9 @@ namespace SushiAI::Vision::Imaging::Detail
                     for (const Point& point : polygon)
                         moved.push_back(map(point));
 
-                    clip_polygon_to(moved, output);
-                    if (!moved.empty())
-                        mapped.push_back(std::move(moved));
+                    mapped.push_back(std::move(moved));
                 }
+                mapped = clip_outline(mapped, output);
                 result = bounds_of(mapped);
             }
             else

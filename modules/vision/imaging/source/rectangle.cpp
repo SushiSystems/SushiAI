@@ -23,7 +23,7 @@
 
 /**
  * @file rectangle.cpp
- * @brief Implements the batch order and the batch shapes of rectangular validation.
+ * @brief Implements the order and the batch shapes of rectangular validation.
  * @author Mustafa Garip
  */
 
@@ -34,55 +34,104 @@
 #include <numeric>
 #include <utility>
 
-#include <SushiAI/failure/result.hpp>
-#include <SushiAI/failure/status.hpp>
+#include <SushiAI/seam/seam.hpp>
+#include <SushiAI/vision/imaging/resize.hpp>
 
 namespace SushiAI::Vision::Imaging
 {
     namespace
     {
-        /** @brief Returns the height of a size over its width, in double. */
-        [[nodiscard]] double aspect_ratio(ImageSize size) noexcept
+        /** @brief Returns every dataset index by rising height / width, equal ratios in order. */
+        [[nodiscard]] std::vector<std::size_t> sort_by_ratio(const std::vector<ImageSize>& sizes)
         {
-            return static_cast<double>(size.height) / static_cast<double>(size.width);
+            std::vector<std::size_t> order(sizes.size());
+            std::iota(order.begin(), order.end(), std::size_t{0});
+
+            const auto ratio_of = [&sizes](std::size_t index)
+            {
+                return static_cast<double>(sizes[index].height) / sizes[index].width;
+            };
+            std::stable_sort(order.begin(), order.end(), [&ratio_of](std::size_t a, std::size_t b)
+            {
+                return ratio_of(a) < ratio_of(b);
+            });
+
+            return order;
         }
 
-        /**
-         * @brief Returns one side of a batch shape, a whole number of strides.
-         *
-         * The side is ceil(unit * image_size / stride + pad) * stride in double.
-         * @param unit The side as a fraction of the long side, in (0, 1].
-         * @return The side, or InvalidDescription when it is outside [1, K_MAX_IMAGE_SIDE].
-         */
-        [[nodiscard]] Result<std::int32_t> batch_side(double unit,
-                                                      const RectangleSettings& settings)
+        /** @brief Returns the least multiple of the stride that holds a side and the pad. */
+        [[nodiscard]] Result<std::int32_t> pad_side(std::int32_t fitted,
+                                                    const RectangleSettings& settings) noexcept
         {
             const double strides =
-                std::ceil(unit * settings.image_size / settings.stride + settings.pad);
-            const double side = strides * settings.stride;
-
-            SA_FAIL_IF(!(side >= 1.0 && side <= K_MAX_IMAGE_SIDE), StatusCode::InvalidDescription,
-                       "plan_rectangular_batches: a batch side of {} is outside [1, {}]", side,
+                std::ceil(static_cast<double>(fitted) / settings.stride + settings.pad);
+            const double side = settings.stride * strides;
+            SA_FAIL_IF(side > K_MAX_IMAGE_SIDE, StatusCode::InvalidDescription,
+                       "plan_rectangular_batches: a batch side of {} pixels is above {}", side,
                        K_MAX_IMAGE_SIDE);
 
             return static_cast<std::int32_t>(side);
+        }
+
+        /** @brief Returns InvalidDescription unless there is an image and each size is valid. */
+        [[nodiscard]] Status check_sizes(const std::vector<ImageSize>& sizes) noexcept
+        {
+            SA_FAIL_IF(sizes.empty(), StatusCode::InvalidDescription,
+                       "plan_rectangular_batches: there is no image to order");
+
+            for (std::size_t i = 0; i < sizes.size(); ++i)
+                SA_FAIL_IF(!is_valid_size(sizes[i]), StatusCode::InvalidDescription,
+                           "plan_rectangular_batches: image {} has a size of {}x{}; both sides "
+                           "must be in [1, {}]",
+                           i, sizes[i].height, sizes[i].width, K_MAX_IMAGE_SIDE);
+
+            return Status();
+        }
+
+        /** @brief Orders the images and shapes each batch; the sizes and settings are valid. */
+        [[nodiscard]] Result<RectangularBatches> plan_batches(const std::vector<ImageSize>& sizes,
+                                                              const RectangleSettings& settings)
+        {
+            RectangularBatches batches;
+            batches.batch_size = static_cast<std::size_t>(settings.batch_size);
+            batches.order = sort_by_ratio(sizes);
+
+            const ImageSize square = square_size(settings.image_size);
+            for (std::size_t first = 0; first < sizes.size(); first += batches.batch_size)
+            {
+                const std::size_t end = std::min(first + batches.batch_size, sizes.size());
+                ImageSize largest{1, 1};
+                for (std::size_t position = first; position < end; ++position)
+                {
+                    const ImageSize fitted = fit_within(sizes[batches.order[position]], square);
+                    largest.height = std::max(largest.height, fitted.height);
+                    largest.width = std::max(largest.width, fitted.width);
+                }
+
+                SA_TRY_ASSIGN(const std::int32_t height, pad_side(largest.height, settings));
+                SA_TRY_ASSIGN(const std::int32_t width, pad_side(largest.width, settings));
+                batches.shapes.push_back(ImageSize{height, width});
+            }
+
+            return Result<RectangularBatches>(std::move(batches));
         }
     } // namespace
 
     Status validate_rectangle(const RectangleSettings& settings) noexcept
     {
         SA_FAIL_IF(!is_valid_side(settings.image_size), StatusCode::InvalidDescription,
-                   "validate_rectangle: an image_size of {} is outside [1, {}]",
+                   "validate_rectangle: an image_size of {} must be in [1, {}]",
                    settings.image_size, K_MAX_IMAGE_SIDE);
-        SA_FAIL_IF(settings.batch_size <= 0, StatusCode::InvalidDescription,
-                   "validate_rectangle: a batch_size of {} is not above zero",
+        SA_FAIL_IF(settings.batch_size < 1, StatusCode::InvalidDescription,
+                   "validate_rectangle: a batch_size of {} must be above zero",
                    settings.batch_size);
-        SA_FAIL_IF(settings.stride <= 0, StatusCode::InvalidDescription,
-                   "validate_rectangle: a stride of {} is not above zero", settings.stride);
-        SA_FAIL_IF(!(std::isfinite(settings.pad) && settings.pad >= 0.0),
+        SA_FAIL_IF(settings.stride < 1, StatusCode::InvalidDescription,
+                   "validate_rectangle: a stride of {} must be above zero", settings.stride);
+        SA_FAIL_IF(!std::isfinite(settings.pad) || settings.pad < 0.0,
                    StatusCode::InvalidDescription,
-                   "validate_rectangle: a pad of {} is not a finite number at or above zero",
+                   "validate_rectangle: a pad of {} must be finite and not negative",
                    settings.pad);
+
         return Status();
     }
 
@@ -90,47 +139,11 @@ namespace SushiAI::Vision::Imaging
                                                         const RectangleSettings& settings) noexcept
     {
         SA_TRY(validate_rectangle(settings));
-        SA_FAIL_IF(sizes.empty(), StatusCode::InvalidDescription,
-                   "plan_rectangular_batches: the dataset holds no image");
+        SA_TRY(check_sizes(sizes));
 
-        for (std::size_t i = 0; i < sizes.size(); ++i)
+        return SushiAI::Detail::guard_value(SushiAI::Detail::SeamPhase::Allocate, [&]()
         {
-            SA_FAIL_IF(!is_valid_size(sizes[i]), StatusCode::InvalidDescription,
-                       "plan_rectangular_batches: image {} has a size of {}x{}, outside [1, {}]",
-                       i, sizes[i].height, sizes[i].width, K_MAX_IMAGE_SIDE);
-        }
-
-        RectangularBatches batches;
-        batches.batch_size = static_cast<std::size_t>(settings.batch_size);
-        batches.order.resize(sizes.size());
-        std::iota(batches.order.begin(), batches.order.end(), std::size_t{0});
-        std::stable_sort(batches.order.begin(), batches.order.end(),
-                         [&sizes](std::size_t a, std::size_t b)
-        {
-            return aspect_ratio(sizes[a]) < aspect_ratio(sizes[b]);
+            return plan_batches(sizes, settings);
         });
-
-        batches.shapes.reserve((sizes.size() + batches.batch_size - 1) / batches.batch_size);
-
-        for (std::size_t first = 0; first < sizes.size(); first += batches.batch_size)
-        {
-            // order is sorted, so a batch's first and last images hold its two extremes.
-            const std::size_t last = std::min(first + batches.batch_size, sizes.size()) - 1;
-            const double smallest = aspect_ratio(sizes[batches.order[first]]);
-            const double largest = aspect_ratio(sizes[batches.order[last]]);
-
-            double unit_height = 1.0;
-            double unit_width = 1.0;
-            if (largest < 1.0)
-                unit_height = largest;
-            else if (smallest > 1.0)
-                unit_width = 1.0 / smallest;
-
-            SA_TRY_ASSIGN(const std::int32_t height, batch_side(unit_height, settings));
-            SA_TRY_ASSIGN(const std::int32_t width, batch_side(unit_width, settings));
-            batches.shapes.push_back(ImageSize{height, width});
-        }
-
-        return Result<RectangularBatches>(std::move(batches));
     }
 } // namespace SushiAI::Vision::Imaging

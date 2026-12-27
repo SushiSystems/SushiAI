@@ -34,6 +34,4 @@ and leaves the parent untouched. `make_sample_random(seed, epoch, index)`, also 
 is `Random(seed).derive(epoch).derive(index)`; a chain in the per-stage stream derives once more
 by the stage's position.
 
-The reference draws from Python's `random` and from `np.random` (Mersenne Twister, seeded per
-worker at `data/build.py:233-235`). This module does not reproduce those sequences. A run here
-and a run of the reference see different augmentations drawn from the same distributions.
+The sequences are SushiAI's own. Another framework run from the same seed draws other samples.

@@ -3,48 +3,44 @@
 
 ## parse_label_text
 
-The function takes text, not a path. A label file that does not exist is a background image in
-the reference (`data/utils.py:483-484`); the caller passes empty text for it. The mapping from an
-image path to its label path (`data/utils.py:143-144`) is the caller's and is not declared here.
+One object per line, in the layout of a Darknet label file. Fields are separated by spaces or tabs and
+lines end with `\n`, `\r\n` or `\r`. A line without a field is skipped but counted, and a text without
+rows is a background image: an empty set.
 
-Rows and fields (`data/utils.py:443`): the text is split into lines, a line with no field is
-dropped, and a row's fields are separated by whitespace. A line ends at `\n`, `\r`, `\r\n`,
-`\v`, `\f`, 0x1C, 0x1D or 0x1E; a field ends at a space, a tab or 0x1F. The non-ASCII
-separators Python also honours (U+0085, U+00A0, U+2028, U+2029) are not separators here and
-make the row fail as "not a number".
+The field count of a row decides its kind, so one text may hold both kinds:
 
-| Check | Reference |
+| Fields | Row |
 | --- | --- |
-| Every field parses, whole, as a finite decimal number | `np.array(lb, dtype=np.float32)`, `data/utils.py:451` |
-| If any row has more than 6 fields, the file is a polygon file | `data/utils.py:446` |
-| In a polygon file every row has an odd field count of at least 7 | `data/utils.py:447`, `449` |
-| Otherwise every row has exactly 5 fields | `data/utils.py:457` |
-| Each of the four box values is at most 1.01 | `data/utils.py:460` |
-| The class and each box value are at least -0.01 | `data/utils.py:461` |
-| The class has no fractional part | `data/utils.py:462` |
-| The class is below `class_count` | `data/utils.py:465-466` |
+| 5 | `class x_center y_center width height`, fractions of the image |
+| 7 or more, odd | `class x1 y1 x2 y2 x3 y3 ...`, the vertices of a polygon |
 
-A polygon row is `class x1 y1 x2 y2 ...`. Its box is the bounds of its points,
-`x_center = (min_x + max_x) / 2` and `width = max_x - min_x` in `float`
-(`utils/ops.py:465-478`, `257-260`), and its points are kept, in file order, as the object's
-polygon (`data/utils.py:446-450`). The coordinate checks apply to the box, not to the points,
-as in the reference. Values inside the tolerance are stored as they are; nothing is clipped.
-The points are not resampled here: `resample_polygons` does that on each load, because 1000
-points for every object of a dataset would not fit in memory.
+A polygon row keeps its vertices and gives the box around them.
 
-Any failed check returns `InvalidFile`. The reference drops the image and counts it as corrupt
-(`data/utils.py:492-495`); the caller that builds a dataset decides the same here from the status.
+## Checks
 
-Three rules are narrower or simpler than the reference:
+| What | Accepted |
+| --- | --- |
+| Field count | 5, or an odd count from 7 on |
+| Every field | One whole decimal number, a leading `+` allowed, whose magnitude a `float` holds. A nonzero value below the least normal `double` is refused, so every standard library gives the same answer |
+| Class | A whole number in `[0, class_count)` |
+| `x_center`, `y_center`, each coordinate of a vertex | `[-0.01, 1.01]`, `K_LABEL_COORDINATE_SLACK` around the image |
+| `width`, `height` | `[0, 1.01]`. Zero passes; the dataset audit reports it |
 
-- The reference accepts a polygon row of one point (3 fields) in a polygon file. This parser
-  requires three points.
-- A nonzero field whose magnitude is below the least normal `double` is rejected. The reference
-  accepts it as a subnormal or as zero. The rule keeps the outcome the same on every standard
-  library; the message differs ("below the smallest normal number" where `std::from_chars`
-  returns the subnormal, "not a number" where it reports out of range).
-- Duplicates. The reference removes repeated rows (`data/utils.py:470-475`) and, when it removes
-  any, returns the survivors in `np.unique`'s sorted order. This parser keeps the first
-  occurrence of each row and the file's order. A box row repeats another when all five values
-  are equal; a polygon row, when the class and every point are equal. Only the order of the
-  objects inside one image differs.
+A tool that writes the index of the last pixel as an edge is one pixel off, which is at most 0.01 of a
+side of 100 pixels or more. A value inside the tolerance is stored as it is. The bounds are compared in
+`float`, the type the value is stored in, so `1.01` itself passes.
+
+The box around a polygon has no check of its own. Two vertices at -0.01 and 1.01 give a width of 1.02,
+and the row is accepted.
+
+A row equal to an earlier one in class and in every value is dropped, and the first keeps its place.
+Values are compared, so `5.0 .5` repeats `5 0.5`.
+
+## Failures
+
+| Code | When |
+| --- | --- |
+| `InvalidFile` | A row fails a check; the message is `parse_label_text: line N: ` and the cause, with the field |
+| `OutOfMemory` | An allocation fails |
+
+Line numbers start at 1. The caller adds the name of the file.

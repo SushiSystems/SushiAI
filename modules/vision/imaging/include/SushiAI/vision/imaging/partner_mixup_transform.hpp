@@ -43,8 +43,8 @@ namespace SushiAI::Vision::Imaging
     /** @brief Holds the blend of PartnerMixUpTransform. */
     struct PartnerMixUpSettings
     {
-        /** @brief Holds k of the Beta(k, k) blend weight; 32 keeps it near one half. */
-        std::int32_t shape = 32;
+        /** @brief Holds k of the Beta(k, k) blend weight, in [1, 256]; 1 is uniform. */
+        std::int32_t shape = 2;
 
         /** @brief Holds the value around a partner smaller than the canvas. */
         std::uint8_t fill_value = 114;
@@ -53,8 +53,10 @@ namespace SushiAI::Vision::Imaging
     /**
      * @brief Blends a letterboxed partner over the sample and keeps both label sets.
      *
-     * The detection form of MixUp (Ultralytics): boxes carry no weight, so both sets train
-     * at full strength. A sample with a mask is refused, since class indices do not blend.
+     * Draws context.partners.choose, whose first partner is used, then 2k - 1 uniform values;
+     * the k-th smallest is the weight. A byte becomes round(weight * sample + (1 - weight) *
+     * partner) and the partner's objects follow the sample's. A mask is refused, since class
+     * indices do not blend.
      */
     class PartnerMixUpTransform final : public PartnerTransform
     {
@@ -86,7 +88,10 @@ namespace SushiAI::Vision::Imaging
             /// @brief Holds the decoder's scratch.
             LoadBuffers buffers_;
 
-            /// @brief Holds the partner's image.
+            /// @brief Holds the partner's image as loaded.
             Image partner_;
+
+            /// @brief Holds the partner's image letterboxed to the canvas.
+            Image letterboxed_;
     };
 } // namespace SushiAI::Vision::Imaging

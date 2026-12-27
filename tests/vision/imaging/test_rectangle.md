@@ -6,8 +6,8 @@ Suites: `Small_ImagingRectangle`.
 Tests the plan that orders a dataset by aspect ratio and gives each batch one shape.
 
 This file needs no device. `Small_ImagingRectangle` covers
-`modules/vision/imaging/include/SushiAI/vision/imaging/rectangle.hpp`. The expected shapes are what lines 405 to 427 of the
-reference's `data/base.py` give for the same sizes.
+`modules/vision/imaging/include/SushiAI/vision/imaging/rectangle.hpp`. The expected shapes are
+worked by hand from `stride * ceil(largest fitted side / stride + pad)`.
 
 ## make_sizes
 
@@ -28,11 +28,12 @@ default stride of 32.
 `plan_rectangular_batches` orders the seven images as 6, 3, 0, 5, 2, 1, 4. Images 0 and 5 keep
 their dataset order.
 
-## ShapesMatchTheReferenceArithmetic
+## ShapesHoldTheLargestFittedSidesOfTheirBatch
 
-With batch 3 and pad 0.5 the shapes are 512 by 672, 672 by 672 and 672 by 448. With batch 2 and
-pad 0 they are 448 by 640, 480 by 640, 640 by 640 and 640 by 448. With one batch of 7 at image
-size 320 the shape is 352 by 352.
+At image size 640 the seven images, in their order, fit to 426 by 640, 427 by 640, 480 by 640 twice,
+640 by 640, 640 by 480 and 640 by 427. With batch 3 and pad 0.5 the shapes are 512 by 672, 672 by 672
+and 672 by 448. With batch 2 and pad 0 they are 448 by 640, 480 by 640, 640 by 640 and 640 by 448. With
+one batch of 7 at image size 320 the shape is 352 by 352.
 
 ## ShapeAtNamesTheBatchOfAPosition
 

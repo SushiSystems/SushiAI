@@ -200,15 +200,6 @@ namespace SushiAI::Vision::Imaging
     using Labels = LabelSet<PixelBox>;
 
     /**
-     * @brief Resamples every polygon of one image to one point count.
-     *
-     * The count is resampled_point_count of the longest polygon of any part of any object, and
-     * each polygon goes through resample_polygon, as the reference does on every load
-     * (data/dataset.py:416-422). Boxes, classes and objects without a polygon are unchanged.
-     */
-    [[nodiscard]] FileLabels resample_polygons(FileLabels labels);
-
-    /**
      * @brief Converts file labels to pixels on an image of the given size.
      *
      * Each box goes through to_pixel_box; each vertex has x multiplied by size.width and y
@@ -225,10 +216,9 @@ namespace SushiAI::Vision::Imaging
     [[nodiscard]] FileLabels to_normalized_labels(const Labels& labels, ImageSize size);
 
     /**
-     * @brief Clips every box with clip_box and clamps every vertex to the image, removing none.
+     * @brief Clips every box with clip_box and every outline with clip_outline.
      *
-     * A vertex's x is clamped to [0, size.width] and its y to [0, size.height]
-     * (utils/instance.py:426-429).
+     * No object is removed: a box outside the image has no area, and its outline has no part.
      */
     void clip_labels(Labels& labels, ImageSize size) noexcept;
 

@@ -43,16 +43,16 @@ namespace SushiAI::Vision::Imaging
     /** @brief Holds what the caller chooses about rectangular batches. */
     struct RectangleSettings
     {
-        /** @brief Holds the long side an image is loaded at, in pixels (cfg/default.yaml:16). */
+        /** @brief Holds the long side an image is loaded at, in pixels. */
         std::int32_t image_size = 640;
 
-        /** @brief Counts the images of a batch: twice the training batch (trainer.py:317). */
+        /** @brief Counts the images of a batch. */
         std::int32_t batch_size = 32;
 
-        /** @brief Holds the stride every batch side is a multiple of (detect/train.py:75). */
+        /** @brief Holds the stride every batch side is a multiple of, in pixels. */
         std::int32_t stride = 32;
 
-        /** @brief Holds the padding, in strides, added before the ceiling (data/build.py:341). */
+        /** @brief Holds the padding, in strides, added before the ceiling. */
         double pad = 0.5;
     };
 
@@ -87,10 +87,10 @@ namespace SushiAI::Vision::Imaging
     [[nodiscard]] Status validate_rectangle(const RectangleSettings& settings) noexcept;
 
     /**
-     * @brief Sorts images by aspect ratio and gives each batch one shape, as set_rectangle.
+     * @brief Sorts images by aspect ratio and gives each batch one shape that holds its images.
      *
-     * Stable on height / width in double; rectangle.md gives the shapes (data/base.py:405-427).
-     * @param sizes The stored size of each image, by dataset index.
+     * A side of a shape is stride * ceil(largest fitted side / stride + pad).
+     * @param sizes The stored size of each image, by dataset index; the sort by them is stable.
      * @return The batches, or InvalidDescription for settings validate_rectangle refuses, no
      *         image, an invalid image size or a batch side outside [1, K_MAX_IMAGE_SIDE].
      */

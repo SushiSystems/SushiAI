@@ -24,7 +24,7 @@
 
 /**
  * @file test_reference_order.cpp
- * @brief Tests the order add_reference_stages appends the reference augmentation's stages in.
+ * @brief Tests the order add_reference_stages appends the default pipeline's stages in.
  * @author Mustafa Garip
  */
 
@@ -129,7 +129,7 @@ namespace
             Journal& journal_;
     };
 
-    /** @brief Returns the reference stages, each writing into @p journal, without a vertical flip. */
+    /** @brief Returns the default stages, each writing into @p journal, without a vertical flip. */
     ReferenceStages named_stages(Journal& journal)
     {
         ReferenceStages stages;

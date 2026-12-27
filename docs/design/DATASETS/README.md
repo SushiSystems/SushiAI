@@ -241,7 +241,7 @@ recall beside it.
 | 14 | Augmentation policies over the transforms of phases 10 to 12: 3-Augment, TrivialAugmentWide, RandAugment, AugMix with its consistency objective. Waits on: 12. Done when: each policy draws the same operations for one seed under 1 and 4 workers | verified |
 | 15 | The `sample_weight` role on every dataset kind. Done when: a weighted batch scales each row's loss by its weight | verified |
 | 16 | `DatasetAudit` over a training file's splits: corrupt files, degenerate boxes, class skew, channel statistics and path overlap between splits. Done when: an audit of a fixture holding one of each fault names each | verified |
-| 17 | The thirteen imaging units of [IMAGING_RULES.md](IMAGING_RULES.md) written anew from its rules, by an author who has read neither Ultralytics nor the units they replace. Done when: no page, header, source or test of modules/vision/imaging cites Ultralytics, the imaging and dataset tests pass, and the comparison of IMAGING_RULES.md finds no run of shared code | planned |
+| 17 | The thirteen imaging units of [IMAGING_RULES.md](IMAGING_RULES.md) written anew from its rules, by an author who has read neither Ultralytics nor the units they replace. Done when: no page, header, source or test of modules/vision/imaging cites Ultralytics, the imaging and dataset tests pass, and the comparison of IMAGING_RULES.md finds no run of shared code | built |
 
 Phase 8 is [NON_SQUARE_INPUTS.md](NON_SQUARE_INPUTS.md). Phases 9 to 16 are
 specified in [AUGMENTATION.md](AUGMENTATION.md) (inline execution). Phase 17 is

@@ -1,7 +1,7 @@
 # imaging
 
-The host-side data pipeline of the YOLO26 programme: label parsing, the raw image file, resize,
-letterbox, mosaic, random affine, HSV jitter and horizontal flip, composed by
+The host-side data pipeline of the detection and segmentation models: label parsing, the raw image
+file, resize, letterbox, mosaic, random affine, HSV jitter and horizontal flip, composed by
 `TransformChain` into training samples; `FitPipeline` of `vision/datasets` composes the validation
 ones. Everything works on `uint8` pixels and `float` boxes in host
 memory. Nothing here reaches an engine, SYCL or a third-party library, so every unit is tested
@@ -15,32 +15,24 @@ Each header has one source under `modules/vision/imaging/source/` and one test f
 `modules/vision/imaging/source/bilinear.hpp` and `bilinear.cpp` are private and hold the
 fixed-point arithmetic the resize, the letterbox and the warp share.
 
-The rulings this module implements are in `docs/design/PROGRAMME/README.md` and
-`docs/agent/2026_10_07_YOLO26/SPEC.md`, section 8: the default augmentation pipeline in full and
-none of the pieces that are off by default; statistical equivalence with the reference, not bit
-parity with OpenCV; images decoded once into a raw cache by a separate tool.
-
-"The reference" below is the Ultralytics package at commit `ce13994`. A citation such as
-`data/augment.py:1255` is a path and a line inside that package.
+What each transform computes, and the paper or the arithmetic it comes from, is in
+[`IMAGING_RULES.md`](../../../docs/design/DATASETS/IMAGING_RULES.md). The interfaces of the stages are
+in [`AUGMENTATION.md`](../../../docs/design/DATASETS/AUGMENTATION.md). The sample cache of
+`vision/datasets` decodes each image once into the raw file of `raw_cache.hpp`.
 
 ## Module facts
 
 **Layout.** An image is height by width by channels, row-major, channels innermost (HWC).
 
 **Channel order and count.** A three-channel image is RGB, red at channel 0, in every function
-of the module. The reference works in BGR and reverses the channels in its `Format` step
-(`data/augment.py:2520`). This module never holds BGR: `read_raw_image_pixels` swaps a BGR file
-as it reads it. Every sample a pipeline produces has three channels. The reference loads with
-`IMREAD_COLOR` unless the dataset is declared one-channel (`data/base.py:153`), so a grey file
-reaches its transforms as three equal channels; here a source may hand over one channel and the
-pipeline expands it with `expand_gray` at load. A source image with two or four channels is
-refused.
+of the module. This module never holds BGR: `read_raw_image_pixels` swaps a BGR file as it reads
+it. Every sample a pipeline produces has three channels. A source may hand over one channel, and the
+pipeline expands it with `expand_gray` at load. A source image with two or four channels is refused.
 
 **Where float begins.** Outside the module. A pipeline returns `uint8` RGB in HWC, which is
 already the layout of the model's NHWC input. The caller that assembles a batch stacks the
 images and converts them with the model file's `normalise` (`write_batch_inputs` in
-`vision/datasets`), which defaults to a division by 255, as the reference does at
-`models/yolo/detect/train.py:119`.
+`vision/datasets`), which defaults to a division by 255.
 
 **Coordinates.** Pixel (x, y) is the point (x, y), and an image of width W spans [0, W]. The
 warp, the boxes and the polygons use the same convention, so a box edge at x maps where pixel x
@@ -49,12 +41,10 @@ maps. The resize alone uses pixel centres at x + 0.5.
 **Labels.** One object is a class, a box and an outline, which is one polygon per part of the
 object; `LabelSet` holds the three lists and keeps them the same length. `NormalizedBox` is the file form, centre and extent as fractions of
 the image. `PixelBox` is two corners in pixels. Every transform takes and returns `Labels`, the
-pixel form, in the coordinates of its own input and output image. The reference carries
-normalised boxes into its first transform and converts there (`data/augment.py:722-723`,
-`1231-1232`, `1929-1930`); here the pipeline calls `to_pixel_labels` once, right after the load,
-with the loaded size. The arithmetic is the same and in the same order.
+pixel form, in the coordinates of its own input and output image. The pipeline calls
+`to_pixel_labels` once, right after the load, with the loaded size.
 
-**Arithmetic.** Boxes and polygons are `float`, as the reference's are `float32`. Pixel kernels
+**Arithmetic.** Boxes and polygons are `float`. Pixel kernels
 are integer arithmetic with positions computed in `double`. The library is built with
 `-ffp-contract=off`, so no product and sum is fused, and a seed gives the same sample on every
 platform.
@@ -143,7 +133,7 @@ a private constructor and a static `make` that returns a `Result`, because a con
 ## darknet_augment.hpp
 
 [`include/SushiAI/vision/imaging/darknet_augment.md`](include/SushiAI/vision/imaging/darknet_augment.md) describes it.
-The three darknet units follow the Darknet C code, not the Ultralytics reference: its corner-to-corner
+The three darknet units follow the Darknet C code, which is in the public domain: its corner-to-corner
 resize, its `letterbox_image` and the crop jitter and colour distortion of its detector training. They
 share nothing with `resize_bilinear`, `plan_letterbox` or the HSV jitter of `plan_hsv`, except that
 the colour distortion draws an `HSVPlan` and applies it with `apply_hsv`.
@@ -209,7 +199,7 @@ loads other samples through a `PartnerContext`. `TransformChain` runs stages in 
 `StageGate` (probability, first epoch, end epoch, closing epochs of the run), drawing from one
 generator per sample (`StreamPolicy::Shared`) or one per stage (`PerStage`). `mosaic_transform.hpp`,
 `affine_transform.hpp`, `hsv_transform.hpp` and `flip_transform.hpp` are the stages of
-the reference's detection augmentation. `reference_order.hpp` states the order they run in, for
+the default detection pipeline. `reference_order.hpp` states the order they run in, for
 the datasets module's preset. `SpatialTransform` and `PartnerTransform` refuse a kind of sample
 through `check_content`, which `TransformChain` asks of every stage before a run.
 
@@ -229,44 +219,12 @@ through `check_content`, which `TransformChain` asks of every stage before a run
 | `augmix_transform.hpp` | AugMix; refuses boxes and masks |
 | `one_of_pixel_transform.hpp` | One of several pixel stages, as 3-Augment |
 
-## Known differences from the reference
+## Limits
 
-- **Random sequences.** A different generator, fewer draws and another draw order inside the
-  mosaic; see `random.hpp` and the draw table above.
-- **Resize.** OpenCV's `INTER_LINEAR` arithmetic is not in the Ultralytics package and was not
-  read: its coefficient width and its rounding are unknown here. This kernel uses 11-bit
-  weights, rounds each weight to nearest and rounds the blend once. The pixel-centre mapping is
-  the one OpenCV documents. Like OpenCV's, the kernel is two taps per axis at every scale, so a
-  strong reduction aliases. The difference in output levels has not been measured.
-- **Warp.** OpenCV's `warpAffine` inverts `M` and steps source coordinates in fixed point; that
-  code was not read. This kernel divides in `double` per output coordinate and uses the 11-bit
-  weights of the resize. A neighbour outside the source is the border value here; OpenCV's
-  constant-border handling at the edge was not compared. The difference in output levels has
-  not been measured.
-- **HSV.** OpenCV's 8-bit `cvtColor` was not read. `to_hsv` and `to_rgb` are the hexcone model
-  in integers with round-half-up divisions; level-for-level agreement with OpenCV has not been
-  measured. A zero plan copies the image here, as the reference's zero settings skip the
-  transform, but `plan_hsv` draws where the reference does not.
-- **Point in polygon.** `is_point_inside` replaces `cv2.pointPolygonTest`, unread; see
-  `polygon.hpp`.
-- **Polygon point counts in a mosaic.** When the four patches' polygons have different point
-  counts (one image has a polygon of more than 1000 vertices), the reference resamples them all
-  to the longest (`utils/instance.py:505-516`). This module joins them as they are; the outlines
-  are the same curves.
-- **Polygon threshold in a mixed mosaic.** Per object here, per image in the reference; see
-  `boxes.hpp`.
-- **Mosaic partner buffer.** The reference appends an index when it loads the image from disk,
-  mosaic or not, and keeps the buffered images in memory. Here the buffer holds indices only,
-  the three partners are loaded again through the `SampleSource`, and the buffer is updated by
-  `draw_mosaic`, so a closed epoch does not update it. No mosaic follows a closed epoch in one
-  run, so that last point changes no sample.
-- **Rectangular batch order.** NumPy's `argsort` is not stable by default, so the reference's
-  order among images of equal aspect ratio depends on its sort routine. This module keeps
-  equal ratios in index order. The batch shapes are the same either way.
-- **Grey images.** Expanded after the resize, not decoded as colour; the bytes are the same.
-- **Box order after a duplicate.** File order, not sorted order.
-- **Nothing in this module has run.** Every expected value in the tests comes from hand
-  arithmetic over the formulas above, except the polygon cases in `test_imaging_polygon.cpp`,
-  `test_imaging_affine.cpp` and the shapes in `test_imaging_rectangle.cpp`, which were printed
-  by the reference package's `resample_segments` and `segment2box` and by the lines of
-  `set_rectangle` run under NumPy.
+- **Resize.** The kernel reads two pixels per axis at every scale, with 11-bit weights, so a strong
+  reduction aliases. The mapping between pixel centres is the one OpenCV documents for
+  `INTER_LINEAR`; the levels were not compared with OpenCV's.
+- **Warp and colour.** The warp and the HSV conversion follow the formulas of `IMAGING_RULES.md`. Their
+  levels were not compared with `warpAffine` and `cvtColor`.
+- **Mosaic.** The three partners are loaded again through the `SampleSource` for every mosaic. Nothing
+  keeps a decoded image between samples.

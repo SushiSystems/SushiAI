@@ -24,7 +24,7 @@
 
 /**
  * @file test_labels.cpp
- * @brief Tests the label parser on valid text and on every row the reference rejects.
+ * @brief Tests the label parser on valid text and on every row it refuses.
  * @author Mustafa Garip
  */
 
@@ -118,8 +118,8 @@ namespace
         return info.param.name;
     }
 
-    /** @brief Runs each box-row column-count refusal. */
-    class Small_ImagingLabelsColumnCount : public ::testing::TestWithParam<RefusalRow>
+    /** @brief Runs each field-count refusal. */
+    class Small_ImagingLabelsFieldCount : public ::testing::TestWithParam<RefusalRow>
     {
     };
 
@@ -135,11 +135,6 @@ namespace
 
     /** @brief Runs each class-out-of-range refusal. */
     class Small_ImagingLabelsClassRange : public ::testing::TestWithParam<RefusalRow>
-    {
-    };
-
-    /** @brief Runs each polygon-row point-count refusal. */
-    class Small_ImagingLabelsPolygonPointCount : public ::testing::TestWithParam<RefusalRow>
     {
     };
 
@@ -283,31 +278,14 @@ INSTANTIATE_TEST_SUITE_P(
                       "2 0.25 0.25 0.5 0.5\r"
                       "4 0.75 0.75 0.5 0.5\r\n",
                       {1, 2, 4}},
-        LineEndingRow{"VerticalTabAndFormFeed",
-                      "1 0.5 0.5 0.25 0.25\v2 0.25 0.25 0.5 0.5\f4 0.75 0.75 0.5 0.5",
-                      {1, 2, 4}},
-        LineEndingRow{"SeparatorBytes",
-                      "1 0.5 0.5 0.25 0.25\x1c"
-                      "2 0.25 0.25 0.5 0.5\x1d"
-                      "4 0.75 0.75 0.5 0.5\x1e"
-                      "6 0.5 0.5 0.5 0.5",
-                      {1, 2, 4, 6}}),
+        LineEndingRow{"LineFeed",
+                      "1 0.5 0.5 0.25 0.25\n"
+                      "2 0.25 0.25 0.5 0.5\n",
+                      {1, 2}}),
     [](const ::testing::TestParamInfo<LineEndingRow>& info)
     {
         return ::SushiAI::Test::parameter_name(info.param.name);
     });
-
-TEST(Small_ImagingLabels, AcceptsTheUnitSeparatorByteBetweenFields)
-{
-    const FileLabels labels = require_value(parse_label_text("3\x1f"
-                                               "0.5\x1f"
-                                               "0.25 0.5\x1f\x1f"
-                                               "0.125", K_CLASS_COUNT));
-
-    ASSERT_EQ(labels.size(), 1u);
-    EXPECT_EQ(labels.classes()[0], 3);
-    expect_box(labels.boxes()[0], 0.5f, 0.25f, 0.5f, 0.125f);
-}
 
 TEST(Small_ImagingLabels, AcceptsExponentsBareDecimalPointsAndAPlusSign)
 {
@@ -319,20 +297,26 @@ TEST(Small_ImagingLabels, AcceptsExponentsBareDecimalPointsAndAPlusSign)
     expect_box(labels.boxes()[0], 0.5f, 0.5f, 0.25f, 0.125f);
 }
 
-/** @brief Tests that a box row of any column count but five is refused, naming the count. */
-TEST_P(Small_ImagingLabelsColumnCount, RejectsABoxRowOfTheWrongColumnCount)
+/** @brief Tests that a field count that is neither a box nor a polygon is refused. */
+TEST_P(Small_ImagingLabelsFieldCount, RejectsARowThatIsNeitherABoxNorAPolygon)
 {
     expect_refused(GetParam());
 }
 
 INSTANTIATE_TEST_SUITE_P(
-    Rows, Small_ImagingLabelsColumnCount,
+    Rows, Small_ImagingLabelsFieldCount,
     ::testing::Values(
-        RefusalRow{"FourColumns", "0 0.5 0.5 0.5", K_CLASS_COUNT, "parse_label_text: line 1",
-                   "5 columns", "this row has 4"},
-        RefusalRow{"SixColumns", "0 0.5 0.5 0.5 0.5 0.9", K_CLASS_COUNT, "line 1", "5 columns",
-                   "this row has 6"},
-        RefusalRow{"OneColumn", "0", K_CLASS_COUNT, "5 columns", "this row has 1", ""}),
+        RefusalRow{"One", "0", K_CLASS_COUNT, "parse_label_text: line 1", "5 fields",
+                   "this row has 1"},
+        RefusalRow{"Three", "1 0.25 0.5", K_CLASS_COUNT, "line 1", "this row has 3", ""},
+        RefusalRow{"Four", "0 0.5 0.5 0.5", K_CLASS_COUNT, "line 1", "this row has 4", ""},
+        RefusalRow{"Six", "0 0.5 0.5 0.5 0.5 0.9", K_CLASS_COUNT, "line 1", "this row has 6", ""},
+        RefusalRow{"Eight", "1 0.25 0.5 0.75 0.25 0.5 0.75 0.5", K_CLASS_COUNT, "line 1",
+                   "polygon", "this row has 8"},
+        RefusalRow{"ThreeAfterAPolygon",
+                   "1 0.25 0.5 0.75 0.25 0.5 0.75\n"
+                   "1 0.25 0.5\n",
+                   K_CLASS_COUNT, "line 2", "this row has 3", ""}),
     refusal_name);
 
 TEST(Small_ImagingLabels, NamesTheLineOfTheRejectedRow)
@@ -358,6 +342,9 @@ INSTANTIATE_TEST_SUITE_P(
                    ""},
         RefusalRow{"DoubledSign", "0 +-0.5 0.5 0.5 0.5", K_CLASS_COUNT, "'+-0.5'",
                    "not a number", ""},
+        RefusalRow{"VerticalTab", "0 0.5\v0.5 0.5 0.5 0.5", K_CLASS_COUNT, "not a number", "", ""},
+        RefusalRow{"UnitSeparator", "0 0.5\x1f"
+                   "0.5 0.5 0.5 0.5", K_CLASS_COUNT, "not a number", "", ""},
         RefusalRow{"NotANumberText", "0 nan 0.5 0.5 0.5", K_CLASS_COUNT, "'nan'", "", ""},
         RefusalRow{"InfinityText", "0 0.5 inf 0.5 0.5", K_CLASS_COUNT, "'inf'", "", ""},
         RefusalRow{"OverflowText", "0 0.5 0.5 1e999 0.5", K_CLASS_COUNT, "'1e999'", "", ""}),
@@ -396,6 +383,12 @@ INSTANTIATE_TEST_SUITE_P(
     Rows, Small_ImagingLabelsCoordinateBand,
     ::testing::Values(
         RefusalRow{"CenterBelow", "0 -0.02 0.5 0.5 0.5", K_CLASS_COUNT, "line 1", "negative", ""},
+        RefusalRow{"WidthBelowInsideTheCoordinateBand", "0 0.5 0.5 -0.005 0.5", K_CLASS_COUNT,
+                   "line 1", "negative", ""},
+        RefusalRow{"PolygonVertexBelow", "0 0.5 -0.5 0.75 0.5 0.25 0.5", K_CLASS_COUNT, "line 1",
+                   "negative", ""},
+        RefusalRow{"PolygonVertexAbove", "0 0.0 0.5 1.5 0.25 0.5 0.75", K_CLASS_COUNT, "line 1",
+                   "above", ""},
         RefusalRow{"HeightBelow", "0 0.5 0.5 0.5 -0.5", K_CLASS_COUNT, "negative", "", ""},
         RefusalRow{"CenterAbove", "0 1.02 0.5 0.5 0.5", K_CLASS_COUNT, "line 1", "above", ""},
         RefusalRow{"HeightAbove", "0 0.5 0.5 0.5 640", K_CLASS_COUNT, "above", "", ""}),
@@ -545,34 +538,29 @@ TEST(Small_ImagingLabels, GivesABoxRowNoPolygon)
     EXPECT_TRUE(labels.outlines()[1].empty());
 }
 
-TEST(Small_ImagingLabels, RejectsABoxRowInAPolygonFile)
+/** @brief Tests that one text may hold box rows and polygon rows. */
+TEST(Small_ImagingLabels, AcceptsBoxRowsAndPolygonRowsInOneText)
 {
-    SA_EXPECT_FAILURE(parse_label_text("1 0.25 0.5 0.75 0.25 0.5 0.75\n" "0 0.5 0.5 0.5 0.5\n",
-                                       K_CLASS_COUNT),
-                      StatusCode::InvalidFile, "line 2", "polygon");
+    const FileLabels labels = require_value(parse_label_text(
+        "1 0.25 0.5 0.75 0.25 0.5 0.75\n"
+        "0 0.5 0.25 0.5 0.125\n",
+        K_CLASS_COUNT));
+
+    ASSERT_EQ(labels.size(), 2u);
+    EXPECT_EQ(labels.classes(), (std::vector<std::int32_t>{1, 0}));
+    ASSERT_EQ(labels.outlines()[0].size(), 1u);
+    EXPECT_TRUE(labels.outlines()[1].empty());
+    expect_box(labels.boxes()[1], 0.5f, 0.25f, 0.5f, 0.125f);
 }
 
-/** @brief Tests that a polygon row with a half point or under three points is refused. */
-TEST_P(Small_ImagingLabelsPolygonPointCount, RejectsAPolygonRowOfTheWrongPointCount)
+/** @brief Tests that a box of no width passes, since the dataset audit reports it. */
+TEST(Small_ImagingLabels, AcceptsAWidthOfZero)
 {
-    expect_refused(GetParam());
-}
+    const FileLabels labels =
+        require_value(parse_label_text("0 0.5 0.5 0 0.5", K_CLASS_COUNT));
 
-INSTANTIATE_TEST_SUITE_P(
-    Rows, Small_ImagingLabelsPolygonPointCount,
-    ::testing::Values(
-        RefusalRow{"AHalfPoint", "1 0.25 0.5 0.75 0.25 0.5 0.75 0.5", K_CLASS_COUNT, "line 1",
-                   "polygon", "this row has 8"},
-        RefusalRow{"FewerThanThreePoints",
-                   "1 0.25 0.5 0.75 0.25 0.5 0.75\n"
-                   "1 0.25 0.5\n",
-                   K_CLASS_COUNT, "line 2", "three points", "this row has 3"}),
-    refusal_name);
-
-TEST(Small_ImagingLabels, RejectsAPolygonWhoseBoxLeavesTheImage)
-{
-    SA_EXPECT_FAILURE(parse_label_text("1 0.0 0.5 1.5 0.25 0.5 0.75", K_CLASS_COUNT),
-                      StatusCode::InvalidFile, "above");
+    ASSERT_EQ(labels.size(), 1u);
+    EXPECT_EQ(labels.boxes()[0].width, 0.0f);
 }
 
 TEST(Small_ImagingLabels, RemovesARepeatedPolygonAndKeepsOneWithTheSameBox)

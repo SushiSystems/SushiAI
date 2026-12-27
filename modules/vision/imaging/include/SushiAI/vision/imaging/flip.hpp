@@ -41,7 +41,7 @@ namespace SushiAI::Vision::Imaging
     /** @brief Holds what the caller chooses about the horizontal flip. */
     struct FlipSettings
     {
-        /** @brief Holds the probability of a flip, in [0, 1] (cfg/default.yaml:124). */
+        /** @brief Holds the probability of a flip, in [0, 1]. */
         float probability = 0.5f;
     };
 

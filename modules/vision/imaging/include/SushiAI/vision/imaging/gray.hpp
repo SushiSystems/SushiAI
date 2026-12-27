@@ -43,8 +43,7 @@ namespace SushiAI::Vision::Imaging
     /**
      * @brief Copies a one-channel image into three equal channels.
      *
-     * Red, green and blue of a pixel each take its grey level, which is what the reference's
-     * colour load gives for a grey file (data/base.py:153).
+     * Red, green and blue of a pixel each take its grey level.
      * @param destination Reset to the source's size with K_RGB_CHANNELS; must pass check_source.
      * @return InvalidDescription for a source of another channel count.
      */

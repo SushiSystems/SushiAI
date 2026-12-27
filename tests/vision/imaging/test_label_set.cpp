@@ -34,24 +34,12 @@
 #include <gtest/gtest.h>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/vision/imaging/label_set.hpp>
-#include <tolerance.hpp>
 
 using namespace SushiAI;
 using namespace SushiAI::Vision::Imaging;
 
 namespace
 {
-    using SushiAI::Test::require_value;
-    /**
-     * @brief Holds the absolute tolerance of a resampled normalized coordinate, a fraction of the
-     *        image: 32 times the float unit roundoff, about 1.9e-6.
-     *
-     * A resampled vertex is one interpolation, a few float operations on values below 1, each off
-     * by at most u = 6e-8.
-     */
-    constexpr float K_FRACTION_TOLERANCE =
-        static_cast<float>(32.0 * TestSupport::unit_roundoff<float>());
-
     /** @brief Holds the size the hand-computed cases use: 480 rows by 640 columns. */
     constexpr ImageSize K_SIZE{480, 640};
 
@@ -93,19 +81,6 @@ namespace
         labels.add(14, PixelBox{7.0f, 7.0f, 9.0f, 8.0f});
         labels.add(15, PixelBox{5.0f, 0.0f, 2.0f, 4.0f});
         return labels;
-    }
-
-    /** @brief Returns a polygon of a number of vertices spread along a diagonal. */
-    Polygon make_diagonal(std::size_t count)
-    {
-        Polygon polygon;
-        for (std::size_t i = 0; i < count; ++i)
-        {
-            const float value = static_cast<float>(i) / static_cast<float>(count);
-            polygon.push_back(Point{value, value});
-        }
-
-        return polygon;
     }
 } // namespace
 
@@ -237,24 +212,27 @@ TEST(Small_ImagingLabelSet, LabelConversionsOfABackgroundImageAreEmpty)
     EXPECT_TRUE(to_normalized_labels(Labels{}, K_SIZE).is_empty());
 }
 
-/** @brief Tests that clip_labels clips every box, clamps every vertex and removes no object. */
-TEST(Small_ImagingLabelSet, ClipLabelsClipsBoxesAndVerticesAndRemovesNone)
+/** @brief Tests that clip_labels clips every box and outline and removes no object. */
+TEST(Small_ImagingLabelSet, ClipLabelsClipsBoxesAndOutlinesAndRemovesNone)
 {
     Labels labels;
-    labels.add(1, PixelBox{-10.0f, 20.0f, 700.0f, 500.0f},
-               Polygon{Point{-10.0f, 20.0f}, Point{700.0f, 30.0f}, Point{320.0f, 500.0f}});
-    labels.add(2, PixelBox{700.0f, 10.0f, 800.0f, 20.0f});
+    labels.add(1, PixelBox{-160.0f, 120.0f, 700.0f, 500.0f},
+               Polygon{Point{-160.0f, 120.0f}, Point{160.0f, 120.0f}, Point{160.0f, 440.0f}});
+    labels.add(2, PixelBox{700.0f, 10.0f, 800.0f, 20.0f},
+               Polygon{Point{700.0f, 10.0f}, Point{800.0f, 10.0f}, Point{800.0f, 20.0f}});
 
     clip_labels(labels, K_SIZE);
 
     ASSERT_EQ(labels.size(), 2u);
     EXPECT_EQ(labels.classes(), (std::vector<std::int32_t>{1, 2}));
-    expect_pixel_box(labels.boxes()[0], 0.0f, 20.0f, 640.0f, 480.0f);
+    expect_pixel_box(labels.boxes()[0], 0.0f, 120.0f, 640.0f, 480.0f);
     expect_pixel_box(labels.boxes()[1], 640.0f, 10.0f, 640.0f, 20.0f);
-    ASSERT_EQ(labels.outlines()[0][0].size(), 3u);
-    expect_point(labels.outlines()[0][0][0], 0.0f, 20.0f);
-    expect_point(labels.outlines()[0][0][1], 640.0f, 30.0f);
-    expect_point(labels.outlines()[0][0][2], 320.0f, 480.0f);
+    ASSERT_EQ(labels.outlines()[0][0].size(), 4u);
+    expect_point(labels.outlines()[0][0][0], 0.0f, 280.0f);
+    expect_point(labels.outlines()[0][0][1], 0.0f, 120.0f);
+    expect_point(labels.outlines()[0][0][2], 160.0f, 120.0f);
+    expect_point(labels.outlines()[0][0][3], 160.0f, 440.0f);
+    EXPECT_TRUE(labels.outlines()[1].empty());
 }
 
 /** @brief Tests that remove_empty_boxes drops the boxes of zero and of negative area. */
@@ -292,39 +270,6 @@ TEST(Small_ImagingLabelSet, RemoveEmptyBoxesKeepsEachSurvivorsPolygon)
     EXPECT_TRUE(labels.outlines()[0].empty());
     EXPECT_EQ(labels.outlines()[1][0].size(), 2u);
     EXPECT_TRUE(labels.outlines()[2].empty());
-}
-
-/** @brief Tests that resample_polygons gives every polygon 1000 points and skips empty ones. */
-TEST(Small_ImagingLabelSet, ResamplePolygonsGivesEachPolygonAThousandPoints)
-{
-    FileLabels labels;
-    labels.add(0, NormalizedBox{0.5f, 0.5f, 0.5f, 0.5f},
-               Polygon{Point{0.25f, 0.25f}, Point{0.75f, 0.25f}, Point{0.5f, 0.75f}});
-    labels.add(1, NormalizedBox{0.5f, 0.5f, 0.2f, 0.2f});
-    labels.add(2, NormalizedBox{0.5f, 0.5f, 1.0f, 1.0f}, make_diagonal(40));
-
-    const FileLabels resampled = resample_polygons(labels);
-
-    ASSERT_EQ(resampled.size(), 3u);
-    EXPECT_EQ(resampled.classes(), labels.classes());
-    EXPECT_EQ(resampled.outlines()[0][0].size(), K_POLYGON_POINTS);
-    EXPECT_TRUE(resampled.outlines()[1].empty());
-    EXPECT_EQ(resampled.outlines()[2][0].size(), K_POLYGON_POINTS);
-    EXPECT_NEAR(resampled.outlines()[0][0][0].x, 0.25f, K_FRACTION_TOLERANCE);
-    EXPECT_NEAR(resampled.outlines()[0][0][0].y, 0.25f, K_FRACTION_TOLERANCE);
-    expect_normalized_box(resampled.boxes()[2], 0.5f, 0.5f, 1.0f, 1.0f);
-}
-
-/** @brief Tests that a set without any polygon comes back from resample_polygons unchanged. */
-TEST(Small_ImagingLabelSet, ResamplePolygonsLeavesASetWithoutPolygonsAlone)
-{
-    const FileLabels labels({6}, {NormalizedBox{0.5f, 0.5f, 0.5f, 0.5f}});
-
-    const FileLabels resampled = resample_polygons(labels);
-
-    ASSERT_EQ(resampled.size(), 1u);
-    EXPECT_TRUE(resampled.outlines()[0].empty());
-    expect_normalized_box(resampled.boxes()[0], 0.5f, 0.5f, 0.5f, 0.5f);
 }
 
 /** @brief Tests that an object added with an outline of two parts keeps both, in order. */
@@ -370,30 +315,17 @@ TEST(Small_ImagingLabelSet, ToNormalizedLabelsDividesEveryPartOfAnOutline)
     expect_point(normalized.outlines()[0][1][0], 0.375f, 0.75f);
 }
 
-/** @brief Tests that clip_labels clamps the vertices of every part to the image. */
-TEST(Small_ImagingLabelSet, ClipLabelsClampsEveryPartOfAnOutline)
+/** @brief Tests that clip_labels keeps the visible parts of an outline and drops the others. */
+TEST(Small_ImagingLabelSet, ClipLabelsDropsThePartsOutsideTheImage)
 {
     Labels labels;
     labels.add(0, PixelBox{0.0f, 0.0f, 640.0f, 480.0f},
-               Outline{Polygon{Point{-10.0f, 20.0f}}, Polygon{Point{700.0f, 500.0f}}});
+               Outline{Polygon{Point{700.0f, 10.0f}, Point{800.0f, 10.0f}, Point{800.0f, 20.0f}},
+                       Polygon{Point{10.0f, 10.0f}, Point{30.0f, 10.0f}, Point{30.0f, 20.0f}}});
 
     clip_labels(labels, K_SIZE);
 
-    expect_point(labels.outlines()[0][0][0], 0.0f, 20.0f);
-    expect_point(labels.outlines()[0][1][0], 640.0f, 480.0f);
-}
-
-/** @brief Tests that resample_polygons gives every part the count of the longest part of the set. */
-TEST(Small_ImagingLabelSet, ResamplePolygonsGivesEveryPartTheSameCount)
-{
-    FileLabels labels;
-    labels.add(0, NormalizedBox{0.5f, 0.5f, 1.0f, 1.0f},
-               Outline{Polygon{Point{0.25f, 0.25f}, Point{0.75f, 0.25f}, Point{0.5f, 0.75f}},
-                       make_diagonal(40)});
-
-    const FileLabels resampled = resample_polygons(labels);
-
-    ASSERT_EQ(resampled.outlines()[0].size(), 2u);
-    EXPECT_EQ(resampled.outlines()[0][0].size(), K_POLYGON_POINTS);
-    EXPECT_EQ(resampled.outlines()[0][1].size(), K_POLYGON_POINTS);
+    ASSERT_EQ(labels.outlines()[0].size(), 1u);
+    ASSERT_EQ(labels.outlines()[0][0].size(), 3u);
+    expect_point(labels.outlines()[0][0][0], 10.0f, 10.0f);
 }

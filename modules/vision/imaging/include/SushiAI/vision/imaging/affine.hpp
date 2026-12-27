@@ -99,8 +99,8 @@ namespace SushiAI::Vision::Imaging
      * @brief Draws one scale and one translation and builds the forward matrix.
      *
      * Three draws in order: scale from [1 - s, 1 + s), then translate_x and translate_y, each
-     * from [0.5 - t, 0.5 + t) times the output width or height. In float, m[0] = m[4] = scale,
-     * m[2] = scale * (-source.width / 2.0f) + translate_x, and m[5] likewise with height and y.
+     * from [0.5 - t, 0.5 + t) times the output width or height. The matrix moves the source
+     * centre to the origin, scales by scale and moves the origin to the translation.
      * @return The plan, or InvalidDescription for what validate_affine or is_valid_size rejects.
      */
     [[nodiscard]] Result<AffinePlan> plan_affine(const AffineSettings& settings,
@@ -120,10 +120,10 @@ namespace SushiAI::Vision::Imaging
     /**
      * @brief Warps boxes and polygons into the output and drops the objects a filter rejects.
      *
-     * In float, x' = m[0] * x + m[2] and y' = m[4] * y + m[5]. Without a polygon, an object
-     * has its two corners warped and clipped and is tested with plan.filter; with one, every
-     * vertex is warped, visible_polygon_box is its box and plan.polygon_filter its test. Both
-     * compare the source box scaled by plan.scale with the new box. Survivors keep their order.
+     * In float, x' = m[0] * x + m[2] and y' = m[4] * y + m[5]. Without a polygon, the warped box
+     * is clipped by clip_box and tested with plan.filter; with one, the warped outline is
+     * clipped by clip_outline, its bounds are the box and plan.polygon_filter is the test. Both
+     * tests compare with the warped source box before the clip. Survivors keep their order.
      */
     [[nodiscard]] Labels apply_affine(const Labels& labels, const AffinePlan& plan) noexcept;
 } // namespace SushiAI::Vision::Imaging

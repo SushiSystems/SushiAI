@@ -23,97 +23,91 @@
 
 /**
  * @file flip.cpp
- * @brief Implements the draw of the horizontal flip and its mirroring of pixels and labels.
+ * @brief Implements the horizontal flip: its one draw and its effect on pixels and labels.
  * @author Mustafa Garip
  */
 
 #include <SushiAI/vision/imaging/flip.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <cstring>
-#include <utility>
 
 #include <SushiAI/failure/check.hpp>
-#include <SushiAI/failure/result.hpp>
-#include <SushiAI/failure/status.hpp>
 
 namespace SushiAI::Vision::Imaging
 {
+    namespace
+    {
+        /** @brief Copies a row of pixels to @p to with the last pixel first. */
+        void mirror_row(const std::uint8_t* from, std::int32_t width, std::int32_t channels,
+                        std::uint8_t* to) noexcept
+        {
+            const std::uint8_t* pixel = from + static_cast<std::ptrdiff_t>(width) * channels;
+            for (std::int32_t x = 0; x < width; ++x, to += channels)
+            {
+                pixel -= channels;
+                for (std::int32_t c = 0; c < channels; ++c)
+                    to[c] = pixel[c];
+            }
+        }
+    } // namespace
+
     Status validate_flip(const FlipSettings& settings) noexcept
     {
-        SA_FAIL_IF(!(settings.probability >= 0.0f && settings.probability <= 1.0f),
-                   StatusCode::InvalidDescription,
-                   "validate_flip: a probability of {} is outside [0, 1]", settings.probability);
+        const bool is_probability = settings.probability >= 0.0f && settings.probability <= 1.0f;
+        SA_FAIL_IF(!is_probability, StatusCode::InvalidDescription,
+                   "validate_flip: a probability of {} must be in [0, 1]", settings.probability);
+
         return Status();
     }
 
-    Result<FlipPlan> plan_flip(const FlipSettings& settings, ImageSize source, Random& random) noexcept
+    Result<FlipPlan> plan_flip(const FlipSettings& settings, ImageSize source,
+                               Random& random) noexcept
     {
         SA_TRY(validate_flip(settings));
         SA_FAIL_IF(!is_valid_size(source), StatusCode::InvalidDescription,
-                   "plan_flip: a source size of {}x{} is outside [1, {}]", source.height,
-                   source.width, K_MAX_IMAGE_SIDE);
+                   "plan_flip: a source size of {}x{} must have both sides in [1, {}]",
+                   source.height, source.width, K_MAX_IMAGE_SIDE);
 
-        FlipPlan plan;
-        plan.source = source;
-        plan.is_flipped = random.bernoulli(settings.probability);
-        return Result<FlipPlan>(plan);
+        return FlipPlan{source, random.bernoulli(settings.probability)};
     }
 
     void apply_flip(ImageView source, const FlipPlan& plan, Image& destination) noexcept
     {
         check_source(source, destination, "apply_flip");
         SA_FATAL_IF(source.size() != plan.source,
-                    "apply_flip: the plan was made for a {}x{} source; the image is {}x{}",
+                    "apply_flip: the plan was made for a {}x{} source and this one is {}x{}",
                     plan.source.height, plan.source.width, source.height(), source.width());
 
         destination.reset(source.size(), source.channels());
-
         if (!plan.is_flipped)
         {
             std::memcpy(destination.data(), source.data(), source.byte_count());
             return;
         }
 
-        const auto channels = static_cast<std::size_t>(source.channels());
-        const std::size_t row_bytes = source.row_bytes();
-
         for (std::int32_t y = 0; y < source.height(); ++y)
-        {
-            const std::uint8_t* in = source.row(y) + row_bytes;
-            std::uint8_t* out = destination.row(y);
-
-            for (std::int32_t x = 0; x < source.width(); ++x)
-            {
-                in -= channels;
-                for (std::size_t channel = 0; channel < channels; ++channel)
-                    out[channel] = in[channel];
-
-                out += channels;
-            }
-        }
+            mirror_row(source.row(y), source.width(), source.channels(), destination.row(y));
     }
 
     Labels apply_flip(const Labels& labels, const FlipPlan& plan) noexcept
     {
+        Labels mirrored = labels;
         if (!plan.is_flipped)
-            return labels;
+            return mirrored;
 
         const auto width = static_cast<float>(plan.source.width);
-
-        Labels mirrored;
-        mirrored.reserve(labels.size());
-
-        for (std::size_t i = 0; i < labels.size(); ++i)
+        for (std::size_t i = 0; i < mirrored.size(); ++i)
         {
-            const PixelBox& box = labels.boxes()[i];
-            Outline outline = labels.outlines()[i];
+            PixelBox& box = mirrored.box(i);
+            const float left = width - box.x2;
+            box.x2 = width - box.x1;
+            box.x1 = left;
 
-            // x * -1 + width is width - x exactly, since a negation does not round.
-            map_outline(outline, -1.0f, 1.0f, width, 0.0f);
-            mirrored.add(labels.classes()[i],
-                         PixelBox{width - box.x2, box.y1, width - box.x1, box.y2},
-                         std::move(outline));
+            for (Polygon& part : mirrored.outline(i))
+                for (Point& point : part)
+                    point.x = width - point.x;
         }
 
         return mirrored;

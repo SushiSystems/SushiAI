@@ -88,8 +88,8 @@ Both clipped boxes have `box_area` 0.
 
 ## PolygonFilterLowersOnlyTheAreaRatioToOneHundredth
 
-`make_polygon_filter` returns a `CandidateFilter` whose `min_area_ratio` is 0.01. Its `min_side`,
-`max_aspect_ratio` and `epsilon` equal those of a default filter.
+`make_polygon_filter` returns a `CandidateFilter` whose `min_area_ratio` is 0.01. Its `min_side`
+equals that of a default filter.
 
 ## PolygonFilterKeepsABoxThePlainFilterRejects
 
@@ -111,30 +111,20 @@ of 10.5 is kept and a width of 9.5 is rejected.
 With `min_area_ratio` set to 0.01, the 10 by 100 box is kept and a 10 by 10 box, whose ratio is
 0.01, is rejected.
 
-## CandidateNeedsAnAspectRatioBelowTheMaximum
+## CandidateOfAnyAspectRatioIsKept
 
-A 300 by 3 box and a 3 by 300 box have an aspect ratio of 100 in float and are rejected. Boxes
-of 297 by 3 and 3 by 297 are kept. The filter takes the larger of the two ratios.
+A 6000 by 3 box and a 3 by 6000 box, each against itself, are kept. The filter reads the sides and the
+areas and no ratio of the sides.
 
 ## CandidateMeasuresSidesNotPositions
 
 A 50 by 40 box moved to another position is kept. The filter reads widths and heights and no
 coordinate.
 
-## CandidateEpsilonIsAddedToTheAreaBefore
+## CandidateWithAnEmptyBeforeBoxIsDropped
 
-With `epsilon` 100 and `min_area_ratio` 0.6, a 10 by 10 box against itself has the ratio
-100 / (100 + 100), which is 0.5, and is rejected. Without the epsilon in the denominator the
-ratio is 1.
-
-## CandidateEpsilonIsAddedToTheShortSide
-
-With `epsilon` 1, a 300 by 3 box and a 3 by 300 box have the ratio 300 / (3 + 1), which is 75,
-and are kept.
-
-## CandidateWithAnEmptyBeforeBoxIsKept
-
-An empty box before and a 10 by 10 box after is kept.
+A box before the clip of 0 by 0 or of 10 by 0 has no area, and the object is dropped although the box
+after is 10 by 10.
 
 ## CandidateWithAnEmptyAfterBoxIsDropped
 

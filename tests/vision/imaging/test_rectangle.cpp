@@ -85,10 +85,10 @@ TEST(Small_ImagingRectangle, OrderRisesWithTheAspectRatioAndKeepsTies)
     EXPECT_EQ(batches.batch_size, 3u);
 }
 
-/** @brief Tests that the batch shapes equal the ones the reference's set_rectangle gives. */
-TEST(Small_ImagingRectangle, ShapesMatchTheReferenceArithmetic)
+/** @brief Tests that a shape holds its largest fitted sides, the pad and whole strides. */
+TEST(Small_ImagingRectangle, ShapesHoldTheLargestFittedSidesOfTheirBatch)
 {
-    // data/base.py:405-427 run on these sizes with numpy gives the shapes below.
+    // 640 / 32 + 0.5 is 20.5, which gives 672, and 427 / 32 + 0.5 is 13.8, which gives 448.
     const std::vector<ImageSize> sizes = make_sizes();
 
     const RectangularBatches padded =
@@ -144,7 +144,7 @@ TEST(Small_ImagingRectangle, OneWideImageGivesOneWideShape)
     EXPECT_EQ(batches.shapes, (std::vector<ImageSize>{ImageSize{512, 672}}));
 }
 
-/** @brief Tests that a batch size, a stride, an image size or a pad outside its range is refused. */
+/** @brief Tests that each setting outside its range is refused. */
 TEST(Small_ImagingRectangle, RejectsSettingsOutsideTheirRanges)
 {
     RectangleSettings no_batch;

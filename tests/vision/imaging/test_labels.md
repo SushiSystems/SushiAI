@@ -7,7 +7,7 @@ Tests the parser of a label file's text.
 
 This file needs no device and reads no file. `Small_ImagingLabels` passes strings to
 `parse_label_text` of `modules/vision/imaging/include/SushiAI/vision/imaging/labels.hpp`. A row is a class and four
-normalized box values, or a class and the x, y pairs of a polygon. The refusal cases check that
+box values in fractions of the image, or a class and the x, y pairs of a polygon. The refusal cases check that
 the message names the line and quotes the field.
 
 ## K_CLASS_COUNT and K_FRACTION_TOLERANCE
@@ -39,19 +39,15 @@ parse to two objects.
 
 ## RowsAreSplitByEveryLineEnding
 
-Suite `Small_ImagingLabelsLineEndings`. Rows ended by "\r\n" and by a lone "\r" parse to three objects; a vertical tab and a form feed each end a row; the bytes 0x1c, 0x1d and 0x1e each end a row, so four rows parse to four objects.
-
-## AcceptsTheUnitSeparatorByteBetweenFields
-
-The byte 0x1f separates fields, alone or repeated.
+Suite `Small_ImagingLabelsLineEndings`. Rows ended by "\r\n" and by a lone "\r" parse to three objects, and rows ended by "\n" to two.
 
 ## AcceptsExponentsBareDecimalPointsAndAPlusSign
 
 "+7.0 5e-1 .5 2.5E-1 +0.125" parses to class 7 and the box (0.5, 0.5, 0.25, 0.125).
 
-## RejectsABoxRowOfTheWrongColumnCount
+## RejectsARowThatIsNeitherABoxNorAPolygon
 
-Suite `Small_ImagingLabelsColumnCount`. Rows of four, six and one column return `InvalidFile` naming "5 columns" and the count the row has.
+Suite `Small_ImagingLabelsFieldCount`. Rows of one, three, four, six and eight fields return `InvalidFile` naming the count the row has, and so does a row of three fields after a polygon row, as line 2.
 
 ## NamesTheLineOfTheRejectedRow
 
@@ -59,7 +55,7 @@ A short row after one row and one blank line is reported as "line 3". Blank line
 
 ## RejectsAFieldThatIsNotANumber
 
-Suite `Small_ImagingLabelsNotANumber`. The fields "abc", "0.5x", "0,5", "+-0.5", "nan", "inf" and "1e999" each return `InvalidFile` with the field quoted.
+Suite `Small_ImagingLabelsNotANumber`. The fields "abc", "0.5x", "0,5", "+-0.5", "nan", "inf" and "1e999", and two numbers joined by a vertical tab or by the byte 0x1f, each return `InvalidFile` with the field quoted.
 
 ## RejectsAFiniteValueAboveTheFloatRange
 
@@ -75,7 +71,7 @@ The fields "1e-310" and "1e-999" fail with the field quoted.
 
 ## RejectsACoordinateOutsideTheToleranceBand
 
-Suite `Small_ImagingLabelsCoordinateBand`. Values of -0.02 and -0.5 fail with "negative"; values of 1.02 and 640 fail with "above". The 640 is a pixel value in a file that must hold fractions.
+Suite `Small_ImagingLabelsCoordinateBand`. Values of -0.02 and -0.5 fail with "negative"; values of 1.02 and 640 fail with "above". The 640 is a pixel value in a file that must hold fractions. A width of -0.005 is refused although a centre of -0.005 is not, and a polygon vertex at -0.5 or 1.5 is refused.
 
 ## StoresACoordinateInsideTheToleranceUnclipped
 
@@ -113,17 +109,13 @@ A row of five points gives a polygon of those five points in file order.
 
 Each object of two box rows has an empty polygon.
 
-## RejectsABoxRowInAPolygonFile
+## AcceptsBoxRowsAndPolygonRowsInOneText
 
-A box row after a polygon row returns `InvalidFile` with "line 2" and "polygon".
+A polygon row and then a box row give two objects, the first with one polygon and the second with none.
 
-## RejectsAPolygonRowOfTheWrongPointCount
+## AcceptsAWidthOfZero
 
-Suite `Small_ImagingLabelsPolygonPointCount`. A polygon row of eight columns fails with "polygon" and "this row has 8"; a row of three columns in a polygon file fails with "line 2", "three points" and "this row has 3".
-
-## RejectsAPolygonWhoseBoxLeavesTheImage
-
-A polygon with a vertex at x = 1.5 returns `InvalidFile` with "above".
+A box of width 0 is stored; the dataset audit is what reports it.
 
 ## RemovesARepeatedPolygonAndKeepsOneWithTheSameBox
 

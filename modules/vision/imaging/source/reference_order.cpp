@@ -23,7 +23,7 @@
 
 /**
  * @file reference_order.cpp
- * @brief Implements the order of the reference augmentation's stages.
+ * @brief Implements the order of the default detection pipeline's stages.
  * @author Mustafa Garip
  */
 

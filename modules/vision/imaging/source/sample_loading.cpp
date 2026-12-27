@@ -75,7 +75,7 @@ namespace SushiAI::Vision::Imaging
 
         LoadedSample result;
         result.original_size = buffers.decoded.size();
-        result.labels = to_pixel_labels(resample_polygons(std::move(file_labels)), loaded.size());
+        result.labels = to_pixel_labels(file_labels, loaded.size());
         return Result<LoadedSample>(std::move(result));
     }
 

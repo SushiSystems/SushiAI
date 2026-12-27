@@ -72,13 +72,13 @@ namespace SushiAI::Vision::Imaging
     /** @brief Holds what the caller chooses about the jitter: the half-range of each gain. */
     struct HSVSettings
     {
-        /** @brief Holds the hue half-range as a fraction of a full turn (cfg/default.yaml:115). */
+        /** @brief Holds the hue half-range as a fraction of a full turn. */
         float hue_gain = 0.015f;
 
-        /** @brief Holds the saturation half-range (cfg/default.yaml:116). */
+        /** @brief Holds the saturation half-range. */
         float saturation_gain = 0.7f;
 
-        /** @brief Holds the value half-range (cfg/default.yaml:117). */
+        /** @brief Holds the value half-range. */
         float value_gain = 0.4f;
     };
 
@@ -124,18 +124,16 @@ namespace SushiAI::Vision::Imaging
     /**
      * @brief Reports whether a plan changes no pixel: all three of its gains are zero.
      *
-     * Three zero settings always give such a plan, which is the case the reference skips
-     * (data/augment.py:1514).
+     * Three zero settings always give such a plan, and apply_hsv then copies the image.
      */
     [[nodiscard]] bool is_hsv_identity(const HSVPlan& plan) noexcept;
 
     /**
      * @brief Builds the lookup tables of a plan.
      *
-     * For input x in double: hue[x] is (x + plan.hue * 180) reduced into [0, 180) by a
-     * floored modulo; saturation[x] is x * (1 + plan.saturation) and value[x] is
-     * x * (1 + plan.value), each clamped to [0, 255]. All three truncate toward zero, and
-     * saturation[0] is 0.
+     * For input x in double, with round the nearest whole number, a half upwards: hue[x] is
+     * (x + round(180 * plan.hue)) modulo 180; saturation[x] is round(x * (1 + plan.saturation))
+     * and value[x] is round(x * (1 + plan.value)), each held in [0, 255].
      */
     [[nodiscard]] HSVTables make_hsv_tables(const HSVPlan& plan) noexcept;
 
@@ -144,7 +142,7 @@ namespace SushiAI::Vision::Imaging
      *
      * Value is the largest level, saturation is 255 * (largest - smallest) / largest, and
      * hue is the hexcone angle in steps of two degrees, each rounded half up. A grey pixel
-     * has hue 0 and a black one saturation 0. README.md, section hsv.hpp, gives the formulas.
+     * has hue 0 and a black one saturation 0. hsv.md gives the formulas.
      */
     [[nodiscard]] HSVPixel to_hsv(RGBPixel pixel) noexcept;
 
@@ -152,7 +150,7 @@ namespace SushiAI::Vision::Imaging
      * @brief Converts an 8-bit HSV pixel to RGB in integer arithmetic.
      *
      * The inverse hexcone over six sectors of 30 hue steps, each level rounded half up.
-     * README.md, section hsv.hpp, gives the formulas.
+     * hsv.md gives the formulas.
      * @pre pixel.hue < K_HUE_STEPS.
      */
     [[nodiscard]] RGBPixel to_rgb(HSVPixel pixel) noexcept;

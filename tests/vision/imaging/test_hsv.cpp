@@ -62,8 +62,13 @@ namespace
     /** @brief Holds the seed of the generator a property test draws from. */
     constexpr std::uint64_t K_PROPERTY_SEED = 20261007;
 
-    /** @brief Holds the largest level error of to_hsv then to_rgb over all 2^24 colours. */
-    constexpr std::int32_t K_ROUND_TRIP_LEVELS = 4;
+    /**
+     * @brief Holds the largest level error rounding allows to_hsv then to_rgb.
+     *
+     * A middle level is V (1 - S g / 255), g in [0, 1]. Half a saturation step moves it by up to
+     * 255 / 510, half a hue step by up to 255 / 60, its own rounding by 0.5: 5.25 in all.
+     */
+    constexpr std::int32_t K_ROUND_TRIP_LEVELS = 5;
 
     /** @brief Returns a one-row RGB image of the given pixels. */
     Image make_row(std::initializer_list<RGBPixel> pixels)
@@ -383,21 +388,31 @@ TEST(Small_ImagingHsv, HueTableShiftsBackwardAndWraps)
     expect_hue_entries_below_the_steps(backward.hue);
 }
 
-/** @brief Tests that raised gains scale the saturation and value tables, truncate and clamp. */
-TEST(Small_ImagingHsv, RaisedSaturationAndValueTablesScaleTruncateAndClamp)
+/** @brief Tests that raised gains scale the saturation and value tables, round and clamp. */
+TEST(Small_ImagingHsv, RaisedSaturationAndValueTablesScaleRoundAndClamp)
 {
     // Saturation times 1.5 and value times 1.25.
     const HSVTables raised = Vision::Imaging::make_hsv_tables(HSVPlan{0.0f, 0.5f, 0.25f});
 
     EXPECT_EQ(raised.saturation[0], 0);
-    EXPECT_EQ(raised.saturation[3], 4);
+    EXPECT_EQ(raised.saturation[3], 5);
     EXPECT_EQ(raised.saturation[170], 255);
     EXPECT_EQ(raised.saturation[171], 255);
     EXPECT_EQ(raised.saturation[255], 255);
-    EXPECT_EQ(raised.value[3], 3);
+    EXPECT_EQ(raised.value[1], 1);
+    EXPECT_EQ(raised.value[3], 4);
     EXPECT_EQ(raised.value[204], 255);
-    EXPECT_EQ(raised.value[203], 253);
+    EXPECT_EQ(raised.value[203], 254);
     EXPECT_EQ(raised.value[255], 255);
+}
+
+/** @brief Tests that a hue gain is rounded to whole steps, a half upwards. */
+TEST(Small_ImagingHsv, HueTableRoundsTheGainToWholeSteps)
+{
+    // 180 / 64 is 2.8125 and 180 / 8 is 22.5; both gains are exact in float.
+    EXPECT_EQ(Vision::Imaging::make_hsv_tables(HSVPlan{1.0f / 64.0f, 0.0f, 0.0f}).hue[0], 3);
+    EXPECT_EQ(Vision::Imaging::make_hsv_tables(HSVPlan{0.125f, 0.0f, 0.0f}).hue[0], 23);
+    EXPECT_EQ(Vision::Imaging::make_hsv_tables(HSVPlan{-0.125f, 0.0f, 0.0f}).hue[0], 158);
 }
 
 /** @brief Tests that lowered gains scale the saturation table down and clamp the value at zero. */
@@ -406,8 +421,8 @@ TEST(Small_ImagingHsv, LoweredSaturationAndValueTablesClampAtZero)
     // Saturation times 0.5 and value times -1, which clamps to 0.
     const HSVTables lowered = Vision::Imaging::make_hsv_tables(HSVPlan{0.0f, -0.5f, -2.0f});
 
-    EXPECT_EQ(lowered.saturation[255], 127);
-    EXPECT_EQ(lowered.saturation[1], 0);
+    EXPECT_EQ(lowered.saturation[255], 128);
+    EXPECT_EQ(lowered.saturation[1], 1);
     EXPECT_EQ(lowered.value[1], 0);
     EXPECT_EQ(lowered.value[255], 0);
 }

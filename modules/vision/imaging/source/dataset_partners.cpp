@@ -32,24 +32,14 @@
 #include <limits>
 
 #include <SushiAI/failure/check.hpp>
-#include <SushiAI/failure/result.hpp>
-#include <SushiAI/failure/status.hpp>
+#include <SushiAI/seam/seam.hpp>
 
 namespace SushiAI::Vision::Imaging
 {
     namespace
     {
-        /** @brief Returns a dataset size as the 32-bit count Random::index takes. */
-        [[nodiscard]] Result<std::uint32_t> checked_dataset_size(std::size_t dataset_size)
-        {
-            SA_FAIL_IF(dataset_size == 0 ||
-                           dataset_size > std::numeric_limits<std::uint32_t>::max(),
-                       StatusCode::InvalidDescription,
-                       "DatasetPartners: a dataset size of {} is outside [1, {}]", dataset_size,
-                       std::numeric_limits<std::uint32_t>::max());
-
-            return static_cast<std::uint32_t>(dataset_size);
-        }
+        /** @brief Holds the largest dataset whose size Random::index takes. */
+        constexpr std::size_t K_LARGEST_DATASET = std::numeric_limits<std::uint32_t>::max();
     } // namespace
 
     DatasetPartners::DatasetPartners(std::uint32_t dataset_size) noexcept
@@ -58,19 +48,26 @@ namespace SushiAI::Vision::Imaging
 
     }
 
-    Result<std::unique_ptr<DatasetPartners>> DatasetPartners::make(std::size_t dataset_size) noexcept
+    Result<std::unique_ptr<DatasetPartners>> DatasetPartners::make(
+        std::size_t dataset_size) noexcept
     {
-        SA_TRY_ASSIGN(const std::uint32_t checked, checked_dataset_size(dataset_size));
+        SA_FAIL_IF(dataset_size == 0 || dataset_size > K_LARGEST_DATASET,
+                   StatusCode::InvalidDescription,
+                   "DatasetPartners: a dataset size of {} is outside [1, {}]", dataset_size,
+                   K_LARGEST_DATASET);
 
-        std::unique_ptr<DatasetPartners> partners(new DatasetPartners(checked));
-        return Result<std::unique_ptr<DatasetPartners>>(std::move(partners));
+        return SushiAI::Detail::guard_value(SushiAI::Detail::SeamPhase::Allocate, [&]()
+        {
+            return std::unique_ptr<DatasetPartners>(
+                new DatasetPartners(static_cast<std::uint32_t>(dataset_size)));
+        });
     }
 
     MosaicPartners DatasetPartners::choose(std::size_t index, Random& random)
     {
         SA_FATAL_IF(index >= dataset_size_,
-                    "DatasetPartners::choose: sample index {} is outside a dataset of {} images",
-                    index, dataset_size_);
+                    "DatasetPartners::choose: index {} is outside a dataset of {} images", index,
+                    dataset_size_);
 
         MosaicPartners partners{};
         for (std::size_t& partner : partners)

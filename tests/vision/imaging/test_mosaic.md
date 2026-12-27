@@ -6,11 +6,12 @@ Suites: `Small_ImagingMosaic`, `Medium_ImagingMosaic` and the parameterised `Sma
 Tests the draw, the plan and the application of the four-image mosaic.
 
 This file needs no device. The `Medium_` suite holds the death tests, since each starts a child process. The `Small_` suites cover `modules/vision/imaging/include/SushiAI/vision/imaging/mosaic.hpp`.
-`draw_mosaic` asks a `PartnerSource` for three partners, draws the gate and then the centre.
+`draw_mosaic` draws the gate and, when it is open, asks a `PartnerSource` for three partners and
+draws the centre.
 `plan_mosaic` turns a centre and four patch sizes into four placements on a canvas of twice the
 image size. `apply_mosaic` copies the patches onto the canvas, or shifts, joins, clips and
-prunes their labels. The two placement tables are lines 525 to 538 of the reference's
-`data/augment.py`, worked by hand.
+prunes their labels. The two placement tables are worked by hand from the offset rule: the corner
+of a patch nearest the centre lies on it, and the canvas cuts the rest.
 
 ## K_SIDE and the statistical bound
 
@@ -63,42 +64,41 @@ patch byte at the placement's offset inside a placement, and the fill value else
 
 ## Draw summaries and rows
 
-`measure_centres`, `collect_centres_of_size_five` and `count_open_gates` run `draw_mosaic` over a range of seeds and return what the cases compare. `PlacementRow` holds a hand-worked centre, its patch sizes and its placements. `MeetRow` holds a centre and patch sizes; `meet_rows` builds the fixed low centre and the centres of 32 draws. `make_colour_patches` and `make_dark_patches` return four constant-colour patches. `make_patch_labels` and `make_low_plan` build the inputs of the label cases. `skip_draws` advances a generator.
+`measure_centres`, `collect_centres_of_size_five` and `count_open_gates` run `draw_mosaic` over a range of seeds and return what the cases compare. `PlacementRow` holds a hand-worked centre, its patch sizes and its placements. `MeetRow` holds a centre and patch sizes; `meet_rows` builds the fixed low centre and the centres of 32 draws. `make_colour_patches` and `make_dark_patches` return four constant-colour patches. `make_patch_labels` and `make_low_plan` build the inputs of the label cases.
 
 ## pixel_at
 
 `pixel_at` returns the three bytes of one canvas pixel.
 
-## DrawMakesPartnersThenGateThenRowThenColumn
+## DrawMakesTheGateThenPartnersThenColumnThenRow
 
 With a `DatasetPartners` of 1000 and image size 640, the draw equals a replay on a copied
-generator: three `index(1000)` draws, one `bernoulli(1)`, then `uniform(320, 960)` truncated
-for the centre row and again for the centre column. The generators are equal afterwards, so
-the call makes six draws.
+generator: one `bernoulli(1)`, three `index(1000)` draws, then 320 plus `index(640)` for the centre
+column and again for the centre row. The generators are equal afterwards, so the call makes six
+draws.
 
 ## DisabledDrawLeavesTheFieldsZero
 
 With probability 0 the draw is disabled and its partners and centre are 0.
 
-## DisabledDrawMakesFourDraws
+## DisabledDrawMakesOneDraw
 
-With probability 0 the generator has advanced by four draws: the three partners and the gate.
+With probability 0 the generator has advanced by the gate's draw alone.
 
-## CentreStaysInTheReferenceRangeOverManySeeds
+## CentreStaysInTheMiddleHalfOverManySeeds
 
 Over 5000 seeds at image size 640 both centre coordinates lie in 320 to 959. Their mean is
 639.5 within `mean_tolerance(640, 10000)`, the smallest is at most 330 and the largest at least 949.
 
-## CentreOfAnOddSizeUsesTheFlooredBorder
+## CentreOfAnOddSizeStartsAtTheFlooredHalf
 
-At image size 5 the centres of 400 seeds are exactly the values 3, 4, 5 and 6 on both axes. The
-reference computes the border as -5 // 2, which is -3, so the range is `int(uniform(3, 7))`.
+At image size 5 the centres of 400 seeds are exactly the values 2, 3, 4, 5 and 6 on both axes, which
+is 5 / 2 in whole numbers plus `index(5)`.
 
 ## DrawOnARectangleTakesTheRowFromTheHeightAndTheColumnFromTheWidth
 
-At 320 by 640, a replica of the generator makes the three partner draws and the gate, then
-`int(uniform(160, 480))` for the row and `int(uniform(320, 960))` for the column; the draw holds
-those two centres.
+At 320 by 640, a replica of the generator makes the gate and the three partner draws, then 320 plus
+`index(640)` for the column and 160 plus `index(320)` for the row; the draw holds those two centres.
 
 ## GateOpensWithItsProbability
 
@@ -204,16 +204,18 @@ An image size of 8193, whose canvas would exceed `K_MAX_IMAGE_SIDE`, returns `In
 
 An image size of 8192 is accepted.
 
-## DrawAsksThePartnerSourceForEverySample
+## DrawAsksThePartnerSourceOnlyWhenTheGateIsOpen
 
-With an `InMemoryPartnerSource` scripted with the partners 4, 5, 6, one draw with the gate open and one with it closed record the
-indices 17 and 23. The open draw holds the partners 4, 5, 6 and the closed one 0, 0, 0.
+With an `InMemoryPartnerSource` scripted with the partners 4, 5, 6, a draw for index 17 with the gate
+open and one for index 23 with it closed leave only index 17 recorded. The open draw holds the
+partners 4, 5, 6 and the closed one 0, 0, 0.
 
-## PolygonsAreShiftedClampedAndPrunedWithTheirObjects
+## PolygonsAreShiftedClippedAndPrunedWithTheirObjects
 
-Polygons move with their patch, by (-3, 3) for patch 0 and (5, 11) for patch 3, and are clamped
-to the 16 by 16 canvas. The object whose box leaves the canvas is removed with its polygon, and
-the object without a polygon still has none.
+Polygons move with their patch, by (-3, 3) for patch 0 and (5, 11) for patch 3, and are cut at the
+edge of the 16 by 16 canvas. Every cut edge has its ends at equal distances from the border, so the
+new vertices are midpoints and compare exactly. The object whose box leaves the canvas is removed
+with its polygon, and the object without a polygon still has none.
 
 ## PlanRejectsASizeOutOfRange
 

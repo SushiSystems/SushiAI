@@ -1,50 +1,54 @@
 # modules/vision/imaging/include/SushiAI/vision/imaging/mosaic.hpp
 
 
-## MosaicSettings, validate_mosaic, validate_mosaic_size, draw_mosaic
+A mosaic joins four training images around one point, as YOLOv4 does (Bochkovskiy, Wang and Liao,
+2020). Its canvas is twice each side of the training size, so at 640 by 640 it is 1280 by 1280.
 
-`mosaic` is 1.0 (`cfg/default.yaml:126`); the canvas fill is 114 (`data/augment.py:611`).
+## draw_mosaic
 
-`validate_mosaic_size` owns the rule that the canvas is a valid image: each side of
-`image_size` is in [1, `K_MAX_MOSAIC_IMAGE_SIZE`], which is `K_MAX_IMAGE_SIDE / 2`, and
-`mosaic_canvas` is twice each side. `draw_mosaic`, `plan_mosaic` and both `apply_mosaic` overloads call it, so
-its message opens with `validate_mosaic_size:` whoever the caller is.
+The draws come from one generator in this order:
 
-Draws, in order: the three partners through the `PartnerSource`, the gate, `center_y`,
-`center_x`. The reference draws the gate first (`data/augment.py:340`) and the partners after
-it; the order differs here so that the source is asked for every sample. The reference skips
-the mosaic when `random.uniform(0, 1) > p`; `draw_mosaic` makes it when
-`bernoulli(probability)`, which differs only on a draw equal to `p`.
+| Draw | Value |
+| --- | --- |
+| Gate | `random.bernoulli(probability)`; 1 by default |
+| Partners | `partners.choose(index, random)`, three dataset indices |
+| Centre column | `w / 2 + random.index(w)`, with whole division |
+| Centre row | `h / 2 + random.index(h)`, with whole division |
 
-Centre (`data/augment.py:480`, `520`): `center_y` first, then `center_x`, each
-`int(uniform(b, 2s - b))` with `b = (s + 1) / 2`, where `s` is the height for the row and the
-width for the column. For s = 640 that is a value in 320 to 959. A square size draws exactly the
-reference's centre; a rectangular one draws each axis by the same rule over its own side.
+A closed gate ends the draws and leaves the partners and the centre at zero. The partner source is
+asked only behind an open gate. With `DatasetPartners`, whose three indices are one draw each, an open
+gate makes six draws and a closed one makes one.
+
+The centre lies in the middle half of the canvas on each axis: from 320 to 959 at a side of 640, and
+from 2 to 6 at a side of 5. Every quadrant is therefore at least half a training side wide.
+
+A probability outside `[0, 1]`, NaN included, and a side outside `[1, 8192]` return
+`InvalidDescription` before the first draw. Above 8192 the canvas would pass `K_MAX_IMAGE_SIDE`.
 
 ## plan_mosaic
 
-`data/augment.py:525-538`. With centre `(cx, cy)`, patch size `(h, w)` and canvas
-`mosaic_canvas(image_size)`, `c` below is the canvas width in an `x` and its height in a `y`:
+Patch 0 is the sample and lies at the top left. The partners lie at the top right, the bottom left and
+the bottom right. Each patch has the corner nearest the centre on it, and with `x` the centre column
+one rule places it along the row:
 
-| Patch | Canvas `x1, y1, x2, y2` | Patch `x1, y1, x2, y2` |
+| What | Left patches | Right patches |
 | --- | --- | --- |
-| 0, top left | `max(cx - w, 0), max(cy - h, 0), cx, cy` | `w - (x2a - x1a), h - (y2a - y1a), w, h` |
-| 1, top right | `cx, max(cy - h, 0), min(cx + w, c), cy` | `0, h - (y2a - y1a), min(w, x2a - x1a), h` |
-| 2, bottom left | `max(cx - w, 0), cy, cx, min(c, cy + h)` | `w - (x2a - x1a), 0, w, min(y2a - y1a, h)` |
-| 3, bottom right | `cx, cy, min(cx + w, c), min(c, cy + h)` | `0, 0, min(w, x2a - x1a), min(y2a - y1a, h)` |
+| `offset_x` | `x - patch width` | `x` |
+| Canvas columns | `[offset_x, offset_x + patch width)` cut to the canvas | the same |
+| Patch columns | canvas columns minus `offset_x` | the same |
 
-`x2a - x1a` is the width of the canvas rectangle in the same row. `offset_x = canvas_x1 -
-patch_x1` and `offset_y = canvas_y1 - patch_y1`. Patch 0 is the sample; patches 1 to 3 are the
-partners in draw order. Each patch is an image as `resize_within` returned it; the mosaic
-resamples nothing.
+Rows follow the same rule with the centre row and the patch heights. A patch that reaches past the
+canvas loses the pixels farthest from the centre.
+
+A patch size outside the bounds of an image returns `InvalidDescription` with the patch's number. A
+draw with a closed gate or with a centre outside the canvas stops the process.
 
 ## apply_mosaic
 
-Image: a canvas of `mosaic_canvas(image_size)` filled with `fill_value`, then the four copies
-(`data/augment.py:611-617`). The canvas is not cropped; `apply_affine` reduces it to
-`image_size`.
+The pixel form fills the canvas with `fill_value`, 114 by default, and copies each patch's rectangle
+to its canvas rectangle. Nothing is resampled. Patches that disagree on the channel count return
+`InvalidDescription`; a plan that does not fit the patches or the canvas stops the process.
 
-Labels: each patch's boxes and vertices plus its offsets (`data/augment.py:724`,
-`utils/instance.py:315-317`), joined in patch order (`773-774`), clipped to the canvas with
-`clip_labels` (`776`), then `remove_empty_boxes` (`777-778`). The clip clamps each vertex on its
-own, which is why the polygons were resampled to 1000 points at load.
+The label form moves the boxes and polygons of each patch by its offsets and joins them in patch
+order. `clip_labels` then cuts them to the canvas, and `remove_empty_boxes` drops the objects whose box
+has no area left.

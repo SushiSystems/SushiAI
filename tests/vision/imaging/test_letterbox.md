@@ -58,10 +58,13 @@ A 20 by 40 source in an 80 by 80 target keeps its size by default, with paddings
 
 With `scale_up` set, the same source has ratio 2, a resized size of 40 by 80 and paddings of 20 above and below.
 
-## ResizedSideRoundsAHalfToTheEvenInteger
+## ResizedSideRoundsAHalfUpwards
 
-At ratio 0.5 a height of 5 resizes to 2 and a height of 7 to 4: 2.5 and 3.5 round to the even
-integer.
+At ratio 0.5 a height of 5 resizes to 3, with the one padding row below, and a height of 7 to 4.
+
+## ResizedSizeIsThatOfFitWithin
+
+A 333 by 500 source in a 320 by 416 target resizes to 277 by 416, and `fit_within` gives the same size.
 
 ## RectangularStrideTargetPadsOnlyTheShortAxis
 

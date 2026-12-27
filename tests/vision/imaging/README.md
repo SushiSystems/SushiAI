@@ -29,3 +29,5 @@ Each test file has a page beside it that says what its cases pin.
 | `test_reference_order.cpp` | [`test_reference_order.md`](test_reference_order.md) |
 | `test_resize.cpp` | [`test_resize.md`](test_resize.md) |
 | `test_dataset_partners.cpp` | [`test_dataset_partners.md`](test_dataset_partners.md) |
+| `test_full_affine_transform.cpp` | [`test_full_affine_transform.md`](test_full_affine_transform.md) |
+| `test_partner_mixup_transform.cpp` | [`test_partner_mixup_transform.md`](test_partner_mixup_transform.md) |

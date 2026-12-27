@@ -91,7 +91,7 @@ namespace
     /** @brief Holds the x of the crossing the polygon cases expect: 110 / 3, 36.666664 in float. */
     constexpr float K_CROSSING_X = 110.0f / 3.0f;
 
-    /** @brief Holds a 3 by 3 float matrix, row-major, as the reference builds its factors. */
+    /** @brief Holds a 3 by 3 float matrix, row-major, the form of a homogeneous transform. */
     using Matrix3 = std::array<float, 9>;
 
     /** @brief Returns the product a b of two 3 by 3 matrices, each term summed left to right. */
@@ -828,7 +828,7 @@ TEST(Small_ImagingAffine, PolygonVerticesAreScaledThenTranslated)
 /** @brief Tests that an object with a polygon takes the box of the polygon's visible part. */
 TEST(Small_ImagingAffine, PolygonObjectTakesTheBoxOfItsVisiblePart)
 {
-    // The reference's segment2box gives (0, 0, 36.666664, 33) for this triangle in 100 by 80.
+    // The edge from (70, -30) to (-30, 60) meets y = 0 at x = 110 / 3 and x = 0 at y = 33.
     const AffinePlan plan = make_plan(ImageSize{80, 100}, ImageSize{80, 100}, 1.0f, 0.0f, 0.0f);
     const PixelBox bounds{-40.0f, -40.0f, 70.0f, 60.0f};
     Labels with_polygon;
@@ -845,8 +845,8 @@ TEST(Small_ImagingAffine, PolygonObjectTakesTheBoxOfItsVisiblePart)
     expect_box(from_box.boxes()[0], PixelBox{0.0f, 0.0f, 70.0f, 60.0f});
 }
 
-/** @brief Tests that a warped polygon is clamped to the box rebuilt from it. */
-TEST(Small_ImagingAffine, WarpedPolygonIsClampedToItsNewBox)
+/** @brief Tests that a warped polygon is cut at the border of the output. */
+TEST(Small_ImagingAffine, WarpedPolygonIsCutAtTheOutputBorder)
 {
     const AffinePlan plan = make_plan(ImageSize{80, 100}, ImageSize{80, 100}, 1.0f, 0.0f, 0.0f);
     Labels labels;
@@ -866,10 +866,10 @@ TEST(Small_ImagingAffine, WarpedPolygonIsClampedToItsNewBox)
     EXPECT_NEAR(polygon[2].y, 33.0f, K_PIXEL_TOLERANCE);
 }
 
-/** @brief Tests that no vertex stays outside the output when a crossing rounds below zero. */
-TEST(Small_ImagingAffine, WarpedPolygonStaysInsideTheOutputWhenACrossingRoundsOutside)
+/** @brief Tests that a crossing lies on the border exactly, whatever the rounding of its edge. */
+TEST(Small_ImagingAffine, CrossingOfAWarpedPolygonLiesOnTheBorderExactly)
 {
-    // In float the edge from x = -0.03 to x = 0.25 crosses x = 0 at x = -1.86e-9.
+    // -0.03 has no exact float, so interpolating x along either edge would not give 0.
     const ImageSize output{80, 100};
     const AffinePlan plan = make_plan(output, output, 1.0f, 0.0f, 0.0f);
     Labels labels;
@@ -881,10 +881,13 @@ TEST(Small_ImagingAffine, WarpedPolygonStaysInsideTheOutputWhenACrossingRoundsOu
     ASSERT_EQ(warped.size(), 1u);
     const PixelBox& box = warped.boxes()[0];
     EXPECT_EQ(box.x1, 0.0f);
-    ASSERT_EQ(warped.outlines()[0][0].size(), 3u);
+    ASSERT_EQ(warped.outlines()[0][0].size(), 4u);
+    EXPECT_EQ(warped.outlines()[0][0][0].x, 0.0f);
+    EXPECT_EQ(warped.outlines()[0][0][1].x, 0.0f);
     expect_vertex_inside(warped.outlines()[0][0][0], output, box);
     expect_vertex_inside(warped.outlines()[0][0][1], output, box);
     expect_vertex_inside(warped.outlines()[0][0][2], output, box);
+    expect_vertex_inside(warped.outlines()[0][0][3], output, box);
 }
 
 namespace

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- 2026-12-28 — imaging: Changed thirteen units and `fit_within`, written anew from published sources; one seed gives other samples than before, since draws and roundings follow the new rules (`IMAGING_RULES.md`).
+- 2026-12-28 — imaging: Removed the resampling of polygons, its three functions and `K_POLYGON_POINTS` with it; a polygon keeps the vertices of its file, since the new clip is exact at any count (`polygon.md`).
+- 2026-12-28 — imaging: Removed `is_point_inside` and the two `clamp_*` functions of polygons; `clip_polygon` and `clip_outline` replace them and bend no edge (`polygon.md`).
+- 2026-12-28 — imaging: Added `subdivide_polygon`, which splits long edges, so `ElasticTransform` bends an edge with its field (`polygon.md`).
+- 2026-12-28 — imaging: Removed `max_aspect_ratio` and `epsilon` from `CandidateFilter`; a box without area before the clip is dropped (`boxes.md`).
+- 2026-12-28 — imaging: Changed the default `shape` of the detection `mixup` from 32 to 2, so a training file that sets none blends more widely (`partner_mixup_transform.hpp`).
+- 2026-12-28 — imaging: Changed the label parser to take box rows and polygon rows in one file, and coordinates up to 0.01 outside the image (`labels.md`).
 - 2026-12-28 — docs: Added the rules by which twenty units of `vision` are written anew, with the source of each rule; `NOTICE.md` names the fifteen written from Ultralytics (`IMAGING_RULES.md`, `TRAINING_RULES.md`).
 - 2026-12-28 — docs: Added to the import guide that a converted weight keeps the licence of its author (`RUNNING_MODELS.md`).
 - 2026-12-28 — tools: Changed the licence of the two scripts that run Ultralytics to AGPL-3.0; what the reference scripts share is in `sacp_file.py`, `reference_files.py` and `export_error.py` (`tools/reference/README.md`).

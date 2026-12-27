@@ -23,7 +23,7 @@
 
 /**
  * @file affine.cpp
- * @brief Implements the random scale and translation that produce the training-size image.
+ * @brief Implements the random scale and translation: its draws, the image and the labels.
  * @author Mustafa Garip
  */
 
@@ -32,136 +32,123 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <string_view>
-#include <utility>
 #include <vector>
 
 #include <SushiAI/failure/check.hpp>
-#include <SushiAI/failure/result.hpp>
-#include <SushiAI/failure/status.hpp>
 
 #include "bilinear.hpp"
+#include "visible_object.hpp"
 
 namespace SushiAI::Vision::Imaging
 {
     namespace
     {
-        /** @brief Holds the two source neighbours one output coordinate reads on one axis. */
+        /** @brief Marks a neighbour that lies outside the source. */
+        constexpr std::int32_t K_OUTSIDE = -1;
+
+        /** @brief Holds the two source indices one output index blends and their weight. */
         struct Tap
         {
-            /** @brief Holds the lower neighbour's index, in [-1, extent - 1] when covered. */
-            std::int32_t first = 0;
-
-            /** @brief Holds the weight of neighbour first + 1, in [0, Detail::K_WEIGHT_ONE]. */
-            std::uint32_t second_weight = 0;
-
-            /** @brief Reports whether at least one of the two neighbours may lie in the source. */
-            bool is_covered = false;
+            std::int32_t first = K_OUTSIDE;  /**< The index at or before the position. */
+            std::int32_t second = K_OUTSIDE; /**< The index after it. */
+            std::uint32_t second_weight = 0; /**< The weight of second, up to K_WEIGHT_ONE. */
         };
 
-        /**
-         * @brief Stops the process unless the plan's matrix is the plan's scale and a translation.
-         * @param operation Names the calling function at the start of the message.
-         */
-        void check_matrix(const AffinePlan& plan, std::string_view operation)
+        /** @brief Returns the tap of every output index of one axis, by the inverse of the map. */
+        [[nodiscard]] std::vector<Tap> make_taps(std::int32_t output, std::int32_t source,
+                                                 double scale, double offset)
+        {
+            const auto inside_or_marked = [source](std::int32_t index)
+            {
+                return index >= 0 && index < source ? index : K_OUTSIDE;
+            };
+
+            std::vector<Tap> taps(static_cast<std::size_t>(output));
+            for (std::int32_t i = 0; i < output; ++i)
+            {
+                const double position = (i - offset) / scale;
+                const double below = std::floor(position);
+
+                // Past these ends both neighbours are outside, so the exact index has no effect.
+                const auto first = static_cast<std::int32_t>(
+                    std::clamp(below, -2.0, static_cast<double>(source)));
+
+                taps[static_cast<std::size_t>(i)] =
+                    Tap{inside_or_marked(first), inside_or_marked(first + 1),
+                        Detail::to_weight(position - below)};
+            }
+
+            return taps;
+        }
+
+        /** @brief Reads the pixels of one source row, or the border value where there is none. */
+        class RowReader final
+        {
+            public:
+                /** @brief Constructs a reader of row @p y, which may be K_OUTSIDE. */
+                RowReader(ImageView source, std::int32_t y, std::uint8_t border) noexcept
+                    : row_(y == K_OUTSIDE ? nullptr : source.row(y)),
+                      channels_(source.channels()), border_(border)
+                {
+
+                }
+
+                /** @brief Returns the weighted sum of the two neighbours of a tap in the row. */
+                [[nodiscard]] std::uint32_t blend(const Tap& tap,
+                                                  std::int32_t channel) const noexcept
+                {
+                    return Detail::blend_pair(level(tap.first, channel),
+                                              level(tap.second, channel), tap.second_weight);
+                }
+
+            private:
+                /** @brief Returns one level, the border value for a pixel outside the source. */
+                [[nodiscard]] std::uint32_t level(std::int32_t x,
+                                                  std::int32_t channel) const noexcept
+                {
+                    if (row_ == nullptr || x == K_OUTSIDE)
+                        return border_;
+
+                    return row_[static_cast<std::ptrdiff_t>(x) * channels_ + channel];
+                }
+
+                /// @brief Points to the first byte of the row; null outside the source.
+                const std::uint8_t* row_;
+
+                /// @brief Counts the channels of a pixel.
+                std::int32_t channels_;
+
+                /// @brief Holds the level of a pixel outside the source.
+                std::uint8_t border_;
+        };
+
+        /** @brief Stops the process unless the matrix is the scale and translation of the plan. */
+        void check_matrix(const AffinePlan& plan) noexcept
         {
             const std::array<float, 6>& m = plan.matrix;
 
-            SA_FATAL_IF(!(m[0] > 0.0f) || !(m[4] > 0.0f) || !std::isfinite(m[0]) ||
-                            !std::isfinite(m[4]),
-                        "{}: the matrix scales must be finite and above zero; got {} and {}",
-                        operation, m[0], m[4]);
-            SA_FATAL_IF(m[0] != plan.scale || m[4] != plan.scale,
-                        "{}: the matrix scales {} and {} must equal the plan's scale {}",
-                        operation, m[0], m[4], plan.scale);
             SA_FATAL_IF(m[1] != 0.0f || m[3] != 0.0f,
-                        "{}: the warp is a scale and a translation only; the matrix has "
+                        "apply_affine: the warp turns and shears nothing, but the matrix has the "
                         "off-diagonal terms {} and {}",
-                        operation, m[1], m[3]);
+                        m[1], m[3]);
+            SA_FATAL_IF(!(m[0] > 0.0f) || !(m[4] > 0.0f),
+                        "apply_affine: the matrix scales {} and {} must be above zero", m[0], m[4]);
+            SA_FATAL_IF(m[0] != plan.scale || m[4] != plan.scale,
+                        "apply_affine: the matrix scales {} and {} are not the plan's scale {}",
+                        m[0], m[4], plan.scale);
             SA_FATAL_IF(!std::isfinite(m[2]) || !std::isfinite(m[5]),
-                        "{}: the matrix needs a finite translation; got {} and {}", operation,
+                        "apply_affine: the matrix needs a finite translation; it has {} and {}",
                         m[2], m[5]);
         }
 
-        /**
-         * @brief Maps one output coordinate back to the source and returns its two neighbours.
-         * @param offset The matrix translation of the axis.
-         * @param scale The matrix scale of the axis, above zero.
-         * @param extent The source length along the axis.
-         */
-        [[nodiscard]] Tap make_tap(std::int32_t output_index, double offset, double scale,
-                                   std::int32_t extent) noexcept
+        /** @brief Returns InvalidDescription unless a size can be that of an image. */
+        [[nodiscard]] Status check_size(ImageSize size, const char* role) noexcept
         {
-            const double position = (static_cast<double>(output_index) - offset) / scale;
-            const double lower = std::floor(position);
+            SA_FAIL_IF(!is_valid_size(size), StatusCode::InvalidDescription,
+                       "plan_affine: an {} size of {}x{} must have both sides in [1, {}]", role,
+                       size.height, size.width, K_MAX_IMAGE_SIDE);
 
-            if (!(lower >= -1.0 && lower <= static_cast<double>(extent - 1)))
-                return Tap{};
-
-            return Tap{static_cast<std::int32_t>(lower), Detail::to_weight(position - lower), true};
-        }
-
-        /**
-         * @brief Blends the two column neighbours of one source row for one channel.
-         * @param row The source row, or null when the row lies outside the source.
-         * @return The weighted sum, at most 255 * Detail::K_WEIGHT_ONE.
-         */
-        [[nodiscard]] std::uint32_t blend_columns(const std::uint8_t* row, const Tap& column,
-                                                  std::int32_t width, std::int32_t channels,
-                                                  std::int32_t channel,
-                                                  std::uint32_t border) noexcept
-        {
-            std::uint32_t left = border;
-            std::uint32_t right = border;
-
-            if (row != nullptr && column.first >= 0)
-                left = row[static_cast<std::size_t>(column.first) * channels + channel];
-
-            if (row != nullptr && column.first + 1 < width)
-                right = row[static_cast<std::size_t>(column.first + 1) * channels + channel];
-
-            return Detail::blend_pair(left, right, column.second_weight);
-        }
-
-        /** @brief Holds what the warp makes of one object: its box and its outline. */
-        struct WarpedObject
-        {
-            /** @brief Holds the box in the output, clipped to it. */
-            PixelBox box{};
-
-            /** @brief Holds the outline in the output, clamped to the box; empty without one. */
-            Outline outline;
-        };
-
-        /**
-         * @brief Warps one object that has no polygon: its two corners, clipped to the output.
-         * @pre Both matrix scales are above zero, so the two warped corners bound all four.
-         */
-        [[nodiscard]] WarpedObject warp_box(const PixelBox& box, const AffinePlan& plan) noexcept
-        {
-            const std::array<float, 6>& m = plan.matrix;
-            const PixelBox warped{m[0] * box.x1 + m[2], m[4] * box.y1 + m[5],
-                                  m[0] * box.x2 + m[2], m[4] * box.y2 + m[5]};
-
-            return WarpedObject{clip_box(warped, plan.output), Outline{}};
-        }
-
-        /**
-         * @brief Warps one object that has an outline and takes its box from the warped outline.
-         *
-         * The box is visible_outline_box clipped to the output, and every part is clamped to
-         * that box: the reference's apply_segments (data/augment.py:1313-1322) followed by
-         * Instances.clip (utils/instance.py:426-429).
-         */
-        [[nodiscard]] WarpedObject warp_outline(Outline outline, const AffinePlan& plan) noexcept
-        {
-            const std::array<float, 6>& m = plan.matrix;
-
-            map_outline(outline, m[0], m[4], m[2], m[5]);
-            const PixelBox box = clip_box(visible_outline_box(outline, plan.output), plan.output);
-            clamp_outline(outline, box);
-
-            return WarpedObject{box, std::move(outline)};
+            return Status();
         }
     } // namespace
 
@@ -169,11 +156,12 @@ namespace SushiAI::Vision::Imaging
     {
         SA_FAIL_IF(!(settings.scale >= 0.0f && settings.scale < 1.0f),
                    StatusCode::InvalidDescription,
-                   "validate_affine: a scale half-range of {} is outside [0, 1)", settings.scale);
+                   "validate_affine: a scale half-range of {} must be in [0, 1)", settings.scale);
         SA_FAIL_IF(!(settings.translate >= 0.0f && settings.translate <= 0.5f),
                    StatusCode::InvalidDescription,
-                   "validate_affine: a translate half-range of {} is outside [0, 0.5]",
+                   "validate_affine: a translate half-range of {} must be in [0, 0.5]",
                    settings.translate);
+
         return Status();
     }
 
@@ -181,12 +169,8 @@ namespace SushiAI::Vision::Imaging
                                    ImageSize output, Random& random) noexcept
     {
         SA_TRY(validate_affine(settings));
-        SA_FAIL_IF(!is_valid_size(source), StatusCode::InvalidDescription,
-                   "plan_affine: a source size of {}x{} is outside [1, {}]", source.height,
-                   source.width, K_MAX_IMAGE_SIDE);
-        SA_FAIL_IF(!is_valid_size(output), StatusCode::InvalidDescription,
-                   "plan_affine: an output size of {}x{} is outside [1, {}]", output.height,
-                   output.width, K_MAX_IMAGE_SIDE);
+        SA_TRY(check_size(source, "source"));
+        SA_TRY(check_size(output, "output"));
 
         AffinePlan plan;
         plan.source = source;
@@ -195,99 +179,64 @@ namespace SushiAI::Vision::Imaging
         plan.filter = settings.filter;
         plan.polygon_filter = settings.polygon_filter;
 
-        // The three draws are made in this order: scale, translate x, translate y.
+        const float nearest = 0.5f - settings.translate;
+        const float farthest = 0.5f + settings.translate;
         plan.scale = random.uniform(1.0f - settings.scale, 1.0f + settings.scale);
-        plan.translate_x = random.uniform(0.5f - settings.translate, 0.5f + settings.translate) *
-                           static_cast<float>(output.width);
-        plan.translate_y = random.uniform(0.5f - settings.translate, 0.5f + settings.translate) *
-                           static_cast<float>(output.height);
+        plan.translate_x = random.uniform(nearest, farthest) * static_cast<float>(output.width);
+        plan.translate_y = random.uniform(nearest, farthest) * static_cast<float>(output.height);
 
-        const float center_x = -static_cast<float>(source.width) / 2.0f;
-        const float center_y = -static_cast<float>(source.height) / 2.0f;
+        const float centre_x = static_cast<float>(source.width) / 2.0f;
+        const float centre_y = static_cast<float>(source.height) / 2.0f;
+        plan.matrix = {plan.scale, 0.0f, plan.scale * -centre_x + plan.translate_x,
+                       0.0f, plan.scale, plan.scale * -centre_y + plan.translate_y};
 
-        plan.matrix = {plan.scale, 0.0f, plan.scale * center_x + plan.translate_x,
-                       0.0f, plan.scale, plan.scale * center_y + plan.translate_y};
-
-        return Result<AffinePlan>(plan);
+        return plan;
     }
 
     void apply_affine(ImageView source, const AffinePlan& plan, Image& destination) noexcept
     {
         check_source(source, destination, "apply_affine");
         SA_FATAL_IF(source.size() != plan.source,
-                    "apply_affine: the plan was made for a {}x{} source; the image is {}x{}",
+                    "apply_affine: the plan was made for a {}x{} source and this one is {}x{}",
                     plan.source.height, plan.source.width, source.height(), source.width());
-        SA_FATAL_IF(!is_valid_size(plan.output),
-                    "apply_affine: an output size of {}x{} is outside [1, {}]", plan.output.height,
-                    plan.output.width, K_MAX_IMAGE_SIDE);
-        check_matrix(plan, "apply_affine");
+        check_matrix(plan);
 
-        const std::int32_t channels = source.channels();
-        const std::int32_t width = source.width();
-        const std::uint8_t border = plan.border_value;
+        destination.reset(plan.output, source.channels());
+        const std::vector<Tap> columns =
+            make_taps(plan.output.width, source.width(), plan.matrix[0], plan.matrix[2]);
+        const std::vector<Tap> rows =
+            make_taps(plan.output.height, source.height(), plan.matrix[4], plan.matrix[5]);
 
-        destination.reset(plan.output, channels);
-
-        std::vector<Tap> columns(static_cast<std::size_t>(plan.output.width));
-
-        for (std::int32_t x = 0; x < plan.output.width; ++x)
-            columns[static_cast<std::size_t>(x)] =
-                make_tap(x, plan.matrix[2], plan.matrix[0], width);
-
-        for (std::int32_t y = 0; y < plan.output.height; ++y)
+        std::uint8_t* out = destination.data();
+        for (const Tap& row : rows)
         {
-            const Tap row = make_tap(y, plan.matrix[5], plan.matrix[4], source.height());
-            std::uint8_t* out = destination.row(y);
-
-            if (!row.is_covered)
-            {
-                std::fill_n(out, destination.row_bytes(), border);
-                continue;
-            }
-
-            const std::uint8_t* upper = row.first >= 0 ? source.row(row.first) : nullptr;
-            const std::uint8_t* lower =
-                row.first + 1 < source.height() ? source.row(row.first + 1) : nullptr;
+            const RowReader upper(source, row.first, plan.border_value);
+            const RowReader lower(source, row.second, plan.border_value);
 
             for (const Tap& column : columns)
-            {
-                for (std::int32_t channel = 0; channel < channels; ++channel, ++out)
-                {
-                    if (!column.is_covered)
-                    {
-                        *out = border;
-                        continue;
-                    }
-
-                    *out = Detail::blend_rows(
-                        blend_columns(upper, column, width, channels, channel, border),
-                        blend_columns(lower, column, width, channels, channel, border),
-                        row.second_weight);
-                }
-            }
+                for (std::int32_t c = 0; c < source.channels(); ++c)
+                    *out++ = Detail::blend_rows(upper.blend(column, c), lower.blend(column, c),
+                                                row.second_weight);
         }
     }
 
     Labels apply_affine(const Labels& labels, const AffinePlan& plan) noexcept
     {
-        check_matrix(plan, "apply_affine");
+        check_matrix(plan);
+        const std::array<float, 6>& m = plan.matrix;
+        const Detail::OutputFrame frame{plan.output, plan.filter, plan.polygon_filter};
 
         Labels kept;
         kept.reserve(labels.size());
 
         for (std::size_t i = 0; i < labels.size(); ++i)
         {
-            const PixelBox& box = labels.boxes()[i];
-            const Outline& outline = labels.outlines()[i];
-            const bool has_polygon = !outline.empty();
-
-            WarpedObject warped = has_polygon ? warp_outline(outline, plan) : warp_box(box, plan);
-            const CandidateFilter& filter = has_polygon ? plan.polygon_filter : plan.filter;
-
-            if (!is_box_candidate(scale_box(box, plan.scale, plan.scale), warped.box, filter))
-                continue;
-
-            kept.add(labels.classes()[i], warped.box, std::move(warped.outline));
+            Detail::WarpedObject object;
+            object.class_id = labels.classes()[i];
+            object.box = translate_box(scale_box(labels.boxes()[i], m[0], m[4]), m[2], m[5]);
+            object.outline = labels.outlines()[i];
+            map_outline(object.outline, m[0], m[4], m[2], m[5]);
+            Detail::add_visible_object(kept, object, frame);
         }
 
         return kept;

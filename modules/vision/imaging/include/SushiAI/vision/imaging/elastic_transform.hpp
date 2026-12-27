@@ -52,7 +52,8 @@ namespace SushiAI::Vision::Imaging
      *
      * The field is uniform noise in [-alpha, alpha], drawn and smoothed on a grid of step
      * max(1, sigma / 2) and read bilinearly. Polygon vertices and box edges move by the
-     * inverse of the field, found by fixed-point iteration.
+     * inverse of the field, found by fixed-point iteration. An edge of a polygon is first split
+     * into pieces of at most half a grid step, so the outline bends with the image.
      */
     class ElasticTransform final : public SpatialTransform
     {

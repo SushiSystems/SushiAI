@@ -41,10 +41,10 @@ namespace SushiAI::Vision::Imaging
     /** @brief Holds what the caller chooses about a letterbox. */
     struct LetterboxSettings
     {
-        /** @brief Allows a ratio above 1; the validation pipeline of the reference passes false. */
+        /** @brief Allows a ratio above 1, which enlarges a small image. */
         bool scale_up = false;
 
-        /** @brief Holds the value of every padding byte (data/augment.py:1709). */
+        /** @brief Holds the value of every padding byte; the default is the ImageNet mean level. */
         std::uint8_t padding_value = 114;
     };
 
@@ -90,9 +90,9 @@ namespace SushiAI::Vision::Imaging
      * @brief Computes the ratio, the resized size and the four paddings of a letterbox.
      *
      * In double: ratio = min(target.height / source.height, target.width / source.width),
-     * capped at 1 unless scale_up. Each resized side is side * ratio rounded half to even.
+     * capped at 1 unless scale_up. Each resized side is side * ratio rounded, a half upwards.
      * The padding of an axis is split in two; an odd one puts its extra pixel below or right.
-     * @return The plan, or InvalidDescription unless both sizes are valid and both sides positive.
+     * @return The plan, or InvalidDescription for an invalid size or a side that rounds to 0.
      */
     [[nodiscard]] Result<LetterboxPlan> plan_letterbox(const LetterboxSettings& settings,
                                                        ImageSize source, ImageSize target) noexcept;

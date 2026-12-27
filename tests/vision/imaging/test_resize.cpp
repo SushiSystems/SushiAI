@@ -492,21 +492,33 @@ TEST(Small_ImagingResize, FitWithinASquareEnlargesASmallImage)
     EXPECT_EQ(fit_within(ImageSize{500, 375}, square_size(640)), (ImageSize{640, 480}));
 }
 
-TEST(Small_ImagingResize, FitWithinASquareRoundsTheShortSideUp)
+TEST(Small_ImagingResize, FitWithinASquareRoundsTheShortSideToTheNearest)
 {
-    // 333 * 1.28 is 426.24, which the ceiling takes to 427.
-    EXPECT_EQ(fit_within(ImageSize{333, 500}, square_size(640)), (ImageSize{427, 640}));
-
-    // 3 * 640 / 7 is 274.29, which the ceiling takes to 275.
-    EXPECT_EQ(fit_within(ImageSize{7, 3}, square_size(640)), (ImageSize{640, 275}));
-
-    // 3 * 0.64 is 1.92, which the ceiling takes to 2.
+    // 333 * 1.28 is 426.24, 3 * 640 / 7 is 274.29 and 3 * 0.64 is 1.92.
+    EXPECT_EQ(fit_within(ImageSize{333, 500}, square_size(640)), (ImageSize{426, 640}));
+    EXPECT_EQ(fit_within(ImageSize{7, 3}, square_size(640)), (ImageSize{640, 274}));
     EXPECT_EQ(fit_within(ImageSize{3, 1000}, square_size(640)), (ImageSize{2, 640}));
 }
 
-TEST(Small_ImagingResize, FitWithinASquareCapsBothSidesAtTheImageSize)
+/** @brief Tests that a side that ends on a half is rounded upwards. */
+TEST(Small_ImagingResize, FitWithinRoundsAHalfUpwards)
 {
-    // 1280 * 640 / 1281 is 639.5, whose ceiling is the image size itself.
+    // The ratio is 0.5 for the first two and 1.5 for the last: 2.5, 3.5 and 4.5.
+    EXPECT_EQ(fit_within(ImageSize{8, 5}, square_size(4)), (ImageSize{4, 3}));
+    EXPECT_EQ(fit_within(ImageSize{8, 7}, square_size(4)), (ImageSize{4, 4}));
+    EXPECT_EQ(fit_within(ImageSize{4, 3}, square_size(6)), (ImageSize{6, 5}));
+}
+
+/** @brief Tests that a side that would round to zero keeps one pixel. */
+TEST(Small_ImagingResize, FitWithinKeepsOnePixelOfAThinImage)
+{
+    // 1 * 400 / 1000 is 0.4.
+    EXPECT_EQ(fit_within(ImageSize{1, 1000}, square_size(400)), (ImageSize{1, 400}));
+}
+
+TEST(Small_ImagingResize, FitWithinASquareMayRoundTheShortSideToTheImageSize)
+{
+    // 1280 * 640 / 1281 is 639.5004.
     EXPECT_EQ(fit_within(ImageSize{1281, 1280}, square_size(640)), (ImageSize{640, 640}));
 }
 
@@ -526,11 +538,11 @@ TEST(Small_ImagingResize, FitWithinARectangleTakesTheSmallerRatio)
     EXPECT_EQ(fit_within(ImageSize{400, 360}, ImageSize{800, 1440}), (ImageSize{800, 720}));
 }
 
-/** @brief Tests that the side the smaller ratio fills is capped at its target, not above. */
-TEST(Small_ImagingResize, FitWithinARectangleCapsTheFilledSideAtItsTarget)
+/** @brief Tests that the side the smaller ratio fills is its target exactly. */
+TEST(Small_ImagingResize, FitWithinARectangleFillsTheSideOfTheSmallerRatio)
 {
-    // 800 / 1080 is the smaller ratio: 1920 becomes ceil(1422.2) = 1423, and 1080 is capped at 800.
-    EXPECT_EQ(fit_within(ImageSize{1080, 1920}, ImageSize{800, 1440}), (ImageSize{800, 1423}));
+    // 800 / 1080 is the smaller ratio, and 1920 times it is 1422.2.
+    EXPECT_EQ(fit_within(ImageSize{1080, 1920}, ImageSize{800, 1440}), (ImageSize{800, 1422}));
 }
 
 TEST(Small_ImagingResize, ResizeWithinCopiesAnImageThatAlreadyFits)

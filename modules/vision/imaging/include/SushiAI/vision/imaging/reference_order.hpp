@@ -23,7 +23,7 @@
 
 /**
  * @file reference_order.hpp
- * @brief Declares the order the reference augmentation runs its stages in.
+ * @brief Declares the order the default detection pipeline runs its stages in.
  * @author Mustafa Garip
  */
 
@@ -36,7 +36,7 @@
 
 namespace SushiAI::Vision::Imaging
 {
-    /** @brief Holds the stages of the reference augmentation, by what each one does. */
+    /** @brief Holds the stages of the default detection pipeline, by what each one does. */
     struct ReferenceStages
     {
         std::unique_ptr<PartnerTransform> mosaic;        /**< Composes it with partners. */
@@ -48,7 +48,7 @@ namespace SushiAI::Vision::Imaging
     };
 
     /**
-     * @brief Appends @p stages to @p chain in the order the reference runs them.
+     * @brief Appends @p stages to @p chain in the order of the default detection pipeline.
      * @return What TransformChain::add returns for the first stage it refuses.
      */
     [[nodiscard]] Status add_reference_stages(TransformChain& chain,

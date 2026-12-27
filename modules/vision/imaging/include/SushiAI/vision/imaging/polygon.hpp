@@ -29,7 +29,6 @@
 
 #pragma once
 
-#include <cstddef>
 #include <vector>
 
 #include <SushiAI/vision/imaging/boxes.hpp>
@@ -38,9 +37,6 @@
 /** @brief Holds the host-side 8-bit image transforms of the detection data pipeline. */
 namespace SushiAI::Vision::Imaging
 {
-    /** @brief Holds the point count a polygon is resampled to at load (data/dataset.py:416). */
-    inline constexpr std::size_t K_POLYGON_POINTS = 1000;
-
     /** @brief Holds one vertex, in fractions of the image or in pixels as its owner states. */
     struct Point
     {
@@ -67,23 +63,6 @@ namespace SushiAI::Vision::Imaging
     using Outline = std::vector<Polygon>;
 
     /**
-     * @brief Returns the point count every polygon of one image is resampled to.
-     * @param longest The largest vertex count among the image's polygons.
-     * @return K_POLYGON_POINTS, or longest + 1 when longest exceeds it (data/dataset.py:420).
-     */
-    [[nodiscard]] std::size_t resampled_point_count(std::size_t longest) noexcept;
-
-    /**
-     * @brief Resamples a closed polygon along its edges, as the reference's resample_segments.
-     *
-     * The first vertex is appended to close the outline of m points. With m below count the
-     * result is the m points merged in order with count - m positions spread evenly over
-     * [0, m - 1]; otherwise count such positions. A polygon of count or no vertices is unchanged.
-     * @pre @p count is at least 1.
-     */
-    [[nodiscard]] Polygon resample_polygon(const Polygon& polygon, std::size_t count) noexcept;
-
-    /**
      * @brief Moves every vertex: x becomes x * scale_x + offset_x, y likewise, in float.
      *
      * The multiply is made first. Every transform of the module moves a polygon through
@@ -92,38 +71,41 @@ namespace SushiAI::Vision::Imaging
     void map_polygon(Polygon& polygon, float scale_x, float scale_y, float offset_x,
                      float offset_y) noexcept;
 
-    /** @brief Clamps every vertex's x to [bounds.x1, bounds.x2] and y to [bounds.y1, bounds.y2]. */
-    void clamp_polygon(Polygon& polygon, const PixelBox& bounds) noexcept;
-
     /** @brief Applies map_polygon to every part of @p outline. */
     void map_outline(Outline& outline, float scale_x, float scale_y, float offset_x,
                      float offset_y) noexcept;
 
-    /** @brief Applies clamp_polygon to every part of @p outline. */
-    void clamp_outline(Outline& outline, const PixelBox& bounds) noexcept;
-
     /**
-     * @brief Reports whether a point lies inside a polygon or on its outline.
+     * @brief Returns the part of a polygon inside [0, size.width] by [0, size.height].
      *
-     * The inside is decided by the even-odd rule on a ray towards larger x, in double.
+     * The clip of Sutherland and Hodgman against x >= 0, x <= width, y >= 0 and y <= height, in
+     * that order. A vertex on the border is inside, and a crossing lies on the border exactly.
+     * @return The clipped polygon; no vertex when fewer than three are left.
      */
-    [[nodiscard]] bool is_point_inside(const Polygon& polygon, Point point) noexcept;
+    [[nodiscard]] Polygon clip_polygon(const Polygon& polygon, ImageSize size) noexcept;
+
+    /** @brief Applies clip_polygon to every part of @p outline and drops the parts it empties. */
+    [[nodiscard]] Outline clip_outline(const Outline& outline, ImageSize size) noexcept;
 
     /**
-     * @brief Returns the box around the part of a polygon an image shows, as segment2box.
+     * @brief Splits every edge, the closing one included, into the fewest equal pieces.
      *
-     * A polygon inside [0, width] by [0, height] gives its bounds. Otherwise the box bounds
-     * its vertices inside the image, the points where its edges cross the image's four
-     * lines, and the image corners it contains (utils/ops.py:78-124). A polygon that shows
-     * nothing, or has no vertex, gives a box of four zeros.
+     * Every vertex stays, in order; the points that split an edge lie between its two ends.
+     * @param longest_edge The largest length of a piece, finite and above zero; otherwise fatal.
+     */
+    [[nodiscard]] Polygon subdivide_polygon(const Polygon& polygon, float longest_edge) noexcept;
+
+    /**
+     * @brief Returns the box around the part of a polygon an image shows.
+     *
+     * The bounds of clip_polygon; four zeros when nothing is left.
      */
     [[nodiscard]] PixelBox visible_polygon_box(const Polygon& polygon, ImageSize size) noexcept;
 
     /**
      * @brief Returns the box around the part of an outline an image shows.
      *
-     * The union of visible_polygon_box of every part that shows something. An outline whose
-     * parts all show nothing, or that has no part, gives a box of four zeros.
+     * The bounds of every part of clip_outline together; four zeros when no part is left.
      */
     [[nodiscard]] PixelBox visible_outline_box(const Outline& outline, ImageSize size) noexcept;
 } // namespace SushiAI::Vision::Imaging

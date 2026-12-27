@@ -23,7 +23,7 @@
 
 /**
  * @file label_mapping.cpp
- * @brief Implements the Sutherland-Hodgman clip of a polygon and the bounds of an outline.
+ * @brief Implements the bounds of an outline.
  * @author Mustafa Garip
  */
 
@@ -31,59 +31,6 @@
 
 namespace SushiAI::Vision::Imaging::Detail
 {
-    namespace
-    {
-        /** @brief Cuts a polygon by one half plane: inside(point) keeps, cross() meets it. */
-        template <typename Inside, typename Cross>
-        void clip_side(Polygon& polygon, Inside&& inside, Cross&& cross)
-        {
-            Polygon output;
-            output.reserve(polygon.size() + 4);
-
-            for (std::size_t i = 0; i < polygon.size(); ++i)
-            {
-                const Point& current = polygon[i];
-                const Point& previous = polygon[(i + polygon.size() - 1) % polygon.size()];
-                const bool current_in = inside(current);
-                const bool previous_in = inside(previous);
-
-                if (current_in != previous_in)
-                    output.push_back(cross(previous, current));
-                if (current_in)
-                    output.push_back(current);
-            }
-
-            polygon = std::move(output);
-        }
-
-        /** @brief Returns where the segment a to b crosses the vertical line x. */
-        [[nodiscard]] Point at_x(const Point& a, const Point& b, float x) noexcept
-        {
-            return Point{x, a.y + (b.y - a.y) * ((x - a.x) / (b.x - a.x))};
-        }
-
-        /** @brief Returns where the segment a to b crosses the horizontal line y. */
-        [[nodiscard]] Point at_y(const Point& a, const Point& b, float y) noexcept
-        {
-            return Point{a.x + (b.x - a.x) * ((y - a.y) / (b.y - a.y)), y};
-        }
-    } // namespace
-
-    void clip_polygon_to(Polygon& polygon, ImageSize size) noexcept
-    {
-        const auto width = static_cast<float>(size.width);
-        const auto height = static_cast<float>(size.height);
-
-        clip_side(polygon, [](const Point& p) { return p.x >= 0.0f; },
-                  [](const Point& a, const Point& b) { return at_x(a, b, 0.0f); });
-        clip_side(polygon, [width](const Point& p) { return p.x <= width; },
-                  [width](const Point& a, const Point& b) { return at_x(a, b, width); });
-        clip_side(polygon, [](const Point& p) { return p.y >= 0.0f; },
-                  [](const Point& a, const Point& b) { return at_y(a, b, 0.0f); });
-        clip_side(polygon, [height](const Point& p) { return p.y <= height; },
-                  [height](const Point& a, const Point& b) { return at_y(a, b, height); });
-    }
-
     PixelBox bounds_of(const Outline& outline) noexcept
     {
         bool is_first = true;

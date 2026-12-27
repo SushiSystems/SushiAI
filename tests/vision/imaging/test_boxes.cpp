@@ -24,7 +24,7 @@
 
 /**
  * @file test_boxes.cpp
- * @brief Tests the box conversions, the clip and the candidate filters on hand-computed cases.
+ * @brief Tests the box conversions, the clip and the label filter on hand-computed cases.
  * @author Mustafa Garip
  */
 
@@ -216,8 +216,6 @@ TEST(Small_ImagingBoxes, PolygonFilterLowersOnlyTheAreaRatioToOneHundredth)
 
     EXPECT_EQ(polygon.min_area_ratio, 0.01f);
     EXPECT_EQ(polygon.min_side, plain.min_side);
-    EXPECT_EQ(polygon.max_aspect_ratio, plain.max_aspect_ratio);
-    EXPECT_EQ(polygon.epsilon, plain.epsilon);
 }
 
 /** @brief Tests that a box at 5 percent of its area passes the polygon filter alone. */
@@ -276,21 +274,15 @@ TEST(Small_ImagingBoxes, CandidateAreaRatioFollowsTheFilterField)
     EXPECT_FALSE(is_box_candidate(before, box_of_sides(10.0f, 10.0f), filter));
 }
 
-/** @brief Tests that the aspect ratio must be strictly below the maximum. */
-TEST(Small_ImagingBoxes, CandidateNeedsAnAspectRatioBelowTheMaximum)
+/** @brief Tests that a long thin box whose visible part passes the area test is kept. */
+TEST(Small_ImagingBoxes, CandidateOfAnyAspectRatioIsKept)
 {
     const CandidateFilter filter;
+    const PixelBox wide = box_of_sides(6000.0f, 3.0f);
+    const PixelBox tall = box_of_sides(3.0f, 6000.0f);
 
-    // 300 / (3 + 1e-16) is 100 in float, which is not below 100.
-    const PixelBox wide = box_of_sides(300.0f, 3.0f);
-    const PixelBox tall = box_of_sides(3.0f, 300.0f);
-    const PixelBox nearly_wide = box_of_sides(297.0f, 3.0f);
-    const PixelBox nearly_tall = box_of_sides(3.0f, 297.0f);
-
-    EXPECT_FALSE(is_box_candidate(wide, wide, filter));
-    EXPECT_FALSE(is_box_candidate(tall, tall, filter));
-    EXPECT_TRUE(is_box_candidate(nearly_wide, nearly_wide, filter));
-    EXPECT_TRUE(is_box_candidate(nearly_tall, nearly_tall, filter));
+    EXPECT_TRUE(is_box_candidate(wide, wide, filter));
+    EXPECT_TRUE(is_box_candidate(tall, tall, filter));
 }
 
 /** @brief Tests that the candidate test reads side lengths and not positions. */
@@ -303,36 +295,14 @@ TEST(Small_ImagingBoxes, CandidateMeasuresSidesNotPositions)
     EXPECT_TRUE(is_box_candidate(before, after, filter));
 }
 
-/** @brief Tests that the epsilon is added to the area before the ratio. */
-TEST(Small_ImagingBoxes, CandidateEpsilonIsAddedToTheAreaBefore)
-{
-    CandidateFilter filter;
-    filter.epsilon = 100.0f;
-    filter.min_area_ratio = 0.6f;
-    const PixelBox box = box_of_sides(10.0f, 10.0f);
-
-    // 100 / (100 + 100) is 0.5, below 0.6; without epsilon the ratio is 1.
-    EXPECT_FALSE(is_box_candidate(box, box, filter));
-}
-
-/** @brief Tests that the epsilon is added to the short side of a wide box and of a tall box. */
-TEST(Small_ImagingBoxes, CandidateEpsilonIsAddedToTheShortSide)
-{
-    CandidateFilter filter;
-    filter.epsilon = 1.0f;
-    const PixelBox boxes[] = {box_of_sides(300.0f, 3.0f), box_of_sides(3.0f, 300.0f)};
-
-    // 300 / (3 + 1) is 75, below 100; without epsilon the ratio is 100.
-    for (const PixelBox& box : boxes)
-        EXPECT_TRUE(is_box_candidate(box, box, filter)) << box.x2 << " by " << box.y2;
-}
-
-/** @brief Tests that an empty box before the augmentation is kept. */
-TEST(Small_ImagingBoxes, CandidateWithAnEmptyBeforeBoxIsKept)
+/** @brief Tests that a box of no area before the clip is dropped. */
+TEST(Small_ImagingBoxes, CandidateWithAnEmptyBeforeBoxIsDropped)
 {
     const CandidateFilter filter;
+    const PixelBox after = box_of_sides(10.0f, 10.0f);
 
-    EXPECT_TRUE(is_box_candidate(box_of_sides(0.0f, 0.0f), box_of_sides(10.0f, 10.0f), filter));
+    EXPECT_FALSE(is_box_candidate(box_of_sides(0.0f, 0.0f), after, filter));
+    EXPECT_FALSE(is_box_candidate(box_of_sides(10.0f, 0.0f), after, filter));
 }
 
 /** @brief Tests that an empty box after the augmentation is dropped. */

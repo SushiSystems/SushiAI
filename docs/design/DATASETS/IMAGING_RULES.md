@@ -69,7 +69,8 @@ Every other count is refused. The checks of a row:
 - A coordinate lies in `[-0.01, 1.01]`. A tool that writes the last pixel's index as an edge is one
   pixel off, which is at most 0.01 of a side of 100 pixels or more. A width or a height lies in
   `[0, 1.01]`; zero passes, since the dataset audit reports it.
-- A polygon row's box is the bounds of its vertices, and the checks above apply to each vertex.
+- A polygon row's box is the bounds of its vertices, and the checks above apply to each vertex, not to
+  the box.
 
 A value inside the tolerance is stored as it is. A row equal to an earlier one in every value is
 dropped, and the first keeps its place. A failure is `InvalidFile` and names the line.
@@ -94,8 +95,8 @@ An object with a polygon keeps its lower area ratio, 0.01 against 0.10. The box 
 polygon is exact, so a small part of the object is still a true label. A box alone may enclose, in
 the part that stays, nothing of the object.
 
-`clip_labels` clips each box with `clip_box` and each part of an outline with `clip_polygon`. A part
-nothing is left of is removed from its outline; the object stays.
+`clip_labels` clips each box with `clip_box` and each outline with `clip_outline`, and keeps every
+object.
 
 ## Polygons
 
@@ -103,8 +104,11 @@ nothing is left of is removed from its outline; the object stays.
 `x >= 0`, `x <= w`, `y >= 0` and `y <= h`, in that order. For each edge from `a` to `b` it emits the
 crossing when exactly one end is inside, then `b` when `b` is inside. A crossing is computed in
 `double`, and its coordinate on the clipping line is that line's value. `visible_polygon_box` is the
-bounds of the clipped polygon, or four zeros when no vertex is left. A vertex on the border is
-inside.
+bounds of the clipped polygon, or four zeros when nothing is left. A vertex on the border is inside,
+and a result of fewer than three vertices is no polygon: it comes back empty. A polygon outside the
+image with an edge on the border keeps that edge, of no area; the box filter drops the object.
+`clip_outline(outline, size)` clips every part and drops the empty ones; `clip_labels` and the warps
+call it.
 
 Removed, with their tests:
 
@@ -153,7 +157,7 @@ counts as the border value.
 
 A box maps by its corners. The label it gives is `clip_box` of the mapped box, kept by the filter
 against the mapped box before the clip. An object with a polygon maps every vertex, is clipped by
-`clip_polygon`, takes the bounds of what is left as its box and goes through the polygon filter
+`clip_outline`, takes the bounds of what is left as its box and goes through the polygon filter
 against its own source box, mapped.
 
 ## The projective warp
@@ -167,7 +171,8 @@ are `s`, `tx`, `ty`, then `a` in `[-degrees, degrees)`, `b` in `[-shear, shear)`
 A mapped point is divided by its third component. Where that component is not above zero the point
 lies behind the view: an output pixel takes the border value, and an object with such a vertex or
 corner is dropped. A box alone maps by its four corners and takes their bounds. Pixels are read
-bilinearly and the mask by its nearest pixel, with the canvas's void value outside.
+bilinearly and the mask by its nearest pixel, with the canvas's void value outside. The matrix is
+`float`, as in the module's other warps of nine entries.
 
 ## Mosaic
 
@@ -222,7 +227,8 @@ and hold the result in `[0, 255]`; they truncated before. Three zero gains leave
 
 Bag of freebies mixes two whole images without distorting either, keeps the boxes of both, and
 finds a blend weight from a Beta distribution of parameters at or above 1 best, 1.5 in its table.
-The partner is letterboxed to the canvas. The weight is Beta(k, k), drawn as the `k`-th smallest of
+The partner is letterboxed to the canvas, and a canvas that is not RGB is refused. The partner is drawn
+first, then the weight. The weight is Beta(k, k), drawn as the `k`-th smallest of
 `2k - 1` uniform draws, which is that distribution exactly. A pixel is
 `round(weight * sample + (1 - weight) * partner)`, and the partner's objects follow the sample's. `shape`,
 the `k`, becomes 2 by default, the whole number next to the paper's 1.5; it was 32.

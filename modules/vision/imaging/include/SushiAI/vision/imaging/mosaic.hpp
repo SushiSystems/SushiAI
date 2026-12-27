@@ -49,7 +49,7 @@ namespace SushiAI::Vision::Imaging
     /** @brief Holds what the caller chooses about the mosaic. */
     struct MosaicSettings
     {
-        /** @brief Holds the probability that a sample is a mosaic (cfg/default.yaml:126). */
+        /** @brief Holds the probability that a sample is a mosaic. */
         float probability = 1.0f;
 
         /** @brief Holds the value of every canvas byte no patch covers. */
@@ -135,11 +135,11 @@ namespace SushiAI::Vision::Imaging
     [[nodiscard]] Status validate_mosaic_size(ImageSize image_size) noexcept;
 
     /**
-     * @brief Draws the three partners, the gate and the centre of one mosaic.
+     * @brief Draws the gate, the three partners and the centre of one mosaic.
      *
-     * Three draws in partners.choose(index, random), made whatever the gate says; then
-     * is_enabled = random.bernoulli(settings.probability). When enabled, center_y then center_x,
-     * each random.uniform(b, 2s - b) truncated, s the height or the width, b = (s + 1) / 2.
+     * is_enabled is random.bernoulli(settings.probability), and a closed gate ends the draws.
+     * An open one goes on with partners.choose(index, random), then center_x as
+     * width / 2 + random.index(width) and center_y as height / 2 + random.index(height).
      * @return The draw, or what validate_mosaic and validate_mosaic_size return.
      */
     [[nodiscard]] Result<MosaicDraw> draw_mosaic(const MosaicSettings& settings,
@@ -149,8 +149,8 @@ namespace SushiAI::Vision::Imaging
     /**
      * @brief Places four patches, the sample then three partners, around the drawn centre.
      *
-     * Each patch has the corner nearest the centre pinned to it and is cut by the canvas
-     * edge, by the reference's rectangles (data/augment.py:525-538). README.md lists them.
+     * Each patch has its corner nearest the centre on it, which gives its offset. Its canvas
+     * rectangle is the patch there cut to the canvas; its patch rectangle is that minus the offset.
      * @return The plan, or InvalidDescription for an image_size or a patch size out of range.
      * @pre @p draw is enabled and its centre lies inside the canvas, as draw_mosaic leaves it.
      */

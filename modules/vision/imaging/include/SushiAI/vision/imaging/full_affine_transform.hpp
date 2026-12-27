@@ -59,10 +59,12 @@ namespace SushiAI::Vision::Imaging
     [[nodiscard]] Status validate_full_affine(const FullAffineSettings& settings) noexcept;
 
     /**
-     * @brief Warps a sample by M = T S R P C into the output size.
+     * @brief Warps a sample by M = T(tx, ty) S(s) R(a) H(b) P(px, py) C into the output size.
      *
-     * The order and the ranges are random_perspective's of Ultralytics. Pixels are
-     * bilinear, the mask nearest, polygons warp vertex by vertex and clip to the output.
+     * C centres the source, P has the last row (px, py, 1), H is x + tan(b) y, R turns, S scales
+     * and T moves. Draws: s, tx, ty as plan_affine, then a, b, px, py, each within its half-range.
+     * A pixel behind the view takes the border and an object with a point behind it is dropped.
+     * Pixels are bilinear and the mask nearest; labels clip and filter as in apply_affine.
      */
     class FullAffineTransform final : public SpatialTransform
     {

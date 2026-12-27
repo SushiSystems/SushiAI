@@ -10,21 +10,14 @@ This file needs no device. `Small_ImagingLabelSet` covers
 normalized boxes; both keep one class, one box and one polygon per object, and a polygon may be
 empty.
 
-## Tolerance and K_SIZE
+## K_SIZE
 
-`K_FRACTION_TOLERANCE` is 32 float unit roundoffs, about 1.9e-6 of the image: a resampled vertex is
-one interpolation of a few float operations on values below 1. Every other case has dyadic values
-and compares exactly. `K_SIZE` is 480 rows by 640 columns.
+480 rows by 640 columns. Every case has dyadic values and compares exactly.
 
 ## expect_pixel_box, expect_normalized_box and expect_point
 
 The three helpers compare a `PixelBox`, a `NormalizedBox` and a `Point` with expected values,
 exactly.
-
-## make_diagonal
-
-`make_diagonal` returns a polygon of a given number of vertices spread along the diagonal from
-(0, 0) towards (1, 1).
 
 ## make_labels_with_empty_boxes
 
@@ -71,10 +64,11 @@ classes and order.
 
 Both conversions of an empty set are empty.
 
-## ClipLabelsClipsBoxesAndVerticesAndRemovesNone
+## ClipLabelsClipsBoxesAndOutlinesAndRemovesNone
 
-`clip_labels` clips each box to the image and clamps each vertex onto it. A box wholly outside
-collapses to zero width and stays in the set.
+`clip_labels` clips each box and each outline to the image. A triangle half outside on the left becomes
+four vertices, two of them on x = 0. A box wholly outside collapses to zero width, its outline becomes
+empty, and the object stays in the set.
 
 ## RemoveEmptyBoxesDropsZeroAndNegativeAreaBoxes
 
@@ -90,15 +84,6 @@ The classes 10, 12 and 14 remain, in order.
 The survivors keep their own polygons: none for class 10, two vertices for class 12 and none for
 class 14.
 
-## ResamplePolygonsGivesEachPolygonAThousandPoints
-
-`resample_polygons` gives a triangle and a polygon of 40 vertices `K_POLYGON_POINTS` points
-each. An empty polygon stays empty, and classes and boxes are unchanged.
-
-## ResamplePolygonsLeavesASetWithoutPolygonsAlone
-
-A set whose one polygon is empty comes back with the polygon empty and the box unchanged.
-
 ## AnOutlineOfSeveralPartsKeepsEveryPart
 
 An object added with an outline of a three-vertex and a two-vertex part holds both parts in order.
@@ -111,10 +96,6 @@ Two one-vertex parts at (0.25, 0.25) and (0.5, 0.75) in `K_SIZE` become (160, 12
 
 Two one-vertex parts at (80, 120) and (240, 360) in `K_SIZE` become (0.125, 0.25) and (0.375, 0.75).
 
-## ClipLabelsClampsEveryPartOfAnOutline
+## ClipLabelsDropsThePartsOutsideTheImage
 
-A part at (-10, 20) goes to (0, 20) and a part at (700, 500) to (640, 480).
-
-## ResamplePolygonsGivesEveryPartTheSameCount
-
-A three-vertex part and a forty-vertex part of one object both end with `K_POLYGON_POINTS` points.
+Of two parts, the one right of the image goes and the one inside keeps its three vertices.

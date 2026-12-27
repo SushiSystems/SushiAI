@@ -89,7 +89,7 @@ namespace SushiAI::Vision::Imaging
     Status Mosaic9Transform::apply(SampleCanvas& canvas, const PartnerContext& context,
                                    Random& random) noexcept
     {
-        // Three calls give nine choices; they are drawn before the gate, as the mosaic draws.
+        // Three calls give nine choices, of which eight are used; the gate is drawn after them.
         std::array<std::size_t, K_MOSAIC9_TILES - 1> partners{};
         std::size_t filled = 0;
         while (filled < partners.size())

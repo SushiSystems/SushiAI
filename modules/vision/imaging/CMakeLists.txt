@@ -56,6 +56,7 @@ sushiai_add_module(NAME imaging TIER vision
         source/resample.cpp
         source/rot90_transform.cpp
         source/vertical_flip_transform.cpp
+        source/visible_object.cpp
         source/warp.cpp
         source/flip_transform.cpp
         source/hsv_transform.cpp

@@ -316,22 +316,35 @@ TEST(Small_ImagingLetterbox, ScaleUpEnlargesASmallImage)
     EXPECT_EQ(enlarged.right, 0);
 }
 
-TEST(Small_ImagingLetterbox, ResizedSideRoundsAHalfToTheEvenInteger)
+TEST(Small_ImagingLetterbox, ResizedSideRoundsAHalfUpwards)
 {
-    // 5 * 0.5 is 2.5 and 7 * 0.5 is 3.5; half to even gives 2 and 4.
-    const LetterboxPlan down =
+    // 5 * 0.5 is 2.5 and 7 * 0.5 is 3.5, which round to 3 and 4.
+    const LetterboxPlan odd =
         require_value(Vision::Imaging::plan_letterbox(LetterboxSettings{}, ImageSize{5, 8},
                                                       ImageSize{4, 4}));
-    const LetterboxPlan up =
+    const LetterboxPlan even =
         require_value(Vision::Imaging::plan_letterbox(LetterboxSettings{}, ImageSize{7, 8},
                                                       ImageSize{4, 4}));
 
-    EXPECT_EQ(down.resized, (ImageSize{2, 4}));
-    EXPECT_EQ(down.top, 1);
-    EXPECT_EQ(down.bottom, 1);
-    EXPECT_EQ(up.resized, (ImageSize{4, 4}));
-    EXPECT_EQ(up.top, 0);
-    EXPECT_EQ(up.bottom, 0);
+    EXPECT_EQ(odd.resized, (ImageSize{3, 4}));
+    EXPECT_EQ(odd.top, 0);
+    EXPECT_EQ(odd.bottom, 1);
+    EXPECT_EQ(even.resized, (ImageSize{4, 4}));
+    EXPECT_EQ(even.top, 0);
+    EXPECT_EQ(even.bottom, 0);
+}
+
+/** @brief Tests that the letterbox and the load rule give an image the same fitted size. */
+TEST(Small_ImagingLetterbox, ResizedSizeIsThatOfFitWithin)
+{
+    const ImageSize source{333, 500};
+    const ImageSize target{320, 416};
+    const LetterboxPlan plan =
+        require_value(Vision::Imaging::plan_letterbox(LetterboxSettings{}, source, target));
+
+    // 416 / 500 is 0.832, and 333 times it is 277.06.
+    EXPECT_EQ(plan.resized, (ImageSize{277, 416}));
+    EXPECT_EQ(Vision::Imaging::fit_within(source, target), plan.resized);
 }
 
 TEST(Small_ImagingLetterbox, RectangularStrideTargetPadsOnlyTheShortAxis)

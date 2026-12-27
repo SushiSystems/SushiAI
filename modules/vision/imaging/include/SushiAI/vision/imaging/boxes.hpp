@@ -78,27 +78,20 @@ namespace SushiAI::Vision::Imaging
     };
 
     /**
-     * @brief Holds the thresholds that decide whether a warped box is still worth training on.
+     * @brief Holds the thresholds that decide whether a warped box is still a label.
      *
-     * The defaults are the reference's box_candidates defaults (data/augment.py:1413-1416)
-     * with the area ratio it passes for an object without a polygon (data/augment.py:1255).
+     * The default area ratio is the one of an object without a polygon.
      */
     struct CandidateFilter
     {
         /** @brief Holds the side length, in pixels, that both sides must exceed. */
         float min_side = 2.0f;
 
-        /** @brief Holds the aspect ratio the box must stay below. */
-        float max_aspect_ratio = 100.0f;
-
         /** @brief Holds the fraction of its area before the clip that the box must exceed. */
         float min_area_ratio = 0.10f;
-
-        /** @brief Holds the term added to each denominator. */
-        float epsilon = 1e-16f;
     };
 
-    /** @brief Holds the area ratio of an object that has a polygon (data/augment.py:1255). */
+    /** @brief Holds the area ratio of an object that has a polygon. */
     inline constexpr float K_POLYGON_MIN_AREA_RATIO = 0.01f;
 
     /** @brief Returns the default filter with min_area_ratio at K_POLYGON_MIN_AREA_RATIO. */
@@ -140,12 +133,12 @@ namespace SushiAI::Vision::Imaging
     [[nodiscard]] float box_area(const PixelBox& box) noexcept;
 
     /**
-     * @brief Reports whether a warped and clipped box passes the reference's candidate test.
+     * @brief Reports whether a warped and clipped box is still a label.
      *
-     * With sides w1, h1 of before and w2, h2 of after, all hold strictly: w2 > min_side,
-     * h2 > min_side, w2 * h2 / (w1 * h1 + epsilon) > min_area_ratio, and
-     * max(w2 / (h2 + epsilon), h2 / (w2 + epsilon)) < max_aspect_ratio.
-     * @param before The box before the warp, multiplied by the warp's scale and not clipped.
+     * All hold, in float: both sides of after exceed min_side, box_area(before) is above zero,
+     * and box_area(after) exceeds min_area_ratio * box_area(before).
+     * @param before The box after the warp and before the clip.
+     * @param after The part of it the image shows.
      */
     [[nodiscard]] bool is_box_candidate(const PixelBox& before, const PixelBox& after,
                                         const CandidateFilter& filter) noexcept;

@@ -42,17 +42,17 @@ namespace SushiAI::Vision::Imaging
     /** @brief Holds the field count of a box row: class, x centre, y centre, width, height. */
     inline constexpr std::int32_t K_BOX_ROW_FIELDS = 5;
 
-    /** @brief Holds the smallest field count of a polygon row: class and three points. */
+    /** @brief Holds the smallest field count of a polygon row: class and three vertices. */
     inline constexpr std::int32_t K_POLYGON_ROW_MIN_FIELDS = 7;
 
-    /** @brief Holds how far outside [0, 1] a coordinate may lie (data/utils.py:460-461). */
+    /** @brief Holds how far outside [0, 1] a coordinate may lie. */
     inline constexpr float K_LABEL_COORDINATE_SLACK = 0.01f;
 
     /**
-     * @brief Parses the text of one label file, refusing anything the reference rejects.
+     * @brief Parses the text of one label file.
      *
-     * A file holds box rows only or polygon rows only. A polygon row gives the box around its
-     * points and keeps them (data/utils.py:446-450). README.md lists every check.
+     * The field count of a row says whether it is a box or a polygon, so one text may hold both.
+     * A polygon row keeps its vertices and gives the box around them. labels.md lists every check.
      * @param class_count The dataset's class count; every class id must be below it.
      * @return The labels, or InvalidFile naming the line and the cause.
      */
