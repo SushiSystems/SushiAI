@@ -46,16 +46,16 @@ namespace SushiAI
     {
         /**
          * @brief Returns the rows per image the top-k postprocess writes: min(limit, A).
-         * @param max_detections Limit on rows per image; K_MAX_DETECTIONS in the reference.
+         * @param max_detections Limit on rows per image; validation passes K_MAX_DETECTIONS.
          * @return The count, or InvalidDescription for an extent or a limit below 1.
          */
-        [[nodiscard]] Result<std::int64_t> count_top_detections(const PredictionShape& shape,
-                                                                std::int64_t max_detections) noexcept;
+        [[nodiscard]] Result<std::int64_t> count_top_detections(
+            const PredictionShape& shape, std::int64_t max_detections) noexcept;
 
         /**
          * @brief Writes the highest-scoring anchor and class pairs of each image as detections.
          * @param boxes `[B, A, 4]` x1 y1 x2 y2; @p scores `[B, A, C]` probabilities, no NaN.
-         * @param max_detections Limit on rows per image; K_MAX_DETECTIONS in the reference.
+         * @param max_detections Limit on rows per image; validation passes K_MAX_DETECTIONS.
          * @param detections Receives `[B, k, 6]`, highest score first, k from count_top_detections.
          * @return InvalidDescription for an extent or a limit below 1, or for a span that
          *         does not hold the size the shape and the limit give.
@@ -71,13 +71,12 @@ namespace SushiAI
          * @param detections `[B, k, 6]` as select_top_detections writes them.
          * @param batch Images, B.
          * @param kept Receives one `[n, 6]` array per image, rows in their order in @p detections.
-         * @pre k is at most the validator's row limit, K_MAX_DETECTIONS in the reference.
+         * @pre k is at most the row limit of the metric the rows go to.
          * @return InvalidDescription for a batch that does not divide the rows, or a bad threshold.
          */
-        [[nodiscard]] Status keep_confident_detections(SushiRuntime::span<const float> detections,
-                                                       std::int64_t batch,
-                                                       float confidence_threshold,
-                                                       std::vector<std::vector<float>>& kept) noexcept;
+        [[nodiscard]] Status keep_confident_detections(
+            SushiRuntime::span<const float> detections, std::int64_t batch,
+            float confidence_threshold, std::vector<std::vector<float>>& kept) noexcept;
 
     } // namespace Vision::Detect
 } // namespace SushiAI

@@ -3,6 +3,9 @@
 ## Unreleased
 
 - 2026-12-27 — deps: Raised `sushicore` to 0.31.0, which reads both versions of a benchmark's results and leaves slowed rows out of a report (`cli/pyproject.toml`).
+- 2026-12-27 — detect: Closed B-262; the sixteen units ported from Ultralytics (AGPL-3.0) are written anew, and `NOTICE.md` lists the code adapted from YOLOX and the releases that hold the ports (`NOTICE.md`).
+- 2026-12-27 — detect: Changed the IoU to divide by the exact area of a pair and take 1e-7 as its floor; before, 1e-7 was added to the area (`iou.md`).
+- 2026-12-27 — detect: Changed `make_anchors` and `match_detections` to return `InvalidDescription` for an output of the wrong size, which stopped the process (`anchors.md`).
 - 2026-12-27 — optim: Closed B-238; a float64 slot is stepped with the rate, the betas and the epsilon in double, where each was rounded to float32 (`step_scalars.hpp`).
 - 2026-12-27 — optim: Changed the writes of `StepScalars` to take doubles, a breaking change (`step_scalars.hpp`).
 - 2026-12-27 — optim: Changed `MuonDirection` and `AgreementOperands` to take the `StepScalars` and an offset in place of a float pointer, a breaking change (`muon_direction.hpp`).

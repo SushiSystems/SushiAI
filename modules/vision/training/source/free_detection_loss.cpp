@@ -58,7 +58,7 @@ namespace SushiAI::Vision::Training
         /** @brief Names the values of an anchor point: x then y. */
         constexpr std::int64_t K_POINT_VALUES = 2;
 
-        /** @brief Holds the epsilon of every CIoU guard, as Ultralytics' bbox_iou has it. */
+        /** @brief Holds the term each divisor of the complete IoU is kept above 0 by. */
         constexpr double K_EPSILON = 1e-7;
 
         /** @brief Holds 4 / pi^2, the factor of CIoU's aspect term. */

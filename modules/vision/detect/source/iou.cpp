@@ -21,11 +21,12 @@
 /* permissions and limitations under the License.                         */
 /**************************************************************************/
 
+
 /**
  * @file iou.cpp
- * @brief Implements intersection over union and complete IoU in float32.
+ * @brief Implements the IoU and the complete IoU of corner boxes.
  * @author Mustafa Garip
- * @see modules/vision/detect/README.md
+ * @see modules/vision/detect/include/SushiAI/vision/detect/iou.md
  */
 
 #include <SushiAI/vision/detect/iou.hpp>
@@ -43,142 +44,140 @@ namespace SushiAI
     {
         namespace
         {
-            /** @brief Holds 4 / pi squared, the factor of the aspect-ratio term, as float32. */
-            constexpr float K_ASPECT_FACTOR =
-                static_cast<float>(4.0 / (3.141592653589793 * 3.141592653589793));
+            /** @brief Holds 4 / pi^2, which scales a squared angle gap of at most pi / 2 to 1. */
+            constexpr float K_ANGLE_SCALE = 0.405284734569351f;
 
-            /** @brief Holds the sides, intersection and union that IoU and complete IoU share. */
-            struct Overlap
+            /** @brief Holds the extent of two boxes along one axis. */
+            struct AxisPair
             {
-                float width1 = 0.0f;       /**< Width of the first box. */
-                float height1 = 0.0f;      /**< Height of the first box plus K_IOU_EPS. */
-                float width2 = 0.0f;       /**< Width of the second box. */
-                float height2 = 0.0f;      /**< Height of the second box plus K_IOU_EPS. */
-                float intersection = 0.0f; /**< Area both boxes cover. */
-                float joined = 0.0f;       /**< Area either box covers plus K_IOU_EPS. */
+                float first = 0.0f;  /**< The side of the first box. */
+                float second = 0.0f; /**< The side of the second box. */
+                float shared = 0.0f; /**< The length both cover, 0 when they are apart. */
+                float hull = 0.0f;   /**< The length from the lowest corner to the highest. */
+                float shift = 0.0f;  /**< The distance between the two centres. */
             };
 
-            /** @brief Returns @p value, or zero when it is negative. */
-            float clamp_at_zero(float value) noexcept
+            /** @brief Returns the extents of two boxes along @p axis, 0 for x and 1 for y. */
+            [[nodiscard]] AxisPair measure_axis(const float* box1, const float* box2,
+                                                std::size_t axis) noexcept
             {
-                return value < 0.0f ? 0.0f : value;
+                const float low1 = box1[axis];
+                const float low2 = box2[axis];
+                const float high1 = box1[axis + 2];
+                const float high2 = box2[axis + 2];
+
+                AxisPair pair;
+                pair.first = high1 - low1;
+                pair.second = high2 - low2;
+                pair.shared = std::max(0.0f, std::min(high1, high2) - std::max(low1, low2));
+                pair.hull = std::max(high1, high2) - std::min(low1, low2);
+                pair.shift = 0.5f * ((low2 + high2) - (low1 + high1));
+                return pair;
             }
 
-            /** @brief Computes the shared terms of two boxes in the reference's operation order. */
-            Overlap measure_overlap(const float* box1, const float* box2) noexcept
+            /** @brief Returns @p part over @p whole, a @p whole below K_IOU_EPS taken as that. */
+            [[nodiscard]] float ratio(float part, float whole) noexcept
             {
-                Overlap overlap;
-                overlap.width1 = box1[2] - box1[0];
-                overlap.height1 = box1[3] - box1[1] + K_IOU_EPS;
-                overlap.width2 = box2[2] - box2[0];
-                overlap.height2 = box2[3] - box2[1] + K_IOU_EPS;
-
-                const float across =
-                    clamp_at_zero(std::min(box1[2], box2[2]) - std::max(box1[0], box2[0]));
-                const float down =
-                    clamp_at_zero(std::min(box1[3], box2[3]) - std::max(box1[1], box2[1]));
-                overlap.intersection = across * down;
-
-                const float area1 = overlap.width1 * overlap.height1;
-                const float area2 = overlap.width2 * overlap.height2;
-                overlap.joined = area1 + area2 - overlap.intersection + K_IOU_EPS;
-                return overlap;
+                return part / std::max(whole, K_IOU_EPS);
             }
 
-            /** @brief Stops the process unless `[N, 4]`, `[N, 4]` and `[N]` arrays were given. */
-            void check_elementwise(std::size_t size1, std::size_t size2, std::size_t output_size)
+            /** @brief Returns the shared area over the area the boxes cover together. */
+            [[nodiscard]] float overlap_ratio(const AxisPair& x, const AxisPair& y) noexcept
             {
-                SA_FATAL_IF(size1 % K_BOX_VALUES != 0 || size2 != size1 ||
-                                output_size != size1 / K_BOX_VALUES,
-                            "an elementwise IoU needs two [N, 4] inputs and an [N] output; got "
-                            "{}, {} and {} values",
-                            size1, size2, output_size);
+                const float shared = x.shared * y.shared;
+                const float areas = x.first * y.first + x.second * y.second;
+
+                return ratio(shared, areas - shared);
+            }
+
+            /** @brief Returns the IoU of the four values at @p box1 and at @p box2. */
+            [[nodiscard]] float iou_of(const float* box1, const float* box2) noexcept
+            {
+                return overlap_ratio(measure_axis(box1, box2, 0), measure_axis(box1, box2, 1));
+            }
+
+            /**
+             * @brief Returns the complete IoU of the four values at @p box1 and at @p box2: the
+             *        IoU less the centre term and the weighted aspect term of Zheng et al. (2020).
+             */
+            [[nodiscard]] float complete_iou_of(const float* box1, const float* box2) noexcept
+            {
+                const AxisPair x = measure_axis(box1, box2, 0);
+                const AxisPair y = measure_axis(box1, box2, 1);
+                const float iou = overlap_ratio(x, y);
+                const float centre_term = ratio(x.shift * x.shift + y.shift * y.shift,
+                                                x.hull * x.hull + y.hull * y.hull);
+
+                const float angle_gap = std::atan(ratio(x.second, y.second))
+                                      - std::atan(ratio(x.first, y.first));
+                const float aspect = K_ANGLE_SCALE * angle_gap * angle_gap;
+                const float aspect_weight = ratio(aspect, (1.0f - iou) + aspect);
+
+                return iou - centre_term - aspect_weight * aspect;
+            }
+
+            /** @brief Writes @p measure of row i of both arrays to row i of @p measured. */
+            template<typename Measure>
+            void measure_rows(SushiRuntime::span<const float> boxes1,
+                              SushiRuntime::span<const float> boxes2,
+                              SushiRuntime::span<float> measured, const Measure& measure) noexcept
+            {
+                SA_FATAL_IF(boxes1.size() != boxes2.size()
+                                || boxes1.size() != measured.size() * K_BOX_VALUES,
+                            "an elementwise IoU reads [N, 4] and [N, 4] into [N]; got {}, {} "
+                            "and {} values",
+                            boxes1.size(), boxes2.size(), measured.size());
+
+                for (std::size_t row = 0; row < measured.size(); ++row)
+                {
+                    const std::size_t at = row * K_BOX_VALUES;
+                    measured[row] = measure(boxes1.data() + at, boxes2.data() + at);
+                }
             }
         } // namespace
 
         float intersection_over_union(SushiRuntime::span<const float> box1,
                                       SushiRuntime::span<const float> box2) noexcept
         {
-            const Overlap overlap = measure_overlap(box1.data(), box2.data());
-            return overlap.intersection / overlap.joined;
+            return iou_of(box1.data(), box2.data());
         }
 
         float complete_iou(SushiRuntime::span<const float> box1,
                            SushiRuntime::span<const float> box2) noexcept
         {
-            const float* a = box1.data();
-            const float* b = box2.data();
-            const Overlap overlap = measure_overlap(a, b);
-            const float iou = overlap.intersection / overlap.joined;
-
-            const float hull_width = std::max(a[2], b[2]) - std::min(a[0], b[0]);
-            const float hull_height = std::max(a[3], b[3]) - std::min(a[1], b[1]);
-            const float diagonal = hull_width * hull_width + hull_height * hull_height + K_IOU_EPS;
-
-            const float shift_x = b[0] + b[2] - a[0] - a[2];
-            const float shift_y = b[1] + b[3] - a[1] - a[3];
-            const float centre_distance = (shift_x * shift_x + shift_y * shift_y) / 4.0f;
-
-            const float angle_gap = std::atan(overlap.width2 / overlap.height2) -
-                                    std::atan(overlap.width1 / overlap.height1);
-            const float aspect = K_ASPECT_FACTOR * (angle_gap * angle_gap);
-            const float trade_off = aspect / (1.0f - iou + aspect + K_IOU_EPS);
-            return iou - (centre_distance / diagonal + aspect * trade_off);
+            return complete_iou_of(box1.data(), box2.data());
         }
 
         void elementwise_iou(SushiRuntime::span<const float> boxes1,
                              SushiRuntime::span<const float> boxes2,
                              SushiRuntime::span<float> ious) noexcept
         {
-            check_elementwise(boxes1.size(), boxes2.size(), ious.size());
-            for (std::size_t row = 0; row < ious.size(); ++row)
-            {
-                const std::size_t at = row * K_BOX_VALUES;
-                ious[row] = intersection_over_union(boxes1.subspan(at, K_BOX_VALUES),
-                                                    boxes2.subspan(at, K_BOX_VALUES));
-            }
+            measure_rows(boxes1, boxes2, ious, iou_of);
         }
 
         void elementwise_complete_iou(SushiRuntime::span<const float> boxes1,
                                       SushiRuntime::span<const float> boxes2,
                                       SushiRuntime::span<float> ious) noexcept
         {
-            check_elementwise(boxes1.size(), boxes2.size(), ious.size());
-            for (std::size_t row = 0; row < ious.size(); ++row)
-            {
-                const std::size_t at = row * K_BOX_VALUES;
-                ious[row] = complete_iou(boxes1.subspan(at, K_BOX_VALUES),
-                                         boxes2.subspan(at, K_BOX_VALUES));
-            }
+            measure_rows(boxes1, boxes2, ious, complete_iou_of);
         }
 
         void pairwise_iou(SushiRuntime::span<const float> boxes1,
                           SushiRuntime::span<const float> boxes2,
                           SushiRuntime::span<float> ious) noexcept
         {
-            const std::size_t count1 = boxes1.size() / K_BOX_VALUES;
-            const std::size_t count2 = boxes2.size() / K_BOX_VALUES;
-            SA_FATAL_IF(boxes1.size() % K_BOX_VALUES != 0 || boxes2.size() % K_BOX_VALUES != 0 ||
-                            ious.size() != count1 * count2,
-                        "a pairwise IoU needs [N, 4] and [M, 4] inputs and an [N, M] output; got "
-                        "{}, {} and {} values",
+            const std::size_t rows = boxes1.size() / K_BOX_VALUES;
+            const std::size_t columns = boxes2.size() / K_BOX_VALUES;
+            SA_FATAL_IF(boxes1.size() % K_BOX_VALUES != 0 || boxes2.size() % K_BOX_VALUES != 0
+                            || ious.size() != rows * columns,
+                        "a pairwise IoU reads [N, 4] and [M, 4] into [N, M]; got {}, {} and {} "
+                        "values",
                         boxes1.size(), boxes2.size(), ious.size());
 
-            for (std::size_t row = 0; row < count1; ++row)
-            {
-                const float* a = boxes1.data() + row * K_BOX_VALUES;
-                const float area1 = (a[2] - a[0]) * (a[3] - a[1]);
-                for (std::size_t column = 0; column < count2; ++column)
-                {
-                    const float* b = boxes2.data() + column * K_BOX_VALUES;
-                    const float across = clamp_at_zero(std::min(a[2], b[2]) - std::max(a[0], b[0]));
-                    const float down = clamp_at_zero(std::min(a[3], b[3]) - std::max(a[1], b[1]));
-                    const float intersection = across * down;
-                    const float area2 = (b[2] - b[0]) * (b[3] - b[1]);
-                    ious[row * count2 + column] =
-                        intersection / (area1 + area2 - intersection + K_IOU_EPS);
-                }
-            }
+            for (std::size_t row = 0; row < rows; ++row)
+                for (std::size_t column = 0; column < columns; ++column)
+                    ious[row * columns + column] = iou_of(boxes1.data() + row * K_BOX_VALUES,
+                                                          boxes2.data() + column * K_BOX_VALUES);
         }
 
     } // namespace Vision::Detect

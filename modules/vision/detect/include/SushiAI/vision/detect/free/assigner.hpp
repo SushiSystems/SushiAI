@@ -75,7 +75,8 @@ namespace SushiAI
                  * @return The assigner, or InvalidDescription for a topk, a topk2 or a class count
                  *         below 1, or a stride_val or an eps below 0.
                  */
-                [[nodiscard]] static Result<TaskAlignedAssigner> make(const AssignerConfig& config) noexcept;
+                [[nodiscard]] static Result<TaskAlignedAssigner> make(
+                    const AssignerConfig& config) noexcept;
 
                 /**
                  * @brief Writes the targets of every anchor of @p inputs into @p assignment.
@@ -85,7 +86,8 @@ namespace SushiAI
                  * @pre No score, predicted box or valid ground-truth box value is NaN or infinite;
                  *      FreeAssignmentStage refuses them before it calls this.
                  */
-                [[nodiscard]] Status assign(const AssignerInputs& inputs, Assignment& assignment) noexcept;
+                [[nodiscard]] Status assign(const AssignerInputs& inputs,
+                                            Assignment& assignment) noexcept;
 
                 /** @brief Returns the settings this assigner was built with. */
                 [[nodiscard]] const AssignerConfig& config() const noexcept
@@ -94,52 +96,54 @@ namespace SushiAI
                 }
 
             private:
+                /** @brief Holds the rows of one image of an assigner call. */
+                struct ImageView;
+
                 /** @brief Stores @p config, which make() has checked. */
                 explicit TaskAlignedAssigner(const AssignerConfig& config) noexcept;
 
-                /** @brief Checks that the arrays and the labels of @p inputs fit its shape. */
-                [[nodiscard]] Status check_inputs(const AssignerInputs& inputs) const;
+                /** @brief Returns InvalidDescription for inputs assign() cannot read. */
+                [[nodiscard]] Status check_inputs(const AssignerInputs& inputs) const noexcept;
 
-                /** @brief Fills the metric, the overlap and the first top-k mask of one image. */
-                void select_candidates(const AssignerInputs& inputs, std::size_t image);
+                /** @brief Gives each valid box the anchors inside it and measures the pairs. */
+                void measure_image(const ImageView& image);
 
-                /** @brief Leaves each anchor in the mask of at most one box. */
-                void resolve_conflicts(const AssignerInputs& inputs);
+                /** @brief Leaves each valid box its held anchors of the @p count best metrics. */
+                void keep_best(const ImageView& image, std::int64_t count);
 
-                /** @brief Leaves each box of @p image its topk2 held anchors of largest metric. */
-                void keep_second_top_k(const AssignerInputs& inputs, std::size_t image);
+                /** @brief Gives an anchor several boxes hold to the one it overlaps most. */
+                void settle_contests(const ImageView& image);
 
-                /** @brief Writes one image's targets from the final mask. */
-                void write_targets(const AssignerInputs& inputs,
-                                   std::size_t image,
-                                   Assignment& assignment);
+                /** @brief Writes one image's rows of @p assignment from what the boxes hold. */
+                void write_targets(const ImageView& image, Assignment& assignment) const;
+
+                /** @brief Writes the label, the index and the box of @p box to the anchor's row. */
+                static void write_owner(const ImageView& image, std::size_t box,
+                                        std::size_t anchor, Assignment& assignment) noexcept;
 
                 /// @brief Holds the settings of this assigner.
                 AssignerConfig config_;
 
-                /// @brief Holds the alignment metric of one image, `[M, A]`; zero elsewhere.
-                std::vector<float> metric_;
+                /// @brief Holds the metric of one image's pairs, `[M, A]`; 0 off a candidate.
+                std::vector<float> metrics_;
 
-                /// @brief Holds the clamped complete IoU of one image, `[M, A]`; zero elsewhere.
-                std::vector<float> overlap_;
+                /// @brief Holds the overlap of one image's pairs, `[M, A]`; 0 off a candidate.
+                std::vector<float> overlaps_;
 
-                /// @brief Holds the positive mask of one image, `[M, A]`.
-                std::vector<std::uint8_t> mask_;
+                /// @brief Holds whether a box holds an anchor of one image, `[M, A]`.
+                std::vector<std::uint8_t> holds_;
 
-                /// @brief Holds the number of boxes whose mask has each anchor of one image, `[A]`.
+                /// @brief Holds how many boxes hold each anchor of one image, `[A]`.
                 std::vector<std::int32_t> holders_;
 
-                /// @brief Holds the largest masked metric of each box of one image, `[M]`.
-                std::vector<float> peak_metric_;
+                /// @brief Holds the metrics one selection ranks, `[A]`.
+                std::vector<float> ranked_;
 
-                /// @brief Holds the largest masked overlap of each box of one image, `[M]`.
-                std::vector<float> peak_overlap_;
+                /// @brief Holds the anchors one selection returns.
+                std::vector<std::int64_t> best_;
 
-                /// @brief Holds one row of masked metric values, `[A]`.
-                std::vector<float> row_;
-
-                /// @brief Holds the indices a top-k selection returns.
-                std::vector<std::int64_t> selected_;
+                /// @brief Holds the anchors one box keeps after a selection, `[A]`.
+                std::vector<std::uint8_t> kept_;
         };
 
     } // namespace Vision::Detect::Free

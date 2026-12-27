@@ -46,10 +46,7 @@ namespace SushiAI
         /** @brief Holds the number of IoU thresholds a detection is matched at. */
         inline constexpr std::size_t K_IOU_THRESHOLD_COUNT = 10;
 
-        /**
-         * @brief Holds the float32 values of `torch.linspace(0.5, 0.95, 10)`.
-         * @see U/models/yolo/detect/val.py:59
-         */
+        /** @brief Holds the thresholds, 0.5 to 0.95 in steps of 0.05. */
         inline constexpr std::array<float, K_IOU_THRESHOLD_COUNT> K_IOU_THRESHOLDS{
             0.5f, 0.55f, 0.6f, 0.65f, 0.7f, 0.75f, 0.8f, 0.85f, 0.9f, 0.95f};
 
@@ -59,7 +56,7 @@ namespace SushiAI
         /** @brief Holds the confidence points precision and recall are sampled at. */
         inline constexpr std::size_t K_CONFIDENCE_POINTS = 1000;
 
-        /** @brief Holds the term the reference adds to a label count and to an F1 denominator. */
+        /** @brief Holds the term that keeps the F1 score of a zero precision and recall at 0. */
         inline constexpr double K_METRIC_EPS = 1e-16;
 
         /** @brief Holds one class's row of the validation table. */
@@ -74,10 +71,7 @@ namespace SushiAI
             double ap50_95 = 0.0;       /**< Mean of the average precision at the ten IoUs. */
         };
 
-        /**
-         * @brief Holds the validation table: one row per class with ground truth, and the means.
-         * @see U/utils/metrics.py:963, 972, 981, 999
-         */
+        /** @brief Holds the validation table: a row per class with ground truth, and the means. */
         struct MetricsSummary
         {
             std::vector<ClassMetrics> classes; /**< Rows in ascending class index. */
@@ -95,7 +89,6 @@ namespace SushiAI
          * @param correct Receives `[N, K_IOU_THRESHOLD_COUNT]`; 1 where the detection matched.
          * @return InvalidDescription for an array of the wrong extent, a negative class or a score
          *         that is not finite.
-         * @see U/engine/validator.py:332-353, U/models/yolo/detect/val.py:391-394
          */
         [[nodiscard]] Status match_detections(SushiRuntime::span<const float> detections,
                                               SushiRuntime::span<const float> truth_boxes,
@@ -107,14 +100,13 @@ namespace SushiAI
          * @param recall Recall after each detection in descending score; never decreases.
          * @param precision Precision after each detection.
          * @return The area, or InvalidDescription when the two curves differ in length.
-         * @see U/utils/metrics.py:782-793
          */
         [[nodiscard]] Result<double> integrate_precision(
-            SushiRuntime::span<const double> recall, SushiRuntime::span<const double> precision) noexcept;
+            SushiRuntime::span<const double> recall,
+            SushiRuntime::span<const double> precision) noexcept;
 
         /**
          * @brief Accumulates matched detections image by image and reports the validation table.
-         * @see U/utils/metrics.py:843-893, U/models/yolo/detect/val.py:228-263
          */
         class AveragePrecision final
         {
@@ -125,7 +117,6 @@ namespace SushiAI
                  * @return InvalidDescription for an array of the wrong extent, a negative class or
                  *         a bad score; nothing is stored then.
                  * @pre The detections passed the validation confidence and the per-image limit.
-                 * @see U/models/yolo/detect/val.py:198, U/engine/validator.py:144-145
                  */
                 [[nodiscard]] Status add_image(
                     SushiRuntime::span<const float> detections,
@@ -135,7 +126,6 @@ namespace SushiAI
                 /**
                  * @brief Computes the table over every image added since the last clear().
                  * @return No rows and zero means when no ground-truth box was added.
-                 * @see U/utils/metrics.py:843-893
                  */
                 [[nodiscard]] MetricsSummary summarize() const noexcept;
 

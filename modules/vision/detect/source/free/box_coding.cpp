@@ -21,11 +21,12 @@
 /* permissions and limitations under the License.                         */
 /**************************************************************************/
 
+
 /**
  * @file box_coding.cpp
- * @brief Implements the coding of boxes as distances about anchor points.
+ * @brief Implements the coding between boxes and the four distances from an anchor point.
  * @author Mustafa Garip
- * @see modules/vision/detect/README.md
+ * @see modules/vision/detect/include/SushiAI/vision/detect/free/box_coding.md
  */
 
 #include <SushiAI/vision/detect/free/box_coding.hpp>
@@ -33,8 +34,8 @@
 #include <cstddef>
 
 #include <SushiAI/failure/check.hpp>
-#include <SushiAI/vision/detect/free/anchors.hpp>
 #include <SushiAI/vision/detect/box_format.hpp>
+#include <SushiAI/vision/detect/free/anchors.hpp>
 
 namespace SushiAI
 {
@@ -43,24 +44,27 @@ namespace SushiAI
         namespace
         {
             /**
-             * @brief Returns the anchor count A, and stops the process unless the rows are
-             *        `[B, A, 4]`.
-             * @param anchor_values Values of the per-anchor array.
-             * @param values_per_anchor Width of the per-anchor array: K_POINT_VALUES or 1.
+             * @brief Calls @p convert with every row of @p rows, the row of @p converted at the
+             *        same place and the @p width values of @p per_anchor its anchor owns.
              */
-            std::size_t check_anchor_rows(std::size_t row_values,
-                                          std::size_t anchor_values,
-                                          std::size_t values_per_anchor,
-                                          std::size_t output_values)
+            template<typename Convert>
+            void for_each_row(SushiRuntime::span<const float> rows,
+                              SushiRuntime::span<const float> per_anchor, std::size_t width,
+                              SushiRuntime::span<float> converted, const Convert& convert) noexcept
             {
-                const std::size_t anchors = anchor_values / values_per_anchor;
-                SA_FATAL_IF(anchor_values % values_per_anchor != 0 || anchors == 0 ||
-                                row_values % (anchors * K_BOX_VALUES) != 0 ||
-                                output_values != row_values,
-                            "box rows must be [B, A, 4] over {} anchors with an output of the "
-                            "same size; got {} and {} values",
-                            anchors, row_values, output_values);
-                return anchors;
+                const std::size_t anchors = per_anchor.size() / width;
+                SA_FATAL_IF(anchors == 0 || per_anchor.size() % width != 0
+                                || rows.size() % (anchors * K_BOX_VALUES) != 0
+                                || converted.size() != rows.size(),
+                            "a box coding reads and writes [B, {}, 4] values for {} anchors; got "
+                            "{} and {} values",
+                            anchors, anchors, rows.size(), converted.size());
+
+                std::size_t at = 0;
+                while (at < rows.size())
+                    for (std::size_t anchor = 0; anchor < anchors; ++anchor, at += K_BOX_VALUES)
+                        convert(rows.data() + at, per_anchor.data() + anchor * width,
+                                converted.data() + at);
             }
         } // namespace
 
@@ -68,22 +72,15 @@ namespace SushiAI
                          SushiRuntime::span<const float> anchor_points,
                          SushiRuntime::span<float> boxes) noexcept
         {
-            const std::size_t anchors = check_anchor_rows(distances.size(), anchor_points.size(),
-                                                          K_POINT_VALUES, boxes.size());
-            const std::size_t rows = distances.size() / K_BOX_VALUES;
-            for (std::size_t row = 0; row < rows; ++row)
+            for_each_row(distances, anchor_points, K_POINT_VALUES, boxes,
+                         [](const float* distance, const float* point, float* box)
             {
-                const std::size_t at = row * K_BOX_VALUES;
-                const float* point = anchor_points.data() + (row % anchors) * K_POINT_VALUES;
-                const float x1 = point[0] - distances[at];
-                const float y1 = point[1] - distances[at + 1];
-                const float x2 = point[0] + distances[at + 2];
-                const float y2 = point[1] + distances[at + 3];
-                boxes[at] = x1;
-                boxes[at + 1] = y1;
-                boxes[at + 2] = x2;
-                boxes[at + 3] = y2;
-            }
+                for (std::size_t axis = 0; axis < K_POINT_VALUES; ++axis)
+                {
+                    box[axis] = point[axis] - distance[axis];
+                    box[axis + 2] = point[axis] + distance[axis + 2];
+                }
+            });
         }
 
         void decode_xywh(SushiRuntime::span<const float> distances,
@@ -98,40 +95,27 @@ namespace SushiAI
                               SushiRuntime::span<const float> boxes,
                               SushiRuntime::span<float> distances) noexcept
         {
-            const std::size_t anchors = check_anchor_rows(boxes.size(), anchor_points.size(),
-                                                          K_POINT_VALUES, distances.size());
-            const std::size_t rows = boxes.size() / K_BOX_VALUES;
-            for (std::size_t row = 0; row < rows; ++row)
+            for_each_row(boxes, anchor_points, K_POINT_VALUES, distances,
+                         [](const float* box, const float* point, float* distance)
             {
-                const std::size_t at = row * K_BOX_VALUES;
-                const float* point = anchor_points.data() + (row % anchors) * K_POINT_VALUES;
-                const float left = point[0] - boxes[at];
-                const float top = point[1] - boxes[at + 1];
-                const float right = boxes[at + 2] - point[0];
-                const float bottom = boxes[at + 3] - point[1];
-                distances[at] = left;
-                distances[at + 1] = top;
-                distances[at + 2] = right;
-                distances[at + 3] = bottom;
-            }
+                for (std::size_t axis = 0; axis < K_POINT_VALUES; ++axis)
+                {
+                    distance[axis] = point[axis] - box[axis];
+                    distance[axis + 2] = box[axis + 2] - point[axis];
+                }
+            });
         }
 
         void scale_boxes(SushiRuntime::span<const float> boxes,
                          SushiRuntime::span<const float> strides,
                          SushiRuntime::span<float> scaled) noexcept
         {
-            const std::size_t anchors =
-                check_anchor_rows(boxes.size(), strides.size(), 1, scaled.size());
-            const std::size_t rows = boxes.size() / K_BOX_VALUES;
-            for (std::size_t row = 0; row < rows; ++row)
+            for_each_row(boxes, strides, 1, scaled,
+                         [](const float* box, const float* stride, float* pixels)
             {
-                const std::size_t at = row * K_BOX_VALUES;
-                const float stride = strides[row % anchors];
-                scaled[at] = boxes[at] * stride;
-                scaled[at + 1] = boxes[at + 1] * stride;
-                scaled[at + 2] = boxes[at + 2] * stride;
-                scaled[at + 3] = boxes[at + 3] * stride;
-            }
+                for (std::size_t value = 0; value < K_BOX_VALUES; ++value)
+                    pixels[value] = box[value] * *stride;
+            });
         }
 
     } // namespace Vision::Detect::Free

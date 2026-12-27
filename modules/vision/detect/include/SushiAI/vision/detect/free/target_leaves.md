@@ -6,29 +6,26 @@
 The arrays the masked loss of SPEC section 4, "The loss as a fixed graph", reads for one branch,
 over `[B, A]`. The class leaf is `Assignment::target_scores` itself and is not copied.
 
-| Leaf | Value | From |
-| --- | --- | --- |
-| `weight` | sum of a row's target scores | `U/utils/loss.py:133` |
-| `target_scores_sum` | `[1]`: `max(sum of all target scores, 1)` | `U/utils/loss.py:448` |
-| `normalized_weight` | `weight / target_scores_sum` | `U/utils/loss.py:135` |
-| `box_mask` | 1 in the four values of a foreground row, else 0 | `U/utils/loss.py:132` |
-| `target_boxes` | `target_boxes / stride` on the foreground, `K_SAFE_BOX` off it | `U/utils/loss.py:461` |
-| `target_distances` | `encode_distances` of that box on the foreground, 0 off it | `U/utils/loss.py:143` |
-| `l1_scale` | `stride / side * 0.25 * normalized_weight`, 0 off the foreground | `U/utils/loss.py:145-154` |
-| `safe_boxes` | `K_SAFE_BOX` in every row | SPEC section 8, D3 |
+| Leaf | Value |
+| --- | --- |
+| `weight` | sum of a row's target scores |
+| `target_scores_sum` | `[1]`: `max(sum of all target scores, 1)` |
+| `normalized_weight` | `weight / target_scores_sum` |
+| `box_mask` | 1 in the four values of a foreground row, else 0 |
+| `target_boxes` | `target_boxes / stride` on the foreground, `K_SAFE_BOX` off it |
+| `target_distances` | `encode_distances` of that box on the foreground, 0 off it |
+| `l1_scale` | `stride / side * 0.25 * normalized_weight`, 0 off the foreground |
+| `safe_boxes` | `K_SAFE_BOX` in every row |
 
-`side` is the image width for the left and right distances and the height for the top and bottom
-(`U/utils/loss.py:146-147`). The 0.25 is the mean over four sides (`U/utils/loss.py:152`).
+`side` is the image width for the left and right distances and the height for the top and bottom.
+The 0.25 is the mean over four sides.
 
 `K_SAFE_BOX` is `(0, 0, 1, 1)` in grid units. Ruling D3 replaces the operands of an unassigned row
 with a fixed valid box before the IoU arithmetic; `safe_boxes` is that box as a full-shape leaf
 for the prediction side, and `target_boxes` already carries it on the target side. Its complete
-IoU with itself is finite: the union is 1 + 3e-7 and the aspect term is 0.
+IoU with itself is 1: the covered area is 1 and the centre and aspect terms are 0.
 
-`target_scores_sum` is accumulated in double and narrowed once. The reference sums in float32 in
-an order torch does not specify, so the two may differ in the last bits.
-
-`l1_scale` is the SPEC's own derivation of the L1 term, not a port.
+`target_scores_sum` is accumulated in double and narrowed once.
 
 ## Leaf rank and element type
 

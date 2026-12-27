@@ -21,11 +21,12 @@
 /* permissions and limitations under the License.                         */
 /**************************************************************************/
 
+
 /**
  * @file assigner.cpp
- * @brief Implements TaskAlignedAssigner, the host label assignment of a detector.
+ * @brief Implements the assignment of ground-truth boxes to anchors by task alignment.
  * @author Mustafa Garip
- * @see modules/vision/detect/README.md
+ * @see modules/vision/detect/include/SushiAI/vision/detect/free/assigner.md
  */
 
 #include <SushiAI/vision/detect/free/assigner.hpp>
@@ -33,10 +34,9 @@
 #include <algorithm>
 #include <cmath>
 
-#include <SushiAI/failure/result.hpp>
-#include <SushiAI/failure/status.hpp>
-#include <SushiAI/vision/detect/free/anchors.hpp>
+#include <SushiAI/failure/check.hpp>
 #include <SushiAI/vision/detect/box_format.hpp>
+#include <SushiAI/vision/detect/free/anchors.hpp>
 #include <SushiAI/vision/detect/iou.hpp>
 #include <SushiAI/vision/detect/top_k.hpp>
 
@@ -46,55 +46,129 @@ namespace SushiAI
     {
         namespace
         {
-            /** @brief Holds the margin by which a candidate anchor lies inside its box. */
+            /** @brief Holds the distance in pixels by which an anchor must be inside a box. */
             constexpr float K_INSIDE_MARGIN = 1e-9f;
 
-            /** @brief Marks an anchor outside the mask. */
-            constexpr std::uint8_t K_CLEAR = 0;
-
-            /** @brief Marks an anchor inside the mask. */
-            constexpr std::uint8_t K_SET = 1;
-
-            /** @brief Marks an anchor of the mask that the running top-k also selected. */
-            constexpr std::uint8_t K_KEPT = 2;
-
-            /** @brief Returns @p base to the power @p exponent; 0.5 is a square root. */
-            float raise(float base, float exponent) noexcept
+            /** @brief Holds the region whose anchors a ground-truth box may take. */
+            class SearchRegion final
             {
-                if (exponent == 0.5f)
-                    return std::sqrt(base);
-                if (exponent == 1.0f)
-                    return base;
-                if (exponent == 2.0f)
-                    return base * base;
-                return std::pow(base, exponent);
+                public:
+                    /** @brief Covers @p truth, widened about its centre to @p smallest_side. */
+                    SearchRegion(SushiRuntime::span<const float> truth,
+                                 float smallest_side) noexcept
+                    {
+                        float centred[K_BOX_VALUES];
+                        xyxy_to_xywh(truth, centred);
+                        centred[2] = std::max(centred[2], smallest_side);
+                        centred[3] = std::max(centred[3], smallest_side);
+                        xywh_to_xyxy(centred, corners_);
+                    }
+
+                    /** @brief Returns whether the point @p x, @p y is inside, off the border. */
+                    [[nodiscard]] bool contains(float x, float y) const noexcept
+                    {
+                        const float across = std::min(x - corners_[0], corners_[2] - x);
+                        const float down = std::min(y - corners_[1], corners_[3] - y);
+                        return std::min(across, down) > K_INSIDE_MARGIN;
+                    }
+
+                private:
+                    float corners_[K_BOX_VALUES]; /**< x1 y1 x2 y2 in pixels. */
+            };
+
+            /** @brief Returns InvalidDescription unless @p inputs hold what their extents say. */
+            [[nodiscard]] Status check_arrays(const AssignerInputs& inputs,
+                                              std::int64_t num_classes) noexcept
+            {
+                SA_FAIL_IF(inputs.batch < 1 || inputs.anchors < 1 || inputs.max_boxes < 0,
+                           StatusCode::InvalidDescription,
+                           "an assigner takes a positive batch and anchor count and no negative "
+                           "box count; got {}, {} and {}",
+                           inputs.batch, inputs.anchors, inputs.max_boxes);
+
+                const std::size_t anchors = static_cast<std::size_t>(inputs.anchors);
+                const std::size_t rows = static_cast<std::size_t>(inputs.batch) * anchors;
+                SA_FAIL_IF(inputs.scores.size() != rows * static_cast<std::size_t>(num_classes)
+                               || inputs.boxes.size() != rows * K_BOX_VALUES
+                               || inputs.anchor_points.size() != anchors * K_POINT_VALUES,
+                           StatusCode::InvalidDescription,
+                           "predictions of [{}, {}] anchors and {} classes do not fit {} scores, "
+                           "{} box values and {} point values",
+                           inputs.batch, inputs.anchors, num_classes, inputs.scores.size(),
+                           inputs.boxes.size(), inputs.anchor_points.size());
+
+                const std::size_t truths =
+                    static_cast<std::size_t>(inputs.batch * inputs.max_boxes);
+                SA_FAIL_IF(inputs.gt_labels.size() != truths
+                               || inputs.gt_boxes.size() != truths * K_BOX_VALUES
+                               || inputs.gt_valid.size() != truths,
+                           StatusCode::InvalidDescription,
+                           "ground truth of [{}, {}] boxes does not fit {} labels, {} box values "
+                           "and {} flags",
+                           inputs.batch, inputs.max_boxes, inputs.gt_labels.size(),
+                           inputs.gt_boxes.size(), inputs.gt_valid.size());
+                return Status();
             }
 
-            /** @brief Writes @p truth with each side raised to @p min_side about its centre. */
-            void enlarge_box(SushiRuntime::span<const float> truth,
-                             float min_side,
-                             SushiRuntime::span<float> enlarged)
+            /** @brief Sizes @p assignment for @p inputs, with no anchor assigned. */
+            void clear_assignment(const AssignerInputs& inputs, std::int64_t num_classes,
+                                  Assignment& assignment)
             {
-                xyxy_to_xywh(truth, enlarged);
-                enlarged[2] = std::max(enlarged[2], min_side);
-                enlarged[3] = std::max(enlarged[3], min_side);
-                xywh_to_xyxy(enlarged, enlarged);
-            }
-
-            /** @brief Clears every K_SET mark of @p mask that is not in @p selected. */
-            void keep_selected(SushiRuntime::span<std::uint8_t> mask,
-                               const std::vector<std::int64_t>& selected) noexcept
-            {
-                for (const std::int64_t index : selected)
-                {
-                    std::uint8_t& mark = mask[static_cast<std::size_t>(index)];
-                    if (mark == K_SET)
-                        mark = K_KEPT;
-                }
-                for (std::uint8_t& mark : mask)
-                    mark = mark == K_KEPT ? K_SET : K_CLEAR;
+                const std::size_t rows = static_cast<std::size_t>(inputs.batch * inputs.anchors);
+                assignment.batch = inputs.batch;
+                assignment.anchors = inputs.anchors;
+                assignment.num_classes = num_classes;
+                assignment.foreground_mask.assign(rows, 0);
+                assignment.target_boxes.assign(rows * K_BOX_VALUES, 0.0f);
+                assignment.target_scores.assign(rows * static_cast<std::size_t>(num_classes),
+                                                0.0f);
+                assignment.target_labels.assign(rows, num_classes);
+                assignment.target_indices.assign(rows, 0);
             }
         } // namespace
+
+        /** @brief Holds the rows of one image of an assigner call. */
+        struct TaskAlignedAssigner::ImageView
+        {
+            /** @brief Points at the rows of image @p image of @p inputs. */
+            ImageView(const AssignerInputs& inputs, std::size_t image,
+                      std::size_t num_classes) noexcept
+                : anchors(static_cast<std::size_t>(inputs.anchors)),
+                  boxes(static_cast<std::size_t>(inputs.max_boxes)), classes(num_classes),
+                  first_row(image * anchors), points(inputs.anchor_points.data()),
+                  scores(inputs.scores.data() + first_row * classes),
+                  predictions(inputs.boxes.data() + first_row * K_BOX_VALUES),
+                  labels(inputs.gt_labels.data() + image * boxes),
+                  truths(inputs.gt_boxes.data() + image * boxes * K_BOX_VALUES),
+                  valid(inputs.gt_valid.data() + image * boxes)
+            {
+
+            }
+
+            /** @brief Returns the four values of ground-truth box @p box. */
+            [[nodiscard]] SushiRuntime::span<const float> truth(std::size_t box) const noexcept
+            {
+                return {truths + box * K_BOX_VALUES, K_BOX_VALUES};
+            }
+
+            /** @brief Returns the four values the prediction of @p anchor holds. */
+            [[nodiscard]] SushiRuntime::span<const float> prediction(
+                std::size_t anchor) const noexcept
+            {
+                return {predictions + anchor * K_BOX_VALUES, K_BOX_VALUES};
+            }
+
+            std::size_t anchors;        /**< Anchors, A. */
+            std::size_t boxes;          /**< Ground-truth rows, M. */
+            std::size_t classes;        /**< Classes, C. */
+            std::size_t first_row;      /**< The image's first row in a `[B, A]` array. */
+            const float* points;        /**< `[A, 2]`. */
+            const float* scores;        /**< `[A, C]`. */
+            const float* predictions;   /**< `[A, 4]`. */
+            const std::int64_t* labels; /**< `[M]`. */
+            const float* truths;        /**< `[M, 4]`. */
+            const std::uint8_t* valid;  /**< `[M]`. */
+        };
 
         TaskAlignedAssigner::TaskAlignedAssigner(const AssignerConfig& config) noexcept
             : config_(config)
@@ -104,270 +178,187 @@ namespace SushiAI
 
         Result<TaskAlignedAssigner> TaskAlignedAssigner::make(const AssignerConfig& config) noexcept
         {
-            SA_FAIL_IF(config.topk <= 0 || config.topk2 <= 0 || config.num_classes <= 0,
+            SA_FAIL_IF(config.topk < 1 || config.topk2 < 1 || config.num_classes < 1,
                        StatusCode::InvalidDescription,
-                       "an assigner needs positive topk, topk2 and class count; got {}, {} and {}",
+                       "an assigner takes a positive topk, topk2 and class count; got {}, {} "
+                       "and {}",
                        config.topk, config.topk2, config.num_classes);
             SA_FAIL_IF(!(config.stride_val >= 0.0f) || !(config.eps >= 0.0f),
                        StatusCode::InvalidDescription,
-                       "an assigner needs a stride_val and an eps of at least 0; got {} and {}",
+                       "an assigner takes a stride_val and an eps of at least 0; got {} and {}",
                        config.stride_val, config.eps);
-
             return TaskAlignedAssigner(config);
         }
 
-        Status TaskAlignedAssigner::assign(const AssignerInputs& inputs, Assignment& assignment) noexcept
+        Status TaskAlignedAssigner::check_inputs(const AssignerInputs& inputs) const noexcept
         {
-            SA_TRY(check_inputs(inputs));
+            SA_TRY(check_arrays(inputs, config_.num_classes));
+            SA_FAIL_IF(inputs.anchors < std::max(config_.topk, config_.topk2),
+                       StatusCode::InvalidDescription,
+                       "{} anchors cannot fill a selection of topk {} and topk2 {}",
+                       inputs.anchors, config_.topk, config_.topk2);
 
-            const std::size_t rows = static_cast<std::size_t>(inputs.batch * inputs.anchors);
-            const std::size_t classes = static_cast<std::size_t>(config_.num_classes);
-            const std::int64_t idle_label = inputs.max_boxes == 0 ? config_.num_classes : 0;
-
-            assignment.batch = inputs.batch;
-            assignment.anchors = inputs.anchors;
-            assignment.num_classes = config_.num_classes;
-            assignment.foreground_mask.assign(rows, K_CLEAR);
-            assignment.target_boxes.assign(rows * K_BOX_VALUES, 0.0f);
-            assignment.target_scores.assign(rows * classes, 0.0f);
-            assignment.target_labels.assign(rows, idle_label);
-            assignment.target_indices.assign(rows, 0);
-            if (inputs.max_boxes == 0)
-                return Status();
-
-            const std::size_t anchors = static_cast<std::size_t>(inputs.anchors);
-            const std::size_t max_boxes = static_cast<std::size_t>(inputs.max_boxes);
-            metric_.resize(max_boxes * anchors);
-            overlap_.resize(max_boxes * anchors);
-            mask_.resize(max_boxes * anchors);
-            holders_.resize(anchors);
-            peak_metric_.resize(max_boxes);
-            peak_overlap_.resize(max_boxes);
-            row_.resize(anchors);
-
-            for (std::size_t image = 0; image < static_cast<std::size_t>(inputs.batch); ++image)
+            for (std::size_t row = 0; row < inputs.gt_labels.size(); ++row)
             {
-                select_candidates(inputs, image);
-                resolve_conflicts(inputs);
-                keep_second_top_k(inputs, image);
-                write_targets(inputs, image, assignment);
-            }
-            return Status();
-        }
-
-        Status TaskAlignedAssigner::check_inputs(const AssignerInputs& inputs) const
-        {
-            SA_FAIL_IF(inputs.batch <= 0 || inputs.anchors <= 0 || inputs.max_boxes < 0,
-                       StatusCode::InvalidDescription,
-                       "an assignment needs a positive batch and anchor count and a box count "
-                       "of at least 0; got {}, {} and {}",
-                       inputs.batch, inputs.anchors, inputs.max_boxes);
-
-            const std::size_t batch = static_cast<std::size_t>(inputs.batch);
-            const std::size_t rows = batch * static_cast<std::size_t>(inputs.anchors);
-            const std::size_t classes = static_cast<std::size_t>(config_.num_classes);
-            SA_FAIL_IF(inputs.scores.size() != rows * classes ||
-                           inputs.boxes.size() != rows * K_BOX_VALUES ||
-                           inputs.anchor_points.size() != rows / batch * K_POINT_VALUES,
-                       StatusCode::InvalidDescription,
-                       "predictions must be [{}, {}, {}] scores, [{}, {}, 4] boxes and [{}, 2] "
-                       "anchor points; got {}, {} and {} values",
-                       inputs.batch, inputs.anchors, config_.num_classes, inputs.batch,
-                       inputs.anchors, inputs.anchors, inputs.scores.size(), inputs.boxes.size(),
-                       inputs.anchor_points.size());
-
-            const std::size_t slots = static_cast<std::size_t>(inputs.batch * inputs.max_boxes);
-            SA_FAIL_IF(inputs.gt_labels.size() != slots ||
-                           inputs.gt_boxes.size() != slots * K_BOX_VALUES ||
-                           inputs.gt_valid.size() != slots,
-                       StatusCode::InvalidDescription,
-                       "ground truth must be [{}, {}] labels, [{}, {}, 4] boxes and [{}, {}] "
-                       "flags; got {}, {} and {} values",
-                       inputs.batch, inputs.max_boxes, inputs.batch, inputs.max_boxes,
-                       inputs.batch, inputs.max_boxes, inputs.gt_labels.size(),
-                       inputs.gt_boxes.size(), inputs.gt_valid.size());
-
-            SA_FAIL_IF(inputs.max_boxes > 0 &&
-                           (inputs.anchors < config_.topk || inputs.anchors < config_.topk2),
-                       StatusCode::InvalidDescription,
-                       "{} anchors are fewer than topk {} or topk2 {}", inputs.anchors,
-                       config_.topk, config_.topk2);
-
-            for (std::size_t slot = 0; slot < slots; ++slot)
-            {
-                if (inputs.gt_valid[slot] == 0)
-                    continue;
-
-                const std::int64_t label = inputs.gt_labels[slot];
-                SA_FAIL_IF(label < 0 || label >= config_.num_classes,
+                const std::int64_t label = inputs.gt_labels[row];
+                SA_FAIL_IF(inputs.gt_valid[row] != 0
+                               && (label < 0 || label >= config_.num_classes),
                            StatusCode::InvalidDescription,
-                           "ground-truth box {} of image {} has class {} of {}",
-                           slot % static_cast<std::size_t>(inputs.max_boxes),
-                           slot / static_cast<std::size_t>(inputs.max_boxes), label,
+                           "ground-truth row {} of the batch has class {} of {}", row, label,
                            config_.num_classes);
             }
             return Status();
         }
 
-        void TaskAlignedAssigner::select_candidates(const AssignerInputs& inputs, std::size_t image)
+        void TaskAlignedAssigner::measure_image(const ImageView& image)
         {
-            const std::size_t anchors = static_cast<std::size_t>(inputs.anchors);
-            const std::size_t max_boxes = static_cast<std::size_t>(inputs.max_boxes);
-            const std::size_t classes = static_cast<std::size_t>(config_.num_classes);
-            const float* scores = inputs.scores.data() + image * anchors * classes;
-            const float* boxes = inputs.boxes.data() + image * anchors * K_BOX_VALUES;
-            const float* points = inputs.anchor_points.data();
+            const std::size_t pairs = image.boxes * image.anchors;
+            metrics_.assign(pairs, 0.0f);
+            overlaps_.assign(pairs, 0.0f);
+            holds_.assign(pairs, 0);
 
-            std::fill(metric_.begin(), metric_.end(), 0.0f);
-            std::fill(overlap_.begin(), overlap_.end(), 0.0f);
-            std::fill(mask_.begin(), mask_.end(), K_CLEAR);
-
-            for (std::size_t box = 0; box < max_boxes; ++box)
+            for (std::size_t box = 0; box < image.boxes; ++box)
             {
-                const std::size_t slot = image * max_boxes + box;
-                if (inputs.gt_valid[slot] == 0)
+                if (image.valid[box] == 0)
                     continue;
 
-                const std::size_t label = static_cast<std::size_t>(inputs.gt_labels[slot]);
-                const SushiRuntime::span<const float> truth_box =
-                    inputs.gt_boxes.subspan(slot * K_BOX_VALUES, K_BOX_VALUES);
-                float pool[K_BOX_VALUES];
-                enlarge_box(truth_box, config_.stride_val, pool);
-
-                float* metric = metric_.data() + box * anchors;
-                float* overlap = overlap_.data() + box * anchors;
-                std::uint8_t* mask = mask_.data() + box * anchors;
-
-                for (std::size_t anchor = 0; anchor < anchors; ++anchor)
+                const SearchRegion region(image.truth(box), config_.stride_val);
+                const std::size_t label = static_cast<std::size_t>(image.labels[box]);
+                for (std::size_t anchor = 0; anchor < image.anchors; ++anchor)
                 {
-                    const float x = points[anchor * K_POINT_VALUES];
-                    const float y = points[anchor * K_POINT_VALUES + 1];
-                    const bool inside =
-                        x - pool[0] > K_INSIDE_MARGIN && y - pool[1] > K_INSIDE_MARGIN &&
-                        pool[2] - x > K_INSIDE_MARGIN && pool[3] - y > K_INSIDE_MARGIN;
-                    if (!inside)
+                    const float* const point = image.points + anchor * K_POINT_VALUES;
+                    if (!region.contains(point[0], point[1]))
                         continue;
 
-                    const SushiRuntime::span<const float> predicted(
-                        boxes + anchor * K_BOX_VALUES, K_BOX_VALUES);
-                    const float value = complete_iou(truth_box, predicted);
-                    mask[anchor] = K_SET;
-                    overlap[anchor] = value < 0.0f ? 0.0f : value;
-                    metric[anchor] = raise(scores[anchor * classes + label], config_.alpha) *
-                                     raise(overlap[anchor], config_.beta);
+                    const float score = image.scores[anchor * image.classes + label];
+                    const float overlap =
+                        std::max(0.0f, complete_iou(image.truth(box), image.prediction(anchor)));
+                    const std::size_t pair = box * image.anchors + anchor;
+                    holds_[pair] = 1;
+                    overlaps_[pair] = overlap;
+                    metrics_[pair] =
+                        std::pow(score, config_.alpha) * std::pow(overlap, config_.beta);
                 }
-
-                select_top_k(SushiRuntime::span<const float>(metric, anchors), config_.topk,
-                             selected_);
-                keep_selected(SushiRuntime::span<std::uint8_t>(mask, anchors), selected_);
             }
         }
 
-        void TaskAlignedAssigner::resolve_conflicts(const AssignerInputs& inputs)
+        void TaskAlignedAssigner::keep_best(const ImageView& image, std::int64_t count)
         {
-            const std::size_t anchors = static_cast<std::size_t>(inputs.anchors);
-            const std::size_t max_boxes = static_cast<std::size_t>(inputs.max_boxes);
-
-            std::fill(holders_.begin(), holders_.end(), 0);
-            for (std::size_t box = 0; box < max_boxes; ++box)
+            for (std::size_t box = 0; box < image.boxes; ++box)
             {
-                const std::uint8_t* mask = mask_.data() + box * anchors;
-                for (std::size_t anchor = 0; anchor < anchors; ++anchor)
-                    holders_[anchor] += mask[anchor];
+                if (image.valid[box] == 0)
+                    continue;
+
+                std::uint8_t* const held = holds_.data() + box * image.anchors;
+                const float* const metrics = metrics_.data() + box * image.anchors;
+                ranked_.resize(image.anchors);
+                for (std::size_t anchor = 0; anchor < image.anchors; ++anchor)
+                    ranked_[anchor] = held[anchor] != 0 ? metrics[anchor] : 0.0f;
+                select_top_k(ranked_, count, best_);
+
+                // A place no held anchor fills goes to one the box does not hold, and is lost.
+                kept_.assign(image.anchors, 0);
+                for (const std::int64_t anchor : best_)
+                    kept_[static_cast<std::size_t>(anchor)] = held[anchor];
+                std::copy(kept_.begin(), kept_.end(), held);
             }
+        }
 
-            for (std::size_t anchor = 0; anchor < anchors; ++anchor)
+        void TaskAlignedAssigner::settle_contests(const ImageView& image)
+        {
+            holders_.assign(image.anchors, 0);
+            for (std::size_t box = 0; box < image.boxes; ++box)
+                for (std::size_t anchor = 0; anchor < image.anchors; ++anchor)
+                    holders_[anchor] += holds_[box * image.anchors + anchor];
+
+            for (std::size_t anchor = 0; anchor < image.anchors; ++anchor)
             {
-                if (holders_[anchor] <= 1)
+                if (holders_[anchor] < 2)
                     continue;
 
                 std::size_t winner = 0;
-                for (std::size_t box = 1; box < max_boxes; ++box)
+                float largest = -1.0f;
+                for (std::size_t box = 0; box < image.boxes; ++box)
                 {
-                    if (overlap_[box * anchors + anchor] > overlap_[winner * anchors + anchor])
+                    const std::size_t pair = box * image.anchors + anchor;
+                    holds_[pair] = 0;
+                    if (image.valid[box] != 0 && overlaps_[pair] > largest)
+                    {
                         winner = box;
+                        largest = overlaps_[pair];
+                    }
                 }
-                for (std::size_t box = 0; box < max_boxes; ++box)
-                    mask_[box * anchors + anchor] = box == winner ? K_SET : K_CLEAR;
+                holds_[winner * image.anchors + anchor] = 1;
             }
         }
 
-        void TaskAlignedAssigner::keep_second_top_k(const AssignerInputs& inputs, std::size_t image)
+        void TaskAlignedAssigner::write_targets(const ImageView& image,
+                                                Assignment& assignment) const
         {
-            if (config_.topk2 == config_.topk)
-                return;
+            // An anchor no box holds carries the label and the box of row 0, at a score of 0.
+            for (std::size_t anchor = 0; anchor < image.anchors; ++anchor)
+                write_owner(image, 0, anchor, assignment);
 
-            const std::size_t anchors = static_cast<std::size_t>(inputs.anchors);
-            const std::size_t max_boxes = static_cast<std::size_t>(inputs.max_boxes);
-
-            for (std::size_t box = 0; box < max_boxes; ++box)
+            for (std::size_t box = 0; box < image.boxes; ++box)
             {
-                if (inputs.gt_valid[image * max_boxes + box] == 0)
-                    continue;
-
-                const float* metric = metric_.data() + box * anchors;
-                std::uint8_t* mask = mask_.data() + box * anchors;
-                for (std::size_t anchor = 0; anchor < anchors; ++anchor)
-                    row_[anchor] = mask[anchor] == K_SET ? metric[anchor] : 0.0f;
-
-                select_top_k(SushiRuntime::span<const float>(row_.data(), anchors), config_.topk2,
-                             selected_);
-                keep_selected(SushiRuntime::span<std::uint8_t>(mask, anchors), selected_);
-            }
-        }
-
-        void TaskAlignedAssigner::write_targets(const AssignerInputs& inputs,
-                                                std::size_t image,
-                                                Assignment& assignment)
-        {
-            const std::size_t anchors = static_cast<std::size_t>(inputs.anchors);
-            const std::size_t max_boxes = static_cast<std::size_t>(inputs.max_boxes);
-            const std::size_t classes = static_cast<std::size_t>(config_.num_classes);
-
-            std::uint8_t* foreground = assignment.foreground_mask.data() + image * anchors;
-            std::int64_t* indices = assignment.target_indices.data() + image * anchors;
-            std::int64_t* labels = assignment.target_labels.data() + image * anchors;
-            float* target_boxes = assignment.target_boxes.data() + image * anchors * K_BOX_VALUES;
-            float* target_scores = assignment.target_scores.data() + image * anchors * classes;
-
-            // resolve_conflicts left each anchor in the mask of at most one box.
-            for (std::size_t box = 0; box < max_boxes; ++box)
-            {
-                const std::uint8_t* mask = mask_.data() + box * anchors;
-                const float* metric = metric_.data() + box * anchors;
-                const float* overlap = overlap_.data() + box * anchors;
-                float peak_metric = 0.0f;
-                float peak_overlap = 0.0f;
-                for (std::size_t anchor = 0; anchor < anchors; ++anchor)
+                const std::size_t first = box * image.anchors;
+                float largest_metric = 0.0f;
+                float largest_overlap = 0.0f;
+                for (std::size_t anchor = 0; anchor < image.anchors; ++anchor)
                 {
-                    if (mask[anchor] != K_SET)
+                    if (holds_[first + anchor] == 0)
                         continue;
 
-                    foreground[anchor] = K_SET;
-                    indices[anchor] = static_cast<std::int64_t>(box);
-                    peak_metric = std::max(peak_metric, metric[anchor]);
-                    peak_overlap = std::max(peak_overlap, overlap[anchor]);
+                    largest_metric = std::max(largest_metric, metrics_[first + anchor]);
+                    largest_overlap = std::max(largest_overlap, overlaps_[first + anchor]);
                 }
-                peak_metric_[box] = peak_metric;
-                peak_overlap_[box] = peak_overlap;
-            }
 
-            for (std::size_t anchor = 0; anchor < anchors; ++anchor)
+                for (std::size_t anchor = 0; anchor < image.anchors; ++anchor)
+                {
+                    if (holds_[first + anchor] == 0)
+                        continue;
+
+                    const std::size_t row = image.first_row + anchor;
+                    const std::size_t label = static_cast<std::size_t>(image.labels[box]);
+                    write_owner(image, box, anchor, assignment);
+                    assignment.foreground_mask[row] = 1;
+                    assignment.target_scores[row * image.classes + label] =
+                        metrics_[first + anchor] * largest_overlap
+                        / (largest_metric + config_.eps);
+                }
+            }
+        }
+
+        void TaskAlignedAssigner::write_owner(const ImageView& image, std::size_t box,
+                                              std::size_t anchor, Assignment& assignment) noexcept
+        {
+            const std::size_t row = image.first_row + anchor;
+            assignment.target_labels[row] = image.labels[box];
+            assignment.target_indices[row] = static_cast<std::int64_t>(box);
+            std::copy_n(image.truth(box).data(), K_BOX_VALUES,
+                        assignment.target_boxes.data() + row * K_BOX_VALUES);
+        }
+
+        Status TaskAlignedAssigner::assign(const AssignerInputs& inputs,
+                                           Assignment& assignment) noexcept
+        {
+            SA_TRY(check_inputs(inputs));
+            clear_assignment(inputs, config_.num_classes, assignment);
+            if (inputs.max_boxes == 0)
+                return Status();
+
+            for (std::size_t index = 0; index < static_cast<std::size_t>(inputs.batch); ++index)
             {
-                const std::size_t box = static_cast<std::size_t>(indices[anchor]);
-                const std::size_t slot = image * max_boxes + box;
-                const std::int64_t label = std::max<std::int64_t>(inputs.gt_labels[slot], 0);
-                const float* truth = inputs.gt_boxes.data() + slot * K_BOX_VALUES;
-
-                labels[anchor] = label;
-                std::copy(truth, truth + K_BOX_VALUES, target_boxes + anchor * K_BOX_VALUES);
-                if (foreground[anchor] != K_SET)
-                    continue;
-
-                target_scores[anchor * classes + static_cast<std::size_t>(label)] =
-                    metric_[box * anchors + anchor] * peak_overlap_[box] /
-                    (peak_metric_[box] + config_.eps);
+                const ImageView image(inputs, index,
+                                      static_cast<std::size_t>(config_.num_classes));
+                measure_image(image);
+                keep_best(image, config_.topk);
+                settle_contests(image);
+                if (config_.topk2 != config_.topk)
+                    keep_best(image, config_.topk2);
+                write_targets(image, assignment);
             }
+            return Status();
         }
 
     } // namespace Vision::Detect::Free

@@ -21,11 +21,12 @@
 /* permissions and limitations under the License.                         */
 /**************************************************************************/
 
+
 /**
  * @file assigner_config.cpp
- * @brief Implements the two branch presets of the task-aligned label assigner.
+ * @brief Implements the assigner settings of the two branches of a detector.
  * @author Mustafa Garip
- * @see modules/vision/detect/README.md
+ * @see modules/vision/detect/include/SushiAI/vision/detect/free/assigner_config.md
  */
 
 #include <SushiAI/vision/detect/free/assigner_config.hpp>
@@ -38,44 +39,31 @@ namespace SushiAI
     {
         namespace
         {
-            /** @brief Holds the candidate count of the one-to-many branch. */
-            constexpr std::int64_t K_ONE_TO_MANY_TOPK = 10;
+            /** @brief Holds the anchors a box trains in the one-to-many branch. */
+            constexpr std::int64_t K_ONE_TO_MANY_ANCHORS = 10;
 
-            /** @brief Holds the candidate count of the one-to-one branch. */
-            constexpr std::int64_t K_ONE_TO_ONE_TOPK = 7;
+            /** @brief Holds the anchors a box considers in the one-to-one branch. */
+            constexpr std::int64_t K_ONE_TO_ONE_CANDIDATES = 7;
 
-            /** @brief Holds the candidate count the one-to-one branch keeps after the tie break. */
-            constexpr std::int64_t K_ONE_TO_ONE_TOPK2 = 1;
+            /** @brief Holds the class-score exponent of both branches. */
+            constexpr float K_BRANCH_ALPHA = 0.5f;
 
-            /** @brief Holds the score exponent the detection loss gives both branches. */
-            constexpr float K_LOSS_ALPHA = 0.5f;
-
-            /** @brief Holds the overlap exponent the detection loss gives both branches. */
-            constexpr float K_LOSS_BETA = 6.0f;
-
-            /** @brief Holds the stride of the second level when no strides are given. */
-            constexpr float K_DEFAULT_STRIDE_VAL = 16.0f;
-
-            /** @brief Returns the settings both branches share, with @p topk and @p topk2. */
-            AssignerConfig make_branch_config(std::int64_t topk,
-                                              std::int64_t topk2,
-                                              std::int64_t num_classes,
-                                              SushiRuntime::span<const float> strides)
+            /** @brief Returns the settings both branches share, with the two selection counts. */
+            [[nodiscard]] AssignerConfig branch_config(std::int64_t num_classes,
+                                                       SushiRuntime::span<const float> strides,
+                                                       std::int64_t candidates,
+                                                       std::int64_t kept) noexcept
             {
-                SA_FATAL_IF(num_classes <= 0, "an assigner needs a positive class count; got {}",
+                SA_FATAL_IF(num_classes < 1, "an assigner takes a positive class count; got {}",
                             num_classes);
 
                 AssignerConfig config;
-                config.topk = topk;
-                config.topk2 = topk2;
+                config.topk = candidates;
+                config.topk2 = kept;
                 config.num_classes = num_classes;
-                config.alpha = K_LOSS_ALPHA;
-                config.beta = K_LOSS_BETA;
-                config.stride_val = K_DEFAULT_STRIDE_VAL;
-                if (strides.size() > 1)
-                    config.stride_val = strides[1];
-                else if (strides.size() == 1)
-                    config.stride_val = strides[0];
+                config.alpha = K_BRANCH_ALPHA;
+                if (!strides.empty())
+                    config.stride_val = strides[strides.size() > 1 ? 1 : 0];
                 return config;
             }
         } // namespace
@@ -83,13 +71,14 @@ namespace SushiAI
         AssignerConfig one_to_many_assigner_config(std::int64_t num_classes,
                                                    SushiRuntime::span<const float> strides) noexcept
         {
-            return make_branch_config(K_ONE_TO_MANY_TOPK, K_ONE_TO_MANY_TOPK, num_classes, strides);
+            return branch_config(num_classes, strides, K_ONE_TO_MANY_ANCHORS,
+                                 K_ONE_TO_MANY_ANCHORS);
         }
 
         AssignerConfig one_to_one_assigner_config(std::int64_t num_classes,
                                                   SushiRuntime::span<const float> strides) noexcept
         {
-            return make_branch_config(K_ONE_TO_ONE_TOPK, K_ONE_TO_ONE_TOPK2, num_classes, strides);
+            return branch_config(num_classes, strides, K_ONE_TO_ONE_CANDIDATES, 1);
         }
 
     } // namespace Vision::Detect::Free

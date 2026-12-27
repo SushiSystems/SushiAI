@@ -23,7 +23,7 @@
 
 /**
  * @file detection_row.hpp
- * @brief Declares the columns of a detection row and the reference's limits on an image's rows.
+ * @brief Declares the columns of a detection row and the limits on an image's rows.
  * @author Mustafa Garip
  * @see modules/vision/detect/README.md
  */
@@ -46,7 +46,7 @@ namespace SushiAI
         /** @brief Holds the column of a detection's class index, stored as a float. */
         inline constexpr std::size_t K_DETECTION_CLASS = 5;
 
-        /** @brief Holds the reference's limit on detections per image. */
+        /** @brief Holds the limit on detections per image in validation. */
         inline constexpr std::int64_t K_MAX_DETECTIONS = 300;
 
         /** @brief Holds the score a detection must exceed to enter validation. */

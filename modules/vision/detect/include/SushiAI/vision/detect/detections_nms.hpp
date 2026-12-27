@@ -65,7 +65,7 @@ namespace SushiAI
         };
 
         /**
-         * @brief Holds the settings of the suppression, at the values the validator passes.
+         * @brief Holds the settings of the suppression, at the values validation uses.
          * @see modules/vision/detect/README.md
          */
         struct NMSConfig
@@ -117,11 +117,10 @@ namespace SushiAI
          * @return InvalidDescription for an extent that is not positive, arrays that do not match
          *         the shape, a threshold outside [0, 1] or a limit below 1.
          */
-        [[nodiscard]] Status select_nms_detections(SushiRuntime::span<const float> boxes,
-                                                   SushiRuntime::span<const float> scores,
-                                                   const PredictionShape& shape,
-                                                   const NMSConfig& config,
-                                                   std::vector<std::vector<float>>& detections) noexcept;
+        [[nodiscard]] Status select_nms_detections(
+            SushiRuntime::span<const float> boxes, SushiRuntime::span<const float> scores,
+            const PredictionShape& shape, const NMSConfig& config,
+            std::vector<std::vector<float>>& detections) noexcept;
 
     } // namespace Vision::Detect
 } // namespace SushiAI

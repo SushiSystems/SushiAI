@@ -7,6 +7,9 @@
 /*                         https://sushisystems.io                        */
 /**************************************************************************/
 /* Copyright (c) 2026-present Mustafa Garip & Sushi Systems               */
+/* Adapted from YOLOX 0.3.0, yolox/models/yolo_head.py:                   */
+/* Copyright (c) Megvii Inc. All rights reserved.                         */
+/* YOLOX is licensed under the Apache License, Version 2.0.               */
 /*                                                                        */
 /* Licensed under the Apache License, Version 2.0 (the "License"); you    */
 /* may not use this file except in compliance with the License. You may   */
@@ -83,7 +86,7 @@ namespace SushiAI::Vision::Training
                                                builder.mul(miss, level.box_weights));
         }
 
-        /** @brief Returns the sum of the weighted cross entropies of @p logits against @p targets. */
+        /** @brief Returns the summed, weighted cross entropy of @p logits against @p targets. */
         Traced cross_entropy_sum(const Graph::GraphBuilder& builder, const Graph::Graph& graph,
                                  ValueID logits, ValueID targets, ValueID weights)
         {

@@ -21,16 +21,15 @@
 /* permissions and limitations under the License.                         */
 /**************************************************************************/
 
+
 /**
  * @file box_format.cpp
- * @brief Implements the conversions between corner boxes and centre-size boxes.
+ * @brief Implements the two box conversions, between corners and centre with size.
  * @author Mustafa Garip
- * @see modules/vision/detect/README.md
+ * @see modules/vision/detect/include/SushiAI/vision/detect/box_format.md
  */
 
 #include <SushiAI/vision/detect/box_format.hpp>
-
-#include <cstddef>
 
 #include <SushiAI/failure/check.hpp>
 
@@ -41,45 +40,40 @@ namespace SushiAI
         namespace
         {
             /** @brief Stops the process unless both arrays hold the same whole number of boxes. */
-            void check_box_arrays(std::size_t source_size, std::size_t converted_size)
+            void require_same_boxes(std::size_t boxes, std::size_t converted) noexcept
             {
-                SA_FATAL_IF(source_size % K_BOX_VALUES != 0 || converted_size != source_size,
-                            "a box conversion needs [N, 4] input and output; got {} and {} values",
-                            source_size, converted_size);
+                SA_FATAL_IF(boxes % K_BOX_VALUES != 0 || boxes != converted,
+                            "a box conversion writes [N, 4] values for [N, 4]; got {} for {}",
+                            converted, boxes);
             }
         } // namespace
 
         void xyxy_to_xywh(SushiRuntime::span<const float> boxes,
                           SushiRuntime::span<float> converted) noexcept
         {
-            check_box_arrays(boxes.size(), converted.size());
-            for (std::size_t at = 0; at < boxes.size(); at += K_BOX_VALUES)
+            require_same_boxes(boxes.size(), converted.size());
+
+            // Axis by axis: the low and the high corner of an axis sit two values apart.
+            for (std::size_t low = 0; low < boxes.size(); low += low % 2 == 0 ? 1 : 3)
             {
-                const float x1 = boxes[at];
-                const float y1 = boxes[at + 1];
-                const float x2 = boxes[at + 2];
-                const float y2 = boxes[at + 3];
-                converted[at] = (x1 + x2) / 2.0f;
-                converted[at + 1] = (y1 + y2) / 2.0f;
-                converted[at + 2] = x2 - x1;
-                converted[at + 3] = y2 - y1;
+                const float first = boxes[low];
+                const float last = boxes[low + 2];
+                converted[low] = 0.5f * (first + last);
+                converted[low + 2] = last - first;
             }
         }
 
         void xywh_to_xyxy(SushiRuntime::span<const float> boxes,
                           SushiRuntime::span<float> converted) noexcept
         {
-            check_box_arrays(boxes.size(), converted.size());
-            for (std::size_t at = 0; at < boxes.size(); at += K_BOX_VALUES)
+            require_same_boxes(boxes.size(), converted.size());
+
+            for (std::size_t centre = 0; centre < boxes.size(); centre += centre % 2 == 0 ? 1 : 3)
             {
-                const float centre_x = boxes[at];
-                const float centre_y = boxes[at + 1];
-                const float half_width = boxes[at + 2] / 2.0f;
-                const float half_height = boxes[at + 3] / 2.0f;
-                converted[at] = centre_x - half_width;
-                converted[at + 1] = centre_y - half_height;
-                converted[at + 2] = centre_x + half_width;
-                converted[at + 3] = centre_y + half_height;
+                const float middle = boxes[centre];
+                const float half = 0.5f * boxes[centre + 2];
+                converted[centre] = middle - half;
+                converted[centre + 2] = middle + half;
             }
         }
 

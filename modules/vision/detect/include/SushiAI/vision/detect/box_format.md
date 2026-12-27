@@ -1,12 +1,10 @@
 # modules/vision/detect/include/SushiAI/vision/detect/box_format.hpp
 
-
 ## xyxy_to_xywh, xywh_to_xyxy
 
-```
-U/utils/ops.py:257  y[..., 0] = (x1 + x2) / 2  # x center
-U/utils/ops.py:259  y[..., 2] = x2 - x1  # width
-U/utils/ops.py:281  wh = x[..., 2:] / 2  # half width-height
-U/utils/ops.py:282  y[..., :2] = xy - wh  # top left xy
-U/utils/ops.py:283  y[..., 2:] = xy + wh  # bottom right xy
-```
+A box is four values. As corners they are `x1 y1 x2 y2`; as centre and size they are the midpoint
+of the two corners of each axis and the distance between them. The two functions convert `[N, 4]`
+arrays one into the other and may write over their input. An array that does not hold whole boxes,
+or an output of another size, stops the process.
+
+`K_BOX_VALUES` is 4, the width of a box row in either form.

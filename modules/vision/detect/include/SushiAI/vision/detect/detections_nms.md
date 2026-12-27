@@ -1,86 +1,51 @@
 # modules/vision/detect/include/SushiAI/vision/detect/detections_nms.hpp
 
-
 ## LabelMode, ClassMode
 
-`LabelMode` is the reference's `multi_label` flag: `MultiLabel` lets an anchor contribute every
-class above the threshold, `BestClass` only its highest (`U/utils/nms.py:117-123`). `ClassMode`
-is its `agnostic` flag: `ClassAware` suppresses within a class, `ClassAgnostic` across classes
-(`U/utils/nms.py:146`). Each replaces a boolean parameter.
+`LabelMode::MultiLabel` lets an anchor contribute every class above the confidence threshold,
+`BestClass` its highest alone; a NaN score ranks below every number. `ClassMode::ClassAware`
+suppresses within a class and `ClassAgnostic` across classes.
 
 ## NMSConfig
 
-The defaults are what the validator passes, not the defaults of `non_max_suppression`:
+The defaults are the settings of a validation run, and an inference caller states its own.
 
-| Field | Value | From |
-| --- | --- | --- |
-| `confidence_threshold` | 0.001 | `U/engine/validator.py:145` |
-| `iou_threshold` | 0.7 | `U/cfg/default.yaml:56` |
-| `label_mode` | `MultiLabel` | `U/models/yolo/detect/val.py:173` |
-| `class_mode` | `ClassAware` | `U/models/yolo/detect/val.py:174`, `U/cfg/default.yaml:69` |
-| `max_detections` | 300 | `U/cfg/default.yaml:57` |
-| `max_candidates` | 30000 | `U/utils/nms.py:23` |
-| `class_offset` | 7680 | `U/utils/nms.py:24` |
-| `criterion` | `IoU` | the reference has one criterion |
-| `distance_exponent` | 0.6 | read by `DistanceIoU` only |
-
-The function's own defaults are 0.25, 0.45 and best class only (`U/utils/nms.py:15-19`).
-
-## select_nms_detections
-
-`non_max_suppression` for a detect head without extra channels. It takes `[B, A, 4]` boxes,
-`[B, A, C]` scores and their `PredictionShape`, as `select_top_detections` does, and writes one
-`[n, 6]` vector per image. Each image goes through:
-
-```
-U/utils/nms.py:86   xc = prediction[:, 4:mi].amax(1) > conf_thres  # candidates
-U/utils/nms.py:106  x[:, :4] = xywh2xyxy(x[:, :4])
-U/utils/nms.py:118  i, j = torch.where(cls > conf_thres)
-U/utils/nms.py:123  conf, j = cls.max(1, keepdim=True)
-U/utils/nms.py:141  filt = x[:, 4].argsort(descending=True)[:max_nms]
-U/utils/nms.py:146  c = x[:, 5:6] * (0 if agnostic else max_wh)  # classes
-U/utils/nms.py:152  boxes = x[:, :4] + c  # boxes (offset by class)
-U/utils/nms.py:160  i = i[:max_det]  # limit detections
-```
-
-A score must exceed the confidence threshold; an equal score is dropped. Multi-label mode applies
-only with more than one class (`U/utils/nms.py:92`). Class-aware suppression shifts each box by
-its class index times `class_offset`, so boxes of different classes never overlap; the output
-rows carry the unshifted boxes.
-
-Not ported: the `classes` filter, the time limit (`U/utils/nms.py:165-167`), rotated boxes and
-extra channels. The end-to-end branch (`U/utils/nms.py:71-80`) is `keep_confident_detections` in
-`detections_topk.hpp`.
+| Field | Default |
+| --- | --- |
+| `confidence_threshold` | 0.001, `K_VALIDATION_CONFIDENCE` |
+| `iou_threshold` | 0.7 |
+| `label_mode` | `MultiLabel` |
+| `class_mode` | `ClassAware` |
+| `max_detections` | 300, `K_MAX_DETECTIONS` |
+| `max_candidates` | 30000 |
+| `class_offset` | 7680 pixels |
+| `criterion` | `IoU` |
+| `distance_exponent` | 0.6, read by `DistanceIoU` only |
 
 ## suppress_overlaps
 
-`TorchNMS.nms`, which the reference describes as matching torchvision's:
+Greedy suppression. The boxes are visited by falling score, equal scores by ascending index, and a
+box is kept when its `measure_suppression` against every box kept before it is at most the
+threshold. A measure equal to the threshold therefore survives, and a measure that is not a number
+suppresses the later box. A row whose score is 0 is never kept and removes nothing.
 
-```
-U/utils/nms.py:266  areas = (x2 - x1) * (y2 - y1)
-U/utils/nms.py:269  order = scores.argsort(0, descending=True)
-U/utils/nms.py:293  if inter.sum() == 0:
-U/utils/nms.py:297  iou = inter / (areas[i] + areas[rest] - inter)
-U/utils/nms.py:299  order = rest[iou <= iou_threshold]
-```
+The four-argument form is the six-argument form under `SuppressionCriterion::IoU`. Both stop the
+process on boxes that are not `[N, 4]` for `[N]` scores, and the six-argument form on a criterion
+outside the enumeration.
 
-The IoU has no eps. A box survives when its IoU with the kept box is at most the threshold, so an
-IoU equal to the threshold survives. A pair whose IoU is not a number is dropped, as in the
-reference. Equal scores are visited by ascending index; the reference's `argsort` leaves that
-order unspecified.
+## select_nms_detections
 
-The four-argument form is the six-argument form under `SuppressionCriterion::IoU`. The
-six-argument form takes the criterion and its exponent and walks the same order: a kept box
-removes every later box whose `measure_suppression` against it exceeds the threshold. A row whose
-score is 0 is never kept and removes nothing; the reference keeps such a row.
-`select_nms_detections` passes only scores above a threshold of at least 0, so no zero score
-reaches the suppression from it. Both forms stop the process on boxes that are not `[N, 4]`
-for `[N]` scores; the six-argument form also stops it on a criterion outside the enumeration.
-`select_nms_detections` returns `InvalidDescription` for an extent that is not positive, arrays
-that do not hold the extents, a threshold outside `[0, 1]` and a limit below 1.
+Takes `[B, A, 4]` centre-and-size boxes, `[B, A, C]` scores and their `PredictionShape`, and writes
+one `[n, 6]` array per image. Each image goes through four steps:
 
-`non_max_suppression` calls `torchvision.ops.nms` in place of `TorchNMS.nms` when torchvision is
-already imported (`U/utils/nms.py:154-159`). The exporter's run reached `TorchNMS.nms`
-(`validation.suppression` in `MANIFEST.json`); a full validator run imports torchvision through
-its data pipeline. This port follows `TorchNMS.nms`. torchvision's kernel is compiled and was not
-read, so whether the two agree on an IoU that is not a number is not established here.
+1. Every anchor and class pair the label mode lets in, whose score exceeds the confidence
+   threshold, becomes a candidate. An equal score is dropped.
+2. Above `max_candidates`, the best scores stay, equal scores by anchor and then by class.
+3. The candidates are suppressed as corner boxes. Under `ClassAware` a box is first shifted along
+   both axes by its class index times `class_offset`, so boxes of different classes lie apart and
+   one pass serves every class. `class_offset` has to exceed the input side.
+4. The first `max_detections` survivors are written, unshifted, best score first. The pass stops
+   there, since no later row can enter the output.
+
+`InvalidDescription` comes back for an extent that is not positive, arrays that do not hold the
+extents, a threshold outside `[0, 1]` and a limit below 1.

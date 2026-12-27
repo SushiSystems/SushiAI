@@ -61,7 +61,7 @@ namespace SushiAI::Vision::Training
         constexpr std::string_view K_VARIFOCAL_TYPE = "varifocal";
         constexpr std::string_view K_MATCHABILITY_TYPE = "mal";
 
-        /** @brief Holds the alpha and gamma Zhang et al. and Ultralytics use for varifocal. */
+        /** @brief Holds the alpha and gamma of varifocal loss in Zhang et al. (CVPR 2021). */
         constexpr double K_VARIFOCAL_ALPHA = 0.75;
         constexpr double K_VARIFOCAL_GAMMA = 2.0;
 

@@ -21,11 +21,12 @@
 /* permissions and limitations under the License.                         */
 /**************************************************************************/
 
+
 /**
  * @file level_rows.cpp
- * @brief Implements the copies between one level's rows and the joined anchor axis.
+ * @brief Implements the copies between one level's rows and an array over every anchor.
  * @author Mustafa Garip
- * @see modules/vision/detect/README.md
+ * @see modules/vision/detect/include/SushiAI/vision/detect/level_rows.md
  */
 
 #include <SushiAI/vision/detect/level_rows.hpp>
@@ -33,8 +34,7 @@
 #include <algorithm>
 #include <cstddef>
 
-#include <SushiAI/failure/result.hpp>
-#include <SushiAI/failure/status.hpp>
+#include <SushiAI/failure/check.hpp>
 
 namespace SushiAI
 {
@@ -42,83 +42,78 @@ namespace SushiAI
     {
         namespace
         {
-            /** @brief Holds a placement's element counts, checked against two array sizes. */
-            struct LevelExtents
+            /** @brief Returns InvalidDescription unless the level lies inside its anchors. */
+            [[nodiscard]] Status check_placement(const LevelPlacement& placement) noexcept
             {
-                std::size_t batch = 0;        /**< Images. */
-                std::size_t joined_image = 0; /**< Values of one image in the joined array. */
-                std::size_t level_image = 0;  /**< Values of one image in the level array. */
-                std::size_t offset = 0;       /**< First value of the level in a joined image. */
-            };
-
-            /**
-             * @brief Returns the element counts of @p placement.
-             * @return InvalidDescription when the level does not fit its anchors or
-             *         @p level_size or @p joined_size is not the size the placement gives.
-             */
-            Result<LevelExtents> check_placement(const LevelPlacement& placement,
-                                                 std::size_t level_size,
-                                                 std::size_t joined_size)
-            {
-                SA_FAIL_IF(placement.batch <= 0 || placement.anchors <= 0 ||
-                               placement.channels <= 0 || placement.level_anchors <= 0 ||
-                               placement.anchor_offset < 0 ||
-                               placement.anchor_offset + placement.level_anchors >
-                                   placement.anchors,
+                SA_FAIL_IF(placement.batch < 0 || placement.channels < 0 || placement.anchors < 0,
                            StatusCode::InvalidDescription,
-                           "a level of {} anchors at offset {} does not fit {} anchors with "
-                           "batch {} and {} channels",
-                           placement.level_anchors, placement.anchor_offset, placement.anchors,
-                           placement.batch, placement.channels);
+                           "a joined array has no negative extent; got [{}, {}, {}]",
+                           placement.batch, placement.anchors, placement.channels);
+                SA_FAIL_IF(placement.anchor_offset < 0 || placement.level_anchors < 0
+                               || placement.level_anchors
+                                      > placement.anchors - placement.anchor_offset,
+                           StatusCode::InvalidDescription,
+                           "a level of {} anchors at offset {} does not fit in {} anchors",
+                           placement.level_anchors, placement.anchor_offset, placement.anchors);
+                return Status();
+            }
 
-                LevelExtents extents;
-                extents.batch = static_cast<std::size_t>(placement.batch);
-                extents.joined_image =
-                    static_cast<std::size_t>(placement.anchors * placement.channels);
-                extents.level_image =
-                    static_cast<std::size_t>(placement.level_anchors * placement.channels);
-                extents.offset =
-                    static_cast<std::size_t>(placement.anchor_offset * placement.channels);
+            /** @brief Returns InvalidDescription unless both arrays hold what @p placement says. */
+            [[nodiscard]] Status check_arrays(const LevelPlacement& placement, std::size_t level,
+                                              std::size_t joined) noexcept
+            {
+                SA_TRY(check_placement(placement));
 
-                SA_FAIL_IF(level_size != extents.batch * extents.level_image ||
-                               joined_size != extents.batch * extents.joined_image,
+                const std::int64_t per_anchor = placement.batch * placement.channels;
+                const std::int64_t level_values = per_anchor * placement.level_anchors;
+                const std::int64_t joined_values = per_anchor * placement.anchors;
+                SA_FAIL_IF(static_cast<std::int64_t>(level) != level_values
+                               || static_cast<std::int64_t>(joined) != joined_values,
                            StatusCode::InvalidDescription,
                            "the placement needs {} level values and {} joined values; got {} "
                            "and {}",
-                           extents.batch * extents.level_image,
-                           extents.batch * extents.joined_image, level_size, joined_size);
-                return extents;
+                           level_values, joined_values, level, joined);
+                return Status();
+            }
+
+            /**
+             * @brief Calls @p copy once per image with the first value of its rows in the level
+             *        array, the first in the joined array, and how many values they are.
+             */
+            template<typename Copy>
+            void for_each_image(const LevelPlacement& placement, const Copy& copy) noexcept
+            {
+                const std::int64_t run = placement.level_anchors * placement.channels;
+                const std::int64_t stride = placement.anchors * placement.channels;
+                const std::int64_t offset = placement.anchor_offset * placement.channels;
+                for (std::int64_t image = 0; image < placement.batch; ++image)
+                    copy(image * run, image * stride + offset, run);
             }
         } // namespace
 
-        Status join_level(SushiRuntime::span<const float> level,
-                          const LevelPlacement& placement,
+        Status join_level(SushiRuntime::span<const float> level, const LevelPlacement& placement,
                           SushiRuntime::span<float> joined) noexcept
         {
-            SA_TRY_ASSIGN(const LevelExtents extents,
-                          check_placement(placement, level.size(), joined.size()));
-            for (std::size_t image = 0; image < extents.batch; ++image)
+            SA_TRY(check_arrays(placement, level.size(), joined.size()));
+
+            for_each_image(placement,
+                           [&](std::int64_t from, std::int64_t into, std::int64_t count)
             {
-                const float* source = level.data() + image * extents.level_image;
-                std::copy(source, source + extents.level_image,
-                          joined.data() + image * extents.joined_image + extents.offset);
-            }
+                std::copy_n(level.data() + from, count, joined.data() + into);
+            });
             return Status();
         }
 
-        Status split_level(SushiRuntime::span<const float> joined,
-                           const LevelPlacement& placement,
+        Status split_level(SushiRuntime::span<const float> joined, const LevelPlacement& placement,
                            SushiRuntime::span<float> level) noexcept
         {
-            SA_TRY_ASSIGN(const LevelExtents extents,
-                          check_placement(placement, level.size(), joined.size()));
-            for (std::size_t image = 0; image < extents.batch; ++image)
+            SA_TRY(check_arrays(placement, level.size(), joined.size()));
+
+            for_each_image(placement,
+                           [&](std::int64_t into, std::int64_t from, std::int64_t count)
             {
-                const float* source =
-                    joined.data() + image * extents.joined_image + extents.offset;
-                std::copy(source, source + extents.level_image,
-                          level.data() + image * extents.level_image);
-            }
+                std::copy_n(joined.data() + from, count, level.data() + into);
+            });
             return Status();
         }
 

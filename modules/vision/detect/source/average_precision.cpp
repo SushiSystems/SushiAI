@@ -21,11 +21,12 @@
 /* permissions and limitations under the License.                         */
 /**************************************************************************/
 
+
 /**
  * @file average_precision.cpp
- * @brief Implements detection matching, the 101-point average precision and the metric table.
+ * @brief Implements the matching of detections to ground truth and the table made of it.
  * @author Mustafa Garip
- * @see modules/vision/detect/README.md
+ * @see modules/vision/detect/include/SushiAI/vision/detect/average_precision.md
  */
 
 #include <SushiAI/vision/detect/average_precision.hpp>
@@ -34,11 +35,9 @@
 #include <cmath>
 #include <numeric>
 
-#include <SushiAI/failure/result.hpp>
-#include <SushiAI/failure/status.hpp>
+#include <SushiAI/failure/check.hpp>
 #include <SushiAI/vision/detect/box_format.hpp>
 #include <SushiAI/vision/detect/detection_row.hpp>
-#include <SushiAI/vision/detect/float_order.hpp>
 #include <SushiAI/vision/detect/iou.hpp>
 
 namespace SushiAI
@@ -47,379 +46,364 @@ namespace SushiAI
     {
         namespace
         {
-            /** @brief Holds the width of the box filter over the mean F1 curve. */
-            constexpr std::size_t K_SMOOTH_WIDTH = 101;
-
-            /** @brief Holds the lanes of numpy's unrolled summation. */
-            constexpr std::size_t K_SUM_LANES = 8;
-
-            /** @brief Holds the longest run numpy sums without splitting it in two. */
-            constexpr std::size_t K_SUM_BLOCK = 128;
-
-            /** @brief Holds the first float32 that no longer separates neighbouring indices. */
+            /** @brief Holds the first integer that float32 may round to a neighbour. */
             constexpr float K_CLASS_LIMIT = 16777216.0f;
 
-            /** @brief Holds a class index and how many times it occurs. */
-            struct LabelCount
-            {
-                std::int64_t label = 0; /**< Class index. */
-                std::int64_t count = 0; /**< Occurrences. */
-            };
+            /** @brief Holds how many confidence points the F1 is averaged over on each side. */
+            constexpr std::int64_t K_SMOOTHING_REACH = 50;
 
-            /** @brief Holds what the curves of one class are computed from. */
-            struct ClassRun
+            /** @brief Returns whether @p value is a class index a detection can carry. */
+            [[nodiscard]] bool is_class_index(float value) noexcept
             {
-                const std::size_t* ranked = nullptr;    /**< Its detections, best score first. */
-                std::size_t count = 0;                  /**< Detections of the class; not zero. */
-                std::int64_t instances = 0;             /**< Its ground-truth boxes; not zero. */
-                const float* scores = nullptr;          /**< Score of every detection. */
-                const std::uint8_t* correct = nullptr;  /**< Match flags of every detection. */
-            };
-
-            /** @brief Returns point @p index of `numpy.linspace(0, 1, points)`. */
-            double grid_point(std::size_t index, std::size_t points) noexcept
-            {
-                if (index + 1 == points)
-                    return 1.0;
-                return static_cast<double>(index) * (1.0 / static_cast<double>(points - 1));
+                return value >= 0.0f && value < K_CLASS_LIMIT && std::floor(value) == value;
             }
 
-            /** @brief Returns the sum of @p count values in the order `numpy.add.reduce` adds. */
-            double sum_pairwise(const double* values, std::size_t count) noexcept
+            /** @brief Returns InvalidDescription for a ground truth that cannot be matched. */
+            [[nodiscard]] Status check_truth(
+                SushiRuntime::span<const float> boxes,
+                SushiRuntime::span<const std::int64_t> classes) noexcept
             {
-                if (count < K_SUM_LANES)
-                    return std::accumulate(values, values + count, 0.0);
+                SA_FAIL_IF(boxes.size() != classes.size() * K_BOX_VALUES,
+                           StatusCode::InvalidDescription,
+                           "ground truth comes as [M, 4] boxes and [M] classes; got {} values and "
+                           "{} classes",
+                           boxes.size(), classes.size());
 
-                if (count > K_SUM_BLOCK)
-                {
-                    std::size_t half = count / 2;
-                    half -= half % K_SUM_LANES;
-                    return sum_pairwise(values, half) + sum_pairwise(values + half, count - half);
-                }
-
-                double lanes[K_SUM_LANES];
-                std::copy(values, values + K_SUM_LANES, lanes);
-                std::size_t at = K_SUM_LANES;
-                for (; at < count - count % K_SUM_LANES; at += K_SUM_LANES)
-                {
-                    for (std::size_t lane = 0; lane < K_SUM_LANES; ++lane)
-                        lanes[lane] += values[at + lane];
-                }
-
-                double sum = ((lanes[0] + lanes[1]) + (lanes[2] + lanes[3])) +
-                             ((lanes[4] + lanes[5]) + (lanes[6] + lanes[7]));
-                for (; at < count; ++at)
-                    sum += values[at];
-                return sum;
+                for (std::size_t box = 0; box < classes.size(); ++box)
+                    SA_FAIL_IF(classes[box] < 0, StatusCode::InvalidDescription,
+                               "ground-truth box {} has the negative class {}", box, classes[box]);
+                return Status();
             }
 
-            /**
-             * @brief Returns `numpy.interp(x, xs, ys, left, right)` for one point.
-             * @pre @p xs is not empty, never decreases, and is as long as @p ys.
-             */
-            double interpolate(double x,
-                               const std::vector<double>& xs,
-                               const std::vector<double>& ys,
-                               double left,
-                               double right) noexcept
-            {
-                if (x < xs.front())
-                    return left;
-                if (x > xs.back())
-                    return right;
-
-                // upper_bound gives the last index at or below x, which numpy.interp reads.
-                const std::size_t at =
-                    static_cast<std::size_t>(std::upper_bound(xs.begin(), xs.end(), x) -
-                                             xs.begin()) - 1;
-                if (at + 1 == xs.size() || xs[at] == x)
-                    return ys[at];
-
-                const double slope = (ys[at + 1] - ys[at]) / (xs[at + 1] - xs[at]);
-                return slope * (x - xs[at]) + ys[at];
-            }
-
-            /** @brief Returns the class index a detection row stores as a float. */
-            std::int64_t read_class(const float* row) noexcept
-            {
-                return static_cast<std::int64_t>(row[K_DETECTION_CLASS]);
-            }
-
-            /**
-             * @brief Checks that one image's detections and ground truth are well formed.
-             * @return InvalidDescription for an array of the wrong extent, a negative class, a
-             *         score that is not finite or a class that is no index.
-             */
-            Status check_image(SushiRuntime::span<const float> detections,
-                               SushiRuntime::span<const float> truth_boxes,
-                               SushiRuntime::span<const std::int64_t> truth_classes)
+            /** @brief Returns InvalidDescription for detections that cannot be ranked. */
+            [[nodiscard]] Status check_detections(
+                SushiRuntime::span<const float> detections) noexcept
             {
                 SA_FAIL_IF(detections.size() % K_DETECTION_VALUES != 0,
                            StatusCode::InvalidDescription,
-                           "detections need [N, {}] values; got {}", K_DETECTION_VALUES,
-                           detections.size());
-                SA_FAIL_IF(truth_boxes.size() != truth_classes.size() * K_BOX_VALUES,
-                           StatusCode::InvalidDescription,
-                           "ground truth needs [M, 4] boxes and [M] classes; got {} values "
-                           "and {} classes",
-                           truth_boxes.size(), truth_classes.size());
-
-                for (std::size_t box = 0; box < truth_classes.size(); ++box)
-                {
-                    SA_FAIL_IF(truth_classes[box] < 0, StatusCode::InvalidDescription,
-                               "ground-truth box {} has the negative class {}", box,
-                               truth_classes[box]);
-                }
+                           "detections come as [N, 6] rows; got {} values", detections.size());
 
                 for (std::size_t at = 0; at < detections.size(); at += K_DETECTION_VALUES)
                 {
                     const float score = detections[at + K_DETECTION_SCORE];
                     const float label = detections[at + K_DETECTION_CLASS];
                     SA_FAIL_IF(!std::isfinite(score), StatusCode::InvalidDescription,
-                               "detection {} has the score {}", at / K_DETECTION_VALUES, score);
-                    SA_FAIL_IF(!(label >= 0.0f) || label >= K_CLASS_LIMIT ||
-                                   label != std::floor(label),
-                               StatusCode::InvalidDescription,
+                               "detection {} has a score of {}, which cannot be ranked",
+                               at / K_DETECTION_VALUES, score);
+                    SA_FAIL_IF(!is_class_index(label), StatusCode::InvalidDescription,
                                "detection {} has the class {}, which is not a class index",
                                at / K_DETECTION_VALUES, label);
                 }
                 return Status();
             }
 
-            /**
-             * @brief Writes the `[N, K_IOU_THRESHOLD_COUNT]` match flags of one checked image.
-             * @pre check_image() accepted the inputs and @p correct has room for the flags.
-             */
-            void mark_matches(SushiRuntime::span<const float> detections,
-                              SushiRuntime::span<const float> truth_boxes,
-                              SushiRuntime::span<const std::int64_t> truth_classes,
-                              std::uint8_t* correct)
+            /** @brief Holds the ground-truth box a detection claims. */
+            struct Claim
             {
-                const std::size_t count = detections.size() / K_DETECTION_VALUES;
-                const std::size_t truths = truth_classes.size();
-                std::fill(correct, correct + count * K_IOU_THRESHOLD_COUNT, std::uint8_t{0});
-                if (count == 0 || truths == 0)
-                    return;
+                std::size_t box = 0; /**< Row of the box. */
+                float iou = -1.0f;   /**< IoU with it, -1 when there is no box to claim. */
+            };
 
-                std::vector<float> boxes(count * K_BOX_VALUES);
-                for (std::size_t row = 0; row < count; ++row)
+            /** @brief Returns the box of @p row's class it overlaps most, the last of equals. */
+            [[nodiscard]] Claim find_claim(const float* row,
+                                           SushiRuntime::span<const float> boxes,
+                                           SushiRuntime::span<const std::int64_t> classes) noexcept
+            {
+                const std::int64_t label = static_cast<std::int64_t>(row[K_DETECTION_CLASS]);
+                Claim claim;
+                for (std::size_t box = 0; box < classes.size(); ++box)
                 {
-                    const float* from = detections.data() + row * K_DETECTION_VALUES;
-                    std::copy(from, from + K_BOX_VALUES, boxes.begin() + row * K_BOX_VALUES);
-                }
-                std::vector<float> ious(truths * count);
-                pairwise_iou(truth_boxes, boxes, ious);
+                    if (classes[box] != label)
+                        continue;
 
-                std::vector<std::size_t> best_truth(count, truths);
-                std::vector<float> best_iou(count, 0.0f);
-                for (std::size_t row = 0; row < count; ++row)
-                {
-                    const std::int64_t label = read_class(detections.data() +
-                                                          row * K_DETECTION_VALUES);
-                    for (std::size_t truth = 0; truth < truths; ++truth)
-                    {
-                        // A NaN IoU fails >= and so matches nothing, as in the reference.
-                        const float iou = ious[truth * count + row];
-                        if (truth_classes[truth] != label || !(iou >= K_IOU_THRESHOLDS[0]) ||
-                            iou < best_iou[row])
-                            continue;
-                        best_truth[row] = truth;
-                        best_iou[row] = iou;
-                    }
+                    const float iou = intersection_over_union(
+                        {row, K_BOX_VALUES}, {boxes.data() + box * K_BOX_VALUES, K_BOX_VALUES});
+                    if (iou >= claim.iou)
+                        claim = {box, iou};
                 }
+                return claim;
+            }
 
-                std::vector<std::uint8_t> taken(truths);
+            /** @brief Writes the flags of checked @p detections, one row of ten per detection. */
+            void write_matches(SushiRuntime::span<const float> detections,
+                               SushiRuntime::span<const float> boxes,
+                               SushiRuntime::span<const std::int64_t> classes,
+                               std::uint8_t* correct)
+            {
+                std::vector<Claim> claims;
+                claims.reserve(detections.size() / K_DETECTION_VALUES);
+                for (std::size_t at = 0; at < detections.size(); at += K_DETECTION_VALUES)
+                    claims.push_back(find_claim(detections.data() + at, boxes, classes));
+
+                std::vector<std::uint8_t> is_taken(classes.size());
                 for (std::size_t level = 0; level < K_IOU_THRESHOLD_COUNT; ++level)
                 {
-                    std::fill(taken.begin(), taken.end(), std::uint8_t{0});
-                    for (std::size_t row = 0; row < count; ++row)
+                    std::fill(is_taken.begin(), is_taken.end(), std::uint8_t{0});
+                    for (std::size_t row = 0; row < claims.size(); ++row)
                     {
-                        const std::size_t truth = best_truth[row];
-                        if (truth == truths || !(best_iou[row] >= K_IOU_THRESHOLDS[level]) ||
-                            taken[truth] != 0)
-                            continue;
-                        taken[truth] = 1;
-                        correct[row * K_IOU_THRESHOLD_COUNT + level] = 1;
+                        const Claim& claim = claims[row];
+                        const bool is_match =
+                            claim.iou >= K_IOU_THRESHOLDS[level] && is_taken[claim.box] == 0;
+                        if (is_match)
+                            is_taken[claim.box] = 1;
+                        correct[row * K_IOU_THRESHOLD_COUNT + level] = is_match ? 1 : 0;
                     }
                 }
             }
 
-            /** @brief Returns each distinct value of @p labels with its count, ascending. */
-            std::vector<LabelCount> count_labels(std::vector<std::int64_t> labels)
+            /** @brief Returns the value at @p x of the line through (x0, y0) and (x1, y1). */
+            [[nodiscard]] double read_line(double x, double x0, double y0, double x1,
+                                           double y1) noexcept
             {
-                std::sort(labels.begin(), labels.end());
-                std::vector<LabelCount> counts;
-                for (const std::int64_t label : labels)
+                return y0 + (y1 - y0) * ((x - x0) / (x1 - x0));
+            }
+
+            /** @brief Holds recall and precision after each detection of one class. */
+            struct RankingCurve
+            {
+                std::vector<double> recall;    /**< Matches so far over the class's boxes. */
+                std::vector<double> precision; /**< Matches so far over the detections so far. */
+            };
+
+            /** @brief Returns the curve down @p ranking at the IoU threshold @p level. */
+            [[nodiscard]] RankingCurve trace_curve(const std::vector<std::size_t>& ranking,
+                                                   const std::vector<std::uint8_t>& correct,
+                                                   std::size_t level, std::int64_t instances)
+            {
+                RankingCurve curve;
+                curve.recall.reserve(ranking.size());
+                curve.precision.reserve(ranking.size());
+                std::int64_t matches = 0;
+                for (const std::size_t detection : ranking)
                 {
-                    if (counts.empty() || counts.back().label != label)
-                        counts.push_back(LabelCount{label, 0});
-                    ++counts.back().count;
+                    matches += correct[detection * K_IOU_THRESHOLD_COUNT + level];
+                    const double found = static_cast<double>(matches);
+                    curve.recall.push_back(found / static_cast<double>(instances));
+                    curve.precision.push_back(found
+                                              / static_cast<double>(curve.precision.size() + 1));
                 }
-                return counts;
+                return curve;
             }
 
-            /** @brief Returns the count @p counts holds for @p label, or zero. */
-            std::int64_t find_count(const std::vector<LabelCount>& counts,
-                                    std::int64_t label) noexcept
+            /** @brief Holds recall and precision of one class at each confidence point. */
+            struct ConfidenceCurve
             {
-                const auto at = std::lower_bound(counts.begin(), counts.end(), label,
-                                                 [](const LabelCount& entry, std::int64_t wanted)
-                                                 {
-                                                     return entry.label < wanted;
-                                                 });
-                if (at == counts.end() || at->label != label)
-                    return 0;
-                return at->count;
-            }
+                std::vector<double> recall;    /**< K_CONFIDENCE_POINTS values. */
+                std::vector<double> precision; /**< K_CONFIDENCE_POINTS values. */
+            };
 
-            /**
-             * @brief Returns the detection indices by ascending class, then descending score.
-             * @return Detections of equal class and score keep the order they were added in.
-             */
-            std::vector<std::size_t> rank_detections(const std::vector<float>& scores,
-                                                     const std::vector<std::int64_t>& classes)
+            /** @brief Returns the confidence of sample @p point, from 0 to 1. */
+            [[nodiscard]] double confidence_at(std::size_t point) noexcept
             {
-                std::vector<std::size_t> ranked(scores.size());
-                std::iota(ranked.begin(), ranked.end(), std::size_t{0});
-                std::stable_sort(ranked.begin(), ranked.end(),
-                                 [&scores, &classes](std::size_t left, std::size_t right) noexcept
-                                 {
-                                     if (classes[left] != classes[right])
-                                         return classes[left] < classes[right];
-                                     return ranks_above(scores[left], scores[right]);
-                                 });
-                return ranked;
+                return static_cast<double>(point) / static_cast<double>(K_CONFIDENCE_POINTS - 1);
             }
 
             /**
-             * @brief Returns the area under the precision envelope of two equally long curves.
-             * @pre @p recall and @p precision hold the same number of values.
+             * @brief Returns @p curve sampled at every confidence point, by linear interpolation
+             *        between the scores of @p ranking.
+             *
+             * Above the best score nothing is detected, so recall is 0 and precision 1; below the
+             * worst the last values hold.
              */
-            double integrate_envelope(SushiRuntime::span<const double> recall,
-                                      SushiRuntime::span<const double> precision)
+            [[nodiscard]] ConfidenceCurve sample_by_confidence(
+                const RankingCurve& curve, const std::vector<std::size_t>& ranking,
+                const std::vector<float>& scores)
             {
-                const std::size_t count = recall.size();
-                std::vector<double> envelope_recall(count + 3);
-                std::vector<double> envelope(count + 3);
-                envelope_recall[0] = 0.0;
-                envelope[0] = 1.0;
-                std::copy(recall.begin(), recall.end(), envelope_recall.begin() + 1);
-                std::copy(precision.begin(), precision.end(), envelope.begin() + 1);
-                envelope_recall[count + 1] = count == 0 ? 1.0 : recall[count - 1];
-                envelope_recall[count + 2] = 1.0;
-                envelope[count + 1] = 0.0;
-                envelope[count + 2] = 0.0;
+                ConfidenceCurve sampled;
+                sampled.recall.assign(K_CONFIDENCE_POINTS, 0.0);
+                sampled.precision.assign(K_CONFIDENCE_POINTS, 1.0);
 
-                for (std::size_t at = count + 2; at-- > 0;)
-                    envelope[at] = std::max(envelope[at], envelope[at + 1]);
-
-                double strips[K_RECALL_POINTS - 1];
-                double previous = interpolate(0.0, envelope_recall, envelope, 1.0, 0.0);
-                for (std::size_t point = 1; point < K_RECALL_POINTS; ++point)
+                std::size_t passed = 0;
+                for (std::size_t point = K_CONFIDENCE_POINTS; point-- > 0;)
                 {
-                    const double width =
-                        grid_point(point, K_RECALL_POINTS) - grid_point(point - 1, K_RECALL_POINTS);
-                    const double next = interpolate(grid_point(point, K_RECALL_POINTS),
-                                                    envelope_recall, envelope, 1.0, 0.0);
-                    strips[point - 1] = width * (next + previous) / 2.0;
-                    previous = next;
-                }
-                return sum_pairwise(strips, K_RECALL_POINTS - 1);
-            }
+                    const double confidence = confidence_at(point);
+                    while (passed < ranking.size()
+                           && static_cast<double>(scores[ranking[passed]]) >= confidence)
+                        ++passed;
+                    if (passed == 0)
+                        continue;
 
-            /**
-             * @brief Writes one class's AP at each IoU and its curves at IoU 0.5.
-             * @param ap Receives `[K_IOU_THRESHOLD_COUNT]`.
-             * @param precision_curve Receives `[K_CONFIDENCE_POINTS]`.
-             * @param recall_curve Receives `[K_CONFIDENCE_POINTS]`.
-             */
-            void evaluate_class(const ClassRun& run,
-                                double* ap,
-                                double* precision_curve,
-                                double* recall_curve)
-            {
-                std::vector<double> recall(run.count);
-                std::vector<double> precision(run.count);
-                const double labels = static_cast<double>(run.instances) + K_METRIC_EPS;
-
-                // Level 0 runs last, so the curves below read the IoU 0.5 recall and precision.
-                for (std::size_t level = K_IOU_THRESHOLD_COUNT; level-- > 0;)
-                {
-                    std::int64_t hits = 0;
-                    for (std::size_t rank = 0; rank < run.count; ++rank)
+                    const std::size_t last = passed - 1;
+                    double recall = curve.recall[last];
+                    double precision = curve.precision[last];
+                    if (passed < ranking.size())
                     {
-                        hits += run.correct[run.ranked[rank] * K_IOU_THRESHOLD_COUNT + level];
-                        recall[rank] = static_cast<double>(hits) / labels;
-                        precision[rank] =
-                            static_cast<double>(hits) / static_cast<double>(rank + 1);
+                        const double above = static_cast<double>(scores[ranking[last]]);
+                        const double below = static_cast<double>(scores[ranking[passed]]);
+                        recall = read_line(confidence, above, recall, below,
+                                           curve.recall[passed]);
+                        precision = read_line(confidence, above, precision, below,
+                                              curve.precision[passed]);
                     }
-                    ap[level] = integrate_envelope(recall, precision);
+                    sampled.recall[point] = recall;
+                    sampled.precision[point] = precision;
                 }
+                return sampled;
+            }
 
-                std::vector<double> negated_scores(run.count);
-                for (std::size_t rank = 0; rank < run.count; ++rank)
-                    negated_scores[rank] = -static_cast<double>(run.scores[run.ranked[rank]]);
-
-                for (std::size_t point = 0; point < K_CONFIDENCE_POINTS; ++point)
-                {
-                    const double x = -grid_point(point, K_CONFIDENCE_POINTS);
-                    recall_curve[point] =
-                        interpolate(x, negated_scores, recall, 0.0, recall.back());
-                    precision_curve[point] =
-                        interpolate(x, negated_scores, precision, 1.0, precision.back());
-                }
+            /** @brief Returns the harmonic mean of @p recall and @p precision, 0 for two zeros. */
+            [[nodiscard]] double f1_score(double recall, double precision) noexcept
+            {
+                return 2.0 * recall * precision / (recall + precision + K_METRIC_EPS);
             }
 
             /**
-             * @brief Returns the confidence point where the smoothed mean F1 is largest.
-             * @param precision_curves `[rows, K_CONFIDENCE_POINTS]`.
-             * @param recall_curves `[rows, K_CONFIDENCE_POINTS]`.
-             * @pre @p rows is not zero.
+             * @brief Returns the confidence point where the F1 summed over @p curves, averaged over
+             *        its neighbourhood, is largest; the lowest of equals.
              */
-            std::size_t find_best_confidence(const std::vector<double>& precision_curves,
-                                             const std::vector<double>& recall_curves,
-                                             std::size_t rows)
+            [[nodiscard]] std::size_t find_operating_point(
+                const std::vector<ConfidenceCurve>& curves)
             {
-                std::vector<double> mean_f1(K_CONFIDENCE_POINTS);
-                for (std::size_t point = 0; point < K_CONFIDENCE_POINTS; ++point)
-                {
-                    double sum = 0.0;
-                    for (std::size_t row = 0; row < rows; ++row)
-                    {
-                        const double p = precision_curves[row * K_CONFIDENCE_POINTS + point];
-                        const double r = recall_curves[row * K_CONFIDENCE_POINTS + point];
-                        sum += 2.0 * p * r / (p + r + K_METRIC_EPS);
-                    }
-                    mean_f1[point] = sum / static_cast<double>(rows);
-                }
+                std::vector<double> summed(K_CONFIDENCE_POINTS, 0.0);
+                for (const ConfidenceCurve& curve : curves)
+                    for (std::size_t point = 0; point < K_CONFIDENCE_POINTS; ++point)
+                        summed[point] += f1_score(curve.recall[point], curve.precision[point]);
 
-                const std::size_t pad = K_SMOOTH_WIDTH / 2;
-                const double weight = 1.0 / static_cast<double>(K_SMOOTH_WIDTH);
+                const std::int64_t last = static_cast<std::int64_t>(K_CONFIDENCE_POINTS) - 1;
                 std::size_t best = 0;
-                double best_value = 0.0;
-                for (std::size_t point = 0; point < K_CONFIDENCE_POINTS; ++point)
+                double best_sum = -1.0;
+                for (std::int64_t point = 0; point <= last; ++point)
                 {
-                    double smoothed = 0.0;
-                    for (std::size_t tap = 0; tap < K_SMOOTH_WIDTH; ++tap)
+                    // Past either end the window reads the end value again.
+                    double window = 0.0;
+                    for (std::int64_t at = point - K_SMOOTHING_REACH;
+                         at <= point + K_SMOOTHING_REACH; ++at)
+                        window += summed[static_cast<std::size_t>(
+                            std::clamp(at, std::int64_t{0}, last))];
+                    if (window > best_sum)
                     {
-                        // The curve is padded with its first and last value, pad points each.
-                        const std::size_t shifted = std::max(point + tap, pad) - pad;
-                        smoothed += mean_f1[std::min(shifted, K_CONFIDENCE_POINTS - 1)] * weight;
-                    }
-                    if (point == 0 || smoothed > best_value)
-                    {
-                        best = point;
-                        best_value = smoothed;
+                        best = static_cast<std::size_t>(point);
+                        best_sum = window;
                     }
                 }
                 return best;
             }
 
-            /** @brief Returns the mean of @p values as `numpy.mean` computes it. */
-            double mean_of(const std::vector<double>& values) noexcept
+            /** @brief Returns the row of class @p label, or the end when it has no ground truth. */
+            [[nodiscard]] std::vector<ClassMetrics>::iterator find_row(
+                std::vector<ClassMetrics>& rows, std::int64_t label) noexcept
             {
-                return sum_pairwise(values.data(), values.size()) /
-                       static_cast<double>(values.size());
+                const auto row = std::lower_bound(rows.begin(), rows.end(), label,
+                                                  [](const ClassMetrics& left, std::int64_t right)
+                {
+                    return left.label < right;
+                });
+                return row != rows.end() && row->label == label ? row : rows.end();
+            }
+
+            /** @brief Returns one row per class of @p truth_classes, its two counts filled in. */
+            [[nodiscard]] std::vector<ClassMetrics> count_classes(
+                std::vector<std::int64_t> truth_classes,
+                const std::vector<std::int64_t>& image_classes)
+            {
+                std::sort(truth_classes.begin(), truth_classes.end());
+
+                std::vector<ClassMetrics> rows;
+                for (const std::int64_t label : truth_classes)
+                {
+                    if (rows.empty() || rows.back().label != label)
+                    {
+                        rows.emplace_back();
+                        rows.back().label = label;
+                    }
+                    ++rows.back().instances;
+                }
+                for (const std::int64_t label : image_classes)
+                    ++find_row(rows, label)->images;
+                return rows;
+            }
+
+            /** @brief Returns, for each of @p rows, its detections by falling score, stable. */
+            [[nodiscard]] std::vector<std::vector<std::size_t>> rank_by_class(
+                std::vector<ClassMetrics>& rows, const std::vector<float>& scores,
+                const std::vector<std::int64_t>& classes)
+            {
+                std::vector<std::size_t> order(scores.size());
+                std::iota(order.begin(), order.end(), std::size_t{0});
+                std::stable_sort(order.begin(), order.end(),
+                                 [&scores](std::size_t left, std::size_t right)
+                {
+                    return scores[left] > scores[right];
+                });
+
+                std::vector<std::vector<std::size_t>> rankings(rows.size());
+                for (const std::size_t detection : order)
+                {
+                    const auto row = find_row(rows, classes[detection]);
+                    if (row != rows.end())
+                        rankings[static_cast<std::size_t>(row - rows.begin())].push_back(detection);
+                }
+                return rankings;
+            }
+
+            /** @brief Returns the area under @p curve, whose two arrays are of equal length. */
+            [[nodiscard]] double integrate_curve(SushiRuntime::span<const double> recall,
+                                                 SushiRuntime::span<const double> precision)
+            {
+                // Precision is 0 past the last recall; an empty curve falls from 1 to 0.
+                const std::size_t count = recall.size() + 2;
+                std::vector<double> reached(count);
+                std::vector<double> envelope(count);
+                reached.front() = 0.0;
+                envelope.front() = 1.0;
+                std::copy(recall.begin(), recall.end(), reached.begin() + 1);
+                std::copy(precision.begin(), precision.end(), envelope.begin() + 1);
+                reached.back() = recall.empty() ? 1.0 : reached[count - 2];
+                envelope.back() = 0.0;
+                for (std::size_t at = count - 1; at-- > 0;)
+                    envelope[at] = std::max(envelope[at], envelope[at + 1]);
+
+                const double intervals = static_cast<double>(K_RECALL_POINTS - 1);
+                double area = 0.0;
+                double previous = 0.0;
+                std::size_t next = 1;
+                for (std::size_t point = 0; point < K_RECALL_POINTS; ++point)
+                {
+                    const double x = static_cast<double>(point) / intervals;
+                    while (next < count && reached[next] <= x)
+                        ++next;
+                    const double height =
+                        next == count ? 0.0
+                                      : read_line(x, reached[next - 1], envelope[next - 1],
+                                                  reached[next], envelope[next]);
+                    if (point > 0)
+                        area += 0.5 * (previous + height) / intervals;
+                    previous = height;
+                }
+                return area;
+            }
+
+            /** @brief Fills the two AP columns of @p row and returns its confidence curve. */
+            [[nodiscard]] ConfidenceCurve measure_class(ClassMetrics& row,
+                                                        const std::vector<std::size_t>& ranking,
+                                                        const std::vector<float>& scores,
+                                                        const std::vector<std::uint8_t>& correct)
+            {
+                ConfidenceCurve sampled;
+                double sum = 0.0;
+                for (std::size_t level = 0; level < K_IOU_THRESHOLD_COUNT; ++level)
+                {
+                    const RankingCurve curve = trace_curve(ranking, correct, level, row.instances);
+                    const double area = integrate_curve(curve.recall, curve.precision);
+                    sum += area;
+                    if (level == 0)
+                    {
+                        row.ap50 = area;
+                        sampled = sample_by_confidence(curve, ranking, scores);
+                    }
+                }
+                row.ap50_95 = sum / static_cast<double>(K_IOU_THRESHOLD_COUNT);
+                return sampled;
+            }
+
+            /** @brief Returns the mean of the column @p value of @p rows. */
+            [[nodiscard]] double mean_of(const std::vector<ClassMetrics>& rows,
+                                         double ClassMetrics::*value) noexcept
+            {
+                double sum = 0.0;
+                for (const ClassMetrics& row : rows)
+                    sum += row.*value;
+                return sum / static_cast<double>(rows.size());
             }
         } // namespace
 
@@ -428,13 +412,16 @@ namespace SushiAI
                                 SushiRuntime::span<const std::int64_t> truth_classes,
                                 SushiRuntime::span<std::uint8_t> correct) noexcept
         {
-            SA_TRY(check_image(detections, truth_boxes, truth_classes));
-            const std::size_t count = detections.size() / K_DETECTION_VALUES;
-            SA_FAIL_IF(correct.size() != count * K_IOU_THRESHOLD_COUNT,
+            SA_TRY(check_truth(truth_boxes, truth_classes));
+            SA_TRY(check_detections(detections));
+
+            const std::size_t rows = detections.size() / K_DETECTION_VALUES;
+            SA_FAIL_IF(correct.size() != rows * K_IOU_THRESHOLD_COUNT,
                        StatusCode::InvalidDescription,
-                       "the match flags of {} detections need {} values; got {}", count,
-                       count * K_IOU_THRESHOLD_COUNT, correct.size());
-            mark_matches(detections, truth_boxes, truth_classes, correct.data());
+                       "the match flags of {} detections need {} values; got {}", rows,
+                       rows * K_IOU_THRESHOLD_COUNT, correct.size());
+
+            write_matches(detections, truth_boxes, truth_classes, correct.data());
             return Status();
         }
 
@@ -442,40 +429,37 @@ namespace SushiAI
                                            SushiRuntime::span<const double> precision) noexcept
         {
             SA_FAIL_IF(recall.size() != precision.size(), StatusCode::InvalidDescription,
-                       "a precision curve needs one value per recall value; got {} and {}",
-                       precision.size(), recall.size());
-
-            return integrate_envelope(recall, precision);
+                       "a curve has one precision per recall; got {} and {}", precision.size(),
+                       recall.size());
+            return integrate_curve(recall, precision);
         }
 
-        
-        Status AveragePrecision::add_image(SushiRuntime::span<const float> detections,
-                                           SushiRuntime::span<const float> truth_boxes,
-                                           SushiRuntime::span<const std::int64_t> truth_classes) noexcept
+        Status AveragePrecision::add_image(
+            SushiRuntime::span<const float> detections,
+            SushiRuntime::span<const float> truth_boxes,
+            SushiRuntime::span<const std::int64_t> truth_classes) noexcept
         {
-            SA_TRY(check_image(detections, truth_boxes, truth_classes));
+            SA_TRY(check_truth(truth_boxes, truth_classes));
+            SA_TRY(check_detections(detections));
 
-            const std::size_t count = detections.size() / K_DETECTION_VALUES;
-            const std::size_t held = scores_.size();
-            scores_.reserve(held + count);
-            classes_.reserve(held + count);
-            correct_.resize((held + count) * K_IOU_THRESHOLD_COUNT);
-            mark_matches(detections, truth_boxes, truth_classes,
-                         correct_.data() + held * K_IOU_THRESHOLD_COUNT);
+            const std::size_t stored = correct_.size();
+            const std::size_t rows = detections.size() / K_DETECTION_VALUES;
+            correct_.resize(stored + rows * K_IOU_THRESHOLD_COUNT);
+            write_matches(detections, truth_boxes, truth_classes, correct_.data() + stored);
 
-            for (std::size_t row = 0; row < count; ++row)
+            for (std::size_t at = 0; at < detections.size(); at += K_DETECTION_VALUES)
             {
-                const float* values = detections.data() + row * K_DETECTION_VALUES;
-                scores_.push_back(values[K_DETECTION_SCORE]);
-                classes_.push_back(read_class(values));
+                scores_.push_back(detections[at + K_DETECTION_SCORE]);
+                classes_.push_back(
+                    static_cast<std::int64_t>(detections[at + K_DETECTION_CLASS]));
             }
 
             truth_classes_.insert(truth_classes_.end(), truth_classes.begin(),
                                   truth_classes.end());
-            for (const LabelCount& entry :
-                 count_labels(std::vector<std::int64_t>(truth_classes.begin(),
-                                                        truth_classes.end())))
-                image_classes_.push_back(entry.label);
+            std::vector<std::int64_t> present(truth_classes.begin(), truth_classes.end());
+            std::sort(present.begin(), present.end());
+            image_classes_.insert(image_classes_.end(), present.begin(),
+                                  std::unique(present.begin(), present.end()));
             ++images_;
             return Status();
         }
@@ -485,64 +469,34 @@ namespace SushiAI
             MetricsSummary summary;
             summary.images = images_;
             summary.instances = static_cast<std::int64_t>(truth_classes_.size());
-
-            const std::vector<LabelCount> instances = count_labels(truth_classes_);
-            const std::size_t rows = instances.size();
-            if (rows == 0)
+            summary.classes = count_classes(truth_classes_, image_classes_);
+            if (summary.classes.empty())
                 return summary;
 
-            const std::vector<LabelCount> images = count_labels(image_classes_);
-            const std::vector<std::size_t> ranked = rank_detections(scores_, classes_);
-            std::vector<double> ap(rows * K_IOU_THRESHOLD_COUNT, 0.0);
-            std::vector<double> precision_curves(rows * K_CONFIDENCE_POINTS, 0.0);
-            std::vector<double> recall_curves(rows * K_CONFIDENCE_POINTS, 0.0);
-
-            std::size_t cursor = 0;
-            for (std::size_t row = 0; row < rows; ++row)
+            const auto rankings = rank_by_class(summary.classes, scores_, classes_);
+            std::vector<std::size_t> detected;
+            std::vector<ConfidenceCurve> curves;
+            for (std::size_t row = 0; row < rankings.size(); ++row)
             {
-                const std::int64_t label = instances[row].label;
-                while (cursor < ranked.size() && classes_[ranked[cursor]] < label)
-                    ++cursor;
-                const std::size_t begin = cursor;
-                while (cursor < ranked.size() && classes_[ranked[cursor]] == label)
-                    ++cursor;
-                if (cursor == begin)
+                if (rankings[row].empty())
                     continue;
 
-                const ClassRun run{ranked.data() + begin, cursor - begin, instances[row].count,
-                                   scores_.data(), correct_.data()};
-                evaluate_class(run, ap.data() + row * K_IOU_THRESHOLD_COUNT,
-                               precision_curves.data() + row * K_CONFIDENCE_POINTS,
-                               recall_curves.data() + row * K_CONFIDENCE_POINTS);
+                detected.push_back(row);
+                curves.push_back(
+                    measure_class(summary.classes[row], rankings[row], scores_, correct_));
             }
 
-            const std::size_t best = find_best_confidence(precision_curves, recall_curves, rows);
-            std::vector<double> precisions(rows);
-            std::vector<double> recalls(rows);
-            std::vector<double> ap50s(rows);
-            summary.classes.resize(rows);
-            for (std::size_t row = 0; row < rows; ++row)
+            const std::size_t point = find_operating_point(curves);
+            for (std::size_t at = 0; at < detected.size(); ++at)
             {
-                const double* row_ap = ap.data() + row * K_IOU_THRESHOLD_COUNT;
-                precisions[row] = precision_curves[row * K_CONFIDENCE_POINTS + best];
-                recalls[row] = recall_curves[row * K_CONFIDENCE_POINTS + best];
-                ap50s[row] = row_ap[0];
-
-                ClassMetrics& metrics = summary.classes[row];
-                metrics.label = instances[row].label;
-                metrics.images = find_count(images, metrics.label);
-                metrics.instances = instances[row].count;
-                metrics.precision = precisions[row];
-                metrics.recall = recalls[row];
-                metrics.ap50 = ap50s[row];
-                metrics.ap50_95 = sum_pairwise(row_ap, K_IOU_THRESHOLD_COUNT) /
-                                  static_cast<double>(K_IOU_THRESHOLD_COUNT);
+                summary.classes[detected[at]].precision = curves[at].precision[point];
+                summary.classes[detected[at]].recall = curves[at].recall[point];
             }
 
-            summary.precision = mean_of(precisions);
-            summary.recall = mean_of(recalls);
-            summary.map50 = mean_of(ap50s);
-            summary.map50_95 = mean_of(ap);
+            summary.precision = mean_of(summary.classes, &ClassMetrics::precision);
+            summary.recall = mean_of(summary.classes, &ClassMetrics::recall);
+            summary.map50 = mean_of(summary.classes, &ClassMetrics::ap50);
+            summary.map50_95 = mean_of(summary.classes, &ClassMetrics::ap50_95);
             return summary;
         }
 

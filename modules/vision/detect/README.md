@@ -19,11 +19,12 @@ splitmix64 sequence of `anchor/seeded_sequence.hpp`. It adds no IR operation, so
 `docs/agent/2026_10_07_YOLO26/SPEC.md`; the rulings that put label assignment on the host and ask
 for both validation heads are in `docs/design/PROGRAMME/README.md`.
 
-Each unit is a port of Ultralytics at commit `ce1399439b93c490b648b55dedd0a6334f0199da`. `U/` below
-is `ultralytics/` at that commit, installed read-only in the conda environment
-`sushiai-yolo26-ref`. Quoted lines are the ones ported. Arithmetic is float32 in the reference's
-operation order; the build compiles with `-ffp-contract=off`, so no multiply and add is fused.
-The units of `yolox/` follow YOLOX 0.3.0 instead.
+Each unit's page states the method it implements and names the paper it comes from. `yolox/` is
+adapted from YOLOX 0.3.0 (Apache License 2.0), which `NOTICE.md` lists. "The reference" below is
+Ultralytics at commit `ce1399439b93c490b648b55dedd0a6334f0199da`, run by
+`tools/reference/export_yolo26_reference.py`: the tests compare with the numbers it wrote, and no
+code of it is in the module. Arithmetic is float32 unless a page says otherwise; the build compiles
+with `-ffp-contract=off`, so no multiply and add is fused.
 
 | Header | Holds |
 | --- | --- |
@@ -471,16 +472,16 @@ call for such a model, and `plan_anchors` is the call for a model that has no an
 
 ## Reference tensors the assigner tests read
 
-`tools/reference/export_yolo26_reference.py` hooks both assigners and writes the first three
-arguments of each call into `loss.sacp`, beside the five outputs:
+`tools/reference/export_yolo26_reference.py` records the inputs and the five outputs of both of the
+reference's assigners in `loss.sacp`. The inputs are:
 
 | Tensor | Shape | Holds |
 | --- | --- | --- |
-| `one2many.assignment.input.scores` | `[1, 8400, 80]` | first argument: `pred_scores.detach().sigmoid()` |
-| `one2many.assignment.input.boxes` | `[1, 8400, 4]` | second argument: `pred_bboxes.detach() * stride_tensor` |
+| `one2many.assignment.input.scores` | `[1, 8400, 80]` | the class probabilities of the one-to-many branch |
+| `one2many.assignment.input.boxes` | `[1, 8400, 4]` | its predicted boxes, corners in pixels |
 | `one2one.assignment.input.scores` | `[1, 8400, 80]` | the same, one-to-one branch |
 | `one2one.assignment.input.boxes` | `[1, 8400, 4]` | the same, one-to-one branch |
-| `anchors.points` | `[8400, 2]` | third argument, the same for both branches |
+| `anchors.points` | `[8400, 2]` | the anchor points in pixels, the same for both branches |
 
 `Medium_DetectAssigner.ReproducesTheReferenceOneToManyAssignment` and
 `ReproducesTheReferenceOneToOneAssignment` run the assigner on them and compare all five outputs.

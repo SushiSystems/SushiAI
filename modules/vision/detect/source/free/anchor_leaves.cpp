@@ -21,11 +21,12 @@
 /* permissions and limitations under the License.                         */
 /**************************************************************************/
 
+
 /**
  * @file anchor_leaves.cpp
- * @brief Implements the anchor points and strides a detection graph reads as leaves.
+ * @brief Implements the anchor points and strides repeated for every image of a batch.
  * @author Mustafa Garip
- * @see modules/vision/detect/README.md
+ * @see modules/vision/detect/include/SushiAI/vision/detect/free/anchor_leaves.md
  */
 
 #include <SushiAI/vision/detect/free/anchor_leaves.hpp>
@@ -33,8 +34,7 @@
 #include <algorithm>
 #include <cstddef>
 
-#include <SushiAI/failure/result.hpp>
-#include <SushiAI/failure/status.hpp>
+#include <SushiAI/failure/check.hpp>
 #include <SushiAI/vision/detect/box_format.hpp>
 
 namespace SushiAI
@@ -43,39 +43,37 @@ namespace SushiAI
     {
         namespace
         {
-            /** @brief Copies the first @p image_values of @p values into each later image. */
-            void repeat_first_image(std::vector<float>& values, std::size_t image_values)
+            /** @brief Copies the first @p count values of @p values over the rest of it. */
+            void repeat_first(std::vector<float>& values, std::size_t count)
             {
-                for (std::size_t at = image_values; at < values.size(); at += image_values)
-                    std::copy_n(values.begin(), image_values, values.begin() + at);
+                for (std::size_t at = count; at < values.size(); at += count)
+                    std::copy_n(values.data(), count, values.data() + at);
             }
         } // namespace
 
         Status build_anchor_leaves(SushiRuntime::span<const FeatureLevel> levels,
-                                   std::int64_t batch,
-                                   AnchorLeaves& leaves) noexcept
+                                   std::int64_t batch, AnchorLeaves& leaves) noexcept
         {
-            SA_FAIL_IF(batch <= 0 || levels.empty(), StatusCode::InvalidDescription,
-                       "anchor leaves need a positive batch and at least one level; got batch "
-                       "{} and {} levels",
+            SA_FAIL_IF(batch < 1 || levels.empty(), StatusCode::InvalidDescription,
+                       "anchor leaves take a positive batch and at least one level; got batch {} "
+                       "and {} levels",
                        batch, levels.size());
+            SA_TRY_ASSIGN(const std::int64_t count, count_anchors(levels));
 
-            SA_TRY_ASSIGN(const std::int64_t anchor_count, count_anchors(levels));
-            const std::size_t anchors = static_cast<std::size_t>(anchor_count);
             const std::size_t images = static_cast<std::size_t>(batch);
+            const std::size_t anchors = static_cast<std::size_t>(count);
+            const std::size_t point_values = anchors * K_POINT_VALUES;
+            const std::size_t stride_values = anchors * K_BOX_VALUES;
             std::vector<float> strides(anchors);
-            leaves.points.resize(images * anchors * K_POINT_VALUES);
-            leaves.strides.resize(images * anchors * K_BOX_VALUES);
-            SA_TRY(make_anchors(
-                levels, SushiRuntime::span<float>(leaves.points.data(), anchors * K_POINT_VALUES),
-                strides));
+            leaves.points.resize(images * point_values);
+            leaves.strides.resize(images * stride_values);
 
-            for (std::size_t anchor = 0; anchor < anchors; ++anchor)
-                std::fill_n(leaves.strides.begin() + anchor * K_BOX_VALUES, K_BOX_VALUES,
-                            strides[anchor]);
+            SA_TRY(make_anchors(levels, {leaves.points.data(), point_values}, strides));
+            for (std::size_t value = 0; value < stride_values; ++value)
+                leaves.strides[value] = strides[value / K_BOX_VALUES];
 
-            repeat_first_image(leaves.points, anchors * K_POINT_VALUES);
-            repeat_first_image(leaves.strides, anchors * K_BOX_VALUES);
+            repeat_first(leaves.points, point_values);
+            repeat_first(leaves.strides, stride_values);
             return Status();
         }
 

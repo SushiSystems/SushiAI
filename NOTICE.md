@@ -6,9 +6,21 @@ License 2.0; see `LICENSE`. The material below keeps its own licence.
 Every version of SushiAI published under the PolyForm Noncommercial License 1.0.0 is also
 licensed, from 2026-11-06 on, under the Apache License 2.0.
 
-Nothing third-party is vendored, ported or redistributed from this tree: it has no
-`third_party/` folder, no fetched source, no binary and no data set. Every component below is
-installed on the build machine and found there.
+Nothing third-party is vendored or redistributed from this tree: it has no `third_party/` folder,
+no fetched source, no binary and no data set. The files of the next section are adapted from
+another project. Every component of the section after it is installed on the build machine and
+found there.
+
+## Adapted code
+
+| Source | Files | Version | Licence |
+| --- | --- | --- | --- |
+| YOLOX, https://github.com/Megvii-BaseDetection/YOLOX, `yolox/models/yolo_head.py` | `simota_assigner.cpp`, `yolox_anchors.cpp`, `yolox_decode.cpp` and `yolox_target_leaves.cpp` in `modules/vision/detect/source/yolox/`; `modules/vision/training/source/yolox_detection_loss.cpp` | 0.3.0 | Apache-2.0, Copyright (c) Megvii Inc. All rights reserved.; read from the source file and the `LICENSE` file of the tag. Rewritten in C++, on the interfaces of this repository |
+
+`modules/vision/imaging`, `modules/vision/detect/source/anchor/shape_ratio_assignment.cpp` and
+`shape_ratio_delta.cpp` implement augmentations and an assignment that Ultralytics
+(https://github.com/ultralytics/ultralytics, AGPL-3.0) also has, on the structure of this
+repository. The pages of `imaging` cite the lines whose behaviour they match.
 
 ## Third-party components
 
@@ -27,6 +39,8 @@ installed in the SushiStack workspace on 2026-10-05 where the licence was read f
 | rich | `cli/pyproject.toml`, runtime dependency of the `sa` CLI | https://github.com/Textualize/rich | `>=13.0`; 15.0.0 installed | MIT; read from the installed package metadata |
 | setuptools | `cli/pyproject.toml`, build backend | https://github.com/pypa/setuptools | `>=61.0`; 82.0.1 installed | MIT; read from the installed package metadata |
 | pytest | `.github/workflows/ci.yml`, CLI tests only | https://github.com/pytest-dev/pytest | no pin; 9.1.1 installed | MIT; read from the installed package metadata |
+| Ultralytics | Imported by the scripts of `tools/reference/`, which run it and write the numbers the reference tests compare with; no build, test or program needs it | https://github.com/ultralytics/ultralytics | commit `ce1399439b93c490b648b55dedd0a6334f0199da` | AGPL-3.0 |
+| YOLOX | Imported by the YOLOX scripts of `tools/reference/`, for the same use | https://github.com/Megvii-BaseDetection/YOLOX | 0.3.0 | Apache-2.0; read from the `LICENSE` file of the tag |
 | pyflakes | `.github/workflows/ci.yml`, lint step only | https://github.com/PyCQA/pyflakes | no pin | unverified; no copy was installed to read it from |
 | SYCL toolchain (AdaptiveCpp or Intel oneAPI DPC++) | Chosen and installed by the SushiStack workspace; used through `cmake/SushiAISyclTarget.cmake` | https://github.com/AdaptiveCpp/AdaptiveCpp, https://github.com/intel/llvm | set by the workspace | unverified from this repository; SushiRuntime's `NOTICE.md` is where the runtime's terms are recorded |
 
@@ -55,3 +69,13 @@ The CC0, BUSL-1.1 and MIT periods cover the 2025 prototype, which was deleted. O
 tracked today only `.gitignore`, `CMakeLists.txt`, `LICENSE` and `README.md` existed at a path
 that predates `7988fd6`; everything else was first committed under Apache-2.0. The first commit
 that carries this file is the first under the licence above.
+
+From `78b65614` (2026-10-07) up to the commit that added this paragraph, the releases v0.1.0, v0.3.0
+and v0.3.1 among them, sixteen units of `modules/vision/detect` were C++ ports of Ultralytics at commit
+`ce1399439b93c490b648b55dedd0a6334f0199da`, which is licensed under the AGPL-3.0. Their licence
+blocks named the Apache License 2.0 alone, and so did this file. In those commits the AGPL-3.0
+covers these units: `average_precision`, `box_format`, `detections_nms`, `detections_topk`,
+`ground_truth`, `iou`, `level_rows` and `top_k`, and `anchor_leaves`, `anchors`, `assigner`,
+`assigner_config`, `box_coding`, `distribution_expectation`, `distribution_targets` and
+`target_leaves` of `free/`. The units in the tree now were written anew, from their interfaces, their
+tests and the papers their pages name.

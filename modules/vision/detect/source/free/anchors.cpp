@@ -21,64 +21,59 @@
 /* permissions and limitations under the License.                         */
 /**************************************************************************/
 
+
 /**
  * @file anchors.cpp
- * @brief Implements the anchor points and per-anchor strides of a detector's feature levels.
+ * @brief Implements the anchor points of a list of feature levels.
  * @author Mustafa Garip
- * @see modules/vision/detect/README.md
+ * @see modules/vision/detect/include/SushiAI/vision/detect/free/anchors.md
  */
 
 #include <SushiAI/vision/detect/free/anchors.hpp>
 
-#include <cstddef>
-
 #include <SushiAI/failure/check.hpp>
-#include <SushiAI/failure/result.hpp>
-#include <SushiAI/failure/status.hpp>
 
 namespace SushiAI
 {
     namespace Vision::Detect::Free
     {
-        Result<std::int64_t> count_anchors(SushiRuntime::span<const FeatureLevel> levels) noexcept
+        Result<std::int64_t> count_anchors(
+            SushiRuntime::span<const FeatureLevel> levels) noexcept
         {
-            std::int64_t count = 0;
+            std::int64_t anchors = 0;
             for (const FeatureLevel& level : levels)
             {
-                SA_FAIL_IF(level.height <= 0 || level.width <= 0 || !(level.stride > 0.0f),
+                SA_FAIL_IF(level.height < 1 || level.width < 1 || !(level.stride > 0.0f),
                            StatusCode::InvalidDescription,
                            "a feature level needs positive extents and a positive stride; got "
-                           "height {}, width {}, stride {}",
+                           "height {}, width {} and stride {}",
                            level.height, level.width, level.stride);
-                count += level.height * level.width;
+                anchors += level.height * level.width;
             }
-            return count;
+            return anchors;
         }
 
         Status make_anchors(SushiRuntime::span<const FeatureLevel> levels,
                             SushiRuntime::span<float> points,
                             SushiRuntime::span<float> strides) noexcept
         {
-            SA_TRY_ASSIGN(const std::int64_t anchor_count, count_anchors(levels));
-            const std::size_t count = static_cast<std::size_t>(anchor_count);
+            SA_TRY_ASSIGN(const std::int64_t anchors, count_anchors(levels));
+            const std::size_t count = static_cast<std::size_t>(anchors);
             SA_FAIL_IF(points.size() != count * K_POINT_VALUES || strides.size() != count,
                        StatusCode::InvalidDescription,
-                       "make_anchors needs {} point values and {} strides; got {} and {}",
+                       "{} anchors take {} point values and {} strides; got {} and {}", count,
                        count * K_POINT_VALUES, count, points.size(), strides.size());
 
             std::size_t anchor = 0;
             for (const FeatureLevel& level : levels)
             {
-                for (std::int64_t row = 0; row < level.height; ++row)
+                const std::int64_t cells = level.height * level.width;
+                for (std::int64_t cell = 0; cell < cells; ++cell, ++anchor)
                 {
-                    for (std::int64_t column = 0; column < level.width; ++column)
-                    {
-                        float* point = points.data() + anchor * K_POINT_VALUES;
-                        point[0] = static_cast<float>(column) + K_GRID_CELL_OFFSET;
-                        point[1] = static_cast<float>(row) + K_GRID_CELL_OFFSET;
-                        strides[anchor] = level.stride;
-                        ++anchor;
-                    }
+                    float* const point = points.data() + anchor * K_POINT_VALUES;
+                    point[0] = static_cast<float>(cell % level.width) + K_GRID_CELL_OFFSET;
+                    point[1] = static_cast<float>(cell / level.width) + K_GRID_CELL_OFFSET;
+                    strides[anchor] = level.stride;
                 }
             }
             return Status();
@@ -89,8 +84,8 @@ namespace SushiAI
         {
             SA_FAIL_IF(points != strides * K_POINT_VALUES || scaled != points,
                        StatusCode::InvalidDescription,
-                       "scale_points needs [A, 2] points, [A] strides and [A, 2] output; got "
-                       "{}, {} and {} values",
+                       "scaling reads [A, 2] points and [A] strides into [A, 2]; got {}, {} and {} "
+                       "values",
                        points, strides, scaled);
             return Status();
         }
@@ -99,15 +94,11 @@ namespace SushiAI
                           SushiRuntime::span<const float> strides,
                           SushiRuntime::span<float> scaled) noexcept
         {
-            const Status checked = check_scale_sizes(points.size(), strides.size(), scaled.size());
-            SA_FATAL_IF(!checked.is_ok(), "{}", checked.message());
+            const Status sizes = check_scale_sizes(points.size(), strides.size(), scaled.size());
+            SA_FATAL_IF(!sizes.is_ok(), "{}", sizes.message());
 
-            for (std::size_t anchor = 0; anchor < strides.size(); ++anchor)
-            {
-                const std::size_t at = anchor * K_POINT_VALUES;
-                scaled[at] = points[at] * strides[anchor];
-                scaled[at + 1] = points[at + 1] * strides[anchor];
-            }
+            for (std::size_t value = 0; value < points.size(); ++value)
+                scaled[value] = points[value] * strides[value / K_POINT_VALUES];
         }
 
     } // namespace Vision::Detect::Free

@@ -19,12 +19,14 @@
 /* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or        */
 /* implied. See the License for the specific language governing           */
 /* permissions and limitations under the License.                         */
+/**************************************************************************/
+
 
 /**
  * @file distribution_expectation.cpp
- * @brief Implements the expected distance of each side of a box output that holds bins.
+ * @brief Implements the expected distance of a side whose output is a distribution over bins.
  * @author Mustafa Garip
- * @see modules/vision/detect/README.md
+ * @see modules/vision/detect/include/SushiAI/vision/detect/free/distribution_expectation.md
  */
 
 #include <SushiAI/vision/detect/free/distribution_expectation.hpp>
@@ -32,8 +34,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <numeric>
 
-#include <SushiAI/failure/status.hpp>
+#include <SushiAI/failure/check.hpp>
 #include <SushiAI/vision/detect/box_format.hpp>
 #include <SushiAI/vision/detect/float_order.hpp>
 
@@ -41,53 +44,64 @@ namespace SushiAI
 {
     namespace Vision::Detect::Free
     {
-        Status expect_distances(SushiRuntime::span<const float> logits,
-                                std::int64_t reg_max,
-                                SushiRuntime::span<float> distances) noexcept
+        namespace
         {
-            SA_FAIL_IF(reg_max < 1, StatusCode::InvalidDescription,
-                       "reg_max must be positive; got {}", reg_max);
-            const std::size_t bins = static_cast<std::size_t>(reg_max);
-            const std::size_t sides = distances.size();
-            SA_FAIL_IF(sides % K_BOX_VALUES != 0 || logits.size() != sides * bins,
-                       StatusCode::InvalidDescription,
-                       "bin logits must be [B, A, 4 * {}] over [B, A, 4] distances; got {} "
-                       "and {} values",
-                       bins, logits.size(), sides);
-            const std::int64_t bad = first_non_finite(logits);
-            SA_FAIL_IF(bad >= 0, StatusCode::InvalidDescription,
-                       "bin logit {} is {}; every logit must be finite", bad,
-                       logits[static_cast<std::size_t>(bad)]);
-
-            for (std::size_t side = 0; side < sides; ++side)
+            /** @brief Returns InvalidDescription unless every side has its bins, all finite. */
+            [[nodiscard]] Status check_logits(SushiRuntime::span<const float> logits,
+                                              std::int64_t reg_max, std::size_t distances) noexcept
             {
-                const float* row = logits.data() + side * bins;
-                if (bins == 1)
-                {
-                    distances[side] = row[0];
-                    continue;
-                }
+                SA_FAIL_IF(reg_max < 1, StatusCode::InvalidDescription,
+                           "reg_max must be positive; got {}", reg_max);
+                SA_FAIL_IF(distances % K_BOX_VALUES != 0
+                               || logits.size() != distances * static_cast<std::size_t>(reg_max),
+                           StatusCode::InvalidDescription,
+                           "[B, A, 4] distances take [B, A, 4 * {}] bin logits; got {} logits for "
+                           "{} values",
+                           reg_max, logits.size(), distances);
 
-                // The maximum shifts every exponent to at most 0, so none overflows.
-                const double peak = *std::max_element(row, row + bins);
-                double mass = 0.0;
-                double moment = 0.0;
-                for (std::size_t bin = 0; bin < bins; ++bin)
-                {
-                    const double weight = std::exp(static_cast<double>(row[bin]) - peak);
-                    mass += weight;
-                    moment += weight * static_cast<double>(bin);
-                }
-                distances[side] = static_cast<float>(moment / mass);
+                const std::int64_t bad = first_non_finite(logits);
+                SA_FAIL_IF(bad >= 0, StatusCode::InvalidDescription,
+                           "bin logit {} is not finite: {}", bad,
+                           logits[static_cast<std::size_t>(bad)]);
+                return Status();
             }
 
+            /** @brief Returns the mean bin index under the softmax of @p count @p logits. */
+            [[nodiscard]] float mean_bin(const float* logits, std::int64_t count) noexcept
+            {
+                const double peak = *std::max_element(logits, logits + count);
+                double total = 0.0;
+                double weighted = 0.0;
+                for (std::int64_t bin = 0; bin < count; ++bin)
+                {
+                    const double weight = std::exp(static_cast<double>(logits[bin]) - peak);
+                    total += weight;
+                    weighted += weight * static_cast<double>(bin);
+                }
+                return static_cast<float>(weighted / total);
+            }
+        } // namespace
+
+        Status expect_distances(SushiRuntime::span<const float> logits, std::int64_t reg_max,
+                                SushiRuntime::span<float> distances) noexcept
+        {
+            SA_TRY(check_logits(logits, reg_max, distances.size()));
+
+            if (reg_max == 1)
+            {
+                std::copy(logits.begin(), logits.end(), distances.begin());
+                return Status();
+            }
+
+            const float* bins = logits.data();
+            for (std::size_t side = 0; side < distances.size(); ++side, bins += reg_max)
+                distances[side] = mean_bin(bins, reg_max);
             return Status();
         }
 
         void fill_distribution_projection(SushiRuntime::span<float> projection) noexcept
         {
-            for (std::size_t bin = 0; bin < projection.size(); ++bin)
-                projection[bin] = static_cast<float>(bin);
+            std::iota(projection.begin(), projection.end(), 0.0f);
         }
 
     } // namespace Vision::Detect::Free
