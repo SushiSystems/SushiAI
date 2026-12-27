@@ -4,8 +4,9 @@
 
 - 2026-12-28 — docs: Added the rules by which twenty units of `vision` are written anew, with the source of each rule; `NOTICE.md` names the fifteen written from Ultralytics (`IMAGING_RULES.md`, `TRAINING_RULES.md`).
 - 2026-12-28 — docs: Added to the import guide that a converted weight keeps the licence of its author (`RUNNING_MODELS.md`).
-- 2026-12-28 — imaging: Fixed `NOTICE.md` leaving out Darknet, which the resize, the letterbox and the augmentation named after it follow (`NOTICE.md`).
 - 2026-12-28 — tools: Changed the licence of the two scripts that run Ultralytics to AGPL-3.0; what the reference scripts share is in `sacp_file.py`, `reference_files.py` and `export_error.py` (`tools/reference/README.md`).
+- 2026-12-28 — imaging: Fixed `NOTICE.md` leaving out Darknet, which the resize, the letterbox and the augmentation named after it follow (`NOTICE.md`).
+- 2026-12-27 — programs: Changed the Taylor ranking of `sushiai prune` to take the data, the loss and the step's layout from the training file; no other key can change it (`pruning_run.cpp`).
 - 2026-12-27 — cli: Changed the rules for the packages of a tree to sushicore's `PackageRules`, with the names of the libraries declared here (`library_packages.py`).
 - 2026-12-27 — cli: Added `sa build --keep-going`, which goes on after an error with every step that does not need the failed one; it needs `sushicore` 0.31.1.
 - 2026-12-27 — cli: Fixed `sa build --type relwithdebinfo --sanitize address-undefined` linking relwithdebinfo packages; it takes Release ones, as SushiCore's rule and `sb` do (`library_packages.py`).

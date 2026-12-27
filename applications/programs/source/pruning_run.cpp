@@ -39,7 +39,6 @@
 #include <SushiAI/config/model_config.hpp>
 #include <SushiAI/config/model_writer.hpp>
 #include <SushiAI/config/train_config.hpp>
-#include <SushiAI/config/value.hpp>
 #include <SushiAI/execution/execution_backend.hpp>
 #include <SushiAI/graph/compiled_step.hpp>
 #include <SushiAI/io/checkpoint.hpp>
@@ -111,21 +110,36 @@ namespace SushiAI
                 return scores;
             }
 
+            /**
+             * @brief Returns the step that ranks the channels of @p model on the loss of @p file.
+             *
+             * Takes the data, the loss and the layout of the step from @p file. Any other key
+             * keeps its default, under which each row has the gradient of its own weight, in
+             * float32 and unscaled.
+             */
+            [[nodiscard]] Config::TrainSpec ranking_spec(const Config::TrainSpec& file,
+                                                         const std::filesystem::path& model)
+            {
+                Config::TrainSpec spec;
+                spec.model_path = model;
+                spec.base = file.base;
+                spec.data = file.data;
+                spec.objective_type = file.objective_type;
+                spec.objective_attributes = file.objective_attributes;
+                spec.teacher = file.teacher;
+                spec.fusion = file.fusion;
+                spec.rematerialise = file.rematerialise;
+                return spec;
+            }
+
             /** @brief Ranks each group's channels by |w dL/dw| over the training file's data. */
             [[nodiscard]] Result<std::vector<std::vector<double>>> rank_by_taylor(
                 const PruneRequest& request, const Config::ModelSpec& model_spec,
                 const Registries& registries, ExecutionBackend& backend,
                 const std::vector<Train::ChannelGroup>& groups)
             {
-                SA_TRY_ASSIGN(Config::TrainSpec spec, Config::load_train(request.training));
-                spec.model_path = request.model;
-
-                // Every row needs the gradient of its own weight, in float32 and unscaled.
-                spec.precision = Config::Value();
-                spec.freeze = Config::Value();
-                spec.freeze_batchnorm = false;
-                spec.adapters = Config::Value();
-                spec.quantization = Config::Value();
+                SA_TRY_ASSIGN(const Config::TrainSpec file, Config::load_train(request.training));
+                const Config::TrainSpec spec = ranking_spec(file, request.model);
                 SA_TRY_ASSIGN(const std::unique_ptr<TrainingSetup> setup,
                               TrainingSetup::make(registries, spec, model_spec, backend, 0));
                 SA_TRY(IO::load_checkpoint(request.weights, setup->state()));

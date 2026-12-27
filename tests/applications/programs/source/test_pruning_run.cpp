@@ -214,14 +214,16 @@ TEST(Medium_PruningRun, APrunedClassifierRecoversUnderDistillation)
     EXPECT_GE(distilled, original - 0.05);
 }
 
-/** @brief Tests that a "quantization" block of the training file changes no Taylor ranking. */
-TEST(Medium_PruningRun, AQuantisationBlockLeavesTheTaylorRankingAsItIs)
+/** @brief Tests that how a file trains, beside its data and its loss, changes no Taylor ranking. */
+TEST(Medium_PruningRun, TheSettingsOfATrainingRunLeaveTheTaylorRankingAsItIs)
 {
-    const SaTest::ScratchDirectory folder("pruning_quantised");
+    const SaTest::ScratchDirectory folder("pruning_settings");
     std::filesystem::create_directories(folder.path());
     write_text(folder.path() / "model.json", std::string(K_MODEL));
     write_text(folder.path() / "train.json", original_text(""));
-    write_text(folder.path() / "quantised.json", original_text(R"(, "quantization": {})"));
+    write_text(folder.path() / "settings.json",
+               original_text(R"(, "quantization": {}, "precision": "fp16", "freeze": ["0.*"],
+                   "adapters": {"type": "lora", "rank": 2, "targets": ["*"]})"));
     HostExecutionBackend backend;
     SA_ASSERT_OK_AND_ASSIGN(const Apps::Registries registries, Apps::compose_registries());
     train(folder.path() / "train.json", backend);
@@ -231,14 +233,14 @@ TEST(Medium_PruningRun, AQuantisationBlockLeavesTheTaylorRankingAsItIs)
     plain.output = folder.path() / "plain";
     plain.training = folder.path() / "train.json";
     plain.sparsity = 0.5;
-    Apps::PruneRequest quantised = plain;
-    quantised.output = folder.path() / "quantised";
-    quantised.training = folder.path() / "quantised.json";
+    Apps::PruneRequest stated = plain;
+    stated.output = folder.path() / "stated";
+    stated.training = folder.path() / "settings.json";
 
     SA_ASSERT_OK_AND_ASSIGN(const Apps::PruneReport expected,
                             Apps::prune_model(plain, registries, backend));
     SA_ASSERT_OK_AND_ASSIGN(const Apps::PruneReport report,
-                            Apps::prune_model(quantised, registries, backend));
+                            Apps::prune_model(stated, registries, backend));
 
     EXPECT_EQ(read_bytes(report.weights), read_bytes(expected.weights));
 }

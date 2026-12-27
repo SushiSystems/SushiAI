@@ -30,8 +30,10 @@ Attention heads are not pruned.
 
 Without a training file a channel scores the Euclidean norm of its producer's weights. With
 `--training train.json` it scores the Taylor estimate |sum of w dL/dw| over the first
-`--batches` batches of the file's data, 8 by default (Molchanov et al.). That ranking runs in
-float32 with no layer frozen, no adapter and no quantisation, on the runtime the file asks for.
+`--batches` batches of the file's data, 8 by default (Molchanov et al.). The ranking takes the
+file's `data`, `objective`, `teacher`, `fusion` and `rematerialise`, and runs on the runtime the
+file asks for. Every other key keeps its default, so it runs in float32 with no layer frozen, no
+adapter and no quantisation.
 
 `--sparsity 0.5` drops half of each chain's channels, rounded, and keeps at least one.
 
