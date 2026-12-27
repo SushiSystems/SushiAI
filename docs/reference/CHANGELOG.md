@@ -11,6 +11,7 @@
 - 2026-12-27 — optim: Changed `MuonDirection` and `AgreementOperands` to take the `StepScalars` and an offset in place of a float pointer, a breaking change (`muon_direction.hpp`).
 - 2026-12-27 — train: Closed B-98; `match_roles` refuses data whose token ids may pass the embedding an extra input indexes, as a decision file of a larger vocabulary does (`role_match.cpp`).
 - 2026-12-27 — docs: Closed B-220; YOLOv4 trains through the `anchor` objective, as its importer writes, and the plan of the split step names the same head (`docs/design/VISION/README.md`).
+- 2026-12-27 — backlog: Closed B-244 without its phases done; what is planned stays in the phase tables of the design topics, which `sa design list` prints (`docs/design/README.md`).
 - 2026-12-27 — programs: Closed B-261: the seven defects of SAM, adapters, teachers, ViT tokens, augmented views and host checkpoints are fixed, each with a passing test (`test_adapter_merge.cpp`).
 - 2026-12-27 — tests: Closed B-178: the four cases that broke a limit on the CI runners take 1 to 6 ms (`tests/budget_exemptions.toml`).
 - 2026-12-27 — tests: Closed B-234: the code written after build 4 of 2026-12-20 passed the suites of the Release tree (`docs/design/ADAPTATION/README.md`).
