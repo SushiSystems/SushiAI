@@ -21,6 +21,7 @@ found there.
 | Source | Files | Version | Licence |
 | --- | --- | --- | --- |
 | YOLOX, https://github.com/Megvii-BaseDetection/YOLOX, `yolox/models/yolo_head.py` | `simota_assigner.cpp`, `yolox_anchors.cpp`, `yolox_decode.cpp` and `yolox_target_leaves.cpp` in `modules/vision/detect/source/yolox/`; `modules/vision/training/source/yolox_detection_loss.cpp` | 0.3.0 | Apache-2.0, Copyright (c) Megvii Inc. All rights reserved.; read from the source file and the `LICENSE` file of the tag. Rewritten in C++, on the interfaces of this repository |
+| Darknet, https://github.com/AlexeyAB/darknet, `src/image.c` and `src/data.c` | `darknet_augment.cpp`, `darknet_letterbox.cpp` and `darknet_resize.cpp` in `modules/vision/imaging/source/` | `59596d7880f6504768df41d6daa586f5cb2b932f` | "YOLO LICENSE", version 2, which places Darknet in the public domain; read from the `LICENSE` file of the repository. Rewritten in C++, on the interfaces of this repository |
 
 `modules/vision/imaging`, `modules/vision/detect/source/anchor/shape_ratio_assignment.cpp` and
 `shape_ratio_delta.cpp` implement augmentations and an assignment that Ultralytics
