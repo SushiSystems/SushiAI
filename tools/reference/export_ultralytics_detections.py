@@ -1,7 +1,7 @@
 # export_ultralytics_detections.py
 # SushiAI - https://github.com/SushiSystems/SushiAI
 # Copyright (c) 2026-present Mustafa Garip & Sushi Systems
-# Licensed under the Apache License 2.0. See LICENSE.
+# Licensed under the GNU Affero General Public License v3.0. See tools/reference/LICENSE-AGPL.txt.
 """Writes Ultralytics' detections of released checkpoints on coco128 as reference JSON files.
 
 Usage: python tools/reference/export_ultralytics_detections.py DATA_DIR COCO_IMAGES

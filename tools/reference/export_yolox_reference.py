@@ -21,10 +21,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-try:
-    from export_yolo26_reference import SacpRecord, encode_sacp
-except ImportError:  # imported as reference.export_yolox_reference, with tools/ on the path
-    from reference.export_yolo26_reference import SacpRecord, encode_sacp
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from reference.export_error import ExportError  # noqa: E402
+from reference.sacp_file import SacpRecord, encode_sacp  # noqa: E402
 
 K_DEPTH = 1.33
 K_WIDTH = 1.25
@@ -40,10 +40,6 @@ K_INPUT_NAME = "input"
 K_REFERENCE_FILE = "yolox_x_reference.sacp"
 K_CONTEXT_FILE = "yolox_x_reference.json"
 K_FORMAT_VERSION = 1
-
-
-class ExportError(Exception):
-    """Reports a failure of the YOLOX reference export."""
 
 
 @dataclass(frozen=True, slots=True)

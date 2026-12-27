@@ -1,7 +1,7 @@
 # export_yolo26_reference.py
 # SushiAI - https://github.com/SushiSystems/SushiAI
 # Copyright (c) 2026-present Mustafa Garip & Sushi Systems
-# Licensed under the Apache License 2.0. See LICENSE.
+# Licensed under the GNU Affero General Public License v3.0. See tools/reference/LICENSE-AGPL.txt.
 """Exports YOLO26n reference tensors from the pinned Ultralytics commit as SACP files.
 
 Usage: python tools/reference/export_yolo26_reference.py TESTS_DIR [--seed N]
@@ -13,7 +13,6 @@ from __future__ import annotations
 import argparse
 import copy
 import functools
-import hashlib
 import importlib.metadata
 import inspect
 import io
@@ -21,12 +20,30 @@ import json
 import os
 import platform
 import socket
-import struct
 import sys
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from reference.export_error import ExportError, PinMismatchError, ReferenceMismatchError  # noqa: E402
+from reference.reference_files import (  # noqa: E402
+    K_LAYOUT_ANCHOR_ROWS,
+    K_LAYOUT_CONV,
+    K_LAYOUT_DEPTHWISE,
+    K_LAYOUT_NHWC,
+    K_LAYOUT_UNSPECIFIED,
+    K_LAYOUT_VECTOR,
+    K_MANIFEST_NAME,
+    ExportedTensor,
+    ReferenceFile,
+    apply_layout,
+    build_manifest,
+    encode_files,
+    export_tensor,
+    to_exported,
+)
 
 if TYPE_CHECKING:
     import torch
@@ -39,8 +56,6 @@ K_IMAGE_SIDE = 640
 K_THREAD_COUNT = 2
 K_DEFAULT_SEED = 0
 K_FIXTURE_CEILING_BYTES = 64 * 1024 * 1024
-K_MANIFEST_NAME = "MANIFEST.json"
-K_MANIFEST_FORMAT_VERSION = 1
 K_WEIGHTS_FILE = "weights.sushi"
 K_CHECKPOINT_FILE = "model.pt"
 K_REGISTRATION_FIXTURES = "vision/registration/fixtures/yolo26"
@@ -64,31 +79,6 @@ K_SUPPRESSION_TENSOR = "one2many.suppressed.detections"
 K_FEATURE_ROWS = (9, 10, 16, 19, 21, 22)
 K_FEATURE_PREFIX = "features"
 
-K_SACP_MAGIC = 0x50434153
-K_SACP_VERSION = 3
-K_SACP_RUN_STATE_COUNT = 0
-K_SACP_ANNOTATION_COUNT = 0
-K_SACP_MAX_TENSOR_COUNT = 4096
-K_SACP_MAX_NAME_LENGTH = 256
-K_SACP_MAX_RANK = 6
-K_SACP_DTYPES = {
-    "half": (0, 2),
-    "float32": (1, 4),
-    "float64": (2, 8),
-    "complex32": (3, 8),
-    "complex64": (4, 16),
-    "int32": (5, 4),
-    "int64": (6, 8),
-}
-K_WRITTEN_DTYPES = {"float32": "float32", "int32": "int32", "int64": "int64", "bool": "int32"}
-
-K_LAYOUT_CONV = "conv_weight"
-K_LAYOUT_DEPTHWISE = "depthwise_weight"
-K_LAYOUT_VECTOR = "channel_vector"
-K_LAYOUT_UNSPECIFIED = "unspecified"
-K_LAYOUT_NHWC = "nchw_to_nhwc"
-K_LAYOUT_ANCHOR_ROWS = "anchor_rows"
-K_LAYOUT_AS_IS = "as_is"
 K_VECTOR_KINDS = frozenset(
     {
         ("Conv2d", "bias"),
@@ -150,24 +140,8 @@ K_FOREIGN_ERRORS = (
 )
 
 
-class ExportError(Exception):
-    """Reports a failure of the reference export."""
-
-
-class SacpFormatError(ExportError):
-    """Reports a record the SACP format cannot hold."""
-
-
 class NetworkAccessError(ExportError):
     """Reports that the reference code tried to reach the network."""
-
-
-class PinMismatchError(ExportError):
-    """Reports an installed Ultralytics that is not the pinned commit."""
-
-
-class ReferenceMismatchError(ExportError):
-    """Reports an exported tensor that differs from what the reference returned."""
 
 
 class FixtureTooLargeError(ExportError):
@@ -176,90 +150,6 @@ class FixtureTooLargeError(ExportError):
 
 class BlockedConnectionError(OSError):
     """Reports one network call the guard refused."""
-
-
-@dataclass(frozen=True, slots=True)
-class SacpRecord:
-    """Holds one tensor as the SACP format stores it."""
-
-    name: str
-    dtype: str
-    shape: tuple[int, ...]
-    payload: bytes
-
-
-@dataclass(frozen=True, slots=True)
-class ExportedTensor:
-    """Holds one written tensor and the facts the manifest records about it."""
-
-    record: SacpRecord
-    source: str
-    layout: str
-    original_shape: tuple[int, ...]
-    minimum: float
-    maximum: float
-    mean: float
-
-
-@dataclass(frozen=True, slots=True)
-class ReferenceFile:
-    """Holds the tensors of one SACP file and the conditions they were produced under."""
-
-    name: str
-    tensors: tuple[ExportedTensor, ...]
-    context: dict[str, Any]
-
-
-def encode_sacp(records: Sequence[SacpRecord]) -> bytes:
-    """Returns the bytes of a version 3 SACP file holding the records in order.
-
-    The header is the magic, the version, the model-state record count, a run-state record
-    count of 0 and an annotation count of 0, so the file is model state alone.
-
-    Raises:
-        SacpFormatError: A record breaks a bound of the format, or a name repeats.
-    """
-    if len(records) > K_SACP_MAX_TENSOR_COUNT:
-        raise SacpFormatError(f"{len(records)} tensors; a file holds {K_SACP_MAX_TENSOR_COUNT}")
-    chunks = [
-        struct.pack(
-            "<IIIII",
-            K_SACP_MAGIC,
-            K_SACP_VERSION,
-            len(records),
-            K_SACP_RUN_STATE_COUNT,
-            K_SACP_ANNOTATION_COUNT,
-        ),
-    ]
-    seen: set[str] = set()
-    for record in records:
-        if record.name in seen:
-            raise SacpFormatError(f"'{record.name}' is written twice")
-        seen.add(record.name)
-        chunks.append(_encode_record(record))
-    return b"".join(chunks)
-
-
-def _encode_record(record: SacpRecord) -> bytes:
-    """Returns one record's header and payload as bytes."""
-    name = record.name.encode("utf-8")
-    if len(name) > K_SACP_MAX_NAME_LENGTH:
-        raise SacpFormatError(f"'{record.name[:32]}...' exceeds {K_SACP_MAX_NAME_LENGTH} bytes")
-    if record.dtype not in K_SACP_DTYPES:
-        raise SacpFormatError(f"'{record.name}' has dtype '{record.dtype}', which SACP lacks")
-    if len(record.shape) > K_SACP_MAX_RANK:
-        raise SacpFormatError(f"'{record.name}' has rank {len(record.shape)} > {K_SACP_MAX_RANK}")
-    if any(extent <= 0 for extent in record.shape):
-        raise SacpFormatError(f"'{record.name}' has a non-positive extent in {record.shape}")
-    code, size = K_SACP_DTYPES[record.dtype]
-    expected = size * functools.reduce(lambda count, extent: count * extent, record.shape, 1)
-    if len(record.payload) != expected:
-        raise SacpFormatError(
-            f"'{record.name}' carries {len(record.payload)} payload bytes; "
-            f"its shape needs {expected}",
-        )
-    header = struct.pack("<I", len(name)) + name + struct.pack("<II", code, len(record.shape))
-    return header + struct.pack(f"<{len(record.shape)}q", *record.shape) + record.payload
 
 
 def classify_layout(module_kind: str, leaf: str, groups: int, shape: tuple[int, ...]) -> str:
@@ -292,54 +182,6 @@ def name_feature_map(row: int, head_rows: Sequence[int]) -> str:
     if row in head_rows:
         return f"{K_FEATURE_PREFIX}.level{list(head_rows).index(row)}"
     return f"{K_FEATURE_PREFIX}.row{row}"
-
-
-def encode_files(files: Sequence[ReferenceFile]) -> dict[str, bytes]:
-    """Returns the SACP bytes of each reference file by file name."""
-    return {
-        reference.name: encode_sacp([tensor.record for tensor in reference.tensors])
-        for reference in files
-    }
-
-
-def build_manifest(
-    run_facts: dict[str, Any],
-    files: Sequence[ReferenceFile],
-    payloads: dict[str, bytes],
-    external: bool,
-) -> str:
-    """Returns the manifest text for the files, with each file's digest and size."""
-    entries = []
-    for reference in files:
-        data = payloads[reference.name]
-        is_external = external and reference.name == K_WEIGHTS_FILE
-        entries.append(
-            {
-                "name": reference.name,
-                "location": "external" if is_external else "fixture_folder",
-                "sha256": hashlib.sha256(data).hexdigest(),
-                "size_bytes": len(data),
-                "context": reference.context,
-                "tensors": [_describe_tensor(tensor) for tensor in reference.tensors],
-            },
-        )
-    manifest = {"format_version": K_MANIFEST_FORMAT_VERSION, **run_facts, "files": entries}
-    return json.dumps(manifest, indent=2, allow_nan=False) + "\n"
-
-
-def _describe_tensor(tensor: ExportedTensor) -> dict[str, Any]:
-    """Returns the manifest entry of one tensor."""
-    return {
-        "name": tensor.record.name,
-        "dtype": tensor.record.dtype,
-        "shape": list(tensor.record.shape),
-        "original_shape": list(tensor.original_shape),
-        "layout": tensor.layout,
-        "source": tensor.source,
-        "min": tensor.minimum,
-        "max": tensor.maximum,
-        "mean": tensor.mean,
-    }
 
 
 def place_reference_files(
@@ -453,61 +295,6 @@ def describe_source(target: Callable[..., Any]) -> str:
     start = len(parts) - 1 - parts[::-1].index("ultralytics")
     line = inspect.getsourcelines(target)[1]
     return f"{'/'.join(parts[start:])}:{line} ({target.__qualname__})"
-
-
-def to_exported(
-    name: str,
-    tensor: torch.Tensor,
-    source: str,
-    layout: str,
-    original_shape: Sequence[int],
-) -> ExportedTensor:
-    """Returns the tensor as little-endian bytes with its statistics taken from those bytes.
-
-    Raises:
-        ReferenceMismatchError: The dtype has no SACP counterpart, or a value is not finite.
-    """
-    import numpy
-
-    array = tensor.detach().cpu().contiguous().numpy()
-    if array.dtype.name not in K_WRITTEN_DTYPES:
-        raise ReferenceMismatchError(f"'{name}' is {array.dtype.name}, which SACP cannot hold")
-    dtype = K_WRITTEN_DTYPES[array.dtype.name]
-    little_endian = numpy.dtype(dtype).newbyteorder("<")
-    array = numpy.ascontiguousarray(array.reshape(array.shape or (1,)), dtype=little_endian)
-    if not numpy.isfinite(array).all():
-        raise ReferenceMismatchError(f"'{name}' holds a value that is not finite")
-    record = SacpRecord(name, dtype, tuple(int(extent) for extent in array.shape), array.tobytes())
-    return ExportedTensor(
-        record=record,
-        source=source,
-        layout=layout,
-        original_shape=tuple(int(extent) for extent in original_shape),
-        minimum=float(array.min()),
-        maximum=float(array.max()),
-        mean=float(array.astype(numpy.float64).mean()),
-    )
-
-
-def apply_layout(tensor: torch.Tensor, layout: str) -> torch.Tensor:
-    """Returns the tensor permuted from the reference layout into the layout SushiAI imports."""
-    if layout in (K_LAYOUT_CONV, K_LAYOUT_NHWC):
-        return tensor.permute(0, 2, 3, 1)
-    if layout == K_LAYOUT_DEPTHWISE:
-        return tensor.squeeze(1).permute(1, 2, 0)
-    if layout == K_LAYOUT_ANCHOR_ROWS:
-        return tensor.permute(0, 2, 1)
-    return tensor
-
-
-def export_tensor(
-    name: str,
-    tensor: torch.Tensor,
-    source: str,
-    layout: str = K_LAYOUT_AS_IS,
-) -> ExportedTensor:
-    """Returns a reference-layout tensor permuted into the named layout and ready to write."""
-    return to_exported(name, apply_layout(tensor, layout), source, layout, tensor.shape)
 
 
 def find_layout(model: torch.nn.Module, name: str, shape: Sequence[int]) -> str:
@@ -1182,7 +969,8 @@ def run(tests_dir: Path, seed: int, bn_state: str, external_weights: Path | None
     if attempts:
         raise NetworkAccessError(f"the reference code tried the network: {'; '.join(attempts)}")
     payloads = {**encode_files(files), K_CHECKPOINT_FILE: checkpoint}
-    manifest = build_manifest(facts, files, payloads, external_weights is not None)
+    outside = frozenset() if external_weights is None else frozenset({K_WEIGHTS_FILE})
+    manifest = build_manifest(facts, files, payloads, outside)
     try:
         sizes = write_reference_files(payloads, manifest, tests_dir, external_weights)
     except OSError as error:

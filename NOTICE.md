@@ -6,6 +6,11 @@ License 2.0; see `LICENSE`. The material below keeps its own licence.
 Every version of SushiAI published under the PolyForm Noncommercial License 1.0.0 is also
 licensed, from 2026-11-06 on, under the Apache License 2.0.
 
+Two files of this repository are under the GNU Affero General Public License v3.0, whose text is
+`tools/reference/LICENSE-AGPL.txt`: `tools/reference/export_yolo26_reference.py` and
+`tools/reference/export_ultralytics_detections.py`. They import Ultralytics and run it. Their own tests
+in `tools/tests/` import them; no library, program, C++ test or other script of SushiAI does.
+
 Nothing third-party is vendored or redistributed from this tree: it has no `third_party/` folder,
 no fetched source, no binary and no data set. The files of the next section are adapted from
 another project. Every component of the section after it is installed on the build machine and

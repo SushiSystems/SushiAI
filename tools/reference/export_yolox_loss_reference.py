@@ -18,34 +18,20 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-try:
-    from export_yolo26_reference import (
-        K_LAYOUT_AS_IS,
-        K_LAYOUT_NHWC,
-        K_MANIFEST_NAME,
-        ExportError,
-        ExportedTensor,
-        PinMismatchError,
-        ReferenceFile,
-        build_manifest,
-        encode_files,
-        export_tensor,
-        to_exported,
-    )
-except ImportError:  # imported as reference.export_yolox_loss_reference, with tools/ on the path
-    from reference.export_yolo26_reference import (
-        K_LAYOUT_AS_IS,
-        K_LAYOUT_NHWC,
-        K_MANIFEST_NAME,
-        ExportError,
-        ExportedTensor,
-        PinMismatchError,
-        ReferenceFile,
-        build_manifest,
-        encode_files,
-        export_tensor,
-        to_exported,
-    )
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from reference.export_error import ExportError, PinMismatchError  # noqa: E402
+from reference.reference_files import (  # noqa: E402
+    K_LAYOUT_AS_IS,
+    K_LAYOUT_NHWC,
+    K_MANIFEST_NAME,
+    ExportedTensor,
+    ReferenceFile,
+    build_manifest,
+    encode_files,
+    export_tensor,
+    to_exported,
+)
 
 if TYPE_CHECKING:
     import torch
@@ -300,7 +286,7 @@ def run(tests_dir: Path, seed: int) -> list[Path]:
         "python_version": platform.python_version(),
         "seed": seed,
     }
-    manifest = build_manifest(facts, [reference], payloads, external=False)
+    manifest = build_manifest(facts, [reference], payloads)
     folder = tests_dir / K_FIXTURES
     folder.mkdir(parents=True, exist_ok=True)
     written = [folder / K_REFERENCE_FILE, folder / K_MANIFEST_NAME]

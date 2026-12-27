@@ -20,26 +20,17 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
-try:
-    from export_yolox_reference import (
-        K_DEFAULT_SIZE,
-        K_PAD_VALUE,
-        K_ROLES,
-        K_STRIDES,
-        ExportError,
-        letterbox_geometry,
-        port_name,
-    )
-except ImportError:  # imported as reference.export_yolox_onnx_reference, with tools/ on the path
-    from reference.export_yolox_reference import (
-        K_DEFAULT_SIZE,
-        K_PAD_VALUE,
-        K_ROLES,
-        K_STRIDES,
-        ExportError,
-        letterbox_geometry,
-        port_name,
-    )
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from reference.export_error import ExportError  # noqa: E402
+from reference.export_yolox_reference import (  # noqa: E402
+    K_DEFAULT_SIZE,
+    K_PAD_VALUE,
+    K_ROLES,
+    K_STRIDES,
+    letterbox_geometry,
+    port_name,
+)
 
 K_FORMAT_VERSION = 1
 K_DEFAULT_ONNX = "yolox_x.onnx"

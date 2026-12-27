@@ -1,5 +1,17 @@
 # tools/reference
 
+The scripts here run another project and write what it computes, for the tests to compare against.
+
+| Files | Licence |
+| --- | --- |
+| `export_yolo26_reference.py`, `export_ultralytics_detections.py` | GNU Affero General Public License v3.0, the licence of the Ultralytics package they import; the text is `LICENSE-AGPL.txt` |
+| Every other file | Apache License 2.0, as the repository |
+
+`export_error.py`, `sacp_file.py` and `reference_files.py` hold what the scripts share: the errors, the
+SACP encoder, and the tensors, layouts and manifest of a reference file. They import no other project,
+and no script imports one of the two AGPL scripts, whose tests in `tools/tests/` do. The library, its
+C++ tests and its CLI import nothing of this folder; a C++ test reads the files a script wrote.
+
 `export_yolo26_reference.py` runs Ultralytics at commit
 `ce1399439b93c490b648b55dedd0a6334f0199da` and writes what it computes to
 the fixture folders of the tests that read it: `tests/vision/registration/fixtures/yolo26/`,
@@ -36,9 +48,9 @@ The exporter refuses to put more than 64 MiB (67108864 bytes) into the fixture f
 so the ceiling bounds the working tree and not the repository. A seed 0 run writes 43354309
 bytes. The exporter exits 1 with one line on stderr on any failure, 0 otherwise.
 
-The torch-free parts (the SACP encoder, the layout rule, the feature map names, the manifest, the writer and the
-arithmetic of the running-variance candidates) are tested by
-`tools/tests/test_export_yolo26_reference.py`.
+The torch-free parts (the layout rule, the feature map names, the writer and the arithmetic of the
+running-variance candidates) are tested by `tools/tests/test_export_yolo26_reference.py`, the SACP
+encoder by `tools/tests/test_sacp_file.py` and the manifest by `tools/tests/test_reference_files.py`.
 
 ## What the files hold
 

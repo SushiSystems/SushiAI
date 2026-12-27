@@ -114,7 +114,8 @@ SushiBLAS): match the file you're editing.
 Every source file opens with the license block of the `source-comments` skill: the file
 name, the project line `SushiAI - https://github.com/SushiSystems/SushiAI`, the copyright
 line and the two licence lines. `sushicore.tools.licensing.write_license_block` writes it;
-nobody types it by hand.
+nobody types it by hand. `K_LICENSE_FILE_LINES` in `tools/settings.py` names the files under another
+licence: the two scripts of `tools/reference/` that run Ultralytics.
 
 ### C++ standard, naming, braces
 
