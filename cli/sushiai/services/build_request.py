@@ -27,6 +27,7 @@ class BuildRequest:
         lean: Skips tests, programs and examples, as a package is built.
         sycl_targets: The device targets of the SushiBLAS package; the recorded ones when None.
         jobs: The compile jobs; the build_jobs key when None, else the hardware threads.
+        keep_going: Goes on after an error with every step that does not need the failed one.
         report: Prints and writes the measurements of the compile.
     """
 
@@ -36,4 +37,5 @@ class BuildRequest:
     lean: bool = False
     sycl_targets: str | None = None
     jobs: int | None = None
+    keep_going: bool = False
     report: bool = False

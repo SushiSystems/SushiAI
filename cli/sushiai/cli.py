@@ -16,7 +16,8 @@ from typing import Optional
 import typer
 from sushicore.build_purpose import Purpose, runs_on_option
 from sushicore.clean_command import ToolchainTrees, register_clean_command
-from sushicore.command_surface import register_devices_command, register_records_commands
+from sushicore.command_surface import (K_KEEP_GOING_HELP, register_devices_command,
+                                       register_records_commands)
 from sushicore.command_surface.toolchain_command import register_toolchain_command
 from sushicore.diag_commands import register_diagnostic_commands
 from sushicore.docs_bundle import ApiSource, register_docs_commands
@@ -125,6 +126,7 @@ def _print_error(message: str) -> None:
            "sa build --type release  # Its own tree, build/default-release\n"
            "sa build --sanitize address-undefined  # build/asan-debug\n"
            "sa build --report  # Measure time and memory per kind of edge\n"
+           "sa build --keep-going  # Show the errors of independent sources in one run\n"
            "sa build --distributed  # Also build the distributed layer and sushiai_worker\n"
            "sa build --type release --runs-on any-machine  # The tree `sa package` archives\n"
            "sa build --sycl-targets \"spir64;nvidia_gpu_sm_86\"  # AOT device targets\n"
@@ -161,6 +163,7 @@ def build(
         None, "--jobs", "-j", min=1,
         help="Compile jobs. When omitted, the build_jobs config key, else the hardware threads "
              "(CMAKE_BUILD_PARALLEL_LEVEL when it is set)."),
+    keep_going: bool = typer.Option(False, "--keep-going", help=K_KEEP_GOING_HELP),
     build_dir: Optional[str] = typer.Option(
         None, "--build-dir", metavar="PATH",
         help="Build in this tree, below the checkout, instead of build/<name>-<type>."),
@@ -177,7 +180,8 @@ def build(
     """
     raise typer.Exit(build_svc.build(_toolbox(), BuildRequest(
         TreeChoice(type, sanitize, distributed, runs_on=runs_on), build_dir=build_dir,
-        defines=define or (), lean=lean, sycl_targets=sycl_targets, jobs=jobs, report=report)))
+        defines=define or (), lean=lean, sycl_targets=sycl_targets, jobs=jobs,
+        keep_going=keep_going, report=report)))
 
 
 @app.command(

@@ -10,11 +10,13 @@ from pathlib import Path
 
 import pytest
 from sushicore.errors import ConfigError
+from typer.testing import CliRunner
 
+from sushiai import cli
 from sushiai.services.build import build
 from sushiai.services.build_request import BuildRequest
 
-from recorded_tools import Recorded, recorded_tools
+from recorded_tools import Recorded, offline_config, recorded_tools
 
 
 @pytest.fixture
@@ -54,3 +56,19 @@ def test_build_refuses_a_tree_of_another_generator_and_keeps_it(recorded, tree):
     assert "`sa clean`" in str(refused.value)
     assert recorded.runner.commands == []
     assert (default / "object.o").is_file()
+
+
+@pytest.mark.medium
+@pytest.mark.parametrize(("flags", "keeps_going"), [((), False), (("--keep-going",), True)])
+def test_build_goes_on_after_an_error_only_when_asked(project_root, flags, keeps_going):
+    """`sa build --keep-going` hands the wish to the compile, and a plain build does not."""
+    tree = project_root / "build" / "default-debug"
+    tree.mkdir(parents=True)
+    (tree / "CMakeCache.txt").write_text("CMAKE_GENERATOR:INTERNAL=Ninja\n", encoding="utf-8")
+    recorded = recorded_tools(offline_config())
+
+    result = CliRunner().invoke(cli.app, ["build", *flags], obj=recorded.tools)
+
+    assert result.exit_code == 0, result.output
+    compile_ = recorded.commands_with("--build")[0].argv
+    assert (compile_[-3:] == ("--", "-k", "0")) is keeps_going

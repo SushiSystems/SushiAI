@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-27 — cli: Added `sa build --keep-going`, which goes on after an error with every step that does not need the failed one; it needs `sushicore` 0.31.1.
 - 2026-12-27 — cli: Fixed `sa build --type relwithdebinfo --sanitize address-undefined` linking relwithdebinfo packages; it takes Release ones, as SushiCore's rule and `sb` do (`library_packages.py`).
 - 2026-12-27 — deps: Raised `sushicore` to 0.31.0, which reads both versions of a benchmark's results and leaves slowed rows out of a report (`cli/pyproject.toml`).
 - 2026-12-27 — detect: Closed B-262; the sixteen units ported from Ultralytics (AGPL-3.0) are written anew, and `NOTICE.md` lists the code adapted from YOLOX and the releases that hold the ports (`NOTICE.md`).

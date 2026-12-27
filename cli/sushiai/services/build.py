@@ -91,7 +91,7 @@ def build(tools: Toolbox, request: BuildRequest) -> int:
     if code != 0:
         return code
     record_sycl_targets(tree, targets)
-    return _compile(tools, site, request.jobs, request.report)
+    return _compile(tools, site, request.jobs, request.keep_going, request.report)
 
 
 def _refuse_tree(tools: Toolbox, cfg: Config, root: Path, tree: Path, choice: TreeChoice,
@@ -132,14 +132,16 @@ def _configure(tools: Toolbox, site: _Site, packages: PackageSet,
     return 0
 
 
-def _compile(tools: Toolbox, site: _Site, jobs: int | None, report: bool) -> int:
+def _compile(tools: Toolbox, site: _Site, jobs: int | None, keep_going: bool,
+             report: bool) -> int:
     """Compiles the configured tree and returns the exit code."""
     console, cfg = tools.console, site.cfg
     console.info("Building...")
     mark = mark_ninja_log(site.tree)
     code = tools.driver.compile(
         cfg, site.tree, cwd=site.root, env=site.environment, config=site.choice.cmake_type,
-        jobs=resolve_jobs(jobs, cfg.build_jobs, build_admission.hardware_threads))
+        jobs=resolve_jobs(jobs, cfg.build_jobs, build_admission.hardware_threads),
+        keep_going=keep_going)
     if report:
         _print_report(console, site.tree, mark)
     if code == 0:
