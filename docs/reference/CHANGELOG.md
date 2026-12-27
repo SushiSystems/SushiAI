@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-27 — deps: Raised `sushicore` to 0.31.0, which reads both versions of a benchmark's results and leaves slowed rows out of a report (`cli/pyproject.toml`).
 - 2026-12-27 — programs: Closed B-261: the seven defects of SAM, adapters, teachers, ViT tokens, augmented views and host checkpoints are fixed, each with a passing test (`test_adapter_merge.cpp`).
 - 2026-12-27 — tests: Closed B-178: the four cases that broke a limit on the CI runners take 1 to 6 ms (`tests/budget_exemptions.toml`).
 - 2026-12-27 — tests: Closed B-234: the code written after build 4 of 2026-12-20 passed the suites of the Release tree (`docs/design/ADAPTATION/README.md`).
