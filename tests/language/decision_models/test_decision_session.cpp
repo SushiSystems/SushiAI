@@ -23,23 +23,29 @@
 
 /**
  * @file test_decision_session.cpp
- * @brief Tests that DecisionSession refuses a training file that states what it does not run.
+ * @brief Tests that DecisionSession refuses a training file it does not run and token ids past the
+ *        embedding of its model.
  * @author Mustafa Garip
  */
 
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/span.hpp>
 #include <SushiAI/config/model_config.hpp>
 #include <SushiAI/config/train_config.hpp>
 #include <SushiAI/config/value.hpp>
 #include <SushiAI/engine_fixture/engine_test.hpp>
 #include <SushiAI/engine_fixture/test_environment.hpp>
+#include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/language/datasets/decision_dataset.hpp>
+#include <SushiAI/language/datasets/decision_file.hpp>
 #include <SushiAI/language/decision_models/decision_model.hpp>
 #include <SushiAI/language/decision_models/decision_session.hpp>
+#include <SushiAI/language/decision_models/decision_set.hpp>
 #include <SushiAI/nn/node_registry.hpp>
 #include <SushiAI/scratch_files/scratch_directory.hpp>
 #include <SushiAI/train/objective_registry.hpp>
@@ -58,7 +64,47 @@ namespace
     /** @brief Provides the engine for the cases that read the example files and a dataset. */
     class Medium_DecisionSession : public SaTest::EngineTest
     {
+        protected:
+            /** @brief Counts the ids of a vocabulary one past the embedding of the example model. */
+            static constexpr std::int32_t K_LARGER_VOCABULARY = K_DECISION_SET_VOCABULARY + 1;
 
+            /** @brief Returns the options of a session over the two example files. */
+            static Result<DecisionSessionOptions> example_options(
+                const DecisionTest::Registries& registries)
+            {
+                DecisionSessionOptions options;
+                options.nodes = &registries.nodes;
+                options.objectives = &registries.objectives;
+                SA_TRY_ASSIGN(options.model, Config::load_model(example_file("model.json")));
+                SA_TRY_ASSIGN(options.train, Config::load_train(example_file("train.json")));
+
+                return options;
+            }
+
+            /**
+             * @brief Returns one batch under @p folder whose file states K_LARGER_VOCABULARY; every
+             *        id is still a row of the embedding.
+             */
+            static Result<std::unique_ptr<Language::Datasets::DecisionDataset>>
+            make_larger_vocabulary(const std::filesystem::path& folder)
+            {
+                SA_TRY(make_split(folder, "small.sadc", K_TRAIN_SEED, K_TEST_EXTENTS.batch));
+                SA_TRY_ASSIGN(const Language::Datasets::DecisionFile small,
+                              Language::Datasets::read_decision_file(folder / "small.sadc"));
+                const std::filesystem::path larger = folder / "larger.sadc";
+                SA_TRY(Language::Datasets::write_decision_file(
+                    larger,
+                    SushiRuntime::span<const Language::Datasets::DecisionRecord>(
+                        small.records.data(), small.records.size()),
+                    K_LARGER_VOCABULARY));
+
+                Language::Datasets::DecisionDatasetOptions options;
+                options.batch_size = K_TEST_EXTENTS.batch;
+                options.shape = {K_TEST_EXTENTS.window, K_TEST_EXTENTS.options};
+
+                return Language::Datasets::DecisionDataset::make(
+                    SaTest::TestEnvironment::engine(), larger, options);
+            }
     };
 } // namespace
 
@@ -87,4 +133,45 @@ TEST_F(Medium_DecisionSession, ASessionRefusesAFileThatStatesAScheduleOrAStart)
     SA_EXPECT_FAILURE(DecisionSession::make(SaTest::TestEnvironment::backend(), resumed,
                                             *dataset),
                       StatusCode::Unsupported, "'resume'");
+}
+
+/** @brief Tests that a session refuses to train on a file whose vocabulary passes the embedding. */
+TEST_F(Medium_DecisionSession, ASessionRefusesATrainingFileWithAVocabularyPastTheEmbedding)
+{
+    const SaTest::ScratchDirectory scratch("sushiai_decision_vocabulary");
+    std::filesystem::create_directories(scratch.path());
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<DecisionTest::Registries> registries,
+                            DecisionTest::make_registries());
+    SA_ASSERT_OK_AND_ASSIGN(const DecisionSessionOptions options, example_options(*registries));
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<Language::Datasets::DecisionDataset> larger,
+        make_larger_vocabulary(scratch.path()));
+
+    SA_EXPECT_FAILURE(DecisionSession::make(SaTest::TestEnvironment::backend(), options, *larger),
+                      StatusCode::Incompatible, "'options'", "a vocabulary of 33 ids",
+                      "a vocabulary of 32 ids");
+}
+
+/** @brief Tests that a session refuses to fit and to predict a file of such a vocabulary. */
+TEST_F(Medium_DecisionSession, FitAndPredictRefuseAFileWithAVocabularyPastTheEmbedding)
+{
+    const SaTest::ScratchDirectory scratch("sushiai_decision_later_vocabulary");
+    std::filesystem::create_directories(scratch.path());
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<DecisionTest::Registries> registries,
+                            DecisionTest::make_registries());
+    SA_ASSERT_OK_AND_ASSIGN(const DecisionSessionOptions options, example_options(*registries));
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<Language::Datasets::DecisionDataset> training,
+        make_split(scratch.path(), "train.sadc", K_TRAIN_SEED, K_TEST_EXTENTS.batch));
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<Language::Datasets::DecisionDataset> larger,
+        make_larger_vocabulary(scratch.path()));
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<DecisionSession> session,
+        DecisionSession::make(SaTest::TestEnvironment::backend(), options, *training));
+
+    SA_EXPECT_FAILURE(session->fit(*larger), StatusCode::Incompatible, "'options'",
+                      "a vocabulary of 33 ids");
+    SA_EXPECT_FAILURE(session->predict(*larger), StatusCode::Incompatible, "'options'",
+                      "a vocabulary of 33 ids");
 }

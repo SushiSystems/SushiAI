@@ -86,6 +86,12 @@ namespace SushiAI::Language::DecisionModels
             DecisionRun& operator=(DecisionRun&&) = delete;
             ~DecisionRun() = default;
 
+            /**
+             * @brief Checks that @p dataset publishes the roles the step reads.
+             * @return The result of Train::match_roles() over the leaves of the step.
+             */
+            [[nodiscard]] Status match(const Data::Dataset& dataset) const noexcept;
+
             /** @brief Returns the trainer of the step. */
             [[nodiscard]] Train::Trainer& trainer() noexcept;
 

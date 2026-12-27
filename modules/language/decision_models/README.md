@@ -86,7 +86,9 @@ A file that states a `schedule`, a `cluster`, `weights` or `resume` is refused w
 since the session runs the epochs of the file with its optimizer as it states it. `fit` trains for the
 epochs of the file. `predict` runs the probe step over every whole batch of a dataset and returns the
 choice logits, the yes-or-no logits and the numbers of every record with its answers, so a prediction
-reads the weights `fit` left and changes none. Both steps compile once, at `make`.
+reads the weights `fit` left and changes none. Both steps compile once, at `make`. `make`, `fit` and
+`predict` each match the roles of their dataset first, so a decision file whose vocabulary is larger
+than the embedding of the model is refused with `Incompatible` before a step runs.
 
 The rows `decision_heads` and `decisions` are rows of `language/registration`; a registry without them
 refuses the model file naming the row.

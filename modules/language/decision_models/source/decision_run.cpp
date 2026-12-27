@@ -123,7 +123,7 @@ namespace SushiAI::Language::DecisionModels
 
         SA_TRY_ASSIGN(run->built_, Train::build_training_graph(model, *run->objective_,
                                                                batch_shape, graph_options));
-        SA_TRY(Train::match_roles(run->built_.leaves, dataset));
+        SA_TRY(run->match(dataset));
 
         if (state == nullptr)
         {
@@ -151,6 +151,11 @@ namespace SushiAI::Language::DecisionModels
                                            std::move(updates)));
 
         return run;
+    }
+
+    Status DecisionRun::match(const Data::Dataset& dataset) const noexcept
+    {
+        return Train::match_roles(built_.leaves, dataset);
     }
 
     Train::Trainer& DecisionRun::trainer() noexcept

@@ -29,6 +29,7 @@
 
 #include <SushiAI/train/steps.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -56,6 +57,7 @@
 #include <SushiAI/nn/model_outputs.hpp>
 #include <SushiAI/nn/node.hpp>
 #include <SushiAI/nn/trace.hpp>
+#include <SushiAI/ops/ops.hpp>
 #include <SushiAI/train/objective.hpp>
 #include <SushiAI/train/training_graph.hpp>
 
@@ -206,12 +208,54 @@ namespace SushiAI
                 return Status();
             }
 
+            namespace
+            {
+                /** @brief Returns whether @p id is @p leaf or a reshape of it. */
+                [[nodiscard]] bool reads_leaf(const Graph::Graph& graph, Graph::ValueID id,
+                                              Graph::ValueID leaf) noexcept
+                {
+                    while (id != leaf)
+                    {
+                        const Graph::NodeID producer = graph.value(id).producer;
+                        if (producer == Graph::K_NO_NODE
+                            || graph.node(producer).op != Ops::K_RESHAPE.id)
+                            return false;
+
+                        id = graph.node(producer).inputs[0];
+                    }
+
+                    return true;
+                }
+
+                /** @brief Returns the rows of the smallest table @p leaf indexes, or 0 for none. */
+                [[nodiscard]] std::int64_t indexed_rows(const Graph::Graph& graph,
+                                                        Graph::ValueID leaf) noexcept
+                {
+                    std::int64_t rows = 0;
+                    for (const Graph::Node& node : graph.nodes())
+                    {
+                        if (node.op != Ops::K_GATHER_ROWS.id
+                            || !reads_leaf(graph, node.inputs[1], leaf))
+                            continue;
+
+                        const std::int64_t held = graph.value(node.inputs[0]).shape[0];
+                        rows = rows == 0 ? held : std::min(rows, held);
+                    }
+
+                    return rows;
+                }
+            } // namespace
+
             void require_extra_roles(TrainingGraph& built,
                                      SushiRuntime::span<const NN::ExtraInput> extras)
             {
                 for (const NN::ExtraInput& extra : extras)
-                    built.leaves.require(Data::TargetDescription{extra.name, extra.sample,
-                                                                 extra.dtype, 0});
+                {
+                    Data::TargetDescription role{extra.name, extra.sample, extra.dtype, 0};
+                    role.classes = indexed_rows(built.graph, built.extra_inputs.find(extra.name));
+                    role.is_counted = role.classes == 0;
+                    built.leaves.require(std::move(role));
+                }
             }
 
             Result<NN::ModelOutputs> single_output(Graph::ValueID id)

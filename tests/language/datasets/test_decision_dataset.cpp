@@ -390,6 +390,8 @@ TEST_F(Medium_LanguageDatasetsDecisionDataset, TheEightRolesAreDescribedInOrder)
     EXPECT_EQ(roles[1].role, K_ROLE_OPTIONS);
     EXPECT_EQ(roles[1].sample_shape, (Shape{K_OPTIONS, K_WINDOW}));
     EXPECT_EQ(roles[1].dtype, DType::Int32);
+    EXPECT_EQ(roles[1].classes, K_VOCABULARY);
+    EXPECT_FALSE(roles[1].is_counted);
     EXPECT_EQ(roles[2].role, K_ROLE_OPTION_LENGTHS);
     EXPECT_EQ(roles[2].sample_shape, (Shape{K_OPTIONS}));
     EXPECT_EQ(roles[2].dtype, DType::Float32);

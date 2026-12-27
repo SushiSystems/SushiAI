@@ -256,6 +256,10 @@ roles carry the placeholder `0` on every row of another type, and an objective k
 with `type_mask`, so a role holds no `-1` and no row needs a second pass. An objective reads a role
 by its `target` key (`docs/guides/RUNNING_MODELS.md`, section "One objective over several outputs").
 
+The `options` role states the vocabulary of the file as its `classes`, with `is_counted` false. The
+texts and the options of a file share that vocabulary, so `Train::match_roles` refuses a file whose
+ids may pass the embedding of the model, before a step reads one.
+
 The input is not a role: the texts are `Batch::inputs`, as the token ids are in `TokenDataset`.
 `read` keeps no state, so several threads may read at once, each with its own `Batch`.
 

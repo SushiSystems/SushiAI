@@ -51,6 +51,7 @@
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
+#include <SushiAI/nn/embedding.hpp>
 #include <SushiAI/nn/init.hpp>
 #include <SushiAI/nn/input_leaves.hpp>
 #include <SushiAI/nn/layers.hpp>
@@ -63,6 +64,7 @@
 #include <SushiAI/train/evaluation_step.hpp>
 #include <SushiAI/train/extra_inputs.hpp>
 #include <SushiAI/train/objective.hpp>
+#include <SushiAI/train/objective_output.hpp>
 #include <SushiAI/train/steps.hpp>
 #include <SushiAI/train/trainer.hpp>
 #include <SushiAI/train/training_graph.hpp>
@@ -245,6 +247,37 @@ TEST(Small_ExtraInputsGraph, TheTrainingGraphRequiresTheRoleOfEachExtraInput)
     EXPECT_EQ(offset->classes, 0);
     EXPECT_NE(Data::find_target(built.leaves.required(), Data::K_ROLE_LABELS), nullptr);
     EXPECT_FALSE(built.leaves.has(K_OFFSET));
+}
+
+/** @brief Tests that an extra input that indexes tables is required over the rows of the smallest. */
+TEST(Small_ExtraInputsGraph, AnExtraInputThatIndexesTablesIsRequiredOverTheRowsOfTheSmallest)
+{
+    NN::ModelGraph model(Shape{6});
+    SA_ASSERT_OK_AND_ASSIGN(const NN::NodeRef ids,
+                            model.declare_input("ids", Shape{2, 3}, DType::Int32));
+    SA_ASSERT_OK_AND_ASSIGN(const NN::NodeRef wide,
+                            model.add("wide", NN::Embedding{40, 4}, ids));
+    SA_ASSERT_OK_AND_ASSIGN(const NN::NodeRef folded, model.add("folded", NN::Flatten{}, ids));
+    SA_ASSERT_OK_AND_ASSIGN(const NN::NodeRef narrow,
+                            model.add("narrow", NN::Embedding{32, 4}, folded));
+    SA_ASSERT_OK_AND_ASSIGN(const NN::NodeRef logits,
+                            model.add("head", NN::Linear{6, K_CLASSES}, model.input()));
+    SA_EXPECT_OK(model.output("wide", wide));
+    SA_EXPECT_OK(model.output("narrow", narrow));
+    SA_EXPECT_OK(model.output("logits", logits));
+    Train::ObjectiveSelection selection;
+    SA_ASSERT_OK_AND_ASSIGN(selection.output, Train::ObjectiveOutput::named("logits"));
+    const Train::CrossEntropyObjective objective(K_BATCH, K_CLASSES, DType::Float32,
+                                                 std::move(selection));
+
+    SA_ASSERT_OK_AND_ASSIGN(const Train::TrainingGraph built,
+                            Train::build_training_graph(model, objective, Shape{K_BATCH, 6}));
+
+    const Data::TargetDescription* const required =
+        Data::find_target(built.leaves.required(), "ids");
+    ASSERT_NE(required, nullptr);
+    EXPECT_EQ(required->classes, 32);
+    EXPECT_FALSE(required->is_counted);
 }
 
 /** @brief Tests that the probe, the evaluation and the carrying graphs declare the leaf too. */

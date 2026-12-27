@@ -192,6 +192,7 @@ namespace SushiAI::Language::DecisionModels
                    StatusCode::InvalidDescription,
                    "the dataset '{}' publishes no '{}' role, which a decision session reads",
                    dataset.name(), Datasets::K_ROLE_CHOICE);
+        SA_TRY(probe_->match(dataset));
 
         DecisionPredictions predictions;
         const std::int64_t rows = dataset.batch_size();

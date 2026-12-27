@@ -532,21 +532,21 @@ each of them, after the model input and the leaves of the objective, and hands t
 (`NN::Trace::provide_inputs`), which the model reads it from. The list is
 `TrainingGraph::extra_inputs` or `TracedStep::extra_inputs`. A training graph also requires, in
 `leaves.required()`, a role of the name, the sample shape and the element type of each extra input,
-so `fit` and a training file's role match refuse a dataset that publishes none, in the one place a
-dataset is matched. The leaf carries the label `extra_input` in the graph's diagnostics, and no
-objective leaf of the same name exists, since the objectives' leaves live in `ObjectiveLeaves`.
+so `fit` and a training file's role match refuse a dataset that publishes none. An extra input the
+model gathers a table by, as an embedding does with token ids, is required over the rows of the
+smallest such table, with `is_counted` false: `match_roles` refuses a larger vocabulary with
+`Incompatible`, naming both counts. The graph's diagnostics label the leaf `extra_input`.
 
 The trainer and the evaluation step feed the leaves through one function, `extra_feeds`, which pairs
 each leaf with the batch role of its name and fails naming the leaf when the batch lacks it.
 `copy_extra_inputs` holds the check and the copy: it calls `extra_feeds`, checks each feed against its
 leaf with `check_feed` and records the copy on the `BLASOps` it is given. `Trainer::run_step` and
 the replica model of `sushiai train` call it inside the recorded section that copies the model input,
-so a refusal drops the recording before any task runs. `EvaluationStep::run_batch(batch)` feeds the model input from
-`batch.inputs` and each extra input from its role, then replays; `run` by position and `run_by_name`
-see the extra inputs after the model input and after the fed leaves of a carrying trace, so a caller
-that feeds the model input alone is refused with the list of leaves. A model input named `inputs`
-may not be an extra input's name. `tests/layers/train/test_extra_inputs.cpp` covers the leaves, the
-roles, the feeds and the two copies.
+so a refusal drops the recording before any task runs. `EvaluationStep::run_batch(batch)` feeds the
+model input from `batch.inputs` and each extra input from its role, then replays; `run` by position
+and `run_by_name` take the extra inputs after the model input and the fed leaves of a carrying
+trace, and refuse a caller that feeds the model input alone. An extra input may not be named
+`inputs`. `tests/layers/train/test_extra_inputs.cpp` covers all of this.
 
 ## The objective owns its feed and its metrics
 

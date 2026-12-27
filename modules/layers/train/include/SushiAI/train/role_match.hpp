@@ -42,7 +42,8 @@ namespace SushiAI
 
         /**
          * @brief Checks that @p dataset publishes every role of @p required as described.
-         * @param required The roles a step reads; a class count of 0 accepts any count.
+         * @param required The roles a step reads; a class count of 0 accepts any count, and a
+         *                 role that is not counted any vocabulary of at most its class count.
          * @return Success; InvalidDescription naming a role @p dataset does not publish and
          *         the roles it does; or Incompatible naming a role whose per-sample shape,
          *         element type or class count differs, with both descriptions.

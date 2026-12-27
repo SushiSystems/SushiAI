@@ -79,7 +79,10 @@ namespace SushiAI
             /** @brief The role whose zeros mark the unused slots of this one; empty: none. */
             std::string valid_role = {};
 
-            /** @brief False for indices into a vocabulary, which an audit does not count. */
+            /**
+             * @brief False for indices into a vocabulary, which an audit does not count and
+             *        whose @ref classes is the size of that vocabulary.
+             */
             bool is_counted = true;
         };
 

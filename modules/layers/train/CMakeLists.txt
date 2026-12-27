@@ -111,6 +111,6 @@ sushiai_add_module(NAME train TIER layers
         source/value_histogram.cpp
         source/watched_metric.cpp
     PUBLIC_DEPENDS config data dtype failure graph nn optim seam shape
-    PRIVATE_DEPENDS allocation autograd execution profile
+    PRIVATE_DEPENDS allocation autograd execution ops profile
     EXTERNAL_PUBLIC SushiRuntime::api SushiRuntime::core
     EXTERNAL_PRIVATE_LINKS SushiLog::text ${SA_PROFILER_LINKS})

@@ -236,7 +236,13 @@ namespace SushiAI
                 const Graph::GraphBuilder& builder, std::int64_t rows,
                 SushiRuntime::span<const NN::ExtraInput> extras, NN::InputLeafList& leaves);
 
-            /** @brief Requires the batch role of every extra input in @c built.leaves. */
+            /**
+             * @brief Requires the batch role of every extra input in @c built.leaves.
+             *
+             * An input the traced model gathers a table by is required as a vocabulary of at
+             * most the rows of that table, the smallest one when it gathers several.
+             * @pre The model is traced into @c built.graph.
+             */
             void require_extra_roles(TrainingGraph& built,
                                      SushiRuntime::span<const NN::ExtraInput> extras);
 
@@ -370,7 +376,6 @@ namespace SushiAI
             const SushiRuntime::span<const NN::ExtraInput> extras = Detail::extra_inputs_of(model);
             SA_TRY(Detail::declare_extra_inputs(builder, batch_shape.dim(0), extras,
                                                 built.extra_inputs));
-            Detail::require_extra_roles(built, extras);
 
             {
                 NN::Trace trace = NN::Trace::training(builder, built.updates, options.seed);
@@ -383,6 +388,8 @@ namespace SushiAI
                 SA_TRY_ASSIGN(built.outputs,
                               Detail::trace_outputs(model, trace, built.spec.inputs));
             }
+
+            Detail::require_extra_roles(built, extras);
 
             SA_TRY(Detail::add_loss(built, builder, objective));
             SA_TRY_ASSIGN(built.parameters, Detail::list_parameters(model, built.graph));

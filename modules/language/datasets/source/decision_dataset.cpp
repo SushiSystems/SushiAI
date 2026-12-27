@@ -224,7 +224,8 @@ namespace SushiAI::Language::Datasets
         targets_ = {
             Data::TargetDescription{std::string(K_ROLE_LENGTHS), Shape{1}, DType::Float32, 0},
             Data::TargetDescription{std::string(K_ROLE_OPTIONS), Shape{slots, window},
-                                    DType::Int32, 0},
+                                    DType::Int32, file_.vocabulary_size, std::nullopt, {},
+                                    false},
             Data::TargetDescription{std::string(K_ROLE_OPTION_LENGTHS), Shape{slots},
                                     DType::Float32, 0},
             Data::TargetDescription{std::string(K_ROLE_OPTION_VALID), Shape{slots},

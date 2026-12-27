@@ -103,7 +103,7 @@ namespace SushiAI::Language::DecisionModels
              * @brief Reads the answers of the model to every whole batch of @p dataset.
              * @return The three outputs of every record with its answers, or the failure of a
              *         read or of a step; InvalidDescription for a dataset that publishes no
-             *         `choice` role.
+             *         `choice` role; or Incompatible for ids past the embedding.
              */
             [[nodiscard]] Result<DecisionPredictions> predict(const Data::Dataset& dataset) noexcept;
 

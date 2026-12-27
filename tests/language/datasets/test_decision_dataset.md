@@ -60,7 +60,7 @@ with `options` of 0 fails with `InvalidDescription` naming the key.
 ## TheEightRolesAreDescribedInOrder
 
 `Medium_`. `targets()` states, in order, `lengths` (per sample [1], float32), `options` ([3, 4],
-int32), `option_lengths` ([3], float32), `option_valid` ([3], float32), `choice` ([], int32, 3
+int32, over the vocabulary of the file and not counted by an audit), `option_lengths` ([3], float32), `option_valid` ([3], float32), `choice` ([], int32, 3
 classes), `yes_no` ([1], float32), `number` ([1], float32) and `type_mask` ([3], float32).
 
 ## TheRolesLabelsAndValuesAreNotPublished

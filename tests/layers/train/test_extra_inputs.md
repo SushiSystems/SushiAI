@@ -25,6 +25,12 @@ The roles the graph requires are two: `labels`, which the cross entropy reads, a
 sample shape [2, 2, 3], float32, with no class count. `offset` is not a leaf of the objective, so
 `leaves.has("offset")` is false and the objective's feed does not write it.
 
+## AnExtraInputThatIndexesTablesIsRequiredOverTheRowsOfTheSmallest
+
+An int32 extra input `ids` of [2, 3] indexes an `Embedding` of 40 rows as it is and one of 32 rows
+through a `Flatten`. The graph requires the role `ids` over 32 classes, not counted, so a dataset
+whose vocabulary is larger than the smaller table is refused by `match_roles`.
+
 ## TheProbeEvaluationAndCarryingGraphsDeclareTheLeafToo
 
 The probe, evaluation and carrying graphs of the sample model each list the leaf `offset` of

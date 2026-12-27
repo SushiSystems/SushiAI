@@ -57,6 +57,14 @@ namespace
                                  classes};
     }
 
+    /** @brief Returns a role named "options" of 8 int32 ids out of a vocabulary of @p ids. */
+    TargetDescription options_over(int64_t ids)
+    {
+        TargetDescription options{"options", Shape{8}, DType::Int32, ids};
+        options.is_counted = false;
+        return options;
+    }
+
     /** @brief Returns a role named "boxes" of four float32 values per box. */
     TargetDescription boxes_of(int64_t boxes)
     {
@@ -127,7 +135,9 @@ INSTANTIATE_TEST_SUITE_P(
                   {labels_over(4), boxes_of(8)}},
         AcceptRow{"NoRoleReadAndNonePublished", {}, {}},
         AcceptRow{"NoRoleReadAndLabelsPublished", {}, {labels_over(4)}},
-        AcceptRow{"ARequiredClassCountOfZero", {labels_over(0)}, {labels_over(5)}}),
+        AcceptRow{"ARequiredClassCountOfZero", {labels_over(0)}, {labels_over(5)}},
+        AcceptRow{"AVocabularySmallerThanTheTable", {options_over(32)}, {options_over(20)}},
+        AcceptRow{"AVocabularyOfEveryRowOfTheTable", {options_over(32)}, {options_over(32)}}),
     [](const ::testing::TestParamInfo<AcceptRow>& info) { return info.param.name; });
 
 /** @brief Tests that a role the dataset lacks or publishes differently is refused by name. */
@@ -158,6 +168,10 @@ INSTANTIATE_TEST_SUITE_P(
         RefuseRow{"AnotherClassCount", {labels_over(4)}, {labels_over(5)},
                   StatusCode::Incompatible, "'labels'", "as 5 classes of int32 [] per sample",
                   "compiled for 4 classes of int32 [] per sample"},
+        RefuseRow{"AVocabularyOneIdPastTheTable", {options_over(32)}, {options_over(33)},
+                  StatusCode::Incompatible, "'options'",
+                  "as a vocabulary of 33 ids in int32 [8] per sample",
+                  "compiled for a vocabulary of 32 ids in int32 [8] per sample"},
         RefuseRow{"TheFirstRoleThatDoesNotMatch", {boxes_of(8), labels_over(4)},
                   {labels_over(5)}, StatusCode::InvalidDescription, "'boxes'", "'boxes'",
                   "'boxes'"}),

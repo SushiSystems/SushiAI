@@ -46,15 +46,22 @@ namespace SushiAI
     {
         namespace
         {
-            /** @brief Renders @p target as "4 classes of int32 [] per sample". */
+            /**
+             * @brief Renders @p target as "4 classes of int32 [] per sample", or as "a vocabulary
+             *        of 32 ids in int32 [8] per sample" when it holds indices into one.
+             */
             std::string describe(const Data::TargetDescription& target)
             {
                 const std::string values = SushiLog::format_text(
                     "{} {} per sample", dtype_name(target.dtype), target.sample_shape.to_string());
 
-                return target.classes == 0
-                     ? values
-                     : SushiLog::format_text("{} classes of {}", target.classes, values);
+                if (target.classes == 0)
+                    return values;
+
+                return target.is_counted
+                     ? SushiLog::format_text("{} classes of {}", target.classes, values)
+                     : SushiLog::format_text("a vocabulary of {} ids in {}", target.classes,
+                                             values);
             }
 
             /** @brief Lists the roles of @p targets in quotes, or "(none)". */
@@ -71,13 +78,25 @@ namespace SushiAI
                 return listed.empty() ? std::string("(none)") : listed;
             }
 
+            /** @brief Returns whether the index values of @p published fit those @p required reads. */
+            bool fits_classes(const Data::TargetDescription& required,
+                              const Data::TargetDescription& published) noexcept
+            {
+                if (required.classes == 0)
+                    return true;
+
+                // A table gathered by an id serves every vocabulary it has a row for.
+                return required.is_counted ? published.classes == required.classes
+                                           : published.classes <= required.classes;
+            }
+
             /** @brief Returns whether @p published serves a step that reads @p required. */
             bool is_served_by(const Data::TargetDescription& required,
                               const Data::TargetDescription& published) noexcept
             {
                 return required.sample_shape == published.sample_shape
                     && required.dtype == published.dtype
-                    && (required.classes == 0 || required.classes == published.classes);
+                    && fits_classes(required, published);
             }
 
             /** @brief Checks one role of a step against @p dataset. */
