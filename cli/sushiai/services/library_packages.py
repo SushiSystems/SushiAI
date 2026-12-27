@@ -12,10 +12,13 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 
+from sushicore.build_purpose import Purpose
 from sushicore.build_tree import package_build_type
 from sushicore.provision.sushi_packages import PackageSet, RunDirs
+from sushicore.provision.sushi_packages.package_request import no_gpus
 
 from ..config import Config
+from .build_trees import K_PURPOSE_SWITCH
 from .sanitizer import Sanitizer
 from .sycl_targets import sycl_targets_define
 
@@ -41,7 +44,8 @@ K_THREAD_PACKAGE_TYPE = "relwithdebinfo"
 
 
 def package_options(distributed: bool, sycl_targets: str = "",
-                    sanitizer: Sanitizer | None = None) -> Mapping[str, tuple[str, ...]]:
+                    sanitizer: Sanitizer | None = None,
+                    purpose: Purpose = Purpose.THIS_MACHINE) -> Mapping[str, tuple[str, ...]]:
     """Return the extra `build` arguments each library takes for this SushiAI build.
 
     The distribution module needs the distributed layer of SushiRuntime and the cluster module of
@@ -51,10 +55,12 @@ def package_options(distributed: bool, sycl_targets: str = "",
     packages built with it, because TSan cannot see a synchronisation edge that runs through an
     uninstrumented library: SushiLog, SushiProfiler and SushiBLAS take ``--sanitize thread`` and
     SushiRuntime takes ``--type tsan``, which follows the ``--type`` the builder already passed.
+    The packages of the libraries that hold kernels are built for the *purpose* of the tree.
     """
-    options: dict[str, tuple[str, ...]] = {}
+    options: dict[str, tuple[str, ...]] = dict(K_PURPOSE_SWITCH.library_options(purpose))
     if distributed:
-        options.update({name: (K_DISTRIBUTED_FLAG,) for name in K_DISTRIBUTED_LIBRARIES})
+        for name in K_DISTRIBUTED_LIBRARIES:
+            options[name] = (*options.get(name, ()), K_DISTRIBUTED_FLAG)
     if sycl_targets:
         define = (K_DEFINE_FLAG, *sycl_targets_define(sycl_targets))
         options[K_BLAS] = (*options.get(K_BLAS, ()), *define)
@@ -76,9 +82,18 @@ def package_type(build_type: str, sanitizer: Sanitizer | None) -> str:
     return package_build_type(build_type)
 
 
+def package_gpus(purpose: Purpose) -> Callable[[], str] | None:
+    """Return what names the GPUs of the packages: nothing for any machine, whose list is theirs.
+
+    None lets the resolver ask for the devices of this machine.
+    """
+    return no_gpus if purpose is Purpose.ANY_MACHINE else None
+
+
 def resolve(cfg: Config, root: Path, build_type: str, compiler: str, distributed: bool,
             sycl_targets: str, report: Callable[[str], None],
-            warn: Callable[[str], None], sanitizer: Sanitizer | None = None) -> PackageSet:
+            warn: Callable[[str], None], sanitizer: Sanitizer | None = None,
+            purpose: Purpose = Purpose.THIS_MACHINE) -> PackageSet:
     """Return a built package of SushiLog, SushiProfiler, SushiRuntime and SushiBLAS.
 
     A missing package is built once through the library's own CLI.
@@ -93,13 +108,15 @@ def resolve(cfg: Config, root: Path, build_type: str, compiler: str, distributed
         report: Receives one ``reused`` or ``built`` line per library.
         warn: Receives the warnings of the resolver.
         sanitizer: The sanitizer set of this tree; a ThreadSanitizer tree takes instrumented packages.
+        purpose: The machines this tree is built for, which its packages are built for too.
 
     Raises:
         sushicore.provision.sushi_packages.PackageError: A package cannot be chosen.
     """
     return cfg.sushi_packages(root, package_type(build_type, sanitizer),
-                              package_options(distributed, sycl_targets, sanitizer),
-                              report=report, warn=warn, compiler=compiler)
+                              package_options(distributed, sycl_targets, sanitizer, purpose),
+                              report=report, warn=warn, compiler=compiler,
+                              gpus=package_gpus(purpose))
 
 
 #: The run-time folders of the packages a tree linked, kept in the tree for the commands that run it.

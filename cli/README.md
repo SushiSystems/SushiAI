@@ -108,7 +108,8 @@ this repository is never offered as SushiAI's own executable.
 
 A thin adapter over sushicore's `sushi_packages`. `resolve` returns a built package of SushiLog,
 SushiProfiler, SushiRuntime and SushiBLAS, building a missing one once with the compiler of the
-build; `--distributed` becomes `--distributed` of the SushiRuntime and SushiBLAS packages, and
+build; `--distributed` becomes `--distributed` of the SushiRuntime and SushiBLAS packages,
+`--runs-on any-machine` becomes the same option of both, and
 the packages are the build type sushicore's `package_build_type` names: release for every type but
 `relwithdebinfo`. A `--sanitize thread` tree takes relwithdebinfo packages built with
 ThreadSanitizer, since TSan cannot see a synchronisation edge inside an uninstrumented library:
@@ -172,7 +173,9 @@ name is `default`, or `asan` and `tsan` for the two sanitizer sets, so a sanitiz
 tree. A SYCL toolchain other than intel-llvm adds its own word, as in `sushisycl-debug`; the word comes
 from the settings, so every command works in the tree of the chosen toolchain.
 `--distributed` adds its word to the name, as in `distributed-release`, through sushicore's
-`TreeVariants`; `build`, `test`, `run`, `train` and `clean` take it, a command without it works in
+`TreeVariants`. `--runs-on any-machine` adds `any-machine` the same way, through sushicore's
+`PurposeSwitch` and the CMake variable `SA_ANY_MACHINE`. `build`, `test`, `run`, `train` and
+`clean` take `--distributed`; a command without it works in
 the plain tree with the layer off, and a plain tree configured with the layer on is refused until
 `sa clean` removes it. `K_DEFAULT_TYPE` is sushicore's `K_DEFAULT_BUILD_TYPE`, Debug. Before a
 configure, sushicore's `refuse_another_toolchain` stops a tree of another toolchain, which only

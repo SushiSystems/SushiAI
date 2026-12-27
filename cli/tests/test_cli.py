@@ -29,11 +29,9 @@ from sushiai.services.build_type import K_DEFAULT_TYPE
 #: The groups sushicore adds whole; their commands are sushicore's to list, so only the group is checked.
 K_SUSHICORE_GROUPS = ("backlog", "design", "map")
 K_VISIBLE_COMMANDS = [
-    "audit", "build", "clean", "config", "demo mlp", "docs", "docs bundle", "doctor", "env", "export",
-    "import", "inference", "inspect", "link", "lr-find", "package", "profile", "prune",
-    "quantize", "run",
-    "setup",
-    "test", "tokenize", "toolchain", "train", "unlink",
+    "audit", "build", "clean", "config", "demo mlp", "devices", "docs", "docs bundle", "doctor",
+    "env", "export", "import", "inference", "inspect", "link", "lr-find", "package", "profile",
+    "prune", "quantize", "run", "setup", "test", "tokenize", "toolchain", "train", "unlink",
 ]
 K_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 K_BROKEN_TOML = "tool = [\n"

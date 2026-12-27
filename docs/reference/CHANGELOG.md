@@ -2,10 +2,16 @@
 
 ## Unreleased
 
-- 2026-12-27 — deps: Raised `sushicore` to 0.30.0, whose commands know what a build is for (`cli/pyproject.toml`).
 - 2026-12-27 — programs: Closed B-261: the seven defects of SAM, adapters, teachers, ViT tokens, augmented views and host checkpoints are fixed, each with a passing test (`test_adapter_merge.cpp`).
 - 2026-12-27 — tests: Closed B-178: the four cases that broke a limit on the CI runners take 1 to 6 ms (`tests/budget_exemptions.toml`).
 - 2026-12-27 — tests: Closed B-234: the code written after build 4 of 2026-12-20 passed the suites of the Release tree (`docs/design/ADAPTATION/README.md`).
+- 2026-12-27 — deps: Raised `sushicore` to 0.30.0, whose commands know what a build is for (`cli/pyproject.toml`).
+- 2026-12-26 — cli: Added `sa setup --runs-on any-machine`, which installs the CUDA and ROCm toolkits such a build needs, also without a card of theirs (`cli.py`).
+- 2026-12-26 — cli: Added `--runs-on any-machine`, which compiles kernels for every GPU in `build/any-machine-<type>`, and `SUSHI_RUNS_ON` and the `runs_on` key (`build_trees.py`).
+- 2026-12-26 — cli: Changed `sa package` to pack `build/any-machine-release` of the chosen SYCL toolchain (breaking); it packed `build/default-debug` (`cli.py`).
+- 2026-12-26 — cli: Changed the kernels of a build to those for the GPUs whose level in `sa devices` is `build` or above; the SushiRuntime package below holds the same (`docs/guides/CLI_GUIDE.md`).
+- 2026-12-26 — cli: Added `sa devices`, which lists the GPUs and the processor and sets what each is used for by every Sushi program (`cli/sushiai/cli.py`).
+- 2026-12-26 — cli: Removed `sa setup --no-gpu` (breaking); `SUSHI_DEVICES=cpu` in the environment leaves the GPU toolkits out (`docs/guides/CLI_GUIDE.md`).
 - 2026-12-26 — device_kernels: Moved each GEMM fused with an activation into a unit of its own, and the GEMM with a bias alone onto the kernels SushiBLAS holds (`fused_kernels.cpp`).
 - 2026-12-26 — tools: Fixed the check of `DEVICE_SOURCES` missing a unit whose only kernel comes from the GEMM, logic, nonlinear or reductions seam of SushiBLAS (`check_device_sources.py`).
 - 2026-12-26 — cli: Raised sushicore to 0.29.4, whose build gate stands before the driver of SushiSYCL and counts its memory (`cli/pyproject.toml`).

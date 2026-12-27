@@ -21,6 +21,12 @@ option(SA_NATIVE_ARCH
     "Build for the build machine's exact ISA (-march=native / /arch:AVX2). Developer convenience; must stay OFF for any binary that leaves this machine."
     OFF)
 
+if(SA_ANY_MACHINE AND SA_NATIVE_ARCH)
+    message(FATAL_ERROR
+        "SA_NATIVE_ARCH compiles for the processor of this machine, and this tree is built for any "
+        "machine. Leave one of them out.")
+endif()
+
 add_library(sushiai_perf INTERFACE)
 
 if(SA_NATIVE_ARCH)

@@ -10,20 +10,24 @@ layer in ``sushiai.services``.
 
 from __future__ import annotations
 
+from dataclasses import replace
 from typing import Optional
 
 import typer
+from sushicore.build_purpose import Purpose, runs_on_option
 from sushicore.clean_command import ToolchainTrees, register_clean_command
-from sushicore.command_surface import register_records_commands
+from sushicore.command_surface import register_devices_command, register_records_commands
 from sushicore.command_surface.toolchain_command import register_toolchain_command
 from sushicore.diag_commands import register_diagnostic_commands
 from sushicore.docs_bundle import ApiSource, register_docs_commands
 from sushicore.entry import run as run_entry
+from sushicore.machine_device_chooser import machine_device_chooser
 from sushicore.provision.commands import ModuleProvision, register_provision_commands
 from sushicore.provision.package_command import register_package_command
 from sushicore.provision.toolchains.registry import DEFAULT_REGISTRY
 from sushicore.root_options import register_root_options
 from sushicore.toolchain_chooser import ToolchainChooser
+from sushicore.toolchain_tree import toolchain_base
 from sushicore.typer_help import help_group
 
 try:
@@ -120,6 +124,7 @@ def _print_error(message: str) -> None:
            "sa build --sanitize address-undefined  # build/asan-debug\n"
            "sa build --report  # Measure time and memory per kind of edge\n"
            "sa build --distributed  # Also build the distributed layer and sushiai_worker\n"
+           "sa build --type release --runs-on any-machine  # The tree `sa package` archives\n"
            "sa build --sycl-targets \"spir64;nvidia_gpu_sm_86\"  # AOT device targets\n"
            "sa build -D SA_BUILD_TESTS=OFF  # Pass a CMake cache variable through",
 )
@@ -145,6 +150,7 @@ def build(
         False, "--distributed/--no-distributed",
         help="Build the distributed layer of the stack, modules/core/distribution and "
              "sushiai_worker, in a tree of its own: build/distributed-<type>."),
+    runs_on: Optional[Purpose] = runs_on_option("build"),
     report: bool = typer.Option(
         False, "--report",
         help="After the build, print the count and wall time per kind of edge, the peak "
@@ -169,7 +175,7 @@ def build(
     """
     raise typer.Exit(build_svc.build(_toolbox(), type, define, sanitize, distributed,
                                        sycl_targets, report=report, jobs=jobs,
-                                       build_dir=build_dir, lean=lean))
+                                       build_dir=build_dir, lean=lean, runs_on=runs_on))
 
 
 @app.command(
@@ -209,6 +215,7 @@ def test(
         None, "--sanitize", case_sensitive=False,
         help="Run the tests of the sanitizer tree: address-undefined | thread."),
     distributed: bool = _distributed_option("Run the tests of"),
+    runs_on: Optional[Purpose] = runs_on_option("test"),
 ) -> None:
     """Run the test suite via CTest labels.
 
@@ -220,7 +227,7 @@ def test(
     """
     raise typer.Exit(test_svc.test(_toolbox(), suite, filter, repeat, memory_limit, cli, jobs,
                                       build_type=type, sanitizer=sanitize,
-                                      distributed=distributed))
+                                      distributed=distributed, runs_on=runs_on))
 
 
 @app.command(
@@ -256,13 +263,14 @@ def run(
         None, "--sanitize", case_sensitive=False,
         help="Run from the sanitizer tree: address-undefined | thread."),
     distributed: bool = _distributed_option("Run from"),
+    runs_on: Optional[Purpose] = runs_on_option("run"),
 ) -> None:
     """Run a built executable. Args after `--` are forwarded to it."""
     raise typer.Exit(run_svc.run(_toolbox(), target=target, sort=pick or sort,
                                      app_args=list(ctx.args),
                                      memory_limit_gb=memory_limit, build_type=type,
                                      sanitizer=sanitize, list_all=list_all,
-                                     distributed=distributed))
+                                     distributed=distributed, runs_on=runs_on))
 
 
 register_clean_command(
@@ -278,6 +286,9 @@ register_toolchain_command(
     ToolchainChooser(program=PROFILE.program, console=console, load_config=load_config,
                      find_root=find_project_root, config_dir=config_dir),
     program=PROFILE.program, names=DEFAULT_REGISTRY.names(), panel=K_TOOLCHAIN)
+
+register_devices_command(app, machine_device_chooser(PROFILE.program, console),
+                         program=PROFILE.program, panel=K_TOOLCHAIN)
 
 
 def _api_source() -> ApiSource:
@@ -342,6 +353,7 @@ def demo_mlp(ctx: typer.Context) -> None:
 def train(
     ctx: typer.Context,
     distributed: bool = _distributed_option("Run the trainer of"),
+    runs_on: Optional[Purpose] = runs_on_option("run"),
 ) -> None:
     """Train a model described by a JSON configuration.
 
@@ -356,7 +368,7 @@ def train(
     _show_page_while_unbuilt(ctx, K_TRAIN_TARGET)
     raise typer.Exit(
         run_svc.run_app(_toolbox(), K_TRAIN_TARGET, "SushiAI Train", list(ctx.args),
-                            distributed))
+                            distributed, runs_on))
 
 
 @app.command(
@@ -587,17 +599,13 @@ _provision = ModuleProvision(
     locate=lambda name: load_config().locate_sibling(find_project_root(), name),
     panel=K_DIAGNOSTICS,
     uses_base=True,
+    devices_command=f"{PROFILE.program} devices",
+    purpose_switch=build_trees.K_PURPOSE_SWITCH,
 )
 register_provision_commands(app, _provision)
-register_package_command(app, ModuleProvision(
-    profile=PROFILE,
-    project_root=find_project_root,
-    load_config=load_config,
-    console=lambda: _toolbox().console,
-    locate=lambda name: load_config().locate_sibling(find_project_root(), name),
-    panel=K_PROJECT,
-    uses_base=True,
-))
+register_package_command(
+    app, replace(_provision, panel=K_PROJECT),
+    tree_name=lambda cfg: toolchain_base(build_trees.K_DEFAULT_TREE, cfg.toolchain))
 
 
 def main() -> None:

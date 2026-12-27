@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sushicore import build_admission, build_report
+from sushicore.build_purpose import Purpose, choose_purpose
 from sushicore.job_resolution import resolve_jobs
 from sushicore.ninja_log import NinjaLogMark, mark_ninja_log
 from sushicore.provision.sushi_packages import PackageError, PackageSet
@@ -59,7 +60,8 @@ def build(tools: Toolbox, build_type: BuildType,
           report: bool = False,
           jobs: int | None = None,
           build_dir: str | Path | None = None,
-          lean: bool = False) -> int:
+          lean: bool = False,
+          runs_on: Purpose | None = None) -> int:
     """Configures and builds the tree of *build_type*; a malformed -D entry returns 2.
 
     Args:
@@ -70,6 +72,7 @@ def build(tools: Toolbox, build_type: BuildType,
         jobs: The compile jobs; the build_jobs key when None, else the hardware threads.
         build_dir: The tree to build in, below the checkout; the tree of the type when None.
         lean: Skips tests, programs and examples, as a package is built.
+        runs_on: The machines to build for; the settings when None, else this machine.
 
     Raises:
         sushicore.errors.ConfigError: The tree was configured as another build type or with
@@ -79,17 +82,17 @@ def build(tools: Toolbox, build_type: BuildType,
     console = tools.console
     console.header("Project Build")
     K_TREE_VARIANTS.refuse_defines(defines or ())
-    features = TreeChoice(build_type.value, sanitizer, distributed).features
+    root, cfg = find_project_root(), tools.load_config()
+    choice = TreeChoice(build_type.value, sanitizer, distributed, cfg.toolchain,
+                        choose_purpose("build", cfg.runs_on, runs_on))
     try:
         define_args = define_arguments([
             *(K_LEAN_DEFINES if lean else ()), *(defines or ()), *sanitize_define(sanitizer),
-            *K_TREE_VARIANTS.defines(features)])
+            *K_TREE_VARIANTS.defines(choice.features)])
     except DefineError as error:
         console.error(str(error))
         return 2
 
-    root, cfg = find_project_root(), tools.load_config()
-    choice = TreeChoice(build_type.value, sanitizer, distributed, cfg.toolchain)
     tree = root / build_dir if build_dir is not None else choice.directory(root)
     _refuse_tree(tools, cfg, root, tree, choice, defines or (), names_its_tree=build_dir is not None)
     console.info(f"SYCL toolchain: {cfg.toolchain} ({cfg.resolved_compiler(root)})")
@@ -103,7 +106,7 @@ def build(tools: Toolbox, build_type: BuildType,
     try:
         packages = library_packages.resolve(
             cfg, root, build_type.value, cfg.resolved_compiler(root), distributed, targets,
-            console.info, console.warn, sanitizer)
+            console.info, console.warn, sanitizer, choice.purpose)
     except PackageError as error:
         console.error(str(error))
         return 1

@@ -13,6 +13,7 @@ import shutil
 from pathlib import Path
 
 from sushicore import build_admission
+from sushicore.build_purpose import Purpose
 from sushicore.build_tree import K_DEFAULT_BUILD_TYPE
 from sushicore.cmake_cache import cached_value
 from sushicore.job_resolution import resolve_jobs
@@ -34,13 +35,15 @@ K_CONSUMER_PROGRAM = "sushiai_package_consumer"
 
 
 def check_package(tools: Toolbox, cfg: Config, root: Path, tree: Path,
-                  env: dict[str, str], sanitizer: Sanitizer | None = None) -> int:
+                  env: dict[str, str], sanitizer: Sanitizer | None = None,
+                  purpose: Purpose = Purpose.THIS_MACHINE) -> int:
     """Installs *tree* and builds and runs `tests/package/` against it, as a consumer would.
 
     The prefix and the consumer lie in the tree, so `sa clean` removes them.
 
     Args:
         sanitizer: The set `sa build` made the tree with, which chose the packages it links.
+        purpose: The machines `sa build` made the tree for, which chose them too.
 
     Returns:
         0 when the consumer builds and runs, non-zero otherwise.
@@ -64,7 +67,7 @@ def check_package(tools: Toolbox, cfg: Config, root: Path, tree: Path,
         packages = library_packages.resolve(
             cfg, root, build_type.lower(), cfg.resolved_compiler(root),
             cached_value(tree, K_DISTRIBUTED_VARIABLE) == "ON", read_sycl_targets(tree),
-            console.info, console.warn, sanitizer)
+            console.info, console.warn, sanitizer, purpose)
     except PackageError as error:
         console.error(str(error))
         return 1

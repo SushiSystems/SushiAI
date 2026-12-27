@@ -9,6 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
+from sushicore.build_purpose import Purpose
 
 from sushiai.services.build_trees import TreeChoice
 from sushiai.services.sanitizer import Sanitizer
@@ -48,3 +49,13 @@ def test_a_toolchain_other_than_the_default_has_a_tree_of_its_own():
     assert choice.clean_command() == ("sa clean --type debug --toolchain sushisycl "
                                       "--sanitize address-undefined --distributed --yes")
     assert choice.build_command() == "sa build --type debug --sanitize address-undefined --distributed"
+
+
+@pytest.mark.small
+def test_a_build_for_any_machine_has_a_tree_of_its_own():
+    """Its word comes last, and the commands that name the tree select it."""
+    choice = TreeChoice("release", purpose=Purpose.ANY_MACHINE)
+    assert choice.directory(Path("checkout")).name == "any-machine-release"
+    assert choice.build_command() == "sa build --type release --runs-on any-machine"
+    assert choice.clean_command() == (
+        "sa clean --type release --toolchain intel-llvm --any-machine --yes")

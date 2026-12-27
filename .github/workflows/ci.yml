@@ -38,6 +38,8 @@ env:
   SUSHIPROFILER_REF: v0.5.2
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_MAXSIZE: 2G
+  # The runners have no graphics card, so the processor is the one device of every job.
+  SUSHI_DEVICES: cpu
   CMAKE_C_COMPILER_LAUNCHER: ccache
   CMAKE_CXX_COMPILER_LAUNCHER: ccache
   # The SYCL runtime keeps each kernel it JIT-compiles on disk, so the time limits measure a test
@@ -191,7 +193,7 @@ jobs:
     steps:
       - name: sa setup, sa build, sa test --label small, sa test --label medium
         working-directory: .
-        run: echo "sa setup --yes --no-gpu; sa build; sa test --label small; sa test --label medium"
+        run: echo "sa setup --yes; sa build; sa test --label small; sa test --label medium"
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           path: sushiai
@@ -232,14 +234,14 @@ jobs:
             ccache-windows-intel-llvm-release-
       # The SushiRuntime and SushiBLAS packages are built by sr and sb, which need the vcpkg and
       # Ninja their setup records.
-      - name: sr setup --yes --no-gpu
+      - name: sr setup --yes
         working-directory: sushiruntime
-        run: sr setup --yes --no-gpu
-      - name: sb setup --yes --no-gpu
+        run: sr setup --yes
+      - name: sb setup --yes
         working-directory: sushiblas
-        run: sb setup --yes --no-gpu
-      - name: sa setup --yes --no-gpu
-        run: sa setup --yes --no-gpu
+        run: sb setup --yes
+      - name: sa setup --yes
+        run: sa setup --yes
       # sa setup installs the OpenCL ICD loader only; the medium tests need a SYCL device behind it.
       - uses: ./sushiai/.github/actions/setup-opencl-cpu
       - name: sa build

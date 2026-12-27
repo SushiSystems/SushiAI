@@ -60,7 +60,7 @@ class OfflineConfig(Config):
         return []
 
     def sushi_packages(self, root, build_type, options=None, report=print, warn=print,
-                       compiler=""):
+                       compiler="", gpus=None):
         """Records the request, then returns the packages or refuses like a closure that failed."""
         self.asked.append({"build_type": build_type, "options": dict(options or {}),
                            "compiler": compiler})

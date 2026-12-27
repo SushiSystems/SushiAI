@@ -27,6 +27,7 @@ def test_package_command_is_registered():
     assert "--prefix" in result.output
     assert "--no-archive" in result.output
     assert "--force" in result.output
+    assert "--runs-on" in result.output
 
 
 @pytest.mark.small

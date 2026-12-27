@@ -29,3 +29,15 @@ function(sushiai_require_distributed_packages)
             "Run `sa build --distributed`, which builds both packages that way.")
     endif()
 endfunction()
+
+# sushiai_require_packages_for_any_machine()
+#
+# Stops the configure when SA_ANY_MACHINE is ON and the SushiBLAS package holds kernels for the
+# devices of one machine. SushiAI's kernels compile for the devices of that package.
+function(sushiai_require_packages_for_any_machine)
+    if(SA_ANY_MACHINE AND NOT SushiBLAS_ANY_MACHINE)
+        message(FATAL_ERROR
+            "SA_ANY_MACHINE is ON, and the SushiBLAS package (${SushiBLAS_DIR}) was built for one "
+            "machine. Run `sa build --runs-on any-machine`, which builds the packages that way.")
+    endif()
+endfunction()

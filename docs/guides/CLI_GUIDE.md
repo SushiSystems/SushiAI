@@ -61,8 +61,9 @@ several checkouts at once. Run `sa config` to see what the CLI resolved.
 | Command | What it's for |
 |---------|----------------|
 | `sa build` / `test` / `run` / `clean` | Build, test, run, and clean the C++ project |
-| `sa package` | Install a built tree to a prefix, `build/dist` by default, and archive it |
+| `sa package` | Install the Release tree built for any machine to a prefix, `build/dist` by default, and archive it |
 | `sa toolchain` | Show the SYCL toolchains, or choose one |
+| `sa devices` | Show what each GPU and the processor are used for, or change it |
 | `sa docs` | Build the Doxygen API reference into `build/docs/api-site/html/` |
 | `sa docs bundle` | Pack the published manual pages and the API reference into one archive |
 | `sa demo mlp` | Train an MLP end to end and report the compile count |
@@ -115,6 +116,26 @@ configured as another type, or a `-D CMAKE_BUILD_TYPE=...`, stops the build with
 `sa lr-find`, `sa inspect`, `sa audit`, `sa inference`, `sa import`, `sa export`, `sa prune`,
 `sa quantize`, `sa tokenize` and `sa demo` read the default Debug tree; `sa train --distributed`
 reads the distributed one.
+
+### What a build is made for
+
+`sa build` compiles kernels for the devices of this machine, which is the fastest build to make.
+`sa build --runs-on any-machine` compiles them for every GPU the SYCL toolchain can reach and for each card
+SushiBLAS is tuned for, in a tree of its own, `build/any-machine-<type>`, and takes SushiRuntime and SushiBLAS
+as packages built the same way. It compiles each kernel once per GPU generation, so it takes
+longer. Only `sa package` needs it, and that command packs `build/any-machine-release` unless told otherwise:
+
+```bash
+sa setup --runs-on any-machine   # once: the CUDA and the ROCm toolkit, whatever cards are here
+sa build --type release --runs-on any-machine
+sa package
+```
+
+`sa setup`, `sa build`, `sa test`, `sa run`, `sa train` and `sa package` take `--runs-on this-machine | any-machine`. `SUSHI_RUNS_ON` in
+the environment and `runs_on` in `cli/config.local.toml` set it for every command, and the option wins over both.
+The rounding and the optimisation of the kernels are the same in both, so a test on this machine checks the
+arithmetic you give away. `SA_NATIVE_ARCH=ON` compiles for the processor of this machine and is refused in a tree
+for any machine.
 
 Every configure runs the compiles and links through the memory gate of sushicore, which admits
 an edge only when its measured peak fits in the free memory. The gate keeps its state in
@@ -411,6 +432,26 @@ is part of the tree's name, as in `build/sushisycl-debug`, so a switch empties n
 command that reads a tree follows the choice. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/docs/architecture/SYCL_TOOLCHAINS.md)
 says what each toolchain needs and which setting names its files.
 
+## `sa devices`
+
+```bash
+sa devices                   # list the GPUs and the processor with the level of each
+sa devices 3080 main         # make this card the main device
+sa devices integrated share  # add the GPU inside the processor
+sa devices 9060 off          # leave a card out
+sa devices --choose          # set every device in one view
+```
+
+The levels are `off`, `build`, `use` and `share`, and each includes the one before it. `sa setup`
+installs the toolkit of every maker with a GPU at `build` or above, and a build compiles kernels for
+those GPUs alone. A GPU there whose toolkit is missing is named in a warning. The choice is kept in `devices.txt` under `~/.sushisystems` and holds for every Sushi
+program of this machine. `SUSHI_DEVICES` makes it for one process: with `SUSHI_DEVICES=cpu`, which a CI
+job sets, `sa setup` installs no GPU toolkit. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/source/sushicore/devices/README.md)
+describes the levels, the names and the rule that holds without a choice.
+
+Setup and the build read the levels. A running program does not: it uses every device it holds
+kernels for, so `main`, `use` and `share` are kept and change nothing there yet.
+
 ## `sa clean` and `sa docs`
 
 ```bash
@@ -487,7 +528,6 @@ library that no directory or sibling checkout provides.
 - `--dry-run` reports what is missing and what would be written, and changes nothing.
 - `--yes` skips the confirmation prompt before the intel/llvm download.
 - `--toolchain <name>` also installs that toolchain. Repeatable.
-- `--no-gpu` skips the GPU toolkit.
 
 `sa setup` covers this checkout and the libraries it builds on; with SushiHub, `hub install`
 provisions several checkouts at once.

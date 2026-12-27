@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 from sushicore import build_admission
 from sushicore.build_admission import BuildStoppedError
+from sushicore.build_purpose import Purpose
 from sushicore.errors import ConfigError
 from sushicore.proc_memory import RecordedCommand, RecordingRunner
 
@@ -106,6 +107,38 @@ def test_distributed_becomes_the_distributed_option_of_both_packages():
     assert library_packages.package_options(True) == {
         "sushiruntime": ("--distributed",), "sushiblas": ("--distributed",)}
     assert library_packages.package_options(False) == {}
+
+
+@pytest.mark.small
+def test_a_build_for_any_machine_asks_the_same_of_the_libraries_with_kernels():
+    """The purpose reaches both packages beside the other options, and this machine adds nothing."""
+    any_machine = ("--runs-on", "any-machine")
+    assert library_packages.package_options(True, "spir64", purpose=Purpose.ANY_MACHINE) == {
+        "sushiruntime": (*any_machine, "--distributed"),
+        "sushiblas": (*any_machine, "--distributed", "-D", "SB_SYCL_TARGETS=spir64")}
+    assert library_packages.package_options(False, purpose=Purpose.THIS_MACHINE) == {}
+    assert library_packages.package_gpus(Purpose.ANY_MACHINE)() == ""
+    assert library_packages.package_gpus(Purpose.THIS_MACHINE) is None
+
+
+@pytest.mark.medium
+@pytest.mark.parametrize(("asked", "setting", "tree", "state"), [
+    (None, "", "default-release", "OFF"),
+    (Purpose.ANY_MACHINE, "", "any-machine-release", "ON"),
+    (None, "any-machine", "any-machine-release", "ON"),
+    (Purpose.THIS_MACHINE, "any-machine", "default-release", "OFF"),
+])
+def test_a_build_configures_the_tree_of_its_purpose(parts, asked, setting, tree, state):
+    """The option outranks the setting, and the tree, the CMake variable and the packages follow."""
+    root, cfg, recorded = parts
+    cfg.runs_on = setting
+
+    assert build(recorded.tools, BuildType.release, runs_on=asked) == 0
+
+    argv = _configures(recorded)[0].argv
+    assert argv[argv.index("-B") + 1] == str(root / "build" / tree)
+    assert f"-DSA_ANY_MACHINE={state}" in argv
+    assert ("sushiblas" in cfg.asked[0]["options"]) == (state == "ON")
 
 
 @pytest.mark.small

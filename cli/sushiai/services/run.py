@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from pathlib import Path
 
+from sushicore.build_purpose import Purpose, choose_purpose
 from sushicore.errors import ProjectRootNotFoundError
 from sushicore.example_catalog import ExampleCatalog
 
@@ -25,14 +26,16 @@ from .toolbox import Toolbox
 def run(tools: Toolbox, target: str | None = None, sort: bool = False,
         app_args: list[str] | None = None, memory_limit_gb: float | None = None,
         build_type: BuildType = K_DEFAULT_TYPE, sanitizer: Sanitizer | None = None,
-        list_all: bool = False, distributed: bool = False) -> int:
+        list_all: bool = False, distributed: bool = False,
+        runs_on: Purpose | None = None) -> int:
     """Runs an executable of the tree of *build_type* and *sanitizer*, forwarding *app_args*."""
     console = tools.console
     console.header("Project Run")
     root = find_project_root()
     cfg = tools.load_config()
     tree = built_tree(
-        console, root, TreeChoice(build_type.value, sanitizer, distributed, cfg.toolchain))
+        console, root, TreeChoice(build_type.value, sanitizer, distributed, cfg.toolchain,
+                                  choose_purpose("run", cfg.runs_on, runs_on)))
     if tree is None:
         return 1
 
@@ -48,7 +51,7 @@ def run(tools: Toolbox, target: str | None = None, sort: bool = False,
 
 
 def run_app(tools: Toolbox, target: str, title: str, app_args: Sequence[str],
-            distributed: bool = False) -> int:
+            distributed: bool = False, runs_on: Purpose | None = None) -> int:
     """Runs the built program *target* of the default or the distributed tree with *app_args*.
 
     Returns:
@@ -60,7 +63,8 @@ def run_app(tools: Toolbox, target: str, title: str, app_args: Sequence[str],
     cfg = tools.load_config()
     tree = built_tree(
         console, root,
-        TreeChoice(K_DEFAULT_TYPE.value, distributed=distributed, toolchain=cfg.toolchain))
+        TreeChoice(K_DEFAULT_TYPE.value, distributed=distributed, toolchain=cfg.toolchain,
+                   purpose=choose_purpose("run", cfg.runs_on, runs_on)))
     if tree is None:
         return 1
 
@@ -77,8 +81,9 @@ def is_built(tools: Toolbox, target: str) -> bool:
         root = find_project_root()
     except ProjectRootNotFoundError:
         return False
-    tree = TreeChoice(K_DEFAULT_TYPE.value,
-                      toolchain=tools.load_config().toolchain).directory(root)
+    cfg = tools.load_config()
+    tree = TreeChoice(K_DEFAULT_TYPE.value, toolchain=cfg.toolchain,
+                      purpose=choose_purpose("run", cfg.runs_on)).directory(root)
     return tree.is_dir() and discovery.match_by_name(tree, target) is not None
 
 

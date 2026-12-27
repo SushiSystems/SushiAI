@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable
 
+from sushicore.build_purpose import K_RUNS_ON_FIELD, K_RUNS_ON_VARIABLE
 from sushicore.errors import ProjectRootNotFoundError
 from sushicore.module_config import ModuleConfig
 from sushicore.profile import ModuleProfile
@@ -32,6 +33,7 @@ PROFILE = ModuleProfile(
     extra_env_overrides={
         "sushiruntime_dir": "SUSHIRUNTIME_DIR",
         "sushiblas_dir": "SUSHIBLAS_DIR",
+        K_RUNS_ON_FIELD: K_RUNS_ON_VARIABLE,
     },
     # SYCL, MSVC's INCLUDE/LIB, and every SUSHI* checkout override.
     env_of_interest=("SYCL", "INCLUDE", "LIB", "SUSHI"),
@@ -78,6 +80,9 @@ class Config(StackConfig):
     sushiruntime_dir: str = ""
 
     sushiblas_dir: str = ""
+
+    # What the commands build for; empty leaves it to each command. See cli/README.md.
+    runs_on: str = ""
 
     # Run defaults.
     target_bin: str = "sushiai_example"

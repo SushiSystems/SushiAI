@@ -12,6 +12,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from sushicore.build_purpose import Purpose, choose_purpose
 from sushicore.testing import ModuleTests, TestLabel, run_tests, select_labels
 from sushicore.testing.program_runner import ProgramRunner
 
@@ -29,7 +30,8 @@ from .toolbox import Toolbox
 def test(tools: Toolbox, suite: Suite = Suite.gating, filter: str | None = None, repeat: int = 0,
          memory_limit_gb: float | None = None, cli: bool = False,
          jobs: int | None = None, build_type: BuildType = K_DEFAULT_TYPE,
-         sanitizer: Sanitizer | None = None, distributed: bool = False) -> int:
+         sanitizer: Sanitizer | None = None, distributed: bool = False,
+         runs_on: Purpose | None = None) -> int:
     """Runs the tests of *suite* in the tree of *build_type* and *sanitizer*.
 
     `Suite.package` installs the tree and builds a consumer in place of CTest, and *cli* runs the
@@ -41,8 +43,9 @@ def test(tools: Toolbox, suite: Suite = Suite.gating, filter: str | None = None,
     if cli:
         return _test_cli(tools, root, suite)
     cfg = tools.load_config()
-    tree = built_tree(
-        console, root, TreeChoice(build_type.value, sanitizer, distributed, cfg.toolchain))
+    purpose = choose_purpose("test", cfg.runs_on, runs_on)
+    tree = built_tree(console, root, TreeChoice(
+        build_type.value, sanitizer, distributed, cfg.toolchain, purpose))
     if tree is None:
         return 1
 
@@ -55,7 +58,7 @@ def test(tools: Toolbox, suite: Suite = Suite.gating, filter: str | None = None,
             # All three are ctest knobs, and this suite runs no ctest.
             console.error("--filter, --repeat and --jobs do not apply to the package suite.")
             return 2
-        return check_package(tools, cfg, root, tree, env, sanitizer)
+        return check_package(tools, cfg, root, tree, env, sanitizer, purpose)
 
     if suite is Suite.all:
         console.info(

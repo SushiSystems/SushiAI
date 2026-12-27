@@ -64,6 +64,7 @@ include(Profiler) # SA_ENABLE_PROFILER, SA_PROFILE_LEVEL -> SushiProfiler::Sushi
 # Training over several machines needs the distributed layers of the runtime and of SushiBLAS too.
 # The distribution module's target carries SA_DISTRIBUTED to whatever links it.
 option(SA_ENABLE_DISTRIBUTED "Build modules/core/distribution/, training over several machines" OFF)
+option(SA_ANY_MACHINE "Build for machines nobody has seen; `sa build --runs-on any-machine` sets it" OFF)
 include(Runtime)  # SushiRuntime_DIR from the CLI -> SushiRuntime::SushiRuntime
 include(BLAS)     # SushiBLAS_DIR from the CLI -> SushiBLAS::sushiblas
 # The packages above are found here, so only this directory may make their targets visible to
@@ -71,6 +72,7 @@ include(BLAS)     # SushiBLAS_DIR from the CLI -> SushiBLAS::sushiblas
 include(SushiAIPackages)
 sushiai_share_package_targets()
 sushiai_require_distributed_packages()
+sushiai_require_packages_for_any_machine()
 include(SushiAISyclTarget)  # sushiai_apply_sycl() helper
 include(SushiAIRuntimeDlls) # sushiai_stage_runtime() helper
 

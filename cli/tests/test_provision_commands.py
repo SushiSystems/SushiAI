@@ -18,9 +18,9 @@ K_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*m")
 
 @pytest.mark.medium
 def test_setup_takes_the_shared_options():
-    """Assert setup offers --dry-run, --toolchain and --no-gpu."""
+    """Assert setup offers --dry-run and --toolchain."""
     out = K_ANSI_ESCAPE.sub("", CliRunner().invoke(app, ["setup", "--help"]).output)
-    for option in ("--dry-run", "--toolchain", "--no-gpu"):
+    for option in ("--dry-run", "--toolchain"):
         assert option in out
 
 
