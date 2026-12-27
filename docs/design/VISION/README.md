@@ -84,7 +84,7 @@ MODEL_IMPORT.
 
 | Family | Models | Unit |
 | --- | --- | --- |
-| Anchor boxes | YOLOv3-tiny, YOLOv3, YOLOv4-tiny, YOLOv4, YOLOv5 (release 7.0), YOLOv7-tiny, YOLOv7 | `detect/anchor`, the `anchor_detection` task, `AnchorTrainingStep` with its deltas computed on the host |
+| Anchor boxes | YOLOv3-tiny, YOLOv3, YOLOv4-tiny, YOLOv4, YOLOv5 (release 7.0), YOLOv7-tiny, YOLOv7 | `detect/anchor`, the `anchor` objective, the `anchor_detection` task, `AnchorTrainingStep` with its deltas computed on the host |
 | Anchor-free | YOLOv8, YOLO11, YOLO26 | `detect/free`, a loss graph on the device; the host computes the assignment only and writes it as leaves |
 | YOLOX | YOLOX | `detect/yolox` and the decoupled head ([MODEL_IMPORT](../MODEL_IMPORT/README.md) phase 6); trained by the `yolox` objective of phase 10 |
 | Segmentation | A backbone with `SegmentHead` | `segment`, `pixel_cross_entropy`, `dice` and `focal_tversky` ([DATASETS](../DATASETS/README.md) phase 7) |
@@ -165,5 +165,3 @@ refuses that task, has no objectness term and assigns by task alignment.
 - **Instance segmentation and pose estimation.** No phase holds either; whether they enter the
   roadmap is the owner's decision. [DATASETS](../DATASETS/README.md) already keeps the polygon
   labels, so instance segmentation adds a task and a head, not a reader.
-- **Which YOLOv4 head the 0.47 s step trained.** B-220 waits for the owner's ruling between the
-  anchor and the anchor-free head.

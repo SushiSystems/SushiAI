@@ -54,10 +54,10 @@ residency are as before, so the 0.47 s YOLOv4 step does not move.
 | D5 | Gradients and parameters cross through host memory (`copy_to_host`, `copy_from_host`), once per update each. | CUDA and OpenCL share no context and SushiRuntime's peer path is DPC++ only, so a copy between them passes through the host whatever does it. An OpenCL CPU device's memory is host RAM, so the cost is P floats each way, what `HostStagedPath` would move. |
 | D6 | `prepare_run` traces the first share's setup over its rows when the file splits; its signature does not change. | The training file is already its input, and a second parameter would let a caller trace rows the file does not state. |
 | D7 | `RowFeed` reads rows of a batch into a setup's leaves; `TrainingReplicaModel::feed` and both kinds of share call it. | The replica's feed was the only copy of that sequence; a second copy would drift. |
-| D8 | An objective with a run of its own (`anchor`, `anchor_free`) is refused as `Unsupported`. YOLOv4 trains through `anchor_free`, so it cannot split yet. | Those runs own their step shape (the anchor run's forward-only step, the free run's loss terms); splitting them is their own task. |
+| D8 | An objective with a run of its own (`anchor`, `anchor_free`) is refused as `Unsupported`. YOLOv4 trains through `anchor`, as its importer writes (ruled on 2026-12-27, B-220), so it cannot split yet. | Those runs own their step shape (the anchor run's forward-only step, the free run's loss terms); splitting them is their own task. |
 | D9 | Running statistics are blended from the first share's rows; the other shares' buffers are not written. | Batch-norm statistics of a share are statistics of fewer rows; the mean of two shares' running statistics is not the full batch's either. The checkpoint holds the first share's state. |
 | D10 | `RunSummary::shares` (`Apps::ShareRun`: class, device name, rows, replays) and one printed `share` line per share. | The end-to-end test and the profile read which device stepped; a run without a split reports none and prints no line. |
-| D11 | Ruled on 2026-11-30, the owner leaving the choice to the agent: the split is done when T6 passes on the tiny run. The YOLOv4 split, which needs an `anchor_free` split (D8), is done only when its step is no slower than the GPU-only step. | D8 refuses YOLOv4, so the first criterion could not be met as written. D5 copies every parameter through the host twice per update, so a CPU share is kept only where a measurement shows it pays. |
+| D11 | Ruled on 2026-11-30, the owner leaving the choice to the agent: the split is done when T6 passes on the tiny run. The YOLOv4 split, which needs an `anchor` split (D8), is done only when its step is no slower than the GPU-only step. | D8 refuses YOLOv4, so the first criterion could not be met as written. D5 copies every parameter through the host twice per update, so a CPU share is kept only where a measurement shows it pays. |
 
 ## Tasks
 
@@ -113,7 +113,7 @@ tasks of one graph run on each, needs:
 
 ## Follow-up
 
-- Split an objective with a run of its own, `anchor_free` first, so YOLOv4 can split (D8).
+- Split an objective with a run of its own, `anchor` first, so YOLOv4 can split (D8).
 - Measure a split step of a real model against the GPU-only step; the copies of D5 cost two
   transfers of every parameter per update, which a small CPU share may not repay.
 - Pick a share's rows from measured throughput instead of the file, once a measurement exists.
