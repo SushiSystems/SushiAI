@@ -166,11 +166,8 @@ an optimizer a plan already owns stops the process: the update is invisible
 inside a replay, so a stray call would train at double the learning rate and
 report nothing.
 
-What it is worth, measured rather than assumed: on `sa demo mlp`'s four
-parameters, a step goes from 81 device tasks in three dispatch rounds to 37 in
-two, and a whole run from 278 `SushiRuntime::Graph::compile()` calls to 150. The wall
-clock moves much less: a median 8.80 to 7.74 ms/step over ten runs each on a
-quiet CPU/OpenCL box, because this model's largest tensor is 4096 elements
-and most of a step is neither the optimizer nor arithmetic. The launch counts
-are the honest number; the microbenchmark's 16-22x is what the same change is
-worth when the optimizer *is* the step.
+On `sa demo mlp`'s four parameters a step goes from 81 device tasks in three
+dispatch rounds to 37 in two, and a whole run from 278
+`SushiRuntime::Graph::compile()` calls to 150. The wall clock moves less than the
+launch counts, because most of a step of a model this small is neither the
+optimizer nor arithmetic.

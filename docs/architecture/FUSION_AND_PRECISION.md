@@ -138,7 +138,7 @@ that edge on `in_degree` rather than on a loss: with no edge the tasks may still
 come out in the right order on any given run, so a loss that falls proves
 nothing.
 
-### What it is worth, measured, and what it costs
+### What it saves and what it costs
 
 On `sa demo mlp`'s model a step goes from **35 recorded SushiBLAS calls to 25**,
 all of it out of the forward and backward
@@ -151,24 +151,18 @@ compared byte for byte against the unfused spelling in
 `Optim::UpdateKernel::Separate` does for the optimizer. The demo's loss
 trajectory is identical to the last printed digit with the pass on and off.
 
-The wall clock has **two terms, and only one of them is an improvement**:
+The wall clock has two terms, and fusion improves one of them:
 
-- **Steady state: 0.57 → 0.40 ms/step**, the slope of total time against step
-  count taken between 1 024 and 4 096 steps (median of three replicates,
-  spread about ±0.06). A 30% saving against a 29% reduction in kernels, which
-  is what one expects when the tensors are small enough that a step is mostly
-  launch overhead.
-- **First step: 0.97 → 1.88 s.** Each fused form is a distinct template
-  instantiation and therefore a distinct SYCL kernel, which this OpenCL backend
-  compiles at first launch. The cost is one-time, per process, and independent
-  of model size, batch and step count.
+- **Steady state.** A step with small tensors is mostly launch overhead, so its
+  time falls about as much as its number of kernels.
+- **First step.** Each fused form is a distinct template instantiation and
+  therefore a distinct SYCL kernel. A backend that compiles kernels at first
+  launch compiles these too, once per process, whatever the model size, the
+  batch and the step count.
 
-Break-even is therefore around **5 000 steps** on this machine, and the demo's
-default 128-step run sits far below it, with fusion on it is about 1.9x slower
-in wall clock while issuing 29% fewer kernels. AOT device targeting
-(`sa build --sycl-targets`) is what moves that term to build time. This is recorded
-here rather than quietly omitted because a fusion pass is exactly the kind of
-change whose headline number invites reporting only the favourable half.
+A run shorter than its break-even is therefore slower with fusion on. AOT device
+targeting (`sa build --sycl-targets`) moves the first step's compile to build
+time. [The demo guide](../guides/DEMO.md) holds the measurements of both terms.
 
 ---
 
@@ -238,13 +232,13 @@ named as observed. The backward direction falls out of it: a gradient value is
 `Lifetime::Gradient`, so it is pinned, so an fp16 matmul writes a fresh narrow
 result and a cast widens it into the buffer the optimizer accumulates in.
 
-**What it is worth here: correctness, and nothing else.** This machine has no
-fp16 matrix unit, so half arithmetic is emulated and `--precision mixed` is
-several times *slower* than fp32. No timing gate exists for it and none should
-until the hardware does. What is real and tested is that the graph carries the
-right types, that the masters stay fp32, and that the model still learns: see
-[DEMO.md § Mixed precision](../guides/DEMO.md#mixed-precision-what---precision-mixed-does-and-what-it-is-worth-here)
-for the measured loss curves both ways.
+**What it is worth depends on the device.** On a device with fp16 matrix units a
+half GEMM can be faster than an fp32 one. Without them half arithmetic is
+emulated, and `--precision mixed` is slower than fp32. No timing gate exists for
+it. The tests check that the graph carries the right types, that the masters stay
+fp32, and that the model still learns:
+[the demo guide](../guides/DEMO.md#mixed-precision-what---precision-mixed-does-and-what-it-is-worth-here)
+holds the loss curves both ways.
 
 **Loss scaling is here too, and it is `optim/loss_scaler.hpp`.** The backward
 seed is multiplied by a device-resident power of two (`Ops::K_DYNAMIC_SCALE`,
