@@ -15,8 +15,11 @@ the Caffe importer. Everything is in namespace
 `SushiAI::Vision::Importers`. The formats and the behaviour are in sections 4.1 to 4.5 of
 `docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md`.
 
-Nothing here is taken from Darknet's or Ultralytics' source. A content failure is a `Status` or a `Result`;
-nothing throws across the module's surface.
+No line of Darknet's or Ultralytics' source is here. An Ultralytics `yaml` leaves rules unsaid: how a
+scale changes a width, a repeat count and the inner block of `C3k2`. Those rules were learned from its
+model builder, and the translation states them in its own form
+([`ULTRALYTICS.md`](../../../docs/design/MODEL_IMPORT/ULTRALYTICS.md), "The module table"). A content
+failure is a `Status` or a `Result`; nothing throws across the module's surface.
 
 ## Depends on
 

@@ -1,6 +1,6 @@
 # Datasets
 
-**Status:** Open — phases 4 to be verified
+**Status:** Open — phases 4, 17 to be verified
 
 **About:** How SushiAI reads training data for more than one kind of task, from the layouts data is commonly kept in, without a class per named dataset.
 **Modules:** modules/core/data, modules/vision/datasets, modules/vision/codecs, modules/vision/imaging
@@ -28,6 +28,7 @@ Decided by the engineer, open to the owner's objection:
 | --- | --- |
 | Downloading | The library reads what is on disk. It holds no network code and ships no dataset |
 | Instance segmentation | Outside 0.1.0. The polygon labels are already read and kept, so it adds a task and a head later, not a reader |
+| Code of other projects | A unit follows a paper, a file format or a rule of its own, and no source line of a project under another licence ([IMAGING_RULES.md](IMAGING_RULES.md), 2026-12-28) |
 | Where decoding runs | Once, into the raw cache of `vision/imaging`, as ruled for YOLO26. A training epoch reads raw pixels, never a JPEG |
 
 The owner selected inline execution for phases 9 to 13 on 2026-12-19 and delegated the composable
@@ -43,7 +44,8 @@ Zhang et al. (2018), mixup; Yun et al. (2019), CutMix; Bochkovskiy et al. (2020)
 et al. (2021), Copy-Paste; Cubuk et al. (2020), RandAugment; Müller and Hutter (2021),
 TrivialAugment; Hendrycks et al. (2020), AugMix; Touvron et al. (2022), 3-Augment; Gupta et al.
 (2019), repeat-factor sampling over LVIS; Hoffer et al. (2020), repeated augmentation. What each
-transform takes from its paper is in [AUGMENTATION.md](AUGMENTATION.md).
+transform takes from its paper is in [AUGMENTATION.md](AUGMENTATION.md), and the sources of the
+labels, the polygons, the warps and the colour conversion in [IMAGING_RULES.md](IMAGING_RULES.md).
 
 ## Design
 
@@ -239,9 +241,11 @@ recall beside it.
 | 14 | Augmentation policies over the transforms of phases 10 to 12: 3-Augment, TrivialAugmentWide, RandAugment, AugMix with its consistency objective. Waits on: 12. Done when: each policy draws the same operations for one seed under 1 and 4 workers | verified |
 | 15 | The `sample_weight` role on every dataset kind. Done when: a weighted batch scales each row's loss by its weight | verified |
 | 16 | `DatasetAudit` over a training file's splits: corrupt files, degenerate boxes, class skew, channel statistics and path overlap between splits. Done when: an audit of a fixture holding one of each fault names each | verified |
+| 17 | The thirteen imaging units of [IMAGING_RULES.md](IMAGING_RULES.md) written anew from its rules, by an author who has read neither Ultralytics nor the units they replace. Done when: no page, header, source or test of modules/vision/imaging cites Ultralytics, the imaging and dataset tests pass, and the comparison of IMAGING_RULES.md finds no run of shared code | planned |
 
 Phase 8 is [NON_SQUARE_INPUTS.md](NON_SQUARE_INPUTS.md). Phases 9 to 16 are
-specified in [AUGMENTATION.md](AUGMENTATION.md) (inline execution).
+specified in [AUGMENTATION.md](AUGMENTATION.md) (inline execution). Phase 17 is
+[IMAGING_RULES.md](IMAGING_RULES.md).
 
 ### Work
 

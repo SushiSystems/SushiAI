@@ -23,10 +23,15 @@ found there.
 | YOLOX, https://github.com/Megvii-BaseDetection/YOLOX, `yolox/models/yolo_head.py` | `simota_assigner.cpp`, `yolox_anchors.cpp`, `yolox_decode.cpp` and `yolox_target_leaves.cpp` in `modules/vision/detect/source/yolox/`; `modules/vision/training/source/yolox_detection_loss.cpp` | 0.3.0 | Apache-2.0, Copyright (c) Megvii Inc. All rights reserved.; read from the source file and the `LICENSE` file of the tag. Rewritten in C++, on the interfaces of this repository |
 | Darknet, https://github.com/AlexeyAB/darknet, `src/image.c` and `src/data.c` | `darknet_augment.cpp`, `darknet_letterbox.cpp` and `darknet_resize.cpp` in `modules/vision/imaging/source/` | `59596d7880f6504768df41d6daa586f5cb2b932f` | "YOLO LICENSE", version 2, which places Darknet in the public domain; read from the `LICENSE` file of the repository. Rewritten in C++, on the interfaces of this repository |
 
-`modules/vision/imaging`, `modules/vision/detect/source/anchor/shape_ratio_assignment.cpp` and
-`shape_ratio_delta.cpp` implement augmentations and an assignment that Ultralytics
-(https://github.com/ultralytics/ultralytics, AGPL-3.0) also has, on the structure of this
-repository. The pages of `imaging` cite the lines whose behaviour they match.
+Fifteen units and one function were written with the source of Ultralytics
+(https://github.com/ultralytics/ultralytics, AGPL-3.0) open, and their pages, headers or sources name
+the lines or the rule they match: `affine`, `boxes`, `dataset_partners`, `flip`, `full_affine_transform`, `hsv`,
+`label_set`, `labels`, `letterbox`, `mosaic`, `partner_mixup_transform`, `polygon`, `rectangle` and
+the function `fit_within` of `resize` in `modules/vision/imaging`, and `shape_ratio_assignment` and
+`shape_ratio_delta` in `modules/vision/detect`. Their licence blocks name the Apache License 2.0
+alone. Take the AGPL-3.0 as covering them until they are written anew, by the rules of
+`docs/design/DATASETS/IMAGING_RULES.md` and `docs/design/VISION/TRAINING_RULES.md`. The five YOLOX
+units above are written anew with them. No version is released before that.
 
 ## Third-party components
 

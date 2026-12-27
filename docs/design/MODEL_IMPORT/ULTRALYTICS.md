@@ -63,7 +63,8 @@ importer registry, the model file writer and `copy_kernel_last`.
 ## The module table
 
 A row has two parts: the Ultralytics module name, and the function that writes the SushiAI row
-from the entry's arguments. The function follows Ultralytics' own model builder:
+from the entry's arguments. The `yaml` leaves these rules unsaid. They were learned from
+Ultralytics' model builder, and no line of it is in the module:
 
 - A width is capped at the scale's channel cap, multiplied by the width factor and rounded up to
   a multiple of eight.

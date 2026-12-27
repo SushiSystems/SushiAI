@@ -405,6 +405,10 @@ sushiai import darknet yolov7-tiny.cfg yolov7-tiny.weights --output models/yolov
 | `--task` | A JSON file holding an object with a string `type`, which becomes the `task` section of `model.json`. An importer that writes a task section itself refuses the flag |
 | `--force` | Replace a file that is already there. Without it an existing file stops the import before anything is written |
 
+An import changes the format of a model and not its licence. The weights keep the terms their author
+published them under: Ultralytics publishes its checkpoints under the AGPL-3.0, for example. Read those
+terms before you ship `weights.sushi` or a model trained from it.
+
 It writes three files into the directory:
 
 | File | Holds |

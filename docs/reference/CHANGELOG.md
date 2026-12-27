@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 2026-12-28 — docs: Added the rules by which twenty units of `vision` are written anew, with the source of each rule; `NOTICE.md` names the fifteen written from Ultralytics (`IMAGING_RULES.md`, `TRAINING_RULES.md`).
+- 2026-12-28 — docs: Added to the import guide that a converted weight keeps the licence of its author (`RUNNING_MODELS.md`).
 - 2026-12-28 — imaging: Fixed `NOTICE.md` leaving out Darknet, which the resize, the letterbox and the augmentation named after it follow (`NOTICE.md`).
 - 2026-12-28 — tools: Changed the licence of the two scripts that run Ultralytics to AGPL-3.0; what the reference scripts share is in `sacp_file.py`, `reference_files.py` and `export_error.py` (`tools/reference/README.md`).
 - 2026-12-27 — cli: Changed the rules for the packages of a tree to sushicore's `PackageRules`, with the names of the libraries declared here (`library_packages.py`).

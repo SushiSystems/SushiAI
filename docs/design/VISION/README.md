@@ -1,6 +1,6 @@
 # Vision
 
-**Status:** Open — phases 1-4 to be verified
+**Status:** Open — phases 1-4, 11 to be verified
 **About:** How SushiAI trains and runs detection, segmentation and classification models on images, as the first domain.
 **Modules:** `modules/vision/blocks`, `modules/vision/detect`, `modules/vision/segment`, `modules/vision/inference`, `modules/vision/training`, `modules/vision/registration`, `modules/vision/c_api`
 
@@ -36,7 +36,8 @@ one, and for each topic to own the modules its subject lives in:
 | Tier rule | No module of `vision` includes a header of `modules/language`, nor the reverse ([DOMAIN_MODULES](../DOMAIN_MODULES/README.md)). A unit both domains need goes to `layers/nn` or `layers/train` |
 | Backbone model files | `applications/examples/vit_tiny` and `convnext_tiny` ship with a `model.json` and no training file (2026-12-23) |
 | Loss-changing roles | A detection run refuses data publishing `soft_labels` or `sample_weight`, since no detection objective reads them (2026-12-22, backlog B-257) |
-| YOLOX training | Phase 10. Its design is in this document, with no page of its own |
+| YOLOX training | Phase 10, in this document. Its rules in full are in [TRAINING_RULES.md](TRAINING_RULES.md) |
+| Code of other projects | The owner ruled on 2026-12-28 that the matching and the loss of YOLOv5 and the units adapted from YOLOX are written anew (phase 11), and that the scripts running Ultralytics carry the AGPL-3.0 |
 
 ## Literature review
 
@@ -57,8 +58,9 @@ one, and for each topic to own the modules its subject lives in:
 - **Evaluation.** Solovyev et al. (2021), weighted box fusion. Taken over suppression for merging
   views, since it averages the boxes of a cluster where suppression drops all but one.
 
-Nothing of a reference implementation's source enters the repository; a reference produces tensors
-outside it and the tests compare against them.
+No line of a reference implementation's source is to stay in the repository; a reference produces
+tensors outside it and the tests compare against them. Seven units do not meet this rule yet, and
+phase 11 writes them anew from [TRAINING_RULES.md](TRAINING_RULES.md).
 
 ## Design
 
@@ -139,6 +141,12 @@ refuses that task, has no objectness term and assigns by task alignment.
   fine-tunes at the checkpoint's class count. [ADAPTATION](../ADAPTATION/README.md) phase 16 loads
   it into a model of more classes.
 
+### Phase 11
+
+[TRAINING_RULES.md](TRAINING_RULES.md) states the shape-ratio matching and loss of YOLOv5, the YOLOX
+cells and decoding, SimOTA and the YOLOX loss, with the paper each rule comes from and who may read
+what while writing them. No interface changes.
+
 ### Set aside
 
 | Feature | Why it is not planned |
@@ -159,6 +167,7 @@ refuses that task, has no objectness term and assigns by task alignment.
 | 8 | FocalTverskyObjective beside dice. Done when: it passes its gradient check and equals dice at alpha = beta = 0.5, gamma = 1 | verified |
 | 9 | WeightedBoxFusion in vision/detect and the detection and classification evaluators over flipped and scaled views. Done when: fusing one view returns its boxes unchanged and fusing a view with its flip equals the host reference | verified |
 | 10 | YOLOX training: a `yolox` objective with SimOTA assignment, on a two-pass step shared with the anchor-free unit. Done when: its loss terms and port gradients equal a YOLOX reference dump on a fixed input, anchor-free runs report the losses they reported before, and a small YOLOX model file halves its loss on one batch | verified |
+| 11 | The shape-ratio assignment and loss of YOLOv5 and the five YOLOX units written anew from the rules of [TRAINING_RULES.md](TRAINING_RULES.md), by an author who has read neither Ultralytics, YOLOX nor the units they replace. Done when: the central difference of the loss equals the delta, the YOLOX terms and gradients equal the reference dump of phase 10, and the comparison of the page finds no run of shared code | planned |
 
 ## Open questions
 
