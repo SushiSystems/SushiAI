@@ -34,6 +34,7 @@ sushiai_add_module(NAME training TIER vision
         source/two_pass_detection_step.cpp
         source/head_delta_loss.cpp
         source/head_delta_rule_choice.cpp
+        source/loss_operands.cpp
         source/multi_scale_section.cpp
         source/pixel_cross_entropy_objective.cpp
         source/pixel_labels.cpp

@@ -30,11 +30,11 @@
 #include <SushiAI/vision/training/pixel_losses.hpp>
 
 #include <cstdint>
-#include <string_view>
-#include <SushiAI/failure/check.hpp>
+
 #include <SushiAI/failure/result.hpp>
-#include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/shape/shape.hpp>
+
+#include "loss_operands.hpp"
 
 namespace SushiAI::Vision::Training
 {
@@ -43,32 +43,6 @@ namespace SushiAI::Vision::Training
         /** @brief Names the rank of the [R, C] scores the losses read. */
         constexpr std::int32_t K_ROWS_RANK = 2;
 
-        /**
-         * @brief Returns the [R, C] shape of @p logits.
-         * @pre @p logits is a rank-2 value of at least one element; anything else stops the
-         *      process, naming @p loss.
-         */
-        [[nodiscard]] Shape require_rows(const Graph::Graph& graph, Graph::ValueID logits,
-                                         std::string_view loss)
-        {
-            // By value: the caller's emissions can reallocate the value vector.
-            const Shape shape = graph.value(logits).shape;
-            SA_FATAL_IF(shape.rank() != K_ROWS_RANK || shape.num_elements() < 1,
-                        "The {} reads [rows, classes] scores; got {}", loss, shape.to_string());
-
-            return shape;
-        }
-
-        /** @brief Stops the process unless @p operand has @p shape and the type of @p logits. */
-        void require_operand(const Graph::Graph& graph, Graph::ValueID logits,
-                             Graph::ValueID operand, const Shape& shape, std::string_view name)
-        {
-            const Graph::Value& held = graph.value(operand);
-            SA_FATAL_IF(held.shape != shape || held.dtype != graph.value(logits).dtype,
-                        "The loss operand '{}' is {} {}; the loss reads it as {} {}", name,
-                        dtype_name(held.dtype), held.shape.to_string(),
-                        dtype_name(graph.value(logits).dtype), shape.to_string());
-        }
         /** @brief Keeps the base of a fractional power above 0, so its gradient stays finite. */
         constexpr double K_SMALLEST_MISS = 1e-7;
 
@@ -80,14 +54,12 @@ namespace SushiAI::Vision::Training
         };
 
         /** @brief Stops the process unless every operand fits @p shape, [R, C]. */
-        void require_region_operands(const Graph::Graph& graph, Graph::ValueID logits,
+        void require_region_operands(const Detail::LossOperands& checked,
                                      const DiceOperands& operands, const Shape& shape)
         {
-            require_operand(graph, logits, operands.kept, Shape{shape[0], 1}, "kept");
-            require_operand(graph, logits, operands.class_pixels, Shape{shape[1]},
-                            "class_pixels");
-            require_operand(graph, logits, operands.class_weights, Shape{shape[1]},
-                            "class_weights");
+            checked.require(operands.kept, Shape{shape[0], 1}, "kept rows");
+            checked.require(operands.class_pixels, Shape{shape[1]}, "class pixels");
+            checked.require(operands.class_weights, Shape{shape[1]}, "class weights");
         }
 
         /** @brief Emits the per-class sums of softmax(logits) over the rows of @p shape. */
@@ -132,9 +104,10 @@ namespace SushiAI::Vision::Training
                                            const Graph::Graph& graph, Graph::ValueID logits,
                                            Graph::ValueID labels, Graph::ValueID weights) noexcept
     {
-        const Shape shape = require_rows(graph, logits, "per-pixel cross entropy");
+        const Detail::LossOperands checked(graph, "per-pixel cross entropy", logits);
+        const Shape shape = checked.shape_of(logits, K_ROWS_RANK, "scores");
         const std::int64_t rows = shape[0];
-        require_operand(graph, logits, weights, Shape{rows, 1}, "weights");
+        checked.require(weights, Shape{rows, 1}, "weights");
 
         // A label outside [0, classes), the ignore index, picks nothing and reads as zero.
         SA_TRY_ASSIGN(const Graph::ValueID picked,
@@ -147,9 +120,10 @@ namespace SushiAI::Vision::Training
     Graph::Traced emit_soft_dice(const Graph::GraphBuilder& builder, const Graph::Graph& graph,
                                  Graph::ValueID logits, const DiceOperands& operands) noexcept
     {
-        const Shape shape = require_rows(graph, logits, "soft Dice");
+        const Detail::LossOperands checked(graph, "soft Dice loss", logits);
+        const Shape shape = checked.shape_of(logits, K_ROWS_RANK, "scores");
         const std::int64_t classes = shape[1];
-        require_region_operands(graph, logits, operands, shape);
+        require_region_operands(checked, operands, shape);
         SA_TRY_ASSIGN(const RegionStatistics region,
                       emit_region_statistics(builder, logits, operands, shape));
 
@@ -169,9 +143,10 @@ namespace SushiAI::Vision::Training
                                      const DiceOperands& operands,
                                      const TverskyWeights& weights) noexcept
     {
-        const Shape shape = require_rows(graph, logits, "focal Tversky loss");
+        const Detail::LossOperands checked(graph, "focal Tversky loss", logits);
+        const Shape shape = checked.shape_of(logits, K_ROWS_RANK, "scores");
         const std::int64_t classes = shape[1];
-        require_region_operands(graph, logits, operands, shape);
+        require_region_operands(checked, operands, shape);
         SA_TRY_ASSIGN(const RegionStatistics region,
                       emit_region_statistics(builder, logits, operands, shape));
 

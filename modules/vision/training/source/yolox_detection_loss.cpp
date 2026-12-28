@@ -32,15 +32,15 @@
 
 #include <array>
 #include <cstdint>
-#include <string_view>
 
 #include <SushiRuntime/core/span.hpp>
 
-#include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/train/dense_losses.hpp>
 #include <SushiAI/vision/training/box_overlap_graph.hpp>
+
+#include "loss_operands.hpp"
 
 namespace SushiAI::Vision::Training
 {
@@ -62,65 +62,28 @@ namespace SushiAI::Vision::Training
         /** @brief Holds what keeps the IoU of two boxes without area from dividing by zero. */
         constexpr double K_EPSILON = 1e-12;
 
-        /** @brief Holds the element type and the grid every value of one level shares. */
-        struct LevelFrame
-        {
-            Shape shape; /**< The shape of the box port. */
-            DType dtype; /**< The element type of the box port. */
-        };
-
-        /** @brief Stops the process unless @p id is a value of @p expected and @p dtype. */
-        void require(const Graph::Graph& graph, ValueID id, const Shape& expected, DType dtype,
-                     std::string_view what)
-        {
-            SA_FATAL_IF(id == Graph::K_NO_VALUE, "The YOLOX loss is missing {}", what);
-            const Graph::Value& held = graph.value(id);
-            SA_FATAL_IF(held.shape != expected || held.dtype != dtype,
-                        "The YOLOX loss reads {} as {} {}; got {} {}", what, dtype_name(dtype),
-                        expected.to_string(), dtype_name(held.dtype), held.shape.to_string());
-        }
-
-        /** @brief Returns the shape and the type of a level's box port, which has rank 4. */
-        LevelFrame frame_of(const Graph::Graph& graph, const YoloxLevelLossValues& level)
-        {
-            SA_FATAL_IF(level.boxes == Graph::K_NO_VALUE, "The YOLOX loss has no box port");
-            const Graph::Value& boxes = graph.value(level.boxes);
-            SA_FATAL_IF(boxes.shape.rank() != K_RANK, "The box port is {}; the loss reads rank 4",
-                        boxes.shape.to_string());
-            return LevelFrame{boxes.shape, boxes.dtype};
-        }
-
         /** @brief Stops the process unless every value of @p level has its shape and type. */
-        void require_level(const Graph::Graph& graph, const YoloxLevelLossValues& level,
-                           DType dtype, bool has_l1)
+        void require_level(const Detail::LossOperands& operands, const YoloxLevelLossValues& level,
+                           bool has_l1)
         {
-            const Shape shape = frame_of(graph, level).shape;
-            SA_FATAL_IF(level.classes == Graph::K_NO_VALUE, "The YOLOX loss has no class port");
-            SA_FATAL_IF(graph.value(level.classes).shape.rank() != K_RANK,
-                        "The class port is {}; the loss reads rank 4",
-                        graph.value(level.classes).shape.to_string());
-            const std::int64_t classes = graph.value(level.classes).shape[3];
+            const Shape port = operands.shape_of(level.boxes, K_RANK, "box port");
+            const std::int64_t classes = operands.shape_of(level.classes, K_RANK, "class port")[3];
 
-            const auto check = [&](ValueID id, std::int64_t channels, std::string_view what)
-            {
-                require(graph, id, Shape{shape[0], shape[1], shape[2], channels}, dtype, what);
-            };
-
-            check(level.boxes, K_BOX_VALUES, "the box port");
-            check(level.objectness, 1, "the objectness port");
-            check(level.classes, classes, "the class port");
-            check(level.grid, K_PAIR, "the grid");
-            check(level.box_mask, K_BOX_VALUES, "the box mask");
-            check(level.box_targets, K_BOX_VALUES, "the box targets");
-            check(level.box_weights, 1, "the box weights");
-            check(level.objectness_targets, 1, "the objectness targets");
-            check(level.objectness_weights, 1, "the objectness weights");
-            check(level.class_targets, classes, "the class targets");
-            check(level.class_weights, classes, "the class weights");
+            operands.require_map(level.boxes, port, K_BOX_VALUES, "box port");
+            operands.require_map(level.objectness, port, 1, "objectness port");
+            operands.require_map(level.classes, port, classes, "class port");
+            operands.require_map(level.grid, port, K_PAIR, "grid");
+            operands.require_map(level.box_mask, port, K_BOX_VALUES, "box mask");
+            operands.require_map(level.box_targets, port, K_BOX_VALUES, "box targets");
+            operands.require_map(level.box_weights, port, 1, "box weights");
+            operands.require_map(level.objectness_targets, port, 1, "objectness targets");
+            operands.require_map(level.objectness_weights, port, 1, "objectness weights");
+            operands.require_map(level.class_targets, port, classes, "class targets");
+            operands.require_map(level.class_weights, port, classes, "class weights");
             if (has_l1)
             {
-                check(level.l1_targets, K_BOX_VALUES, "the L1 targets");
-                check(level.l1_weights, K_BOX_VALUES, "the L1 weights");
+                operands.require_map(level.l1_targets, port, K_BOX_VALUES, "L1 targets");
+                operands.require_map(level.l1_weights, port, K_BOX_VALUES, "L1 weights");
             }
         }
 
@@ -168,12 +131,12 @@ namespace SushiAI::Vision::Training
     {
         SA_FATAL_IF(values.levels.empty(), "The YOLOX loss reads at least one level");
         const bool has_l1 = values.l1_switch != Graph::K_NO_VALUE;
-        const DType dtype = frame_of(graph, values.levels.front()).dtype;
-        require(graph, values.foreground_count, Shape{1}, dtype, "the foreground count");
+        const Detail::LossOperands operands(graph, "YOLOX loss", values.levels.front().boxes);
+        operands.require(values.foreground_count, Shape{1}, "foreground count");
         if (has_l1)
-            require(graph, values.l1_switch, Shape{1}, dtype, "the L1 switch");
+            operands.require(values.l1_switch, Shape{1}, "L1 switch");
         for (const YoloxLevelLossValues& level : values.levels)
-            require_level(graph, level, dtype, has_l1);
+            require_level(operands, level, has_l1);
 
         YoloxLossTermIDs sums;
         for (const YoloxLevelLossValues& level : values.levels)

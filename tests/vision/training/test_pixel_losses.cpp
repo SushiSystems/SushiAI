@@ -130,3 +130,22 @@ TEST(Small_VisionTrainingPixelLosses, TheSoftDicePicksEachLabelWithOneTakeAlong)
     EXPECT_EQ(count_of(graph, Ops::K_SCATTER_ADD_ROWS), 1u);
     EXPECT_EQ(count_of(graph, Ops::K_GATHER_ROWS), 0u);
 }
+
+/** @brief Tests that scores of one axis and weights of another type stop the process. */
+TEST(Medium_VisionTrainingPixelLossesFatal, AnOperandTheCrossEntropyCannotReadStopsTheProcess)
+{
+    Graph::Graph graph;
+    const Graph::GraphBuilder builder(graph);
+    const Graph::ValueID logits = builder.input(Shape{K_ROWS, K_CLASSES}, "logits");
+    const Graph::ValueID flat = builder.input(Shape{K_ROWS}, "flat");
+    const Graph::ValueID labels = builder.input(Shape{K_ROWS}, "labels", DType::Int32);
+    const Graph::ValueID weights = builder.input(Shape{K_ROWS, 1}, "weights");
+    const Graph::ValueID wide = builder.input(Shape{K_ROWS, 1}, "wide", DType::Float64);
+
+    SA_EXPECT_FATAL(static_cast<void>(
+                        emit_pixel_cross_entropy(builder, graph, flat, labels, weights)),
+                    "reads the scores");
+    SA_EXPECT_FATAL(static_cast<void>(
+                        emit_pixel_cross_entropy(builder, graph, logits, labels, wide)),
+                    "reads the weights");
+}

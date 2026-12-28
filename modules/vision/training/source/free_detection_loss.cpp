@@ -31,9 +31,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <string_view>
 
-#include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/shape/shape.hpp>
@@ -41,6 +39,8 @@
 #include <SushiAI/vision/training/box_overlap_graph.hpp>
 #include <SushiAI/vision/training/distribution_expectation_graph.hpp>
 #include <SushiAI/vision/training/distribution_focal_loss.hpp>
+
+#include "loss_operands.hpp"
 
 namespace SushiAI::Vision::Training
 {
@@ -67,61 +67,29 @@ namespace SushiAI::Vision::Training
         /** @brief Holds a quarter, the factor of CIoU's centre distance. */
         constexpr double K_QUARTER = 0.25;
 
-        /** @brief Stops the process unless @p id is @p expected of @p dtype; names it @p what. */
-        void require(const Graph::Graph& graph, ValueID id, const Shape& expected, DType dtype,
-                     std::string_view what)
+        /** @brief Stops the process unless every value of @p level fits @p facts. */
+        void require_level(const Detail::LossOperands& operands, const FreeModelFacts& facts,
+                           const FreeLevelLossValues& level, const FreeLossGains& gains)
         {
-            SA_FATAL_IF(id == Graph::K_NO_VALUE, "The free detection loss has no {}", what);
-            const Graph::Value& held = graph.value(id);
-            SA_FATAL_IF(held.shape != expected || held.dtype != dtype,
-                        "The free detection loss reads {} as {} {}; got {} {}", what,
-                        dtype_name(dtype), expected.to_string(), dtype_name(held.dtype),
-                        held.shape.to_string());
-        }
+            const Shape port = operands.shape_of(level.boxes, K_RANK, "box port");
 
-        /** @brief Returns @p shape with its channels replaced by @p channels. */
-        Shape with_channels(const Shape& shape, std::int64_t channels)
-        {
-            return Shape{shape[0], shape[1], shape[2], channels};
-        }
-
-        /** @brief Stops the process unless every value of @p level fits @p facts and @p dtype. */
-        void require_level(const Graph::Graph& graph, const FreeModelFacts& facts,
-                           const FreeLevelLossValues& level, const FreeLossGains& gains,
-                           DType dtype)
-        {
-            SA_FATAL_IF(level.boxes == Graph::K_NO_VALUE, "The free detection loss has no boxes");
-            const Shape shape = graph.value(level.boxes).shape;
-            SA_FATAL_IF(shape.rank() != K_RANK, "The box port is {}; the loss reads rank 4",
-                        shape.to_string());
-
-            require(graph, level.boxes, with_channels(shape, K_BOX_VALUES * facts.reg_max),
-                    dtype, "the box port");
-            require(graph, level.scores, with_channels(shape, facts.classes), dtype,
-                    "the score port");
-            require(graph, level.target_scores, with_channels(shape, facts.classes), dtype,
-                    "the target scores");
-            require(graph, level.box_mask, with_channels(shape, K_BOX_VALUES), dtype,
-                    "the box mask");
-            require(graph, level.normalized_weight, with_channels(shape, 1), dtype,
-                    "the normalized weight");
-            require(graph, level.target_boxes, with_channels(shape, K_BOX_VALUES), dtype,
-                    "the target boxes");
-            require(graph, level.safe_boxes, with_channels(shape, K_BOX_VALUES), dtype,
-                    "the safe boxes");
-            require(graph, level.anchor_points, with_channels(shape, K_POINT_VALUES), dtype,
-                    "the anchor points");
+            operands.require_map(level.boxes, port, K_BOX_VALUES * facts.reg_max, "box port");
+            operands.require_map(level.scores, port, facts.classes, "score port");
+            operands.require_map(level.target_scores, port, facts.classes, "target scores");
+            operands.require_map(level.box_mask, port, K_BOX_VALUES, "box mask");
+            operands.require_map(level.normalized_weight, port, 1, "normalized weight");
+            operands.require_map(level.target_boxes, port, K_BOX_VALUES, "target boxes");
+            operands.require_map(level.safe_boxes, port, K_BOX_VALUES, "safe boxes");
+            operands.require_map(level.anchor_points, port, K_POINT_VALUES, "anchor points");
             if (gains.l1_gain > 0.0f)
             {
-                require(graph, level.target_distances, with_channels(shape, K_BOX_VALUES), dtype,
-                        "the target distances");
-                require(graph, level.l1_scale, with_channels(shape, K_BOX_VALUES), dtype,
-                        "the L1 scale");
+                operands.require_map(level.target_distances, port, K_BOX_VALUES,
+                                     "target distances");
+                operands.require_map(level.l1_scale, port, K_BOX_VALUES, "L1 scale");
             }
             if (facts.reg_max > 1)
-                require(graph, level.distribution_weights,
-                        with_channels(shape, K_BOX_VALUES * facts.reg_max), dtype,
-                        "the distribution weights");
+                operands.require_map(level.distribution_weights, port,
+                                     K_BOX_VALUES * facts.reg_max, "distribution weights");
         }
 
         /** @brief Returns `x * x`. */
@@ -227,18 +195,16 @@ namespace SushiAI::Vision::Training
                     "The free detection loss reads {} levels of reg_max {} and {} classes; got "
                     "{} levels",
                     facts.levels.size(), facts.reg_max, facts.classes, values.levels.size());
-        SA_FATAL_IF(values.levels[0].boxes == Graph::K_NO_VALUE,
-                    "The free detection loss has no boxes");
 
-        // By value: the emissions below can reallocate the value vector.
-        const DType dtype = graph.value(values.levels[0].boxes).dtype;
-        const std::int64_t batch = graph.value(values.levels[0].boxes).shape[0];
-        require(graph, values.target_scores_sum, Shape{1}, dtype, "the target scores sum");
+        const ValueID first_port = values.levels[0].boxes;
+        const Detail::LossOperands operands(graph, "free detection loss", first_port);
+        const std::int64_t batch = operands.shape_of(first_port, K_RANK, "box port")[0];
+        operands.require(values.target_scores_sum, Shape{1}, "target scores sum");
         if (facts.reg_max > 1)
-            require(graph, values.projection, Shape{facts.reg_max, 1}, dtype, "the projection");
+            operands.require(values.projection, Shape{facts.reg_max, 1}, "projection");
         for (const FreeLevelLossValues& level : values.levels)
         {
-            require_level(graph, facts, level, gains, dtype);
+            require_level(operands, facts, level, gains);
             SA_FATAL_IF(graph.value(level.boxes).shape[0] != batch,
                         "The free detection loss reads one batch of {} over every level", batch);
         }

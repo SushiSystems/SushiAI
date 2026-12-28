@@ -398,6 +398,24 @@ namespace
             point);
     }
 
+    /** @brief Declares one level at reg_max 1, without the operands the gains switch on. */
+    FreeLossValues declare_values_without_options(const GraphBuilder& builder)
+    {
+        FreeLevelLossValues level;
+        level.boxes = builder.input(level_shape(4), "boxes", DType::Float64);
+        level.scores = builder.input(level_shape(K_CLASSES), "scores", DType::Float64);
+        level.target_scores = builder.input(level_shape(K_CLASSES), "ts", DType::Float64);
+        level.box_mask = builder.input(level_shape(4), "mask", DType::Float64);
+        level.normalized_weight = builder.input(level_shape(1), "nw", DType::Float64);
+        level.target_boxes = builder.input(level_shape(4), "tb", DType::Float64);
+        level.safe_boxes = builder.input(level_shape(4), "sb", DType::Float64);
+        level.anchor_points = builder.input(level_shape(2), "ap", DType::Float64);
+        FreeLossValues values;
+        values.levels.push_back(level);
+        values.target_scores_sum = builder.input(Shape{1}, "tss", DType::Float64);
+        return values;
+    }
+
     class Medium_FreeDetectionLossEndToEnd : public SaTest::EngineTest {};
 } // namespace
 
@@ -406,18 +424,7 @@ TEST(Small_FreeDetectionLoss, TheTotalIsOneElementAndTheOptionalTermsAreAbsent)
 {
     Graph::Graph graph;
     const GraphBuilder builder(graph);
-    FreeLevelLossValues level;
-    level.boxes = builder.input(level_shape(4), "boxes", DType::Float64);
-    level.scores = builder.input(level_shape(K_CLASSES), "scores", DType::Float64);
-    level.target_scores = builder.input(level_shape(K_CLASSES), "ts", DType::Float64);
-    level.box_mask = builder.input(level_shape(4), "mask", DType::Float64);
-    level.normalized_weight = builder.input(level_shape(1), "nw", DType::Float64);
-    level.target_boxes = builder.input(level_shape(4), "tb", DType::Float64);
-    level.safe_boxes = builder.input(level_shape(4), "sb", DType::Float64);
-    level.anchor_points = builder.input(level_shape(2), "ap", DType::Float64);
-    FreeLossValues values;
-    values.levels.push_back(level);
-    values.target_scores_sum = builder.input(Shape{1}, "tss", DType::Float64);
+    const FreeLossValues values = declare_values_without_options(builder);
 
     SA_ASSERT_OK_AND_ASSIGN(const FreeLossTermIDs terms,
                             Vision::Training::emit_free_detection_loss(
@@ -427,6 +434,26 @@ TEST(Small_FreeDetectionLoss, TheTotalIsOneElementAndTheOptionalTermsAreAbsent)
     EXPECT_EQ(graph.value(terms.total).shape, Shape{1});
     EXPECT_EQ(terms.distribution, Graph::K_NO_VALUE);
     EXPECT_EQ(terms.l1, Graph::K_NO_VALUE);
+}
+
+/** @brief Tests that a missing operand and an operand of another shape stop the process. */
+TEST(Medium_FreeDetectionLossFatal, AnOperandThatIsMissingOrMisshapenStopsTheProcess)
+{
+    Graph::Graph graph;
+    const GraphBuilder builder(graph);
+    FreeLossValues missing = declare_values_without_options(builder);
+    FreeLossValues misshapen = missing;
+    missing.levels[0].box_mask = Graph::K_NO_VALUE;
+    misshapen.levels[0].box_mask = misshapen.levels[0].normalized_weight;
+
+    SA_EXPECT_FATAL(static_cast<void>(Vision::Training::emit_free_detection_loss(
+                        builder, graph, make_facts(1), missing, FreeLossGains{},
+                        *class_loss_of("{}"))),
+                    "is missing the box mask");
+    SA_EXPECT_FATAL(static_cast<void>(Vision::Training::emit_free_detection_loss(
+                        builder, graph, make_facts(1), misshapen, FreeLossGains{},
+                        *class_loss_of("{}"))),
+                    "reads the box mask");
 }
 
 /** @brief Tests that every term at reg_max 4 equals the host evaluation. */

@@ -6,6 +6,7 @@
 - 2026-12-28 — detect: Fixed the page of `YoloxTask::score_threshold` saying a detection must reach it; it must exceed it, as in the code (`yolox_task.hpp`).
 - 2026-12-28 — imaging: Changed `mosaic9` to draw its gate first, as `mosaic` does, so a closed gate asks for no partner and one seed gives other samples (`mosaic9_transform.cpp`).
 - 2026-12-28 — imaging: Changed every warp of labels to clip and filter an object in one place; no label changes (`label_mapping.hpp`, `visible_object.hpp`).
+- 2026-12-28 — training: Changed the detection and pixel losses to check their operands in one place, with one wording (`loss_operands.hpp`).
 - 2026-12-28 — general: Closed B-263; the twenty units that followed Ultralytics or YOLOX are written anew from stated rules, and no foreign wording is left in them (`IMAGING_RULES.md`).
 - 2026-12-28 — imaging: Changed thirteen units and `fit_within`, written anew from published sources; one seed gives other samples than before, since draws and roundings follow the new rules (`IMAGING_RULES.md`).
 - 2026-12-28 — imaging: Removed the resampling of polygons, its three functions and `K_POLYGON_POINTS` with it; a polygon keeps the vertices of its file, since the new clip is exact at any count (`polygon.md`).

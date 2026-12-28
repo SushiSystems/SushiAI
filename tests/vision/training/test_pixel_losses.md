@@ -1,7 +1,7 @@
 # tests/vision/training/test_pixel_losses.cpp
 
 
-Suites: `Small_VisionTrainingPixelLosses`.
+Suites: `Small_VisionTrainingPixelLosses`, `Medium_VisionTrainingPixelLossesFatal`.
 
 Tests the value `emit_pixel_cross_entropy` and `emit_soft_dice` add to a host graph.
 
@@ -30,3 +30,8 @@ The graph of `emit_pixel_cross_entropy` holds one `K_TAKE_ALONG` node and no `K_
 
 The graph of `emit_soft_dice` holds one `K_TAKE_ALONG` node, one `K_SCATTER_ADD_ROWS` node and no
 `K_GATHER_ROWS` node.
+
+## AnOperandTheCrossEntropyCannotReadStopsTheProcess
+
+Scores of one axis and float64 weights beside float32 scores each stop the process, naming the
+operand.
