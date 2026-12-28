@@ -51,8 +51,7 @@ def test_toolchain_args_exclude_what_each_configure_sets_for_itself(banned):
     sibling source trees is the shortcut the package suite exists to forbid.
     """
     cfg = offline_config(
-        "windows", ninja_exe="ninja.exe", pkgconf_exe="pkgconf.exe", rc_exe="rc.exe",
-        vcpkg_triplet="x64-windows")
+        "windows", ninja_exe="ninja.exe", rc_exe="rc.exe", vcpkg_triplet="x64-windows")
 
     args = toolchain_arguments(cfg, Path("."))
 

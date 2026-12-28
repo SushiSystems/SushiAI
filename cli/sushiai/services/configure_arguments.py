@@ -31,8 +31,6 @@ def toolchain_arguments(cfg: Config, root: Path) -> list[str]:
     if cfg.is_windows:
         if cfg.ninja_exe:
             args.append(f"-DCMAKE_MAKE_PROGRAM={cfg.expand(cfg.ninja_exe)}")
-        if cfg.pkgconf_exe:
-            args.append(f"-DPKG_CONFIG_EXECUTABLE={cfg.expand(cfg.pkgconf_exe)}")
         if cfg.rc_exe:
             args.append(f"-DCMAKE_RC_COMPILER={cfg.expand(cfg.rc_exe)}")
 
