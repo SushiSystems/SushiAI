@@ -1,6 +1,6 @@
 # Language
 
-**Status:** Open — phases 6, 8-16 to be verified
+**Status:** Open — phases 8-16 to be verified
 
 **About:** How SushiAI trains and runs a decoder-only transformer on text and an encoder that answers typed questions, as the second domain after vision.
 **Modules:** modules/language
@@ -220,7 +220,7 @@ phase is planned and waits until vision and the phases before it are finished.
 | 3 | The tokenizer, the vocabulary file and the windowed reader. Done when: a text encodes and decodes to itself and a window batch has the stated roles | verified |
 | 4 | The objective, clipping, parameter groups, the schedule and weight tying. Done when: the model's loss and one update equal the reference's, then it overfits one batch | verified |
 | 5 | Generation with the key and value cache. Done when: greedy generation from imported weights equals the reference's tokens | verified |
-| 6 | The decision model below: the encoder, the typed heads and calibration. Done when: a model trained on a labelled set answers each question type and its expected calibration error on a held-out split is under a stated bound. Missing: the run of `Large_DecisionModel`, which trains the example and measures that error | building |
+| 6 | The decision model below: the encoder, the typed heads and calibration. Done when: a model trained on a labelled set answers each question type and its expected calibration error on a held-out split is under a stated bound. `Large_DecisionModel` trains the example and measures that error | verified |
 | 7 | Mixture of experts: a top-k router, the dispatch and gather of expert outputs and the balance term. Done when: a block with experts trains on one machine and its balance term keeps every expert in use | verified |
 | 8 | Norm and feed-forward choice in `TransformerBlock`: `norm` (`layer_norm`, `rms_norm`), `ffn` (`gelu`, `swiglu`, `geglu`), `layer_scale` and `drop_path`, over `nn` layers. Waits on: [ADAPTATION](../ADAPTATION/README.md) phases 4 and 5. Done when: a model file without the keys builds the block of phase 2 unchanged and a Llama-style block equals its reference forward and backward tensors | planned |
 | 9 | `PackedTokenDataset`: documents packed into full windows with document ids, position ids and a block-diagonal mask. Done when: a packed window carries no gradient across a document boundary | planned |
