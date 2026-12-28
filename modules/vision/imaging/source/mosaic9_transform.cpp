@@ -89,7 +89,10 @@ namespace SushiAI::Vision::Imaging
     Status Mosaic9Transform::apply(SampleCanvas& canvas, const PartnerContext& context,
                                    Random& random) noexcept
     {
-        // Three calls give nine choices, of which eight are used; the gate is drawn after them.
+        if (!random.bernoulli(settings_.probability))
+            return Status();
+
+        // Three calls give nine choices, of which eight are used.
         std::array<std::size_t, K_MOSAIC9_TILES - 1> partners{};
         std::size_t filled = 0;
         while (filled < partners.size())
@@ -100,9 +103,6 @@ namespace SushiAI::Vision::Imaging
                     partners[filled++] = partner;
             }
         }
-
-        if (!random.bernoulli(settings_.probability))
-            return Status();
 
         SA_FAIL_IF(canvas.mask != nullptr && context.masks == nullptr,
                    StatusCode::InvalidDescription,

@@ -49,7 +49,8 @@ namespace SushiAI::Vision::Imaging
      *
      * The sample sits in the centre cell and every other tile touches its cell's side toward
      * the centre. The crop's corner is drawn over the grid, so the output has the size a
-     * four-tile mosaic has and the same affine follows it.
+     * four-tile mosaic has and the same affine follows it. The gate is drawn first; a closed one
+     * asks for no partner.
      */
     class Mosaic9Transform final : public PartnerTransform
     {
