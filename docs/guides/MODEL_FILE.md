@@ -256,7 +256,7 @@ A `ModelSpec` filled in code is checked as a parsed one is. Both builders treat 
 | --- | --- | --- | --- |
 | 1 | `sushiai_model` | Before 0.1.0, untagged | The first format: `input.features` and a chain of `layers` |
 | 2 | `format_version` | v0.1.0 | `input.shape` replaces `input.features`; adds `from`, `defaults` and `outputs`; the version key becomes `format_version` |
-| 3 | `format_version` | Unreleased | Adds the optional `assignment` object to the `yolox_detection` task |
+| 3 | `format_version` | v0.4.0 | Adds the optional `assignment` object to the `yolox_detection` task |
 
 `task` joined version 2 after its other keys, before version 2 shipped in v0.1.0, so the version
 number did not change. A file without `task` reads as it did. A build from before the key

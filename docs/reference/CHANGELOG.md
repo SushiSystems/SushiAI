@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.4.0 — 2026-12-28
+
 - 2026-12-28 — deps: Raised SushiRuntime to v0.12.0 and SushiBLAS to v0.7.0 (`cli/sushistack.deps.toml`).
 - 2026-12-28 — darknet_training_cases: Fixed the one-batch case of YOLOv7, whose objectness targets jumped at the ignore threshold; it and YOLOv7-tiny now train with no slot ignored (B-103).
 - 2026-12-28 — darknet_training_cases: Added a check of every gradient of a Darknet step against the central difference of the step (`check_gradients_are_slopes`).
@@ -295,6 +297,3 @@
 - 2026-12-17 — cli: Raised sushicore to 0.25.6, so a download `sa setup` refuses no longer breaks the next run on Windows (`cli/pyproject.toml`).
 - 2026-12-17 — packaging: Added `sushiai_import`, its model files and the shared libraries SushiAI loads to a consumer package, so a C API consumer runs from the package alone (`cmake/SushiAIConsumerRuntime.cmake`).
 - 2026-12-17 — tests: Fixed the ThreadSanitizer lane timing out on a slow runner: CTest timeouts scale with the sanitizer, and the inference test takes its checkpoint from a CTest fixture (`cmake/SushiAISanitizers.cmake`).
-## v0.3.1 — 2026-12-16
-
-- 2026-12-16 — deps: Fixed the SushiRuntime v0.8.1 pin, which named the v0.8.0 commit and made `sa setup` refuse on a machine without a checkout (`cli/sushistack.deps.toml`).
