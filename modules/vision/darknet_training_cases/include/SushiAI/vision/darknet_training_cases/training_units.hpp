@@ -47,5 +47,11 @@ namespace SushiAI
          */
         inline constexpr double K_OVERFIT_COST_SHARE = 0.1;
 
+        /**
+         * @brief Holds the ignore threshold under which no slot is ignored, so that under
+         *        ObjectnessTarget::BestIoU no objectness target jumps from 0 to an IoU.
+         */
+        inline constexpr float K_FIXED_TARGET_THRESHOLD = 1.0f;
+
     } // namespace Test
 } // namespace SushiAI

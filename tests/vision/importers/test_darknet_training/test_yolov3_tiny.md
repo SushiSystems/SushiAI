@@ -75,6 +75,10 @@ The weight, the scale and the shift of the first convolution each have a finite 
 not zero after one step. The dumped updates of that layer are not the gradient and are not
 compared; the start of this section says why.
 
+## TheGradientsAreTheSlopesOfTheStep
+
+The check is the one [`test_yolov3.md`](test_yolov3.md) describes, run on this model.
+
 ## TheRollingStatisticsAfterOneStepMatchDarknet
 
 The check is the one [`test_yolov3.md`](test_yolov3.md) describes, run on this model.

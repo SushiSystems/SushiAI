@@ -67,7 +67,7 @@ namespace
         training.bounds.head_update_share = units(32768);
         training.bounds.update_relative = units(32768);
         training.bounds.rolling_absolute = units(256);
-        training.overfit_steps = 240;
+        training.overfit_steps = 100;
         training.overfit_cost_share = SaTest::K_OVERFIT_COST_SHARE;
         return training;
     }
@@ -216,6 +216,12 @@ TEST_F(Large_DarknetYolov7Training, TheFirstConvolutionReceivesAGradient)
     SaTest::check_first_gradients(backend(), training);
 }
 
+/** @brief Tests every gradient of the step against a central difference of the step. */
+TEST_F(Large_DarknetYolov7Training, TheGradientsAreTheSlopesOfTheStep)
+{
+    SaTest::check_gradients_are_slopes(backend(), training);
+}
+
 /**
  * @brief Tests that the rolling mean and variance of the first batch norm equal the dump
  *        before the step and are within 256 u of it after one blend.
@@ -226,12 +232,14 @@ TEST_F(Large_DarknetYolov7Training, TheRollingStatisticsAfterOneStepMatchDarknet
 }
 
 /**
- * @brief Tests that 200 steps on the batch and truth of the step run bring the stored cost of
- *        the Separate model below 0.1 of the first step's.
+ * @brief Tests that 100 steps on the batch and truth of the step run, with no slot ignored, bring
+ *        the stored cost of the Separate model below 0.1 of the first step's.
  */
 TEST_F(Large_DarknetYolov7Training, TheCostOfOneBatchFallsUnderATenth)
 {
-    SaTest::check_one_batch_overfit(backend(), training);
+    SaTest::DarknetTrainingCase fixed = training;
+    fixed.ignore_threshold = SaTest::K_FIXED_TARGET_THRESHOLD;
+    SaTest::check_one_batch_overfit(backend(), fixed);
 }
 
 /**

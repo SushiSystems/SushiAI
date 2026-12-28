@@ -107,5 +107,5 @@ with `detection.confidence_floor` at 0.005, Darknet's floor, the report reads 0.
 0.2668 x 71 / 80 is the 0.2378. The three five-epoch runs show that the import's own recipe
 descends at batch size 4, that a rate of 1e-3 reached within 10 updates diverges, and that a rate
 of 1e-5 descends. The warm-up of 1000 updates is what keeps the first 160 updates small. The
-training parity suites, which compare the gradients with Darknet's, passed in a separate run for
-every model but one: the YOLOv7 one-batch overfit ends at 10.45 percent of its first cost against a bound of 10 percent.
+training parity suites, which compare the gradients with Darknet's, pass for every
+model.

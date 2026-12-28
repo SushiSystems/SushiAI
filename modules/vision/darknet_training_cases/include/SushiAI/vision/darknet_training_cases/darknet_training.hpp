@@ -30,6 +30,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -143,7 +144,9 @@ namespace SushiAI
                 Vision::Detect::Anchor::BoxLoss::SquaredError; /**< Box loss of every head. */
             Vision::Detect::Anchor::ObjectnessTarget objectness_target =
                 Vision::Detect::Anchor::ObjectnessTarget::One; /**< Target of every head. */
-            DarknetTrainingBounds bounds;                      /**< The tolerances of the suite. */
+            /// @brief Replaces the ignore threshold of every head when set; no step check sets it.
+            std::optional<float> ignore_threshold;
+            DarknetTrainingBounds bounds;    /**< The tolerances of the suite. */
             std::int64_t overfit_steps = 0;  /**< Steps the overfit check runs on one batch. */
             double overfit_cost_share = 0.0; /**< Its lowest cost, as a share of the first. */
         };
@@ -247,6 +250,16 @@ namespace SushiAI
                                    const DarknetTrainingCase& stated) noexcept;
 
         /**
+         * @brief Checks the gradients of one step against the central difference of the step:
+         *        the parameters move along their gradient and back, a group at a time.
+         *
+         * The deltas are held at those of the start, so the slope is that of the mean over the
+         * batch of minus delta times head, which the step descends.
+         */
+        void check_gradients_are_slopes(ExecutionBackend& backend,
+                                        const DarknetTrainingCase& stated) noexcept;
+
+        /**
          * @brief Checks the rolling mean and variance of the first batch norm: equal to the
          *        dump before the step, within the rolling bound after it.
          */
@@ -257,8 +270,8 @@ namespace SushiAI
          * @brief Checks that `overfit_steps` steps on one batch bring the summed
          *        `HeadCost::stored` below `overfit_cost_share` of the first step's at some step.
          *
-         * A cost that is not finite fails at its step. The lowest cost is judged because a
-         * warm-up rate climbs and a run on one batch swings once it has reached its low.
+         * A cost that is not finite fails at its step. The lowest cost is judged because a run
+         * on one batch swings once it has reached its low.
          */
         void check_one_batch_overfit(ExecutionBackend& backend,
                                      const DarknetTrainingCase& stated) noexcept;

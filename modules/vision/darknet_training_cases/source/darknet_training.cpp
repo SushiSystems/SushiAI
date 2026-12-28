@@ -800,6 +800,8 @@ namespace SushiAI
                     heads[k].shape = dump.shape;
                     heads[k].options = model.heads[k].options;
                     heads[k].training = run.imported.training.heads[k];
+                    if (stated.ignore_threshold.has_value())
+                        heads[k].training.thresholds.ignore_threshold = *stated.ignore_threshold;
                     run.dumps.push_back(std::move(dump));
                 }
                 SA_ASSERT_OK_AND_ASSIGN(run.truth,
@@ -1045,6 +1047,27 @@ namespace SushiAI
                 std::vector<std::vector<float>> gradients; /**< Each gradient of the replay. */
             };
 
+            /** @brief Appends each head the last step of @p run wrote to @p heads. */
+            void copy_heads(const StepRun& run, std::vector<std::vector<float>>& heads)
+            {
+                for (const DarknetHead& head : run.imported.model.heads)
+                {
+                    SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor* const found,
+                                            run.step->output(head.output));
+                    heads.push_back(copy_floats(*found));
+                }
+            }
+
+            /** @brief Appends what the last step of @p run wrote to @p values. */
+            void copy_step_values(const StepRun& run, StepValues& values)
+            {
+                copy_heads(run, values.heads);
+                for (const HeadDelta& delta : run.step->deltas())
+                    values.deltas.emplace_back(delta.delta.begin(), delta.delta.end());
+                for (const Optim::ParameterSlot& slot : run.slots)
+                    values.gradients.push_back(copy_floats(slot.gradient));
+            }
+
             /**
              * @brief Runs the one step with its pools planned or, when @p is_packed is false,
              *        with every value in a Storage of its own, and copies what it wrote.
@@ -1057,17 +1080,7 @@ namespace SushiAI
                 ASSERT_TRUE(run.is_ready);
                 run_step(run);
                 ASSERT_TRUE(run.is_ready);
-
-                for (const DarknetHead& head : run.imported.model.heads)
-                {
-                    SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor* const found,
-                                            run.step->output(head.output));
-                    values.heads.push_back(copy_floats(*found));
-                }
-                for (const HeadDelta& delta : run.step->deltas())
-                    values.deltas.emplace_back(delta.delta.begin(), delta.delta.end());
-                for (const Optim::ParameterSlot& slot : run.slots)
-                    values.gradients.push_back(copy_floats(slot.gradient));
+                copy_step_values(run, values);
             }
 
             /** @brief Checks that @p packed and @p unpacked hold the same floats, bit for bit. */
@@ -1450,6 +1463,149 @@ namespace SushiAI
                     << "a gradient of layer " << layer << " is not finite";
                 EXPECT_GT(measure_peak(update), 0.0)
                     << "layer " << layer << " received no gradient";
+            }
+        }
+
+        namespace
+        {
+            /** @brief Holds how many parts of the depth the slopes are measured over. */
+            constexpr std::size_t K_SLOPE_DEPTHS = 4;
+
+            /** @brief Holds how far a group's move is to bring the descended mean down. */
+            constexpr double K_SLOPE_FALL = 0.03;
+
+            /**
+             * @brief Holds how far a measured slope may lie from the gradient's, as a share.
+             *
+             * The six Darknet models lie within 0.009 on an RTX 3080 Ti.
+             */
+            constexpr double K_SLOPE_TOLERANCE = 0.03;
+
+            /** @brief Holds the parameters whose slope is measured in one move. */
+            struct SlopeGroup
+            {
+                std::string name;                 /**< Names the group in a failure. */
+                std::vector<std::size_t> members; /**< Indices of its parameters' slots. */
+            };
+
+            /** @brief Reports whether @p tensor holds one value per channel and no kernel. */
+            bool is_per_channel(const SushiBLAS::Tensor& tensor)
+            {
+                std::int64_t widest = 1;
+                for (std::int32_t axis = 0; axis < tensor.rank; ++axis)
+                    widest = std::max(widest, tensor.shape[static_cast<std::size_t>(axis)]);
+
+                return widest == tensor.num_elements;
+            }
+
+            /**
+             * @brief Returns the slots of @p run by depth, the kernels apart from the rest: the
+             *        gradient of a kernel is large enough to hide a wrong one beside it.
+             */
+            std::vector<SlopeGroup> group_slots(const StepRun& run)
+            {
+                std::vector<SlopeGroup> groups(2 * K_SLOPE_DEPTHS);
+                for (std::size_t slot = 0; slot < run.slots.size(); ++slot)
+                {
+                    const std::size_t depth = slot * K_SLOPE_DEPTHS / run.slots.size();
+                    const bool is_kernel = !is_per_channel(run.slots[slot].gradient);
+                    SlopeGroup& group = groups[2 * depth + (is_kernel ? 0 : 1)];
+                    group.name = (is_kernel ? "kernels" : "scales and shifts") +
+                                 std::string(" of depth ") + std::to_string(depth);
+                    group.members.push_back(slot);
+                }
+
+                return groups;
+            }
+
+            /** @brief Returns the sum of the squares of the gradients of @p group. */
+            double measure_squares(const StepValues& start, const SlopeGroup& group)
+            {
+                double squares = 0.0;
+                for (const std::size_t slot : group.members)
+                    for (const float value : start.gradients[slot])
+                        squares += static_cast<double>(value) * static_cast<double>(value);
+
+                return squares;
+            }
+
+            /** @brief Returns the mean over @p batch of minus @p start's delta times @p heads. */
+            double measure_descended_mean(const StepValues& start,
+                                          const std::vector<std::vector<float>>& heads,
+                                          std::int64_t batch)
+            {
+                double sum = 0.0;
+                for (std::size_t head = 0; head < heads.size(); ++head)
+                    for (std::size_t i = 0; i < heads[head].size(); ++i)
+                        sum -= static_cast<double>(start.deltas[head][i]) *
+                               (static_cast<double>(heads[head][i]) -
+                                static_cast<double>(start.heads[head][i]));
+
+                return sum / static_cast<double>(batch);
+            }
+
+            /**
+             * @brief Runs a step from @p weights with @p group moved by @p distance times its
+             *        gradient, and writes how far the descended mean rose to @p rise.
+             */
+            void measure_rise(StepRun& run, const StepValues& start,
+                              const std::vector<std::vector<float>>& weights,
+                              const SlopeGroup& group, double distance, double& rise)
+            {
+                // The step before moved every parameter, so each one is written again.
+                std::vector<std::vector<float>> moved = weights;
+                for (const std::size_t slot : group.members)
+                    for (std::size_t i = 0; i < moved[slot].size(); ++i)
+                        moved[slot][i] = static_cast<float>(
+                            static_cast<double>(moved[slot][i]) +
+                            distance * static_cast<double>(start.gradients[slot][i]));
+                for (std::size_t slot = 0; slot < run.slots.size(); ++slot)
+                {
+                    SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor* const weight,
+                                            run.state->tensor(run.slots[slot].name));
+                    ASSERT_TRUE(Test::status_is_ok(write_elements(*weight, moved[slot])));
+                }
+
+                run_step(run);
+                ASSERT_TRUE(run.is_ready);
+                std::vector<std::vector<float>> heads;
+                copy_heads(run, heads);
+                ASSERT_EQ(heads.size(), start.heads.size());
+                rise = measure_descended_mean(start, heads, run.batch);
+            }
+        } // namespace
+
+        void check_gradients_are_slopes(ExecutionBackend& backend,
+                                        const DarknetTrainingCase& stated) noexcept
+        {
+            StepRun run;
+            prepare_step(backend, stated, run);
+            ASSERT_TRUE(run.is_ready);
+            std::vector<std::vector<float>> weights;
+            for (const Optim::ParameterSlot& slot : run.slots)
+                weights.push_back(read_state(run, slot.name));
+
+            run_step(run);
+            ASSERT_TRUE(run.is_ready);
+            StepValues start;
+            copy_step_values(run, start);
+
+            for (const SlopeGroup& group : group_slots(run))
+            {
+                SCOPED_TRACE(group.name);
+                ASSERT_FALSE(group.members.empty());
+                const double squares = measure_squares(start, group);
+                ASSERT_GT(squares, 0.0) << "the group received no gradient";
+
+                const double distance = K_SLOPE_FALL / squares;
+                double up = 0.0;
+                double down = 0.0;
+                measure_rise(run, start, weights, group, distance, up);
+                measure_rise(run, start, weights, group, -distance, down);
+                const double share = (up - down) / (2.0 * K_SLOPE_FALL);
+                std::cout << "[ MEASURED ] " << stated.step_run << ": " << group.name << ", slope "
+                          << share << " of the gradient's\n";
+                EXPECT_NEAR(share, 1.0, K_SLOPE_TOLERANCE);
             }
         }
 

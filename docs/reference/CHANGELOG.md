@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 2026-12-28 — darknet_training_cases: Fixed the one-batch case of YOLOv7, whose objectness targets jumped at the ignore threshold; it and YOLOv7-tiny now train with no slot ignored (B-103).
+- 2026-12-28 — darknet_training_cases: Added a check of every gradient of a Darknet step against the central difference of the step (`check_gradients_are_slopes`).
 - 2026-12-28 — decision_models: Fixed `DecisionSession` starting from weights of zero, from which it never learned; it draws them by the training file's `initialization` and seed (`decision_run.cpp`).
 - 2026-12-28 — deps: Raised `sushicore` to 0.31.1, which goes on after a build error with `--keep-going` (`cli/pyproject.toml`).
 - 2026-12-28 — detect: Changed `compute_shape_ratio_delta` to return the loss beside the delta, a breaking change; a training step checks a level once, not three times (`shape_ratio_delta.hpp`).

@@ -216,6 +216,12 @@ TEST_F(Large_DarknetYolov4Training, TheFirstConvolutionReceivesAGradient)
     SaTest::check_first_gradients(backend(), training);
 }
 
+/** @brief Tests every gradient of the step against a central difference of the step. */
+TEST_F(Large_DarknetYolov4Training, TheGradientsAreTheSlopesOfTheStep)
+{
+    SaTest::check_gradients_are_slopes(backend(), training);
+}
+
 /**
  * @brief Tests that the rolling mean and variance of the first batch norm equal the dump
  *        before the step and are within 256 u of it after one blend.

@@ -60,6 +60,16 @@ The weight, the scale and the shift of the first convolution each have a finite 
 not zero after one step. The dumped updates of that layer are not the gradient and are not
 compared; `test_darknet_yolov3_tiny_training.cpp` above says why.
 
+## TheGradientsAreTheSlopesOfTheStep
+
+The parameters are split into a quarter of the depth each, the kernels apart from the scales and
+shifts. Each group moves along its own gradient and back, by the distance at which the gradient
+predicts a rise and a fall of 0.03, and a step runs from each place. The central difference of the two is
+within 0.03 of what the gradient predicts, as a share; the six models measured at most 0.009 from it. A
+smaller move drowns in float rounding: at 0.003 YOLOv4 lies 0.077 off. The deltas are held at those of the first step, so
+the slope is that of the mean over the batch of minus delta times head, which the step descends. Darknet
+dumps no gradient of the layers before a head, so this is the only check of theirs.
+
 ## TheRollingStatisticsAfterOneStepMatchDarknet
 
 The rolling mean and variance of the first batch norm equal the dump before the step, and the mean

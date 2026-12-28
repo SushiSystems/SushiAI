@@ -63,10 +63,10 @@ The parity suites do not repeat their checks. Three modules hold them, and each 
   a run dumped of the training pass of one head and the `truth` rows, and holds the checks of a
   step: `check_training_settings`, `check_host_deltas`, `check_two_image_deltas`,
   `check_step_heads`, `check_step_deltas`, `check_head_updates`, `check_training_plan`,
-  `check_plan_changes_no_value`, `check_first_gradients`, `check_rolling_statistics` and
-  `check_one_batch_overfit`. `units` gives a bound in float roundoff units, and
+  `check_plan_changes_no_value`, `check_first_gradients`, `check_gradients_are_slopes`,
+  `check_rolling_statistics` and `check_one_batch_overfit`. `units` gives a bound in float roundoff units, and
   `K_OVERFIT_COST_SHARE` is the share of its first cost that the cost after the overfit steps must
-  fall below.
+  fall below. `K_FIXED_TARGET_THRESHOLD` is the ignore threshold under which no slot is ignored.
 
 ## Fixtures
 

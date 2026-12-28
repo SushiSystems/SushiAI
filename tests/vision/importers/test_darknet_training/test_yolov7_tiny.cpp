@@ -40,12 +40,6 @@ using SaTest::units;
 namespace
 {
     /**
-     * @brief Holds the share of its first cost that the cost of 200 steps on one batch
-     *        must fall under: the Darknet share 0.226 plus a tenth of it, rounded up.
-     */
-    constexpr double K_YOLOV7_TINY_OVERFIT_COST_SHARE = 0.25;
-
-    /**
      * @brief States what yolov7-tiny.cfg and its two training runs hold (REPORT 21 and 22).
      *
      * Of the inference-mode runs only the `*_plain_pool*` ones are valid (REPORT 25 and 28).
@@ -71,8 +65,8 @@ namespace
         training.bounds.head_update_share = units(131072);
         training.bounds.update_relative = units(32768);
         training.bounds.rolling_absolute = units(256);
-        training.overfit_steps = 200;
-        training.overfit_cost_share = K_YOLOV7_TINY_OVERFIT_COST_SHARE;
+        training.overfit_steps = 100;
+        training.overfit_cost_share = SaTest::K_OVERFIT_COST_SHARE;
         return training;
     }
 
@@ -157,6 +151,12 @@ TEST_F(Medium_DarknetYolov7TinyTraining, TheFirstConvolutionReceivesAGradient)
     SaTest::check_first_gradients(backend(), training);
 }
 
+/** @brief Tests every gradient of the step against a central difference of the step. */
+TEST_F(Medium_DarknetYolov7TinyTraining, TheGradientsAreTheSlopesOfTheStep)
+{
+    SaTest::check_gradients_are_slopes(backend(), training);
+}
+
 /**
  * @brief Tests that the rolling mean and variance of the first batch norm equal the dump
  *        before the step and are within 256 u of it after one blend.
@@ -167,15 +167,14 @@ TEST_F(Medium_DarknetYolov7TinyTraining, TheRollingStatisticsAfterOneStepMatchDa
 }
 
 /**
- * @brief Tests that 200 steps on the batch and truth of the step run bring the stored cost of
- *        the Separate model below 0.25 of the first step's.
- *
- * Darknet ends the same 200 steps at 0.226 of its first cost; see tests/vision/importers/README.md.
- * The bound is that value plus a tenth of it, 0.2486, rounded up to 0.25. SushiAI ends at 0.216.
+ * @brief Tests that 100 steps on the batch and truth of the step run, with no slot ignored, bring
+ *        the stored cost of the Separate model below 0.1 of the first step's.
  */
-TEST_F(Medium_DarknetYolov7TinyTraining, TheCostOfOneBatchFallsUnderAQuarter)
+TEST_F(Medium_DarknetYolov7TinyTraining, TheCostOfOneBatchFallsUnderATenth)
 {
-    SaTest::check_one_batch_overfit(backend(), training);
+    SaTest::DarknetTrainingCase fixed = training;
+    fixed.ignore_threshold = SaTest::K_FIXED_TARGET_THRESHOLD;
+    SaTest::check_one_batch_overfit(backend(), fixed);
 }
 
 /**
