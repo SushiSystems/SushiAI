@@ -14,6 +14,12 @@ end to end is checked in `test_calibrate_decision_model.cpp`.
 `DecisionSession::make` with `Unsupported`, naming the key, before any row of the model file is
 looked up; the registries the cases pass are empty.
 
+## AnUntrainedSessionAnswersTheQuestionsOfABatchDifferently
+
+`Medium_`. A session that has run no training step predicts one drawn batch of 16 questions, and the
+least yes-or-no logit is below the largest. Weights of zero give every question the logit 0, and no
+gradient reaches anything but the biases, so such a session never learns.
+
 ## ASessionRefusesATrainingFileWithAVocabularyPastTheEmbedding
 
 `Medium_`. The records of one drawn batch are written again under a vocabulary of 33 ids, one past the

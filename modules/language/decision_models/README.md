@@ -79,9 +79,9 @@ epochs are read from the same file.
 file, the registries of the rows and of the objective types, and the training dataset. It makes the
 calls `TrainingSetup` makes for `sushiai train`: `NN::build_model`, `Train::build_probe_graph` for the
 shapes the objective factory reads, `Train::make_objective`, `Train::build_training_graph`,
-`Train::match_roles`, `NN::ModelState::create`, `Train::bind_parameters`,
-`Train::bind_buffer_updates`, `Optim::make_optimizer` and `Train::Trainer::make`. It compiles two steps
-over one state: a training step with the optimizer of the file, and a probe step with an SGD of rate 0.
+`Train::match_roles`, `NN::ModelState::create`, `NN::initialize` by the file's `initialization` and
+seed, `Train::bind_parameters`, `Train::bind_buffer_updates`, `Optim::make_optimizer` and
+`Train::Trainer::make`. It compiles two steps over one state: a training step with the optimizer of the file, and a probe step with an SGD of rate 0.
 A file that states a `schedule`, a `cluster`, `weights` or `resume` is refused with `Unsupported`,
 since the session runs the epochs of the file with its optimizer as it states it. `fit` trains for the
 epochs of the file. `predict` runs the probe step over every whole batch of a dataset and returns the
@@ -125,4 +125,4 @@ ruling LANGUAGE 6 for the synthetic set.
 
 `tests/language/decision_models/` holds the test file and its page. The `Medium_` cases read the two
 example files and check them against the dataset's roles; the `Large_` suite trains the model of the
-files through `DecisionSession`. No case has been run.
+files through `DecisionSession`.

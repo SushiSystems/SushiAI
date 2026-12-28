@@ -23,11 +23,12 @@
 
 /**
  * @file test_decision_session.cpp
- * @brief Tests that DecisionSession refuses a training file it does not run and token ids past the
- *        embedding of its model.
+ * @brief Tests that DecisionSession starts from drawn weights, and refuses a training file it does
+ *        not run and token ids past the embedding of its model.
  * @author Mustafa Garip
  */
 
+#include <algorithm>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -44,6 +45,7 @@
 #include <SushiAI/language/datasets/decision_dataset.hpp>
 #include <SushiAI/language/datasets/decision_file.hpp>
 #include <SushiAI/language/decision_models/decision_model.hpp>
+#include <SushiAI/language/decision_models/decision_predictions.hpp>
 #include <SushiAI/language/decision_models/decision_session.hpp>
 #include <SushiAI/language/decision_models/decision_set.hpp>
 #include <SushiAI/nn/node_registry.hpp>
@@ -133,6 +135,28 @@ TEST_F(Medium_DecisionSession, ASessionRefusesAFileThatStatesAScheduleOrAStart)
     SA_EXPECT_FAILURE(DecisionSession::make(SaTest::TestEnvironment::backend(), resumed,
                                             *dataset),
                       StatusCode::Unsupported, "'resume'");
+}
+
+/** @brief Tests that a session starts from drawn weights: its answers depend on the question. */
+TEST_F(Medium_DecisionSession, AnUntrainedSessionAnswersTheQuestionsOfABatchDifferently)
+{
+    const SaTest::ScratchDirectory scratch("sushiai_decision_first_weights");
+    std::filesystem::create_directories(scratch.path());
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<DecisionTest::Registries> registries,
+                            DecisionTest::make_registries());
+    SA_ASSERT_OK_AND_ASSIGN(const DecisionSessionOptions options, example_options(*registries));
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<Language::Datasets::DecisionDataset> dataset,
+        make_split(scratch.path(), "first_weights.sadc", K_TRAIN_SEED, K_TEST_EXTENTS.batch));
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<DecisionSession> session,
+        DecisionSession::make(SaTest::TestEnvironment::backend(), options, *dataset));
+
+    SA_ASSERT_OK_AND_ASSIGN(const DecisionPredictions answers, session->predict(*dataset));
+
+    const auto logits = std::minmax_element(answers.yes_no_logits.begin(),
+                                            answers.yes_no_logits.end());
+    EXPECT_LT(*logits.first, *logits.second);
 }
 
 /** @brief Tests that a session refuses to train on a file whose vocabulary passes the embedding. */

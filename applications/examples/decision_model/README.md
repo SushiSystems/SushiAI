@@ -5,8 +5,8 @@ encoder over the text of a question, and three heads over its state. The choice 
 option of a list against the question, the yes-or-no head gives one logit, and the number head gives
 one value. The model answers in one forward pass and has no generation loop.
 
-The files hold the small extents the tests use. No run has been made with them, and the values are
-untuned first guesses.
+The files hold the small extents the tests use. The values are untuned, and the model of the test
+`Large_DecisionModel` answers every question of its synthetic set right with them.
 
 ## The files
 

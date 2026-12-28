@@ -25,7 +25,7 @@ decision files under a scratch directory, builds a `DecisionSession` from `model
 `train.json` with the rows of `language/registration`, trains it, calibrates it on one split and scores
 another. It is `Large_` because one case
 trains a model for about a thousand steps; `Large_` runs one case in a process, so the three cases
-of the suite train three times. No case has been run, and the bounds of the suite are unmeasured.
+of the suite train three times.
 
 `SaTest::EngineTest` gives each case the one engine of the program, as in the other test folders. The
 suite trains in `SetUpTestSuite`, which makes no device, queue or runtime: it asks the environment

@@ -33,6 +33,8 @@
 #include <vector>
 
 #include <SushiAI/config/train_config.hpp>
+#include <SushiAI/nn/init.hpp>
+#include <SushiAI/nn/init_policy_reader.hpp>
 #include <SushiAI/optim/optimizer_registry.hpp>
 #include <SushiAI/optim/sgd.hpp>
 #include <SushiAI/seam/seam.hpp>
@@ -69,6 +71,26 @@ namespace SushiAI::Language::DecisionModels
                           Optim::SGD::make(backend, std::move(slots), reader));
 
             return std::unique_ptr<Optim::Optimizer>(std::move(frozen));
+        }
+
+        /** @brief Returns the state of a traced @p model with the first weights @p train states. */
+        [[nodiscard]] Result<std::unique_ptr<NN::ModelState>> make_state(
+            ExecutionBackend& backend, NN::ModelGraph& model, const Config::TrainSpec& train,
+            std::uint64_t seed) noexcept
+        {
+            SA_TRY_ASSIGN(NN::ModelState created,
+                          NN::ModelState::create(backend.engine(), model));
+            SA_TRY_ASSIGN(NN::InitPolicy initialisers,
+                          NN::read_init_policy(train.initialization,
+                                               "the training file's 'initialization'"));
+            // The run seed moves the initialiser's stream, as `sushiai train` does.
+            initialisers.seed ^= seed;
+            SA_TRY(NN::initialize(backend, created, initialisers));
+
+            return SushiAI::Detail::guard_value(SushiAI::Detail::SeamPhase::Allocate, [&]()
+            {
+                return std::make_unique<NN::ModelState>(std::move(created));
+            });
         }
 
         /** @brief Returns what the objective factory reads of the batch and the published outputs. */
@@ -127,13 +149,7 @@ namespace SushiAI::Language::DecisionModels
 
         if (state == nullptr)
         {
-            SA_TRY_ASSIGN(NN::ModelState created,
-                          NN::ModelState::create(backend.engine(), model));
-            SA_TRY(SushiAI::Detail::guard(SushiAI::Detail::SeamPhase::Allocate, [&]() -> Status
-            {
-                state = std::make_unique<NN::ModelState>(std::move(created));
-                return Status();
-            }));
+            SA_TRY_ASSIGN(state, make_state(backend, model, options.train, graph_options.seed));
         }
 
         SA_TRY_ASSIGN(std::vector<Optim::ParameterSlot> slots,

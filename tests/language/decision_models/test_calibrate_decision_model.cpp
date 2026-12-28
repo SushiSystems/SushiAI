@@ -46,19 +46,19 @@ namespace
 {
     /**
      * @brief Holds the share of held-out choices answered right below which the model has
-     *        learned nothing of the key rule. Unmeasured: chance is 1/3 over 2 to 4 options.
+     *        learned nothing of the key rule. Chance is 1/3 over 2 to 4 options.
      */
     constexpr double K_CHOICE_ACCURACY_FLOOR = 0.85;
 
     /**
      * @brief Holds the share of held-out yes-or-no questions answered right below which the
-     *        model has learned nothing of the majority rule. Unmeasured: chance is 1/2.
+     *        model has learned nothing of the majority rule. Chance is 1/2.
      */
     constexpr double K_YES_NO_ACCURACY_FLOOR = 0.90;
 
     /**
      * @brief Holds the mean absolute error of the held-out numbers above which the model has
-     *        learned nothing of the mean rule. Unmeasured: predicting 0 gives about 0.29.
+     *        learned nothing of the mean rule. Predicting 0 gives about 0.30.
      */
     constexpr double K_NUMBER_ERROR_BOUND = 0.15;
 

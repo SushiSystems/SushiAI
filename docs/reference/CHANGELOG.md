@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-28 — decision_models: Fixed `DecisionSession` starting from weights of zero, from which it never learned; it draws them by the training file's `initialization` and seed (`decision_run.cpp`).
 - 2026-12-28 — deps: Raised `sushicore` to 0.31.1, which goes on after a build error with `--keep-going` (`cli/pyproject.toml`).
 - 2026-12-28 — detect: Changed `compute_shape_ratio_delta` to return the loss beside the delta, a breaking change; a training step checks a level once, not three times (`shape_ratio_delta.hpp`).
 - 2026-12-28 — detect: Fixed the page of `YoloxTask::score_threshold` saying a detection must reach it; it must exceed it, as in the code (`yolox_task.hpp`).
