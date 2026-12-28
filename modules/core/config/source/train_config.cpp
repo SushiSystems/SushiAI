@@ -54,10 +54,24 @@ namespace SushiAI
                 "metric_sinks", "save_on_signal", "freeze", "freeze_batchnorm", "warmup",
                 "nominal_batch_size", "initialization", "multi_scale", "adapters",
                 "adapter_checkpoint", "teacher", "quantization", "sam", "fresh_weights",
+                "replay",
             };
 
             /** @brief Every key the "validation" object may carry. */
             constexpr std::string_view K_VALIDATION_KEYS[] = {"data", "every_epochs", "use_ema"};
+
+            /** @brief Every key a train document before K_TRAIN_REPLAY_VERSION may carry. */
+            constexpr std::string_view K_TRAIN_KEYS_BEFORE_REPLAY[] = {
+                "sushiai_train", "model", "objective", "data", "optimizer",
+                "schedule", "epochs", "seed", "weights", "resume", "checkpoint", "cluster",
+                "deterministic", "checkpoint_every", "work_sharing",
+                "precision", "fusion", "rematerialise", "parameter_groups",
+                "grad_accum_steps", "ema", "averaged_weights",
+                "validation", "early_stopping", "checkpoint_policy", "spike_guard",
+                "metric_sinks", "save_on_signal", "freeze", "freeze_batchnorm", "warmup",
+                "nominal_batch_size", "initialization", "multi_scale", "adapters",
+                "adapter_checkpoint", "teacher", "quantization", "sam", "fresh_weights",
+            };
 
             /** @brief Every key a train document before K_TRAIN_GRAPH_KEYS_VERSION may carry. */
             constexpr std::string_view K_TRAIN_KEYS_BEFORE_GRAPH_KEYS[] = {
@@ -446,6 +460,8 @@ namespace SushiAI
                     return K_TRAIN_KEYS_BEFORE_WORK_SHARING;
                 if (version < K_TRAIN_GRAPH_KEYS_VERSION)
                     return K_TRAIN_KEYS_BEFORE_GRAPH_KEYS;
+                if (version < K_TRAIN_REPLAY_VERSION)
+                    return K_TRAIN_KEYS_BEFORE_REPLAY;
                 return K_TRAIN_KEYS;
             }
 
@@ -615,6 +631,7 @@ namespace SushiAI
                     SA_TRY(read_count(root, "nominal_batch_size", origin, spec.nominal_batch_size));
                 }
                 SA_TRY_ASSIGN(spec.work_sharing, read_work_sharing(root, origin));
+                SA_TRY(read_switch(root, "replay", false, origin, spec.replay));
 
                 // No key asks for an unordered path yet, so a true value refuses none.
                 return read_switch(root, "deterministic", true, origin, spec.deterministic);

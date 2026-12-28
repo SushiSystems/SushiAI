@@ -49,3 +49,23 @@ origin scope returns its label and one recorded outside a scope returns an empty
 The `Medium_StepTasksContract` cases run the same `StepTasksContract` against
 `RuntimeExecutionBackend`, which records on a `SushiRuntime::Graph` of the runtime of the program
 and needs that runtime, which makes the file medium.
+
+## test_step_submission.cpp
+
+The `Medium_StepSubmission` cases record one kernel that a command graph may hold, the norms of the
+pairs 3, 4 and 6, 8, replay it twice and read the layer the second replay reports.
+
+### ARecordingReplayedManyTimesRunsAsOneCommandGraph
+
+After `expect_many_replays()` the replay reports `ExecutionLayer::Replay` and the norms are 5 and
+10. The case needs a CUDA GPU as the first device and is skipped without one.
+
+### ARecordingWithNoReplaysAnnouncedRunsTaskByTask
+
+Without that call the replay reports `ExecutionLayer::Chain`: a recording that runs once is not
+worth a command graph.
+
+### ABackendThatSubmitsEachTaskRunsManyReplaysTaskByTask
+
+A backend made with `StepSubmission::EachTask` reports `ExecutionLayer::Chain` after the same call,
+and the norms are the same.

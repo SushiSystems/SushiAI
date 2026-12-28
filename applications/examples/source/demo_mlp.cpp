@@ -43,6 +43,7 @@
 #include <SushiAI/SushiAI.hpp>
 #include <SushiAI/execution/execution.hpp>
 #include <SushiAI/execution/runtime_execution_backend.hpp>
+#include <SushiAI/execution/step_submission.hpp>
 #include <SushiAI/data/roles.hpp>
 #include <SushiAI/data/target.hpp>
 #include <SushiAI/vision/datasets/mnist.hpp>
@@ -51,6 +52,7 @@
 #include <SushiLog/text/text_format.hpp>
 #include <SushiLog/text/value_text.hpp>
 #include <SushiRuntime/core/span.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 
 /** @brief Shortens the SushiBLAS namespace. */
 namespace sb = SushiBLAS;
@@ -104,6 +106,9 @@ namespace
         /** @brief Lists the catalog entries the fusion pass leaves unmatched. */
         std::vector<sa::Graph::FusedForm> without;
 
+        /** @brief Holds whether the runtime may replay the step as one command graph. */
+        bool replay = false;
+
         /** @brief Holds whether the compute-bound operations run in fp16; off by default. */
         bool mixed_precision = false;
 
@@ -132,6 +137,9 @@ Usage: sushiai_demo_mlp [options]
                     the way past (cuBLASLt calls it GELU_AUX_BIAS). The fusion
                     report names whichever form was matched.
   --fusion on|off   run the operator fusion pass           (default on)
+  --replay on|off   let the runtime record the step as one command graph and
+                    launch it whole; 'off' submits every task at every step
+                                                            (default off)
   --precision P     fp32 | mixed                          (default fp32)
                     'mixed' runs the matrix products and the epilogues a fused
                     GEMM folds into them in fp16, keeping fp32 master weights,
@@ -212,6 +220,19 @@ are ignored on the MNIST path, which is fixed at 784 -> 10.
         SA_FAIL_IF(!is_whole, sa::StatusCode::InvalidDescription,
                    "{} expects a number, got '{}'", flag, text);
         return parsed;
+    }
+
+    /**
+     * @brief Parses @p text as `on` or `off`, naming @p flag when it is neither.
+     * @param flag The flag the value came from, for the error message.
+     * @param text The value as typed.
+     * @return True for `on`, false for `off`, or InvalidDescription.
+     */
+    [[nodiscard]] sa::Result<bool> parse_switch(std::string_view flag, const std::string& text)
+    {
+        SA_FAIL_IF(text != "on" && text != "off", sa::StatusCode::InvalidDescription,
+                   "{} takes 'on' or 'off', got '{}'", flag, text);
+        return text == "on";
     }
 
     /**
@@ -325,10 +346,12 @@ are ignored on the MNIST path, which is fixed at 784 -> 10.
             else if (flag == "--fusion")
             {
                 SA_TRY_ASSIGN(const std::string state, value());
-                if (state == "on") settings.fusion = true;
-                else if (state == "off") settings.fusion = false;
-                else SA_FAIL_IF(true, sa::StatusCode::InvalidDescription,
-                                "--fusion takes 'on' or 'off', got '{}'", state);
+                SA_TRY_ASSIGN(settings.fusion, parse_switch(flag, state));
+            }
+            else if (flag == "--replay")
+            {
+                SA_TRY_ASSIGN(const std::string state, value());
+                SA_TRY_ASSIGN(settings.replay, parse_switch(flag, state));
             }
             else if (flag == "--loss-scale")
             {
@@ -475,6 +498,23 @@ are ignored on the MNIST path, which is fixed at 784 -> 10.
         if (bytes < 1024) return SushiLog::format_text("{} B", bytes);
         return SushiLog::format_text("{} KiB", SushiLog::fixed(static_cast<double>(bytes) / 1024.0,
                                                                1));
+    }
+
+    /** @brief Names how the tasks of a step that ran on @p layer reached the device. */
+    [[nodiscard]] std::string_view describe_submission(sr::ExecutionLayer layer) noexcept
+    {
+        switch (layer)
+        {
+            case sr::ExecutionLayer::Replay:
+                return "one command graph";
+            case sr::ExecutionLayer::Chain:
+                return "each task, on one in-order queue";
+            case sr::ExecutionLayer::Scheduler:
+                return "each task, by the scheduler";
+            case sr::ExecutionLayer::Host:
+                return "each task, on the host";
+        }
+        return "unknown";
     }
 
     /**
@@ -740,6 +780,8 @@ are ignored on the MNIST path, which is fixed at 784 -> 10.
             << SushiLog::format_text(
                    "  compiles: {}  <- one lowering, one compile, {} replays.\n",
                    run.compile_count, run.steps)
+            << SushiLog::format_text("  submits : {} at the last step.\n",
+                                       describe_submission(trainer->step().last_report().layer))
             << "================================================================\n"
             << std::flush;
 
@@ -766,7 +808,9 @@ are ignored on the MNIST path, which is fixed at 784 -> 10.
 
         SA_TRY_ASSIGN(sr::Runtime runtime, sa::Detail::create_runtime());
         sb::Engine engine(runtime);
-        sa::RuntimeExecutionBackend backend(runtime, engine);
+        sa::RuntimeExecutionBackend backend(runtime, engine,
+                                            settings.replay ? sa::StepSubmission::CommandGraph
+                                                            : sa::StepSubmission::EachTask);
 
         SA_TRY_ASSIGN(const DataChoice data, load_dataset(backend, settings));
         const sa::Data::Dataset& dataset = *data.dataset;

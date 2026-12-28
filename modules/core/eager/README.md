@@ -390,7 +390,9 @@ region it records or builds, and the trailing region when its key or its recorde
 then installs the recorded and the built regions in ascending key order.
 
 The executor labels its `DynamicGraph` `eager.step`, and the trailing work it records carries the
-origin `step.trailing`.
+origin `step.trailing`. When the backend's `step_submission()` is `CommandGraph`, the graph may run on
+the in-order chain and replay as one command graph; a step that composes the graph anew is recorded
+anew. Under `EachTask` the scheduler runs it.
 
 Each live region owns its program, a `Graph::TensorPool` and its emitter. A region recorded
 under a new key gets a new pool and keeps its program. The pool of a dropped region is destroyed

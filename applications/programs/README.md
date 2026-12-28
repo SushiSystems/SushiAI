@@ -85,6 +85,7 @@ the ones SushiRuntime's worker agent defines.
 | `graph_controls.hpp`, `graph_controls.cpp` | `GraphControls`: reads the `precision`, `fusion` and `rematerialise` of a training file and writes them into the options of a trace; a `TrainingSetup` owns it; see "Precision, fusion and rematerialisation" |
 | `row_feed.hpp`, `row_feed.cpp` | `RowFeed`: reads rows of one batch into the leaves of a setup's training graph and copies the inputs; a replica feeds through it |
 | `work_sharing_setting.hpp`, `work_sharing_setting.cpp` | `apply_work_sharing` and `engine_work_sharing`: hand a training file's `work_sharing` to an engine; see "Work sharing" |
+| `replay_setting.hpp`, `replay_setting.cpp` | `step_submission_of`: reads how a training file's `replay` wants a step submitted, for the backend of a program or a replica; see "Replay" |
 | `inference_program.hpp`, `inference_program.cpp` | `run_inference_file`: what `sushiai inference` does once it holds the parsed files; `inference.cpp` and the anchor test call it |
 | `classification_report.hpp`, `classification_report.cpp` | `report_classes`, the report of a model without a task: class counts, top-1 agreement and calibration |
 
@@ -303,6 +304,17 @@ states a split into parts on the devices of the machine and of live workers, siz
 shortest step or the least energy; with `"off"` every operation runs whole. The program names no
 device and no share: SushiBLAS states the split and SushiRuntime places the parts. The header
 prints the setting on its `Sharing` line.
+
+### Replay
+
+A training file of version 8 may state `"replay": true`; without the key it is false, and every task
+is submitted at every step. While it is true, the runtime records a step whose tasks all allow it as
+one command graph of the device and launches the whole step with one submission. A step that holds
+another kind of task, or that a profile session times task by task, is submitted task by task all the
+same. Replay reorders no arithmetic, and `Medium_DeterminismRun` compares the trained bytes of both
+ways. `train`, `lr-find`, `prune` and `quantize` build their backend with the key, and so does the
+replica of a cluster run. The header prints it on its `Replay` line. `inference` takes no such key;
+its backend has the default, `EachTask`.
 
 ### Precision, fusion and rematerialisation
 

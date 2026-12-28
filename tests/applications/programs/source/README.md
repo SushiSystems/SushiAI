@@ -71,6 +71,7 @@ The test sources kept in this folder. The suite prefix of a case gives its ctest
 | `test_vision_training_runs.cpp` | Tests the anchor and anchor-free run rows over a prepared run of the tiny_yolo fixture. |
 | `test_weights_export.cpp` | Tests the formats a weights export writes and that a refused export writes no file. |
 | `test_weights_import.cpp` | Tests the containers a weights import reads and that a failed import writes no file. |
+| `test_replay_setting.cpp` | Tests how step_submission_of reads a training file's replay key. |
 | `test_work_sharing_setting.cpp` | Tests that apply_work_sharing hands a training file's sharing to the engine. |
 | `test_worker_arguments.cpp` | Tests read_worker_arguments, which sorts the command line of sushiai_worker. |
 | `test_worker_join_options.cpp` | Tests worker_join_options(), which takes the secret of the training file. |

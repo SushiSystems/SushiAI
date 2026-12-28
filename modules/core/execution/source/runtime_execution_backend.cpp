@@ -62,11 +62,15 @@ namespace SushiAI
                  * @brief Makes a graph of @p runtime and a recorder over it.
                  * @param runtime Must outlive this object.
                  * @param engine Built on @p runtime; must outlive this object.
+                 * @param submission How the graph reaches the device once many replays are
+                 *        expected of it.
                  */
-                RuntimeStepTasks(SushiRuntime::Runtime& runtime, SushiBLAS::Engine& engine)
+                RuntimeStepTasks(SushiRuntime::Runtime& runtime, SushiBLAS::Engine& engine,
+                                 StepSubmission submission)
                     : late_counts_(runtime), graph_(runtime.graph()),
                       recorder_(graph_.recorder(), engine.scratch_pool(), late_counts_,
-                                engine.mode())
+                                engine.mode()),
+                      submission_(submission)
                 {
 
                 }
@@ -128,6 +132,12 @@ namespace SushiAI
                     });
                 }
 
+                /** @brief Lets the runtime record the graph, unless every task is submitted. */
+                void expect_many_replays() noexcept override
+                {
+                    graph_.allow_replay(submission_ == StepSubmission::CommandGraph);
+                }
+
                 /** @brief Compiles the graph; a graph with no node is left uncompiled. */
                 Status seal() noexcept override
                 {
@@ -172,6 +182,9 @@ namespace SushiAI
 
                 /// @brief The recorder over the recorder of graph_.
                 SushiBLAS::TaskRecorder recorder_;
+
+                /// @brief How graph_ reaches the device once many replays are expected of it.
+                StepSubmission submission_;
         };
     } // namespace
 
@@ -179,7 +192,7 @@ namespace SushiAI
     {
         return Detail::guard_value(Detail::SeamPhase::Allocate, [this]() -> std::unique_ptr<StepTasks>
         {
-            return std::make_unique<RuntimeStepTasks>(*runtime_, *engine_);
+            return std::make_unique<RuntimeStepTasks>(*runtime_, *engine_, submission_);
         });
     }
 

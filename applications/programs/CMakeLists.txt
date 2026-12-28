@@ -64,7 +64,7 @@ set(SUSHIAI_PROGRAM_SHARED
     source/adapter_merge.cpp
     source/teacher_build.cpp source/pruning_run.cpp
     source/quantization_setup.cpp source/quantize_run.cpp
-    source/row_feed.cpp source/work_sharing_setting.cpp
+    source/row_feed.cpp source/work_sharing_setting.cpp source/replay_setting.cpp
     source/run_checkpoint_store.cpp source/run_lifecycle.cpp source/validation_pass.cpp
     source/objective_validation_pass.cpp
     source/signal_stop_request.cpp

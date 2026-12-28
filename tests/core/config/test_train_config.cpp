@@ -462,11 +462,11 @@ TEST(Small_TrainConfig, ATypedBlockThatIsNotAnObjectIsAnError)
 TEST(Small_TrainConfig, AFutureTrainVersionIsAnError)
 {
     SA_EXPECT_FAILURE(train_from(R"({
-        "sushiai_train": 8, "model": "m.json",
+        "sushiai_train": 9, "model": "m.json",
         "objective": {"type": "cross_entropy"},
         "data": {"type": "rings"},
         "optimizer": {"type": "adamw"}
-    })"), StatusCode::InvalidFile, "version 8", "version 7");
+    })"), StatusCode::InvalidFile, "version 9", "version 8");
 }
 
 namespace
@@ -862,6 +862,36 @@ TEST(Small_TrainConfig, AVersionFiveFileRefusesWorkSharing)
 {
     SA_EXPECT_FAILURE(sharing_file(5, R"(, "work_sharing": "time")"),
                       StatusCode::InvalidDescription, "'work_sharing'");
+}
+
+/** @brief Tests that a file without "replay" has every task submitted at every step. */
+TEST(Small_TrainConfig, AFileWithoutReplaySubmitsEachTask)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(8, ""));
+
+    EXPECT_FALSE(spec.replay);
+}
+
+/** @brief Tests that "replay": true reads back as true. */
+TEST(Small_TrainConfig, AReplayTurnedOnReadsAsTrue)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(8, R"(, "replay": true)"));
+
+    EXPECT_TRUE(spec.replay);
+}
+
+/** @brief Tests that a "replay" that is no boolean is refused, naming the key. */
+TEST(Small_TrainConfig, AReplayThatIsNoBooleanIsRefused)
+{
+    SA_EXPECT_FAILURE(sharing_file(8, R"(, "replay": "off")"), StatusCode::InvalidDescription,
+                      "'replay'");
+}
+
+/** @brief Tests that a version 7 file that states "replay" is refused, naming the key. */
+TEST(Small_TrainConfig, AVersionSevenFileRefusesReplay)
+{
+    SA_EXPECT_FAILURE(sharing_file(7, R"(, "replay": true)"), StatusCode::InvalidDescription,
+                      "'replay'");
 }
 
 /** @brief Tests that a file stating "device_split" is refused, naming "work_sharing". */

@@ -71,15 +71,15 @@ Each header is named by its include path under `include/`.
 | `SushiAI/config/input_normalise.hpp` | `K_CHANNELS_RGB`, `K_CHANNELS_BGR`, `K_NORMALISE_CHANNELS`, `K_DEFAULT_NORMALISE_SCALE`, `ChannelOrder`, `InputNormalise`, `parse_input_normalise`, `input_normalise_value` |
 | `SushiAI/config/model_config.hpp` | `K_MODEL_VERSION`, `K_FIT_RESIZE`, `K_FIT_LETTERBOX`, `K_FIT_DARKNET_LETTERBOX`, `K_MODEL_INPUT`, `SourceSpec`, `OutputSpec`, `LayerSpec`, `ModelSpec`, `parse_model`, `load_model` |
 | `SushiAI/config/model_writer.hpp` | `write_model` |
-| `SushiAI/config/train_config.hpp` | `K_TRAIN_VERSION`, `K_TRAIN_CLUSTER_VERSION`, `K_TRAIN_DETERMINISTIC_VERSION`, `K_TRAIN_CHECKPOINT_EVERY_VERSION`, `K_TRAIN_WORK_SHARING_VERSION`, `WorkSharing`, `work_sharing_name`, `K_DATA_VERSION`, `K_READER_DATA_TYPE`, `TrainSpec`, `ValidationSpec`, `CheckpointUnit`, `CheckpointEvery`, `DataSpec`, `DetectionSettings`, `DataDocument`, `parse_train`, `load_train`, `check_start`, `parse_data`, `load_data`, `parse_data_document`, `load_data_document` |
+| `SushiAI/config/train_config.hpp` | `K_TRAIN_VERSION`, `K_TRAIN_CLUSTER_VERSION`, `K_TRAIN_DETERMINISTIC_VERSION`, `K_TRAIN_CHECKPOINT_EVERY_VERSION`, `K_TRAIN_WORK_SHARING_VERSION`, `K_TRAIN_GRAPH_KEYS_VERSION`, `K_TRAIN_REPLAY_VERSION`, `WorkSharing`, `work_sharing_name`, `K_DATA_VERSION`, `K_READER_DATA_TYPE`, `TrainSpec`, `ValidationSpec`, `CheckpointUnit`, `CheckpointEvery`, `DataSpec`, `DetectionSettings`, `DataDocument`, `parse_train`, `load_train`, `check_start`, `parse_data`, `load_data`, `parse_data_document`, `load_data_document` |
 | `SushiAI/config/json_events.hpp` | `K_JSON_EVENT_BUFFER_BYTES`, `JSONEvents`, `read_json_events`, `read_json_stream_events`, `ChunkedTextBuffer`, `read_json_text_events` |
 | `SushiAI/config/registry.hpp` | `find_entry` |
 | `SushiAI/config/section_reader.hpp` | `KeySpan`, `member_of`, `entry_of`, `list_quoted`, `read_real`, `read_whole`, `read_float32`, `float32_value`, `read_string`, `read_array`, `SectionReader` |
 
 ## Training file versions
 
-`parse_train` reads versions 1 to 7 (`K_TRAIN_VERSION`) and writes none itself; the
-importer writes `K_TRAIN_VERSION`, which is 7. The `cluster` key is allowed from
+`parse_train` reads versions 1 to 8 (`K_TRAIN_VERSION`) and writes none itself; the
+importer writes `K_TRAIN_VERSION`, which is 8. The `cluster` key is allowed from
 `K_TRAIN_CLUSTER_VERSION`, 2, and is an error in a version 1 file. The `deterministic` key is
 allowed from `K_TRAIN_DETERMINISTIC_VERSION`, 3, and is an error in an older file. The
 `checkpoint_every` key is allowed from `K_TRAIN_CHECKPOINT_EVERY_VERSION`, 4. It is an object with
@@ -92,6 +92,10 @@ The `work_sharing` key is allowed from `K_TRAIN_WORK_SHARING_VERSION`, 6. It is 
 the file has no key; `work_sharing_name` spells a `WorkSharing` as the file does. The programs
 hand it to the engine; see `applications/programs/README.md`, section "Work sharing". A file of
 any version that states `device_split` is `Unsupported`, and the message names `work_sharing`.
+The `replay` key is allowed from `K_TRAIN_REPLAY_VERSION`, 8. It is a boolean read into
+`TrainSpec::replay`, false when the file has no key: whether the runtime may record a step as one
+command graph. The programs hand it to the backend; see `applications/programs/README.md`, section
+"Replay".
 The `precision`, `fusion` and `rematerialise` keys are allowed from
 `K_TRAIN_GRAPH_KEYS_VERSION`, 7, and each is an unknown key in an older file.
 `TrainSpec::precision`, `fusion` and `rematerialise` hold them as the file states them, null
@@ -145,15 +149,16 @@ either a frozen `model` with its `weights`, or `"averaged": true`, the model its
 "ema" average, which needs `ema`. `outputs` maps each batch role to the teacher output that fills
 it; without it, the teacher's only output fills "teacher_logits".
 
-| Version | The reader | Differs from version 7 |
+| Version | The reader | Differs from version 8 |
 | --- | --- | --- |
-| 7 | reads | The current one |
-| 6 | reads | `adapters`, `adapter_checkpoint`, `initialization`, `freeze`, `freeze_batchnorm`, `warmup`, `nominal_batch_size`, `multi_scale`, `precision`, `fusion`, `rematerialise`, `parameter_groups`, `grad_accum_steps`, `ema`, `averaged_weights`, `validation`, `early_stopping`, `checkpoint_policy`, `spike_guard`, `metric_sinks`, `save_on_signal`, `teacher`, `quantization`, `sam` and `fresh_weights` are unknown keys |
+| 8 | reads | The current one |
+| 7 | reads | `replay` is an unknown key |
+| 6 | reads | `adapters`, `adapter_checkpoint`, `initialization`, `freeze`, `freeze_batchnorm`, `warmup`, `nominal_batch_size`, `multi_scale`, `precision`, `fusion`, `rematerialise`, `parameter_groups`, `grad_accum_steps`, `ema`, `averaged_weights`, `validation`, `early_stopping`, `checkpoint_policy`, `spike_guard`, `metric_sinks`, `save_on_signal`, `teacher`, `quantization`, `sam` and `fresh_weights` are unknown keys as well |
 | 5 and 4 | reads | `work_sharing` is an unknown key as well |
 | 3 | reads | `checkpoint_every` is an unknown key as well |
 | 2 | reads | `deterministic` is an unknown key as well |
 | 1 | reads | `cluster` is an unknown key as well |
-| 8 and above | rejects with `InvalidFile`, naming both versions | |
+| 9 and above | rejects with `InvalidFile`, naming both versions | |
 `TrainSpec::deterministic` is `true` when the file does not state the key, and the importer
 writes none. A key that asks for an unordered path is refused while it is `true`, naming the
 key; no such key exists today, so nothing is refused yet. `TrainSpec::base` is the directory relative

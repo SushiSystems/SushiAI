@@ -85,7 +85,8 @@ namespace SushiAI
 
         Result<std::unique_ptr<ReplicaStep>> ReplicaStep::make(
             const ReplicaModelFactory& factory, const ReplicaDraws& draws,
-            std::int64_t micro_batch_rows, const SushiRuntime::RuntimeConfig& config) noexcept
+            std::int64_t micro_batch_rows, const SushiRuntime::RuntimeConfig& config,
+            StepSubmission submission) noexcept
         {
             SA_FAIL_IF(micro_batch_rows < 1, StatusCode::InvalidDescription,
                        "A replica step's micro-batch holds {} rows; it holds at least one",
@@ -109,7 +110,7 @@ namespace SushiAI
                           SushiAI::Detail::guard_value(SushiAI::Detail::SeamPhase::Allocate,
                                                        [&]()
             {
-                return std::make_unique<RuntimeExecutionBackend>(*runtime, *engine);
+                return std::make_unique<RuntimeExecutionBackend>(*runtime, *engine, submission);
             }));
 
             SA_TRY_ASSIGN(std::unique_ptr<ReplicaModel> model,

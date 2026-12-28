@@ -46,6 +46,7 @@
 #include "cluster_training.hpp"
 #include "command_line.hpp"
 #include "profile_session.hpp"
+#include "replay_setting.hpp"
 #include "signal_stop_request.hpp"
 #include "training_program.hpp"
 
@@ -75,6 +76,10 @@ namespace
         "  \"work_sharing\": \"time\" or \"energy\" lets the runtime cut each operation\n"
         "  that states a split into parts on several devices, sized for the shortest\n"
         "  step or the least energy; \"off\", the default, runs every operation whole.\n"
+        "\n"
+        "  \"replay\": true lets the runtime record a step whose tasks all allow it as one\n"
+        "  command graph of the device and launch that; false, the default, submits every\n"
+        "  task at every step.\n"
         "\n"
         "  \"save_on_signal\": true ends the run behind the update it is in when the\n"
         "  process is interrupted or terminated, writes the checkpoint where the run\n"
@@ -145,7 +150,8 @@ namespace
                       sa::Apps::training_runtime_config(spec));
         SA_TRY_ASSIGN(sr::Runtime runtime, sa::Detail::create_runtime(runtime_config));
         sb::Engine engine(runtime);
-        sa::RuntimeExecutionBackend backend(runtime, engine);
+        sa::RuntimeExecutionBackend backend(runtime, engine,
+                                            sa::Apps::step_submission_of(spec));
 
         // The session opens after the engine and closes before it, so both outlive it.
         std::unique_ptr<sa::Apps::ProfileSession> profile;

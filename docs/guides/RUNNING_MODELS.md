@@ -63,12 +63,13 @@ Four things about the schema are worth knowing before you write one, and each
 closes a way of being silently wrong:
 
 - **Each document leads with a version key.** A format change is then an error
-  rather than a misread. The training file states version 7, which may carry a
+  rather than a misread. The training file states version 8, which may carry a
   `cluster` section, the `deterministic` key, the `checkpoint_every` key, the
-  `work_sharing` key (`"off"`, the default, `"time"` or `"energy"`) and the
-  three graph keys, `precision`, `fusion` and `rematerialise`,
-  `parameter_groups`, `grad_accum_steps`, `ema` and `averaged_weights`; a file that states version 6
-  to 1 still reads, any key of version 7 in version 6 or older is an error, a `work_sharing` key
+  `work_sharing` key (`"off"`, the default, `"time"` or `"energy"`), the `replay` key (`false`, the
+  default, or `true`) and the three graph keys, `precision`, `fusion` and `rematerialise`,
+  `parameter_groups`, `grad_accum_steps`, `ema` and `averaged_weights`; a file that states version 7
+  to 1 still reads, `replay` in version 7 or older is an error, any key of version 7 in version 6 or
+  older is an error, a `work_sharing` key
   in version 5 or older is an error, a `checkpoint_every` key in version 3 or older is an error, a
   `deterministic` key in version 2 or older is an error, and a `cluster` section
   in a version 1 file is an error. A `device_split` list is refused in every

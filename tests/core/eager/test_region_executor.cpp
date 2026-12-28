@@ -38,7 +38,11 @@
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiRuntime/api/data/buffer.hpp>
+#include <SushiRuntime/api/graph/access.hpp>
+#include <SushiRuntime/api/graph/recorder.hpp>
+#include <SushiRuntime/api/vocabulary/dependencies.hpp>
 #include <SushiRuntime/core/span.hpp>
+#include <SushiRuntime/report/run_report.hpp>
 #include "eager_run_support.hpp"
 #include "eager_test_support.hpp"
 #include <SushiAI/allocation/allocation.hpp>
@@ -52,9 +56,13 @@
 #include <SushiAI/eager/storage_bank.hpp>
 #include <SushiAI/eager/storage_id.hpp>
 #include <SushiAI/engine_fixture/engine_test.hpp>
+#include <SushiAI/engine_fixture/test_environment.hpp>
+#include <SushiAI/execution/runtime_execution_backend.hpp>
+#include <SushiAI/execution/step_submission.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/graph/in_memory_descent_recorder.hpp>
 #include <support/in_memory_late_increment_recorder.hpp>
+#include <support/replaying_device.hpp>
 #include <SushiAI/graph/in_memory_step_recorder.hpp>
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/graph/step_recorder.hpp>
@@ -249,6 +257,66 @@ namespace
         work.trailing_key = step.partition.optimizer_key;
         SA_EXPECT_OK(harness.executor.execute(work, harness.bank));
     }
+
+    /** @brief Records one kernel that a command graph may hold: it adds one to each element. */
+    class IncrementRecorder final : public Graph::StepRecorder
+    {
+        public:
+            /** @brief Binds the work to the elements of @p values, which outlives this object. */
+            explicit IncrementRecorder(const SushiRuntime::Buffer<float>& values) : values_(&values)
+            {
+
+            }
+
+            /** @brief Records the kernel and returns 1. */
+            [[nodiscard]] Result<std::size_t> record_into_step(
+                const Graph::StepRecording& recording) override
+            {
+                float* const data = values_->data();
+                recording.graph().kernel(
+                    values_->size(),
+                    SushiRuntime::Access(SushiRuntime::Reads(*values_),
+                                         SushiRuntime::Writes(*values_)),
+                    [data](std::size_t i)
+                    {
+                        data[i] += 1.0f;
+                    });
+                return std::size_t{1};
+            }
+
+        private:
+            const SushiRuntime::Buffer<float>* values_; /**< The elements each step adds to. */
+    };
+
+    /**
+     * @brief Runs two steps on @p backend that hold nothing but an increment of @p values.
+     * @return The layer of SushiRuntime the second step ran on.
+     */
+    [[nodiscard]] SushiRuntime::ExecutionLayer layer_of_increments(
+        RuntimeExecutionBackend& backend, const SushiRuntime::Buffer<float>& values)
+    {
+        constexpr Eager::RegionKey K_TRAILING_KEY = 1;
+        Harness harness(backend);
+        IncrementRecorder increment(values);
+        for (std::uint64_t run = 0; run < 2; ++run)
+        {
+            StepWork work;
+            work.trailing = &increment;
+            work.trailing_key = K_TRAILING_KEY;
+            work.run_index = run;
+            SA_EXPECT_OK(harness.executor.execute(work, harness.bank));
+        }
+        return harness.executor.last_report().layer;
+    }
+
+    /** @brief Allocates @p count elements that hold zero. */
+    [[nodiscard]] SushiRuntime::Buffer<float> zeroed_buffer(std::size_t count)
+    {
+        SushiRuntime::Buffer<float> values =
+            SaTest::TestEnvironment::runtime().buffer<float>(count).value();
+        std::fill_n(values.data(), count, 0.0f);
+        return values;
+    }
 } // namespace
 
 /** @brief Tests that a built step writes the value the caller observes. */
@@ -414,6 +482,34 @@ TEST_F(Medium_RegionExecutor, ALateTrailingTaskReplaysAfterItsRecorderIsGone)
     run_with_trailing(harness, update);
 
     expect_near(SaTest::read_tensor(out), {2.0, 2.0, 0.0, 0.0});
+}
+
+/** @brief Tests that a step whose kernels a command graph may hold runs as one. */
+TEST_F(Medium_RegionExecutor, AStepOfRecordableKernelsRunsAsOneCommandGraph)
+{
+    if (!SaTest::first_device_replays(SaTest::TestEnvironment::runtime()))
+        GTEST_SKIP() << "the first device is no CUDA GPU";
+    const SushiRuntime::Buffer<float> values = zeroed_buffer(2);
+    RuntimeExecutionBackend one_graph(SaTest::TestEnvironment::runtime(), *engine,
+                                      StepSubmission::CommandGraph);
+
+    EXPECT_EQ(layer_of_increments(one_graph, values), SushiRuntime::ExecutionLayer::Replay);
+
+    EXPECT_FLOAT_EQ(values[0], 2.0f);
+    EXPECT_FLOAT_EQ(values[1], 2.0f);
+}
+
+/** @brief Tests that a backend made to submit each task keeps the step off a command graph. */
+TEST_F(Medium_RegionExecutor, ABackendThatSubmitsEachTaskRunsTheStepTaskByTask)
+{
+    const SushiRuntime::Buffer<float> values = zeroed_buffer(2);
+    RuntimeExecutionBackend each_task(SaTest::TestEnvironment::runtime(), *engine,
+                                      StepSubmission::EachTask);
+
+    EXPECT_EQ(layer_of_increments(each_task, values), SushiRuntime::ExecutionLayer::Scheduler);
+
+    EXPECT_FLOAT_EQ(values[0], 2.0f);
+    EXPECT_FLOAT_EQ(values[1], 2.0f);
 }
 
 /** @brief Tests that discard() drops every region the executor holds. */

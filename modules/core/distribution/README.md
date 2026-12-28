@@ -246,7 +246,9 @@ pool thread, not pinned, the default device filter. It owns the runtime through 
 `unique_ptr`, so the address the `SushiBLAS::Engine` over it holds does not move, and destroys,
 in order, the compiled step, the accumulator, the model, the `RuntimeExecutionBackend`, the engine
 and the runtime; the model factory is handed that backend as an `ExecutionBackend`. The step's
-graph is labelled `replica.step`.
+graph is labelled `replica.step`. The backend is made with the `StepSubmission` that `make()` takes
+last, `K_DEFAULT_STEP_SUBMISSION` unless the caller says otherwise (`modules/core/execution/README.md`);
+`ReplicaKernel::make()` takes the same argument and hands it to every step it builds.
 
 A registered kernel runs inside a graph run of the runtime that serves it, and SushiRuntime
 refuses a nested run of that runtime (`docs/design/LAYERED_EXECUTION/README.md` in SushiRuntime,

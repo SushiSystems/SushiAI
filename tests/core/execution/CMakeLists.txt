@@ -13,7 +13,9 @@ sushiai_add_test_program(OWNER execution
         test_execution.cpp
         test_host_execution_backend.cpp
         test_runtime_execution_backend.cpp
+        test_step_submission.cpp
     DEPENDS
         allocation
+        device_kernels
         failure_expectations
         tensor_values)

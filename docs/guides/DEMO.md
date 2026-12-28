@@ -15,16 +15,13 @@ classification problem otherwise, and says which it got, in both the header
 and the result block. The IDX files are not shipped and not downloaded, so
 out of the box you get the synthetic run below.
 
-Real output from `sa demo mlp` with no flags, on an AMD Ryzen 5 7600X CPU
-device. The runtime and SushiBLAS log at INFO to stdout in a Release build
-(their level is a compile-time constant, so a consumer cannot turn it down);
-those lines are elided at the `...` below, and it is exactly why the demo
-holds its result back and prints it as one block at the end:
+Real output from `sa demo mlp` with no flags, on an NVIDIA GeForce RTX 3080 Ti. The demo holds its
+result back and prints it as one block at the end, so that no log line falls into it:
 
 ```text
 SushiAI MLP demo - configuration
 ----------------------------------------------------------------
-SushiAI  : 0.1.0 on SushiBLAS 0.1.0
+SushiAI  : 0.4.0 on SushiBLAS 0.7.0
 Data     : SYNTHETIC FALLBACK - no MNIST here.
            Looked for images: data/mnist\train-images-idx3-ubyte, labels: data/mnist\train-labels-idx1-ubyte.
 Model    : 32 -> 128 -> 6  (4998 learnable scalars)
@@ -32,36 +29,36 @@ Optimizer: adamw (lr 0.003)
 Batches  : 16 x 32 from 'synthetic-classification'
 Graph    : 17 IR nodes over 22 values
 Precision: fp32; every operation computes in the graph's own type
+Scaling  : off; no node is emitted and the graph is unchanged
 Fusion   : 22 node(s) -> 17
            fused    gemm+bias+relu -> value 6
            fused    gemm+bias -> value 10
            fused    exp-sub-scale -> value 15
-Buffers  : 24 tensors, 96.7 KiB (one allocation each: 96.7 KiB)
+Buffers  : 23 tensors, 77.2 KiB (one allocation each: 77.2 KiB)
 Arenas   : 1 (activation), 5 buffers in 49.5 KiB instead of 49.5 KiB - 0% saved
 Schedule : 8 epochs x 16 batches = 128 steps, seed 942917386647760909
-
-...
 
 ================================================================
  SushiAI MLP demo - result
  synthetic fallback, adamw, 32 -> 128 -> 6
 ================================================================
-  epoch   1/8   loss 1.791759 -> 0.037844   accuracy 100.00%
-  epoch   2/8   loss 0.024981 -> 0.001700   accuracy 100.00%
-  epoch   3/8   loss 0.001294 -> 0.000673   accuracy 100.00%
-  epoch   4/8   loss 0.000541 -> 0.000515   accuracy 100.00%
-  epoch   5/8   loss 0.000421 -> 0.000464   accuracy 100.00%
-  epoch   6/8   loss 0.000380 -> 0.000432   accuracy 100.00%
-  epoch   7/8   loss 0.000353 -> 0.000405   accuracy 100.00%
-  epoch   8/8   loss 0.000331 -> 0.000380   accuracy 100.00%
+  epoch   1/8   loss 1.791759 -> 0.058946   accuracy 100.00%
+  epoch   2/8   loss 0.033887 -> 0.003677   accuracy 100.00%
+  epoch   3/8   loss 0.002013 -> 0.001546   accuracy 100.00%
+  epoch   4/8   loss 0.000824 -> 0.001194   accuracy 100.00%
+  epoch   5/8   loss 0.000613 -> 0.001070   accuracy 100.00%
+  epoch   6/8   loss 0.000533 -> 0.000989   accuracy 100.00%
+  epoch   7/8   loss 0.000480 -> 0.000917   accuracy 100.00%
+  epoch   8/8   loss 0.000437 -> 0.000851   accuracy 100.00%
 
 compiles       : 1
 steps          : 128
-ops per step   : 25
-loss           : 1.791759 -> 0.000380
+ops per step   : 23
+loss           : 1.791759 -> 0.000851
 final accuracy : 100.00%
 ----------------------------------------------------------------
   compiles: 1  <- one lowering, one compile, 128 replays.
+  submits : each task, on one in-order queue at the last step.
 ================================================================
 ```
 
@@ -73,14 +70,17 @@ whole design rests on: 128 training steps, one lowering, one compile. The
 CTest entry `Medium_Demo.MLPRunsAndReportsOneCompile` and
 `cli/tests/test_demo.py` both pin that line, so the demo cannot rot quietly.
 
-**`ops per step: 25`** is 21 graph nodes plus one fused update per parameter:
-the optimizer is *inside* that single compiled plan
+**`ops per step: 23`** is the number of SushiBLAS calls in one step. The optimizer is *inside* that
+single compiled plan, one fused update per parameter
 ([ARCHITECTURE.md §5.1](../architecture/LOWERING.md#51-the-optimizer-is-part-of-the-compiled-step)),
 and the graph itself has been through the fusion pass
 ([§5.2](../architecture/FUSION_AND_PRECISION.md#52-fusion-is-a-selector-over-a-catalog-not-a-code-generator)).
-Spelled the old way (twelve separate optimizer calls per parameter flushed in
-a graph of their own, and no fusion), the same run issues 81 device tasks per
-step where this issues 25.
+With `--fusion off` the same run makes 31.
+
+**`submits`** says how the last step reached the device. With `--replay on` SushiRuntime may record
+the step once and launch it whole, and the line then reads `one command graph at the last step`. The
+losses are the same either way. With SushiBLAS 0.7.0 this step still goes task by task: its matrix
+products are task bodies, which SushiRuntime 0.12.0 does not record.
 
 The **`Fusion`** line is the pass reporting itself, refusals included. Run
 `--fusion off` to get the unfused graph back, or `--no-fuse gemm+bias+relu` to
@@ -89,8 +89,8 @@ is what `Medium_Fusion` pins byte for byte.
 
 ## What fusion is actually worth here, including the part that costs
 
-Measured on this machine (CPU/OpenCL, 12 cores, idle, `--fusion off` and
-`--fusion on` interleaved from one binary against one SushiBLAS build):
+Measured with SushiAI 0.1.0 on an AMD Ryzen 5 7600X (OpenCL, 12 logical cores, idle), with
+`--fusion off` and `--fusion on` interleaved from one binary against one SushiBLAS build:
 
 | | unfused | fused |
 |---|---|---|
@@ -111,7 +111,7 @@ distinct C++ template instantiation and therefore a distinct SYCL kernel, which
 this OpenCL backend compiles at first launch. A single-step run costs 0.97 s
 unfused and 1.88 s fused, which is the whole of the difference; it does not
 scale with the model, the batch or the step count. So **break-even on this
-machine is around 5 000 steps**, and the 128-step run printed above is far
+machine is around 5 000 steps**, and the default 128 steps are far
 below it: fusion makes the default demo about 1.9x *slower* in wall clock
 while issuing 29% fewer kernels. That is not a contradiction and it is not
 hidden: it is one-time device-code compilation, it is what AOT targeting
@@ -123,7 +123,7 @@ because reporting only the favourable half would be dishonest.
 The **`Arenas`** line now says `0% saved`, and that is fusion's doing rather
 than the planner failing: a fused subtree's intermediates stop being values at
 all, so the buffers the planner would overlap do not exist.
-The whole pool is 96.6 KiB against 130.9 KiB before either pass existed.
+The whole pool is 77.2 KiB. Without fusion, one allocation for each tensor would take 111.4 KiB.
 `Medium_StaticMemory` pins both halves: packing still shrinks the
 *unfused* graph, and the fused graph is never larger than the packed unfused
 one.
@@ -141,7 +141,8 @@ The fp16 copy of a weight is a *derived* value with an activation lifetime;
 the master weight keeps its id, its `DType::Float32` and its
 `Lifetime::Parameter`.
 
-Same command, same seed, `--epochs 8 --batches 16` on this machine:
+Measured with SushiAI 0.1.0 on the same CPU, with the same command and seed and
+`--epochs 8 --batches 16`:
 
 | | `--precision fp32` | `--precision mixed` |
 |---|---|---|
@@ -151,9 +152,6 @@ Same command, same seed, `--epochs 8 --batches 16` on this machine:
 | loss, epoch 8 | 0.000331 → 0.000380 | 0.000332 → 0.000380 |
 | final accuracy | 100.00% | 100.00% |
 | wall clock | 2105.9 ms (16.45 ms/step) | 9364.9 ms (73.16 ms/step) |
-
-(The wall clock differs by about 1% from the block quoted above; that is a
-different run of the same command, not a different configuration.)
 
 Read that table honestly, because two of its rows say uncomfortable things.
 
@@ -184,7 +182,7 @@ worth more than a claim that it does.
 
 What `--loss-scale` *is* good for on this box is watching the machinery work.
 `sa demo mlp --epochs 1 --batches 4 --precision fp32 --loss-scale 65536` gives
-`loss 1.791759 -> 1.133352`, bit-identical to the unscaled run, which is the
+`loss 1.791759 -> 1.141652`, bit-identical to the unscaled run, which is the
 whole point of a dyadic scale: the round trip through 65536 and back is exact.
 `--precision mixed --loss-scale 65536` reports one overflowed step and a
 backoff to 32768: PyTorch's own default scale is too high for this model's

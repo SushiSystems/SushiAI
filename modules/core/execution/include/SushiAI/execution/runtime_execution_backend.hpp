@@ -34,6 +34,7 @@
 #include <memory>
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiAI/execution/runtime_backend.hpp>
+#include <SushiAI/execution/step_submission.hpp>
 
 namespace SushiRuntime
 {
@@ -51,13 +52,14 @@ namespace SushiAI
     {
         public:
             /**
-             * @brief Takes the runtime and the engine built on it.
+             * @brief Takes the runtime, the engine built on it and how its steps reach the device.
              * @param runtime Must outlive this backend and every StepTasks it made.
              * @param engine Built on @p runtime; must outlive this backend and its tasks.
              */
-            RuntimeExecutionBackend(SushiRuntime::Runtime& runtime,
-                                    SushiBLAS::Engine& engine) noexcept
-                : runtime_(&runtime), engine_(&engine)
+            RuntimeExecutionBackend(
+                SushiRuntime::Runtime& runtime, SushiBLAS::Engine& engine,
+                StepSubmission submission = K_DEFAULT_STEP_SUBMISSION) noexcept
+                : runtime_(&runtime), engine_(&engine), submission_(submission)
             {
 
             }
@@ -86,6 +88,12 @@ namespace SushiAI
                 return *runtime_;
             }
 
+            /** @brief Returns how a recording that is replayed many times reaches the device. */
+            [[nodiscard]] StepSubmission step_submission() const noexcept override
+            {
+                return submission_;
+            }
+
             /** @brief Makes a recording on a new graph of the runtime. */
             [[nodiscard]] Result<std::unique_ptr<StepTasks>> make_tasks() noexcept override;
 
@@ -98,5 +106,8 @@ namespace SushiAI
 
             /// @brief The engine the tasks record on; never null.
             SushiBLAS::Engine* engine_;
+
+            /// @brief How a recording that is replayed many times reaches the device.
+            StepSubmission submission_;
     };
 } // namespace SushiAI

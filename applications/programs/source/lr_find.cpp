@@ -44,6 +44,7 @@
 #include "cluster_training.hpp"
 #include "rate_find_program.hpp"
 #include "rate_find_request.hpp"
+#include "replay_setting.hpp"
 
 namespace sa = SushiAI;
 namespace sb = SushiBLAS;
@@ -100,7 +101,8 @@ namespace
                       sa::Apps::training_runtime_config(spec));
         SA_TRY_ASSIGN(sr::Runtime runtime, sa::Detail::create_runtime(runtime_config));
         sb::Engine engine(runtime);
-        sa::RuntimeExecutionBackend backend(runtime, engine);
+        sa::RuntimeExecutionBackend backend(runtime, engine,
+                                            sa::Apps::step_submission_of(spec));
 
         SA_TRY_ASSIGN(const sa::Apps::RateFindOutcome outcome,
                       sa::Apps::find_rate_of_file(origin, spec, backend, request.sweep));

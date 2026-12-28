@@ -528,6 +528,22 @@ A version 6 file without the `work_sharing` key parses with `spec.work_sharing` 
 
 A version 5 file that states `work_sharing` returns `InvalidDescription` naming the key.
 
+### AFileWithoutReplaySubmitsEachTask
+
+A version 8 file without the `replay` key parses with `spec.replay` false.
+
+### AReplayTurnedOnReadsAsTrue
+
+`"replay": true` reads as true.
+
+### AReplayThatIsNoBooleanIsRefused
+
+`"replay": "off"` returns `InvalidDescription` naming `'replay'`.
+
+### AVersionSevenFileRefusesReplay
+
+A version 7 file that states `replay` returns `InvalidDescription` naming the key.
+
 ### ADeviceSplitIsRefusedNamingWorkSharing
 
 A file that states `device_split` returns `Unsupported` naming `'device_split'` and

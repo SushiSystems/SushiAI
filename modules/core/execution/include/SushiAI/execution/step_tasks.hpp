@@ -97,6 +97,16 @@ namespace SushiAI
             [[nodiscard]] virtual Status set_label(std::string label) = 0;
 
             /**
+             * @brief States that the recording is replayed many times, so that sealing it may take
+             *        longer than one replay saves. A backend with nothing to gain ignores it.
+             * @pre Called before seal().
+             */
+            virtual void expect_many_replays() noexcept
+            {
+
+            }
+
+            /**
              * @brief Compiles the recording into the plan its replays run.
              *
              * A recording with no task is never sealed into a plan and replays as nothing.

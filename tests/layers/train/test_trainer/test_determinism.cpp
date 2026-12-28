@@ -40,6 +40,7 @@
 #include <SushiAI/classifier_objective/classifier_objective.hpp>
 #include <SushiAI/data/dataset.hpp>
 #include <SushiAI/engine_fixture/test_environment.hpp>
+#include <SushiAI/execution/step_submission.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
@@ -102,8 +103,9 @@ namespace
     class Rig
     {
         public:
-            /** @brief Makes the engine, its backend and the pool over it. */
-            Rig() : backend(SaTest::TestEnvironment::runtime(), engine), pool(engine)
+            /** @brief Makes the engine, a backend that submits as @p submission, and the pool. */
+            explicit Rig(StepSubmission submission = K_DEFAULT_STEP_SUBMISSION)
+                : backend(SaTest::TestEnvironment::runtime(), engine, submission), pool(engine)
             {
 
             }
@@ -150,12 +152,15 @@ namespace
 
     /**
      * @brief Trains an MLP from scratch on a fresh Engine and reports the result.
+     * @param submission How the compiled step reaches the device.
      * @return The run, or the first failure of a library call.
      * @see tests/layers/train/README.md
      */
-    [[nodiscard]] Result<RunResult> train_once(int64_t epochs, Descent descent)
+    [[nodiscard]] Result<RunResult> train_once(
+        int64_t epochs, Descent descent,
+        StepSubmission submission = K_DEFAULT_STEP_SUBMISSION)
     {
-        Rig rig;
+        Rig rig(submission);
         SA_TRY(rig.prepare());
         SA_TRY(rig.initialise());
 
@@ -321,6 +326,22 @@ TEST_P(Medium_DeterminismRun, TwoIdenticalRunsAgreeByteForByte)
 
     ASSERT_FALSE(first.losses.empty());
     expect_identical(first, second);
+}
+
+/**
+ * @brief Tests that a step recorded as one command graph trains the bytes of one whose tasks are
+ *        submitted at every step.
+ * @see tests/layers/train/README.md
+ */
+TEST_P(Medium_DeterminismRun, ARecordedStepTrainsTheBytesOfAStepSubmittedTaskByTask)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const RunResult recorded,
+                            train_once(K_EPOCHS, GetParam(), StepSubmission::CommandGraph));
+    SA_ASSERT_OK_AND_ASSIGN(const RunResult by_task,
+                            train_once(K_EPOCHS, GetParam(), StepSubmission::EachTask));
+
+    ASSERT_FALSE(recorded.losses.empty());
+    expect_identical(recorded, by_task);
 }
 
 INSTANTIATE_TEST_SUITE_P(Optimizers, Medium_DeterminismRun,

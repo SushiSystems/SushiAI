@@ -36,6 +36,8 @@
 #include <SushiAI/distribution/replica_draws.hpp>
 #include <SushiAI/failure/status.hpp>
 
+#include "replay_setting.hpp"
+
 namespace SushiAI
 {
     namespace Apps
@@ -68,7 +70,8 @@ namespace SushiAI
             draws.run_index = source->run_index;
             return Distribution::ReplicaKernel::make(section.plan(),
                                                      TrainingReplicaModel::factory(source),
-                                                     draws, config);
+                                                     draws, config,
+                                                     step_submission_of(source->spec));
         }
 
     } // namespace Apps

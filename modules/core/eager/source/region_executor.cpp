@@ -43,6 +43,7 @@
 #include <SushiRuntime/core/error.hpp>
 #include <SushiRuntime/core/result.hpp>
 
+#include <SushiAI/execution/step_submission.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/seam/seam.hpp>
 
@@ -126,6 +127,10 @@ namespace SushiAI
               graph_(backend.runtime().dynamic_graph())
         {
             graph_.set_label(std::string(K_GRAPH_LABEL));
+            // A dynamic graph replays only a plan that may run as a chain.
+            const bool replays = backend.step_submission() == StepSubmission::CommandGraph;
+            graph_.allow_chain(replays);
+            graph_.allow_replay(replays);
         }
 
         RegionExecutor::~RegionExecutor() = default;

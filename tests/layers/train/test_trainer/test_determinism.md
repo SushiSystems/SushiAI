@@ -44,6 +44,14 @@ depends on every step before it, so a single divergent bit cannot cancel out. Ad
 square root of an accumulated second moment, so after that division a one-ULP difference in the
 gradient is more than one ULP. The two rows replace two cases that differed in the optimizer alone.
 
+## ARecordedStepTrainsTheBytesOfAStepSubmittedTaskByTask
+
+The same two rows. One run lets the runtime record the step as one command graph
+(`StepSubmission::CommandGraph`), the other submits every task at every step
+(`StepSubmission::EachTask`). A recording may run two unordered tasks side by side and fixes every
+argument once, so a missing dependency or an argument the step was meant to change shows as a
+byte that differs.
+
 ## InitialisationFromOneSeedIsBitwiseIdentical
 
 One row per parameter of the model (four). The starting point has to be identical before anything

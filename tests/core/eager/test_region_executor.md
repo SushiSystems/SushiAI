@@ -75,6 +75,18 @@ a host count holds. The executor records it once, through a `TaskRecorder` that 
 `record_trailing`, and runs it on two steps. Both runs add, so the hold the executor owns kept the
 task's storages after the recorder was gone.
 
+## AStepOfRecordableKernelsRunsAsOneCommandGraph
+
+The step has no region, only trailing work: one kernel recorded on the graph's own recorder, which
+adds one to two elements, on a backend made with `StepSubmission::CommandGraph`. Every node of the
+plan can go into a command graph, so the report of the second step names the replay. The case is
+skipped when the first device is no CUDA GPU.
+
+## ABackendThatSubmitsEachTaskRunsTheStepTaskByTask
+
+The same step on a backend made with `StepSubmission::EachTask` reports the scheduler, and the two
+elements hold the same values.
+
 ## DiscardDropsEveryRegion
 
 After `discard()` the executor holds no region.

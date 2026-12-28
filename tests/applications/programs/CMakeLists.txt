@@ -72,6 +72,7 @@ sushiai_add_test_program(APPLICATION programs
         source/test_run_footprint.cpp
         source/test_run_header_text.cpp
         source/test_work_sharing_setting.cpp
+        source/test_replay_setting.cpp
         source/compile_programs_log_category.cpp
         source/compile_stop_request.cpp
         source/compile_validation_form.cpp

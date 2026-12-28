@@ -44,7 +44,7 @@ namespace SushiAI
     namespace Config
     {
         /** @brief The train-file version this build writes; it reads this one and every older. */
-        inline constexpr std::int64_t K_TRAIN_VERSION = 7;
+        inline constexpr std::int64_t K_TRAIN_VERSION = 8;
 
         /** @brief The first train-file version that may carry the "cluster" key. */
         inline constexpr std::int64_t K_TRAIN_CLUSTER_VERSION = 2;
@@ -66,6 +66,9 @@ namespace SushiAI
          *        "sam" and "fresh_weights".
          */
         inline constexpr std::int64_t K_TRAIN_GRAPH_KEYS_VERSION = 7;
+
+        /** @brief The first train-file version that may carry the "replay" key. */
+        inline constexpr std::int64_t K_TRAIN_REPLAY_VERSION = 8;
 
         /** @brief The standalone data-file version this build reads. */
         inline constexpr std::int64_t K_DATA_VERSION = 1;
@@ -255,6 +258,14 @@ namespace SushiAI
 
             /** @brief The "work_sharing" key; Off when the file has none. */
             WorkSharing work_sharing = WorkSharing::Off;
+
+            /**
+             * @brief The "replay" key; true lets the runtime record a step as one command graph
+             *        and launch it whole, false submits every task at every step.
+             *
+             * Both give the same bytes.
+             */
+            bool replay = false;
 
             /**
              * @brief Holds the "precision" value of the file, null when the file has none.

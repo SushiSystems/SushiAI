@@ -46,6 +46,7 @@
 #include "cluster_training.hpp"
 #include "quantize_run.hpp"
 #include "registries.hpp"
+#include "replay_setting.hpp"
 
 namespace sb = SushiBLAS;
 namespace sr = SushiRuntime;
@@ -79,7 +80,8 @@ namespace
                       sa::Apps::training_runtime_config(spec));
         SA_TRY_ASSIGN(sr::Runtime runtime, sa::Detail::create_runtime(runtime_config));
         sb::Engine engine(runtime);
-        sa::RuntimeExecutionBackend backend(runtime, engine);
+        sa::RuntimeExecutionBackend backend(runtime, engine,
+                                            sa::Apps::step_submission_of(spec));
         return sa::Apps::quantize_model(request, registries, backend);
     }
 

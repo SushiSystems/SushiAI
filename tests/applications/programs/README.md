@@ -305,6 +305,15 @@ sharing it is given and reports it through `work_sharing()`.
 - `AnEnergyFileSetsTheEngineToEnergy`: a spec with `WorkSharing::Energy` leaves it at `Energy`.
 - `AFileWithoutTheKeySetsTheEngineOff`: an engine set to `Time` is `Off` after a default spec.
 
+## source/test_replay_setting.cpp
+
+Suite: `Small_ReplaySetting`, on a `TrainSpec` built by hand.
+
+- `AFileWithoutTheKeyAsksForTheDefaultOfABackend`: a default spec gives
+  `K_DEFAULT_STEP_SUBMISSION`, so the file format and the backend change their default together.
+- `AFileThatTurnsReplayOnAsksForACommandGraph`: `replay` true gives `StepSubmission::CommandGraph`.
+- `AFileThatTurnsReplayOffAsksForEachTask`: `replay` false gives `StepSubmission::EachTask`.
+
 ## source/test_row_feed.cpp
 
 Suite: `Medium_RowFeed`, on the shared test engine. Each case builds the tiny run's setup traced

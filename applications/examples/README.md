@@ -97,6 +97,12 @@ same numbers and differ only in launch count, and the way to show that is to run
 one binary against one SushiBLAS. Anyone reproducing the figures in `docs/guides/DEMO.md` needs
 the same measurement.
 
+`replay` is a flag for the same reason. `--replay on` lets the runtime record the step as one
+command graph (`StepSubmission::CommandGraph`); the wall clock is what the two runs are compared
+on. The `submits` line of the result says how the last step reached the device, because a step
+replays only when SushiRuntime can record every task of it, and a run that asked for replay may
+still have been submitted task by task.
+
 `without` is the per-form half of `--fusion`. Fusion's payoff is a launch count, and a launch
 count is worth something only if the wall clock agrees. Switching one form off and measuring
 again is how a user finds out which catalog entry pays on their model and their device.

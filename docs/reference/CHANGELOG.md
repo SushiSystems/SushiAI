@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- 2026-12-28 — execution: Added `StepSubmission` and `StepTasks::expect_many_replays()`; a compiled step runs as one command graph of the device when its backend asks for it (`step_submission.hpp`).
+- 2026-12-28 — execution: Added `RuntimeBackend::step_submission()`, a breaking change for a class that implements the port (`runtime_backend.hpp`).
+- 2026-12-28 — eager: Added the replay of `RegionExecutor`'s graph as one command graph, for a backend that asks for it (`region_executor.cpp`).
+- 2026-12-28 — config: Raised the training file to version 8 with the `replay` key, a breaking change; true lets a step run as one command graph, and older files still read (`train_config.hpp`).
+- 2026-12-28 — programs: Changed the programs that train, and the replicas of a cluster run, to follow the `replay` key; the header of a run prints it (`replay_setting.hpp`).
+- 2026-12-28 — examples: Added `--replay on|off` to `sa demo mlp`, whose result says how the last step reached the device (`demo_mlp.cpp`).
+
 ## v0.4.0 — 2026-12-28
 
 - 2026-12-28 — deps: Raised SushiRuntime to v0.12.0 and SushiBLAS to v0.7.0 (`cli/sushistack.deps.toml`).

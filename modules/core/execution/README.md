@@ -5,7 +5,8 @@
 Two ports and their adapters, and the calls that run work and return a `Status`.
 
 `StepTasks` is one recording of tasks that replays: its recorder, its task count, the refusal kept
-while recording, the hooks that run before each replay, a label, `seal()` and `replay()`.
+while recording, the hooks that run before each replay, a label, `expect_many_replays()`, `seal()`
+and `replay()`.
 `ExecutionBackend` gives a caller the engine, a new `StepTasks` from `make_tasks()` and
 `supports_fp64()`. `HostExecutionBackend` owns a host `SushiBLAS::Engine` and keeps the tasks of
 each `StepTasks` in a `SushiBLAS::HostTaskSink`; a task that fails on replay is a `DeviceFailed`
@@ -18,6 +19,22 @@ engine and the runtime takes one `RuntimeBackend&`, so the two never name differ
 `RuntimeExecutionBackend` implements it. The two `StepTasks`
 adapters are private to the sources of the backends. The caller that makes the engine picks the
 backend; no class asks an engine its kind.
+
+### How a step reaches the device
+
+An owner that replays a recording many times calls `expect_many_replays()` before `seal()`;
+`Graph::CompiledStep` does, and `record_and_run`, which replays once, does not. The host adapter
+ignores the call. `RuntimeExecutionBackend` answers it as its `StepSubmission` says:
+
+| `StepSubmission` | The runtime's graph |
+| --- | --- |
+| `CommandGraph` | may replay (`SushiRuntime::Graph::allow_replay`): the runtime records the whole step once and launches it with one submission |
+| `EachTask`, `K_DEFAULT_STEP_SUBMISSION` | submits every task at every replay |
+
+A step replays only when SushiRuntime can record every task of it; one task that it cannot record
+keeps the whole step on the chain, and `RunReport::layer` says which it was. A recording fixes the
+arguments of its kernels, so a value that changes from step to step lives in memory a kernel reads,
+as `Optim`'s step scalars do. `Medium_DeterminismRun` trains with both settings and compares the bytes.
 
 `create_runtime` creates the runtime an engine is built on. `record_and_run(backend, record)` makes
 tasks on the backend, calls the caller's recording with their `SushiBLAS::TaskRecorder` under the
@@ -36,6 +53,7 @@ Each header is named by its include path under `include/`.
 | Header | Declares |
 | --- | --- |
 | `SushiAI/execution/step_tasks.hpp` | `StepTasks` |
+| `SushiAI/execution/step_submission.hpp` | `StepSubmission`, `K_DEFAULT_STEP_SUBMISSION` |
 | `SushiAI/execution/execution_backend.hpp` | `ExecutionBackend` |
 | `SushiAI/execution/runtime_access.hpp` | `RuntimeAccess` |
 | `SushiAI/execution/runtime_backend.hpp` | `RuntimeBackend` |

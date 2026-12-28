@@ -40,6 +40,7 @@
 #include <SushiAI/distribution/replica_draws.hpp>
 #include <SushiAI/distribution/replica_model.hpp>
 #include <SushiAI/execution/runtime_execution_backend.hpp>
+#include <SushiAI/execution/step_submission.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/graph/compiled_step.hpp>
@@ -70,7 +71,8 @@ namespace SushiAI
             public:
                 /**
                  * @brief Creates the runtime from @p config, builds the model through
-                 *        @p factory, lays out both packs and compiles the step.
+                 *        @p factory, lays out both packs and compiles the step, which reaches the
+                 *        device as @p submission says.
                  * @return The step, or the failure of the runtime, the factory, a layout or the
                  *         compilation; InvalidDescription for a micro-batch below 1, or a
                  *         model with no parameter or no result.
@@ -78,7 +80,8 @@ namespace SushiAI
                 [[nodiscard]] static Result<std::unique_ptr<ReplicaStep>> make(
                     const ReplicaModelFactory& factory, const ReplicaDraws& draws,
                     std::int64_t micro_batch_rows,
-                    const SushiRuntime::RuntimeConfig& config = replica_runtime_config()) noexcept;
+                    const SushiRuntime::RuntimeConfig& config = replica_runtime_config(),
+                    StepSubmission submission = K_DEFAULT_STEP_SUBMISSION) noexcept;
 
                 ReplicaStep(const ReplicaStep&) = delete;
                 ReplicaStep& operator=(const ReplicaStep&) = delete;

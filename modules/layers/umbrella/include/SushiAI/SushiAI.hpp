@@ -437,6 +437,7 @@
 #include <SushiAI/execution/runtime_access.hpp>
 #include <SushiAI/execution/runtime_backend.hpp>
 #include <SushiAI/execution/runtime_execution_backend.hpp>
+#include <SushiAI/execution/step_submission.hpp>
 #include <SushiAI/execution/step_tasks.hpp>
 #include <SushiAI/graph/host_evaluator.hpp>
 #include <SushiAI/graph/in_memory_descent_recorder.hpp>

@@ -52,7 +52,7 @@ namespace SushiAI
 
         Result<std::unique_ptr<ReplicaKernel>> ReplicaKernel::make(
             ReplicaPlan plan, ReplicaModelFactory factory, const ReplicaDraws& draws,
-            const SushiRuntime::RuntimeConfig& config) noexcept
+            const SushiRuntime::RuntimeConfig& config, StepSubmission submission) noexcept
         {
             SA_FAIL_IF(draws.replica_index >= plan.replica_count(),
                        StatusCode::InvalidDescription,
@@ -62,21 +62,21 @@ namespace SushiAI
             const std::int64_t micro_batch =
                 plan.micro_batch_of(static_cast<std::size_t>(draws.replica_index));
             SA_TRY_ASSIGN(std::unique_ptr<ReplicaStep> first,
-                          ReplicaStep::make(factory, draws, micro_batch, config));
+                          ReplicaStep::make(factory, draws, micro_batch, config, submission));
 
             return SushiAI::Detail::guard_value(SushiAI::Detail::SeamPhase::Allocate, [&]()
             {
                 return std::unique_ptr<ReplicaKernel>(new ReplicaKernel(
-                    std::move(plan), std::move(factory), config, std::move(first)));
+                    std::move(plan), std::move(factory), config, submission, std::move(first)));
             });
         }
 
         ReplicaKernel::ReplicaKernel(ReplicaPlan plan, ReplicaModelFactory factory,
-                                     SushiRuntime::RuntimeConfig config,
+                                     SushiRuntime::RuntimeConfig config, StepSubmission submission,
                                      std::unique_ptr<ReplicaStep> first)
             : plan_(std::move(plan)), factory_(std::move(factory)), config_(std::move(config)),
-              steps_(plan_.replica_count()), fingerprint_(first->fingerprint()),
-              reference_(first.get()),
+              submission_(submission), steps_(plan_.replica_count()),
+              fingerprint_(first->fingerprint()), reference_(first.get()),
               operation_name_(SushiBLAS::remote_operation_name(
                   std::string(K_REPLICA_PLACEMENT_CLASS), fingerprint_)),
               operation_(SushiBLAS::remote_operation(std::string(K_REPLICA_PLACEMENT_CLASS),
@@ -136,7 +136,7 @@ namespace SushiAI
             const std::int64_t micro_batch =
                 plan_.micro_batch_of(static_cast<std::size_t>(draws.replica_index));
             SA_TRY_ASSIGN(std::unique_ptr<ReplicaStep> built,
-                          ReplicaStep::make(factory_, draws, micro_batch, config_));
+                          ReplicaStep::make(factory_, draws, micro_batch, config_, submission_));
             SA_FAIL_IF(built->fingerprint() != fingerprint_, StatusCode::Incompatible,
                        "Replica {}'s model and packs hash to {}; the kernel serves {}",
                        draws.replica_index, built->fingerprint(), fingerprint_);

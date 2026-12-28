@@ -76,12 +76,14 @@ namespace SushiAI
                 /**
                  * @brief Builds the step of the replica @p draws names and fixes the operation.
                  * @param config The configuration of every step's runtime.
+                 * @param submission How every step reaches the device.
                  * @return The kernel, or the failure of the step; InvalidDescription for a
                  *         replica the plan does not hold.
                  */
                 [[nodiscard]] static Result<std::unique_ptr<ReplicaKernel>> make(
                     ReplicaPlan plan, ReplicaModelFactory factory, const ReplicaDraws& draws,
-                    const SushiRuntime::RuntimeConfig& config = replica_runtime_config()) noexcept;
+                    const SushiRuntime::RuntimeConfig& config = replica_runtime_config(),
+                    StepSubmission submission = K_DEFAULT_STEP_SUBMISSION) noexcept;
 
                 ReplicaKernel(const ReplicaKernel&) = delete;
                 ReplicaKernel& operator=(const ReplicaKernel&) = delete;
@@ -139,7 +141,7 @@ namespace SushiAI
             private:
                 /** @brief Takes the plan, the factory and the first step. */
                 ReplicaKernel(ReplicaPlan plan, ReplicaModelFactory factory,
-                              SushiRuntime::RuntimeConfig config,
+                              SushiRuntime::RuntimeConfig config, StepSubmission submission,
                               std::unique_ptr<ReplicaStep> first);
 
                 /**
@@ -163,6 +165,9 @@ namespace SushiAI
 
                 /// @brief The configuration of each step's runtime.
                 SushiRuntime::RuntimeConfig config_;
+
+                /// @brief How each step reaches the device.
+                StepSubmission submission_;
 
                 /// @brief Entry k holds the step of replica k, or null before its first task.
                 std::vector<std::unique_ptr<ReplicaStep>> steps_;

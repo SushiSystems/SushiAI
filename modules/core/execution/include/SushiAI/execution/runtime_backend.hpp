@@ -33,6 +33,7 @@
 
 #include <SushiAI/execution/execution_backend.hpp>
 #include <SushiAI/execution/runtime_access.hpp>
+#include <SushiAI/execution/step_submission.hpp>
 
 namespace SushiAI
 {
@@ -47,5 +48,8 @@ namespace SushiAI
     {
         public:
             ~RuntimeBackend() override = default;
+
+            /** @brief Returns how a recording that is replayed many times reaches the device. */
+            [[nodiscard]] virtual StepSubmission step_submission() const noexcept = 0;
     };
 } // namespace SushiAI

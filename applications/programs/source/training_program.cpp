@@ -174,6 +174,8 @@ namespace SushiAI
                                  built.graph.node_count(), built.graph.value_count())
                           << SushiLog::format_text("Sharing    : {}\n",
                                                      Config::work_sharing_name(spec.work_sharing))
+                          << SushiLog::format_text("Replay     : {}\n",
+                                                     spec.replay ? "on" : "off")
                           << SushiLog::format_text("Precision  : {}\n",
                                                      setup.controls().describe())
                           << SushiLog::format_text("Seed       : {}\n", start.seed)

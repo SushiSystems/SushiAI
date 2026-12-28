@@ -166,6 +166,7 @@ namespace SushiAI
             if (!step->empty_)
             {
                 SA_ZONE("compile", "runtime");
+                step->tasks_->expect_many_replays();
                 SA_TRY(step->tasks_->seal());
                 step->compile_count_ = 1;
             }

@@ -34,9 +34,9 @@ The sentence, on `CompiledGraph::rearm` in
 > observes the bytes written. The caller writes only while no execution of the plan is in
 > flight.
 
-**Semantics.** The rule holds on the scheduler path and on layers 1 and 2 of `GRAPH_REPLAY.md`.
-Layer 2 is not built; this item binds it: a recorded command graph fixes a kernel's arguments,
-which are addresses, and not the bytes behind them. A Device allocation is outside the rule,
+**Semantics.** The rule holds on the scheduler path and on layers 1 and 2 of SushiRuntime's
+`GRAPH_REPLAY` topic. On layer 2 a recorded command graph fixes a kernel's arguments, which are
+addresses, and not the bytes behind them. A Device allocation is outside the rule,
 since the host cannot address it. The rule adds no ordering: the host write is not a node, so
 the caller orders it by writing between executions.
 
