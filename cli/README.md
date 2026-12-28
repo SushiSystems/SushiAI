@@ -191,8 +191,8 @@ it gained.
 
 `test` and `run` take the tree from `--type` and `--sanitize`. The commands that forward their
 arguments to a program, `train`, `lr-find`, `inspect`, `audit`, `inference`, `import`, `export`,
-`prune`, `quantize`, `tokenize` and `demo`, read the default tree. `train` alone declares an option
-of its own, `--distributed`, and then reads the distributed one.
+`prune`, `quantize`, `tokenize` and `demo`, read the default tree. `train` alone declares options
+of its own, `--distributed` and `--runs-on`, and then reads the tree they name.
 `clean` removes the build trees its filters select, and only with `--yes`; the rest of `build/`
 stays.
 

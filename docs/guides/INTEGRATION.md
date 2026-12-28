@@ -82,7 +82,7 @@ Linking `SushiAI::sushiai` gives you:
 | Inherited | Why |
 |---|---|
 | Include directories, the library itself | Obviously. |
-| Everything `SushiBLAS::sushiblas` exports `PUBLIC` (its include paths, the SYCL headers, `-fsycl` as a link option, and SushiRuntime's floating-point contract) | SushiAI links SushiBLAS `PUBLIC`: see §1. |
+| Everything `SushiBLAS::sushiblas` exports `PUBLIC` (its include paths, the SYCL headers and library, and SushiRuntime's floating-point contract) | SushiAI links SushiBLAS `PUBLIC`: see §1. |
 
 You do **not** inherit SushiAI's own warnings/sanitizer/architecture policy
 targets (`-Wall -Wextra -Werror -pedantic` is a rule for this tree, not for
@@ -110,9 +110,9 @@ std::printf("Built against SushiAI headers %s\n", SUSHIAI_VERSION_STRING);
 ```
 Source: not compiled
 
-SushiAI is `STATIC`: there is no separately loaded artifact
-whose version could drift from `SUSHIAI_VERSION_STRING` at run time, so the
-compile-time macro is the whole story.
+The SushiAI libraries are static, except `sushiai_device`, the shared library that
+holds the kernels. Ship it from the build you linked: `SUSHIAI_VERSION_STRING` states
+the version of the headers and cannot tell which `sushiai_device` was loaded.
 
 ---
 
@@ -120,7 +120,8 @@ compile-time macro is the whole story.
 
 **`find_package(SushiAI)` fails to resolve a dependency.** `CMAKE_PREFIX_PATH` must name every
 install prefix of section 2: `SushiAIConfig.cmake` calls `find_dependency` for SushiLog,
-SushiRuntime and SushiBLAS.
+SushiRuntime, SushiBLAS and Threads, for SushiProfiler when SushiAI was built with the profiler, and
+for JPEG and PNG when it was built with vision.
 
 **A parse error or link error mentioning `sycl`.** Your translation unit (or
 the whole target) is being compiled by a non-SYCL compiler; see §1.

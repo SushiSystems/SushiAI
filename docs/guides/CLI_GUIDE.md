@@ -83,6 +83,7 @@ several checkouts at once. Run `sa config` to see what the CLI resolved.
 | `sa setup` | Provision the dependencies and write the tool paths |
 | `sa doctor` | Report whether this machine can build SushiAI |
 | `sa link` / `unlink` | Add this checkout to a workspace's module registry, or remove it |
+| `sa backlog` / `design` / `map` | Read and change the project's records |
 
 Run any command with `--help` to see its options.
 
@@ -102,8 +103,7 @@ sa build --type relwithdebinfo
 sa build --report         # print the time and memory per kind of edge after the build
 sa build --jobs 4         # compile with four jobs; left out, the build_jobs key, else the hardware threads
 sa build --keep-going     # after an error, go on with every step that does not need it
-sa build --distributed    # build the distributed layer and sushiai_worker
-sa build --no-distributed # stop building them
+sa build --distributed    # also build the distributed layer and sushiai_worker, in build/distributed-debug
 sa build --lean           # a consumer package: the libraries, sushiai_import, what they load
 sa build --build-dir build/pkg-x   # build in this tree instead of build/<name>-<type>
 sa build --sanitize address-undefined   # ASan and UBSan on host code, in build/asan-debug; thread for TSan, in build/tsan-debug
@@ -144,8 +144,9 @@ an edge only when its measured peak fits in the free memory. The gate keeps its 
 measurements and writes `build_report.json` into the tree.
 
 `--distributed` sets `SA_ENABLE_DISTRIBUTED=ON` for SushiAI and forwards it to SushiRuntime and
-SushiBLAS, which builds `modules/core/distribution` and `sushiai_worker`. `--no-distributed` sets
-it to `OFF`. With neither flag, the setting of the last build stays.
+SushiBLAS, which builds `modules/core/distribution` and `sushiai_worker` in a tree of its own,
+`build/distributed-<type>`. Without it, or with `--no-distributed`, `sa build` works in the plain
+tree, where the layer is off.
 
 `sa build` links SushiLog, SushiProfiler, SushiRuntime and SushiBLAS as built packages. It
 builds a missing one once through the library's own CLI, reuses it afterwards, prints one

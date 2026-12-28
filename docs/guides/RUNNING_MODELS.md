@@ -136,8 +136,8 @@ A `data` block with `reader`:
 
 | Key | Default | Meaning |
 | --- | --- | --- |
-| `reader` | required | `yolo_txt`, `image_folder`, `idx` or `cifar` |
-| `task` | required | `detection` or `classification` |
+| `reader` | required | `yolo_txt`, `image_folder`, `image_file`, `idx`, `cifar`, `coco_json`, `voc_xml`, `mask_png` or `csv` |
+| `task` | required | `detection`, `classification`, `binary`, `multi_label`, `regression` or `segmentation` |
 | `root` | required | The dataset's directory, resolved against the directory of the file that states it |
 | `split` | `"train"` | As the reader takes it |
 | `batch_size` | 16 | |
@@ -149,7 +149,7 @@ A `data` block with `reader`:
 | `max_objects` | required for `detection` | The object slots of one image; an image with more is an error |
 | `cache`, `cache_side` | none, 0 | A directory of raw images written on the first pass and read afterwards; `cache_side` bounds the longest side |
 | `shuffle`, `seed` | false, 0 | A sample order drawn anew at each epoch from the seed |
-| `pipeline` | `"none"` | `"default"` runs mosaic, the affine warp, flips and colour on each sample. `"darknet"` crops each sample by Darknet's jitter, resizes the crop to `input` and distorts its colour; it reads `jitter`, `hue`, `saturation` and `exposure` |
+| `pipeline` | `"none"` | `"default"` runs mosaic, the affine warp, flips and colour on each sample. `"darknet"` crops each sample by Darknet's jitter, resizes the crop to `input` and distorts its colour; it reads `jitter`, `hue`, `saturation` and `exposure`. An object states the default pipeline with other values, `{ "preset": "default", ... }`, or a list of stages, `{ "type": "compose", "stages": [...] }`; `modules/vision/datasets/README.md` lists the keys and the stages |
 | `jitter`, `hue`, `saturation`, `exposure` | 0, 0, 1, 1 | Keys of the `"darknet"` pipeline, refused beside any other. `jitter` in [0, 0.5) moves each crop edge by up to that fraction of the side, past the image where the edge pixel repeats; `hue` in [0, 1] shifts the hue by up to that fraction of the circle either way; `saturation` and `exposure`, each at least 1, scale by a factor drawn in [1/s, s] as Darknet's `rand_scale` does. A sample with a mask is an error. `sushiai import darknet` writes the four from the `.cfg`, with Darknet's defaults 0.2, 0, 1 and 1 for what it omits |
 | `workers`, `prefetch` | 0, the worker count | Threads that read batches ahead, and how many batches they hold |
 
@@ -194,7 +194,7 @@ A detector's `objective` names its engine. `{ "type": "anchor" }` trains a model
 `anchor_detection`, with the deltas of each head computed on the host; `{ "type": "anchor_free" }`
 trains one whose `task` is `anchor_free_detection`, with the loss evaluated as a graph on the device
 and the label assignment on the host. Both start the biases of a fresh run from the strides the
-trace gives. The loss gains are keys of the objective; the detect and training READMEs list them.
+trace gives. `{ "type": "yolox" }` trains one whose `task` is `yolox_detection`. The loss gains are keys of the objective; the detect and training READMEs list them.
 `sushiai inference` reports the detections of every image and the mAP at IoU 0.5. Give it one image
 file (`.jpg`, `.jpeg` or `.png`) in place of the evaluation file and it lists that image's
 detections in the pixels of the file and scores nothing.
@@ -353,7 +353,9 @@ The factories refuse both mistakes and name the missing layer.
 
 ### Dataset types
 
-`Data::register_datasets` adds `rings`, and the vision registration adds `mnist`.
+`Data::register_datasets` adds `rings` and `mixture`, the vision registration adds `mnist`, and the
+language registration adds `tokens`, `prompt` and `decisions`. `modules/core/data/README.md` describes
+`mixture`, and `modules/language/datasets/README.md` the three of the language registration.
 
 | `type` | Keys |
 |---|---|

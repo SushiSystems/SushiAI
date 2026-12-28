@@ -42,7 +42,7 @@ The zones of a period belong to a group, and `breakdown` adds them up by group.
 | `data` | `read` | `dataset.read` |
 | `host` | `feed`, `readback`, `assign`, `loss`, `measure` | Host work around the device: leaves written for a step, outputs read back, targets assigned, the loss and the metrics |
 | `copy` | `input` | The copy of a batch into the step's input buffer |
-| `device` | `run` | The step's replay, which waits for its device work |
+| `device` | `run`, `update` | The step's replay, which waits for its device work, and the weight update |
 | `optim` | `schedule` | The learning rate set before a step |
 | `eval` | `decode`, `nms`, `ap` | Box decoding, suppression and the average-precision update of a detector |
 | `io` | `checkpoint` | A checkpoint saved or loaded |
