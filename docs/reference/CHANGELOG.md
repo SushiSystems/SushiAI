@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-28 — deps: Raised `sushicore` to 0.31.1, which goes on after a build error with `--keep-going` (`cli/pyproject.toml`).
 - 2026-12-28 — general: Closed B-263; the twenty units that followed Ultralytics or YOLOX are written anew from stated rules, and no foreign wording is left in them (`IMAGING_RULES.md`).
 - 2026-12-28 — imaging: Changed thirteen units and `fit_within`, written anew from published sources; one seed gives other samples than before, since draws and roundings follow the new rules (`IMAGING_RULES.md`).
 - 2026-12-28 — imaging: Removed the resampling of polygons, its three functions and `K_POLYGON_POINTS` with it; a polygon keeps the vertices of its file, since the new clip is exact at any count (`polygon.md`).
