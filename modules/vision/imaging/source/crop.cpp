@@ -69,6 +69,6 @@ namespace SushiAI::Vision::Imaging::Detail
         canvas.labels = map_labels(
             canvas.labels,
             [left, top](const Point& point) { return Point{point.x - left, point.y - top}; },
-            canvas.image.size(), MappedFilter{});
+            OutputFrame{canvas.image.size()});
     }
 } // namespace SushiAI::Vision::Imaging::Detail

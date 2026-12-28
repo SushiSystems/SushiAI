@@ -144,16 +144,13 @@ namespace SushiAI::Vision::Imaging
             const float scale_y = static_cast<float>(output_.height) / rect.height;
             const auto left = static_cast<float>(rect.left);
             const auto top = static_cast<float>(rect.top);
-            Detail::MappedFilter filter;
-            filter.scale_x = scale_x;
-            filter.scale_y = scale_y;
             canvas.labels = Detail::map_labels(
                 canvas.labels,
                 [=](const Point& point)
                 {
                     return Point{(point.x - left) * scale_x, (point.y - top) * scale_y};
                 },
-                output_, filter);
+                Detail::OutputFrame{output_}, Detail::MapScale{scale_x, scale_y});
             return Status();
         });
     }

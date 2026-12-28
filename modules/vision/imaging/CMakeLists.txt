@@ -48,7 +48,7 @@ sushiai_add_module(NAME imaging TIER vision
         source/full_affine_transform.cpp
         source/gaussian_kernel.cpp
         source/grid_mask_transform.cpp
-        source/label_mapping.cpp
+        source/outline_bounds.cpp
         source/min_iou_crop_transform.cpp
         source/object_centric_crop_transform.cpp
         source/random_erasing_transform.cpp

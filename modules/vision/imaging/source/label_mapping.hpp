@@ -29,104 +29,76 @@
 
 #pragma once
 
-#include <algorithm>
-#include <array>
 #include <cstddef>
-#include <utility>
 
 #include <SushiAI/vision/imaging/boxes.hpp>
 #include <SushiAI/vision/imaging/image.hpp>
 #include <SushiAI/vision/imaging/label_set.hpp>
 #include <SushiAI/vision/imaging/polygon.hpp>
 
+#include "outline_bounds.hpp"
+#include "visible_object.hpp"
+
 namespace SushiAI::Vision::Imaging::Detail
 {
-    /** @brief Holds what decides whether a mapped object is kept. */
-    struct MappedFilter
+    /** @brief Holds the size a map gives one source pixel. */
+    struct MapScale
     {
-        float scale_x = 1.0f;           /**< Width the map gives one source pixel. */
-        float scale_y = 1.0f;           /**< Height the map gives one source pixel. */
-        CandidateFilter box{};          /**< For an object without polygon. */
-        CandidateFilter polygon = make_polygon_filter(); /**< For an object with one. */
+        float x = 1.0f; /**< The width. */
+        float y = 1.0f; /**< The height. */
     };
 
-    /** @brief Returns the filter of an exact remap, which drops only objects of no area. */
-    [[nodiscard]] inline MappedFilter exact_remap_filter() noexcept
+    /** @brief Returns the frame of an exact remap, which drops only objects of no area. */
+    [[nodiscard]] inline OutputFrame exact_frame(ImageSize size) noexcept
     {
         const CandidateFilter keep{0.0f, 0.0f};
-        MappedFilter filter;
-        filter.box = keep;
-        filter.polygon = keep;
-        return filter;
+        return OutputFrame{size, keep, keep};
     }
 
-    /** @brief Returns the box around every vertex of an outline; four zeros for none. */
-    [[nodiscard]] PixelBox bounds_of(const Outline& outline) noexcept;
+    /** @brief Returns the corners of a box and the middle of each side, in order around it. */
+    [[nodiscard]] inline Polygon trace_box(const PixelBox& box)
+    {
+        const float middle_x = 0.5f * (box.x1 + box.x2);
+        const float middle_y = 0.5f * (box.y1 + box.y2);
+        return Polygon{Point{box.x1, box.y1}, Point{middle_x, box.y1}, Point{box.x2, box.y1},
+                       Point{box.x2, middle_y}, Point{box.x2, box.y2}, Point{middle_x, box.y2},
+                       Point{box.x1, box.y2}, Point{box.x1, middle_y}};
+    }
 
     /**
-     * @brief Moves every object through @p map, clips it to @p output and filters it.
+     * @brief Moves every object through @p map and keeps what add_visible_object() keeps of it.
      *
-     * An object with polygons takes its box from the mapped, clipped polygons; one without
-     * takes it from its mapped corners and edge midpoints. An object the filter refuses, or
-     * that leaves the output, is dropped.
+     * An object with polygons moves by its vertices, one without by the points of trace_box().
      * @tparam Map Callable as Point(Point).
+     * @param scale The scale at which the filters read the area of a source box.
      */
     template <typename Map>
-    [[nodiscard]] Labels map_labels(const Labels& labels, Map&& map, ImageSize output,
-                                    const MappedFilter& filter)
+    [[nodiscard]] Labels map_labels(const Labels& labels, Map&& map, const OutputFrame& frame,
+                                    MapScale scale = {})
     {
+        const auto to_mapped = [&map](Polygon polygon)
+        {
+            for (Point& point : polygon)
+                point = map(point);
+
+            return polygon;
+        };
+
         Labels kept;
         kept.reserve(labels.size());
 
         for (std::size_t i = 0; i < labels.size(); ++i)
         {
             const PixelBox& box = labels.boxes()[i];
-            const Outline& outline = labels.outlines()[i];
-            Outline mapped;
-            PixelBox result{};
+            WarpedObject object;
+            object.class_id = labels.classes()[i];
+            object.reference = scale_box(box, scale.x, scale.y);
+            for (const Polygon& part : labels.outlines()[i])
+                object.outline.push_back(to_mapped(part));
+            if (object.outline.empty())
+                object.box = bounds_of(to_mapped(trace_box(box)));
 
-            if (!outline.empty())
-            {
-                for (const Polygon& polygon : outline)
-                {
-                    Polygon moved;
-                    moved.reserve(polygon.size());
-                    for (const Point& point : polygon)
-                        moved.push_back(map(point));
-
-                    mapped.push_back(std::move(moved));
-                }
-                mapped = clip_outline(mapped, output);
-                result = bounds_of(mapped);
-            }
-            else
-            {
-                const float middle_x = 0.5f * (box.x1 + box.x2);
-                const float middle_y = 0.5f * (box.y1 + box.y2);
-                const std::array<Point, 8> edge = {
-                    Point{box.x1, box.y1}, Point{middle_x, box.y1}, Point{box.x2, box.y1},
-                    Point{box.x2, middle_y}, Point{box.x2, box.y2}, Point{middle_x, box.y2},
-                    Point{box.x1, box.y2}, Point{box.x1, middle_y}};
-
-                const Point first = map(edge[0]);
-                PixelBox bounds{first.x, first.y, first.x, first.y};
-                for (std::size_t k = 1; k < edge.size(); ++k)
-                {
-                    const Point point = map(edge[k]);
-                    bounds.x1 = std::min(bounds.x1, point.x);
-                    bounds.y1 = std::min(bounds.y1, point.y);
-                    bounds.x2 = std::max(bounds.x2, point.x);
-                    bounds.y2 = std::max(bounds.y2, point.y);
-                }
-                result = clip_box(bounds, output);
-            }
-
-            const CandidateFilter& candidate = outline.empty() ? filter.box : filter.polygon;
-            if (!is_box_candidate(scale_box(box, filter.scale_x, filter.scale_y), result,
-                                  candidate))
-                continue;
-
-            kept.add(labels.classes()[i], result, std::move(mapped));
+            add_visible_object(kept, object, frame);
         }
 
         return kept;

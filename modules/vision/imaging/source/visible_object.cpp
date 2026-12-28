@@ -31,7 +31,7 @@
 
 #include <utility>
 
-#include "label_mapping.hpp"
+#include "outline_bounds.hpp"
 
 namespace SushiAI::Vision::Imaging::Detail
 {
@@ -42,7 +42,7 @@ namespace SushiAI::Vision::Imaging::Detail
         const PixelBox box =
             has_polygon ? bounds_of(visible) : clip_box(object.box, output.size);
 
-        if (is_box_candidate(object.box, box,
+        if (is_box_candidate(object.reference, box,
                              has_polygon ? output.polygon_filter : output.box_filter))
             labels.add(object.class_id, box, std::move(visible));
     }

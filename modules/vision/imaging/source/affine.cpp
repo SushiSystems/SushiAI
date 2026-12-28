@@ -234,6 +234,7 @@ namespace SushiAI::Vision::Imaging
             Detail::WarpedObject object;
             object.class_id = labels.classes()[i];
             object.box = translate_box(scale_box(labels.boxes()[i], m[0], m[4]), m[2], m[5]);
+            object.reference = object.box;
             object.outline = labels.outlines()[i];
             map_outline(object.outline, m[0], m[4], m[2], m[5]);
             Detail::add_visible_object(kept, object, frame);

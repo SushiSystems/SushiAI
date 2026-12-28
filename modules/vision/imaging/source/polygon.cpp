@@ -38,6 +38,8 @@
 
 #include <SushiAI/failure/check.hpp>
 
+#include "outline_bounds.hpp"
+
 namespace SushiAI::Vision::Imaging
 {
     namespace
@@ -109,22 +111,6 @@ namespace SushiAI::Vision::Imaging
             }
 
             return kept;
-        }
-
-        /** @brief Widens @p box to every vertex; a box without a vertex yet takes the first one. */
-        void widen(PixelBox& box, bool& has_vertex, const Polygon& polygon) noexcept
-        {
-            for (const Point& point : polygon)
-            {
-                if (!has_vertex)
-                    box = PixelBox{point.x, point.y, point.x, point.y};
-
-                has_vertex = true;
-                box.x1 = std::min(box.x1, point.x);
-                box.y1 = std::min(box.y1, point.y);
-                box.x2 = std::max(box.x2, point.x);
-                box.y2 = std::max(box.y2, point.y);
-            }
         }
     } // namespace
 
@@ -207,19 +193,11 @@ namespace SushiAI::Vision::Imaging
 
     PixelBox visible_polygon_box(const Polygon& polygon, ImageSize size) noexcept
     {
-        PixelBox box;
-        bool has_vertex = false;
-        widen(box, has_vertex, clip_polygon(polygon, size));
-        return box;
+        return Detail::bounds_of(clip_polygon(polygon, size));
     }
 
     PixelBox visible_outline_box(const Outline& outline, ImageSize size) noexcept
     {
-        PixelBox box;
-        bool has_vertex = false;
-        for (const Polygon& part : outline)
-            widen(box, has_vertex, clip_polygon(part, size));
-
-        return box;
+        return Detail::bounds_of(clip_outline(outline, size));
     }
 } // namespace SushiAI::Vision::Imaging

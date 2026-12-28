@@ -116,7 +116,7 @@ namespace SushiAI::Vision::Imaging
                         return Point{width - p.x, height - p.y};
                     return Point{height - p.y, p.x};
                 },
-                canvas.image.size(), Detail::exact_remap_filter());
+                Detail::exact_frame(canvas.image.size()));
             return Status();
         });
     }

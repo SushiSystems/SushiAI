@@ -84,8 +84,8 @@ namespace SushiAI::Vision::Imaging
             const auto height = static_cast<float>(size.height);
             canvas.labels = Detail::map_labels(
                 canvas.labels,
-                [height](const Point& point) { return Point{point.x, height - point.y}; }, size,
-                Detail::exact_remap_filter());
+                [height](const Point& point) { return Point{point.x, height - point.y}; },
+                Detail::exact_frame(size));
             return Status();
         });
     }

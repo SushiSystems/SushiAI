@@ -123,9 +123,6 @@ namespace SushiAI::Vision::Imaging
 
             const float scale_x = static_cast<float>(fitted.width) / source.width;
             const float scale_y = static_cast<float>(fitted.height) / source.height;
-            Detail::MappedFilter filter = Detail::exact_remap_filter();
-            filter.scale_x = scale_x;
-            filter.scale_y = scale_y;
             canvas.labels = Detail::map_labels(
                 canvas.labels,
                 [=](const Point& point)
@@ -133,7 +130,7 @@ namespace SushiAI::Vision::Imaging
                     return Point{point.x * scale_x + static_cast<float>(left),
                                  point.y * scale_y + static_cast<float>(top)};
                 },
-                output_, filter);
+                Detail::exact_frame(output_), Detail::MapScale{scale_x, scale_y});
             return Status();
         });
     }

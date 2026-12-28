@@ -112,7 +112,7 @@ namespace SushiAI::Vision::Imaging::Detail
             }
             canvas.labels = map_labels(
                 canvas.labels, [&forward](const Point& point) { return project(forward, point); },
-                size, MappedFilter{});
+                OutputFrame{size});
         }
 
         /** @brief Passes every channel through one table. */

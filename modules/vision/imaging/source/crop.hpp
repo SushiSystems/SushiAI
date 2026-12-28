@@ -51,7 +51,7 @@ namespace SushiAI::Vision::Imaging::Detail
     /**
      * @brief Replaces the canvas with one rectangle of it: pixels, mask and labels.
      *
-     * Labels move by the rectangle's origin, are clipped to it and filtered as map_labels does.
+     * Labels move by the rectangle's origin, are clipped to it and filtered as OutputFrame states.
      * @param image_scratch Holds the cropped image before the swap.
      * @param mask_scratch Holds the cropped mask before the swap.
      */

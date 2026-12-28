@@ -173,7 +173,7 @@ namespace SushiAI::Vision::Imaging
                                       point.y - down.at(moved.x, moved.y)};
                     return moved;
                 },
-                size, Detail::MappedFilter{});
+                Detail::OutputFrame{size});
             return Status();
         });
     }

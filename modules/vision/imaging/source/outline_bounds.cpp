@@ -1,5 +1,5 @@
 /**************************************************************************/
-/* label_mapping.cpp                                                      */
+/* outline_bounds.cpp                                                     */
 /**************************************************************************/
 /*                          This file is part of:                         */
 /*                                 SushiAI                                */
@@ -22,37 +22,50 @@
 /**************************************************************************/
 
 /**
- * @file label_mapping.cpp
- * @brief Implements the bounds of an outline.
+ * @file outline_bounds.cpp
+ * @brief Implements the box around the vertices of a polygon or of an outline.
  * @author Mustafa Garip
  */
 
-#include "label_mapping.hpp"
+#include "outline_bounds.hpp"
+
+#include <algorithm>
 
 namespace SushiAI::Vision::Imaging::Detail
 {
-    PixelBox bounds_of(const Outline& outline) noexcept
+    namespace
     {
-        bool is_first = true;
-        PixelBox box{};
-
-        for (const Polygon& polygon : outline)
+        /** @brief Grows a box over the vertices of a polygon; the first vertex of all starts it. */
+        void widen(PixelBox& box, bool& has_vertex, const Polygon& polygon) noexcept
         {
             for (const Point& point : polygon)
             {
-                if (is_first)
-                {
+                if (!has_vertex)
                     box = PixelBox{point.x, point.y, point.x, point.y};
-                    is_first = false;
-                    continue;
-                }
 
+                has_vertex = true;
                 box.x1 = std::min(box.x1, point.x);
                 box.y1 = std::min(box.y1, point.y);
                 box.x2 = std::max(box.x2, point.x);
                 box.y2 = std::max(box.y2, point.y);
             }
         }
+    } // namespace
+
+    PixelBox bounds_of(const Polygon& polygon) noexcept
+    {
+        PixelBox box;
+        bool has_vertex = false;
+        widen(box, has_vertex, polygon);
+        return box;
+    }
+
+    PixelBox bounds_of(const Outline& outline) noexcept
+    {
+        PixelBox box;
+        bool has_vertex = false;
+        for (const Polygon& part : outline)
+            widen(box, has_vertex, part);
 
         return box;
     }

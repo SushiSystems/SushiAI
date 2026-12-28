@@ -38,7 +38,7 @@
 
 #include <SushiAI/seam/seam.hpp>
 
-#include "label_mapping.hpp"
+#include "outline_bounds.hpp"
 #include "visible_object.hpp"
 #include "warp.hpp"
 
@@ -175,6 +175,7 @@ namespace SushiAI::Vision::Imaging
             Detail::WarpedObject object;
             object.class_id = labels.classes()[index];
             object.box = Detail::bounds_of(corners);
+            object.reference = object.box;
             object.outline = labels.outlines()[index];
             for (Polygon& part : object.outline)
                 if (!map_in_view(matrix, part))
