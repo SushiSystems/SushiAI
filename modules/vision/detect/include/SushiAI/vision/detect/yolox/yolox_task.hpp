@@ -52,7 +52,7 @@ namespace SushiAI
          */
         struct YoloxTask
         {
-            /** @brief Holds the score, objectness times class probability, a detection must reach. */
+            /** @brief Holds what the score, objectness times class probability, must exceed. */
             float score_threshold = 0.25f;
 
             /** @brief Holds the suppression measure, its threshold and its exponent. */
