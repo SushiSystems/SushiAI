@@ -35,18 +35,14 @@
 
 #include <SushiAI/vision/detect/box_format.hpp>
 
+#include "logistic.hpp"
+
 namespace SushiAI
 {
     namespace Vision::Detect::Yolox
     {
         namespace
         {
-            /** @brief Returns the logistic of a logit. */
-            [[nodiscard]] float probability(float logit) noexcept
-            {
-                return 1.0f / (1.0f + std::exp(-logit));
-            }
-
             /** @brief Returns the cells of one level. */
             [[nodiscard]] std::size_t count_cells(const YoloxLevel& level) noexcept
             {
@@ -101,9 +97,9 @@ namespace SushiAI
                         boxes[2] = std::exp(raw[2]) * level.stride;
                         boxes[3] = std::exp(raw[3]) * level.stride;
 
-                        const float object = probability(*objectness);
+                        const float object = Detect::Detail::logistic(*objectness);
                         for (std::size_t c = 0; c < classes; ++c)
-                            scores[c] = object * probability(logits[c]);
+                            scores[c] = object * Detect::Detail::logistic(logits[c]);
 
                         raw += K_BOX_VALUES;
                         boxes += K_BOX_VALUES;

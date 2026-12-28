@@ -36,6 +36,8 @@
 #include <SushiAI/vision/detect/anchor/anchor_size.hpp>
 #include <SushiAI/vision/detect/anchor/head_options.hpp>
 
+#include "logistic.hpp"
+
 namespace SushiAI::Vision::Detect::Anchor::Detail
 {
     /** @brief Reads a slot whose offsets and scores are logits and sizes exponents. */
@@ -44,7 +46,7 @@ namespace SushiAI::Vision::Detect::Anchor::Detail
         /** @brief Returns the logistic of an offset, objectness or class entry. */
         static float activate(float value) noexcept
         {
-            return 1.0f / (1.0f + std::exp(-value));
+            return Detect::Detail::logistic(value);
         }
 
         /** @brief Returns a box side: the exponential of @p value times @p anchor. */

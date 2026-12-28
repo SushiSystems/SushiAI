@@ -31,7 +31,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <string_view>
 #include <utility>
 
@@ -46,6 +45,8 @@
 #include <SushiAI/vision/detect/free/distribution_targets.hpp>
 #include <SushiAI/vision/detect/level_rows.hpp>
 #include <SushiAI/vision/training/detection_truth_check.hpp>
+
+#include "logistic.hpp"
 
 namespace SushiAI::Vision::Training
 {
@@ -128,12 +129,6 @@ namespace SushiAI::Vision::Training
             std::string role = role_prefix(branch);
             role.append(kind_name(kind)).append(".level").append(std::to_string(level));
             return role;
-        }
-
-        /** @brief Returns the logistic sigmoid of @p logit. */
-        float sigmoid(float logit) noexcept
-        {
-            return 1.0f / (1.0f + std::exp(-logit));
         }
 
         /** @brief Returns @p data as a span of its values. */
@@ -379,7 +374,7 @@ namespace SushiAI::Vision::Training
         Detect::Free::decode_xyxy(view(predicted_boxes_), view(points_), view(predicted_boxes_));
         Detect::Free::scale_boxes(view(predicted_boxes_), view(strides_), view(predicted_boxes_));
         for (float& value : probabilities_)
-            value = sigmoid(value);
+            value = Detail::logistic(value);
 
         return Status();
     }

@@ -29,7 +29,6 @@
 
 #include <SushiAI/vision/training/free_batch_decoder.hpp>
 
-#include <cmath>
 #include <cstddef>
 
 #include <SushiAI/vision/detect/box_format.hpp>
@@ -38,17 +37,10 @@
 #include <SushiAI/vision/detect/free/distribution_expectation.hpp>
 #include <SushiAI/vision/detect/level_rows.hpp>
 
+#include "logistic.hpp"
+
 namespace SushiAI::Vision::Training
 {
-    namespace
-    {
-        /** @brief Returns the logistic function of @p logit. */
-        [[nodiscard]] float sigmoid(float logit)
-        {
-            return 1.0f / (1.0f + std::exp(-logit));
-        }
-    } // namespace
-
     Result<FreeBatchDecoder> FreeBatchDecoder::make(const FreeModelFacts& facts,
                                                     std::int64_t batch) noexcept
     {
@@ -136,7 +128,7 @@ namespace SushiAI::Vision::Training
         Detect::Free::decode_xywh(distances_, points_, boxes);
         Detect::Free::scale_boxes(boxes, strides_, boxes);
         for (float& score : scores)
-            score = sigmoid(score);
+            score = Detail::logistic(score);
 
         return Status();
     }
