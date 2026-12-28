@@ -54,6 +54,8 @@
 #include <SushiAI/nn/model_graph.hpp>
 #include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/nn/node_registry.hpp>
+#include <SushiAI/shape/shape.hpp>
+#include <SushiAI/train/steps.hpp>
 #include <SushiAI/vision/registration/registration.hpp>
 
 using namespace SushiAI;
@@ -110,6 +112,10 @@ TEST_F(Large_YoloxXImport, TheCheckpointFillsEveryRecordAndNothingIsRefused)
     SA_EXPECT_OK(NN::register_layers(registry));
     SA_EXPECT_OK(Vision::register_nodes(registry));
     SA_ASSERT_OK_AND_ASSIGN(NN::ModelGraph graph, NN::build_model(registry, spec));
+    SA_ASSERT_OK_AND_ASSIGN(const Shape batch_shape, Train::batch_shape(1, spec.input_shape));
+    // A model declares its parameters and buffers in its first trace.
+    SA_ASSERT_OK_AND_ASSIGN([[maybe_unused]] const Train::TracedStep traced,
+                            Train::build_evaluation_graph(graph, batch_shape));
     SA_ASSERT_OK_AND_ASSIGN(NN::ModelState state,
                             NN::ModelState::create(backend().engine(), graph));
     SA_ASSERT_OK_AND_ASSIGN(const IO::NameMap map,
