@@ -41,7 +41,7 @@ namespace SushiAI::Vision::Training
 {
     /**
      * @brief Assigns the batch to every level with ShapeRatioAssignment, then computes each
-     *        level's delta with compute_shape_ratio_delta.
+     *        level's delta and loss with compute_shape_ratio_delta.
      *
      * The cost's total is the sum of the levels' ShapeRatioLoss::total, its box share the
      * factored box means, non_box the rest, and stored equals total.

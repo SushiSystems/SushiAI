@@ -82,7 +82,6 @@ namespace SushiAI::Vision::Training
 
         Detect::Anchor::HeadCost sum;
         std::vector<Detect::Anchor::TargetAssignment> assignments;
-        std::vector<float> targets;
 
         for (std::size_t head = 0; head < batch.heads.size(); ++head)
         {
@@ -111,12 +110,8 @@ namespace SushiAI::Vision::Training
             input.weights = SushiRuntime::span<const float>(batch.truth->weights.data(),
                                                             batch.truth->weights.size());
 
-            SA_TRY(Detect::Anchor::build_objectness_targets(input, targets));
             SA_TRY_ASSIGN(const Detect::Anchor::ShapeRatioLoss loss,
-                          Detect::Anchor::measure_shape_ratio_loss(
-                              input, SushiRuntime::span<const float>(targets.data(),
-                                                                     targets.size())));
-            SA_TRY(Detect::Anchor::compute_shape_ratio_delta(input, deltas[head]));
+                          Detect::Anchor::compute_shape_ratio_delta(input, deltas[head]));
 
             const double box = loss.box * Detect::Anchor::derive_shape_ratio_factors(input).box
                              * static_cast<double>(described.shape.batch);

@@ -392,6 +392,27 @@ TEST(Small_DetectAnchorShapeRatioDelta, TheObjectnessDeltaIsTheBalancedGapToTheT
     EXPECT_NEAR(delta.delta[3 * 6 + 4], -0.05, K_HAND_TOLERANCE);
 }
 
+/** @brief Tests that the delta comes with the loss measured against the level's own targets. */
+TEST(Small_DetectAnchorShapeRatioDelta, TheDeltaReturnsTheLossItIsTheDerivativeOf)
+{
+    const HandLevel level;
+    std::vector<float> targets;
+    SA_EXPECT_OK(build_objectness_targets(level.input(), targets));
+    SA_ASSERT_OK_AND_ASSIGN(
+        const ShapeRatioLoss measured,
+        measure_shape_ratio_loss(level.input(), SushiRuntime::span<const float>(
+                                                    targets.data(), targets.size())));
+
+    HeadDelta delta;
+    SA_ASSERT_OK_AND_ASSIGN(const ShapeRatioLoss returned,
+                            compute_shape_ratio_delta(level.input(), delta));
+
+    EXPECT_DOUBLE_EQ(returned.box, measured.box);
+    EXPECT_DOUBLE_EQ(returned.objectness, measured.objectness);
+    EXPECT_DOUBLE_EQ(returned.classes, measured.classes);
+    EXPECT_DOUBLE_EQ(returned.total, measured.total);
+}
+
 /** @brief Tests that the delta counts its one assignment and names the truth row it came from. */
 TEST(Small_DetectAnchorShapeRatioDelta, TheDeltaCountsTheAssignmentAndNamesItsTruthRow)
 {

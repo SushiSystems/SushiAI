@@ -137,8 +137,8 @@ counts stay as they were, so a batch of weights 0.5 has half the loss of a batch
 `AnchorObjective` computes each batch's deltas and cost through a `HeadDeltaRule` chosen once from
 the task's `assignment`: `best_shape` gives `BestShapeHeadDeltaRule`, which runs `compute_head_delta`
 and `measure_head_cost` as before, and `shape_ratio` gives `ShapeRatioHeadDeltaRule`, which assigns
-every level with `ShapeRatioAssignment` and returns `compute_shape_ratio_delta`'s deltas with the
-shape-ratio loss as the cost. The shape-ratio rule takes logit heads whose `size` is
+every level with `ShapeRatioAssignment` and takes the deltas and the loss, which is the cost, from
+`compute_shape_ratio_delta`. The shape-ratio rule takes logit heads whose `size` is
 `squared_sigmoid` and refuses others; the Darknet rule takes `exponential` sizes only.
 ## The delta loss
 

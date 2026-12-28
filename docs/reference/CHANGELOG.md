@@ -3,6 +3,7 @@
 ## Unreleased
 
 - 2026-12-28 — deps: Raised `sushicore` to 0.31.1, which goes on after a build error with `--keep-going` (`cli/pyproject.toml`).
+- 2026-12-28 — detect: Changed `compute_shape_ratio_delta` to return the loss beside the delta, a breaking change; a training step checks a level once, not three times (`shape_ratio_delta.hpp`).
 - 2026-12-28 — detect: Fixed the page of `YoloxTask::score_threshold` saying a detection must reach it; it must exceed it, as in the code (`yolox_task.hpp`).
 - 2026-12-28 — imaging: Changed `mosaic9` to draw its gate first, as `mosaic` does, so a closed gate asks for no partner and one seed gives other samples (`mosaic9_transform.cpp`).
 - 2026-12-28 — imaging: Changed every warp of labels to clip and filter an object in one place; no label changes (`label_mapping.hpp`, `visible_object.hpp`).

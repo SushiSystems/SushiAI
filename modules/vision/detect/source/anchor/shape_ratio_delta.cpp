@@ -44,6 +44,7 @@
 #include <SushiAI/vision/detect/iou.hpp>
 #include <SushiAI/vision/detect/iou_gradient.hpp>
 
+#include "logistic.hpp"
 #include "slot_decode.hpp"
 
 namespace SushiAI
@@ -215,7 +216,7 @@ namespace SushiAI
             /** @brief Returns @p target minus the logistic of @p logit. */
             double measure_gap(float logit, double target) noexcept
             {
-                return target - 1.0 / (1.0 + std::exp(-static_cast<double>(logit)));
+                return target - Detect::Detail::logistic(static_cast<double>(logit));
             }
 
             /** @brief Returns 1 for the class of @p record and 0 for any other. */
@@ -439,6 +440,21 @@ namespace SushiAI
                                            measure_gap(logits[index], one_hot(record, index)));
                 }
             }
+
+            /** @brief Returns the three means of a checked level and what they add to the loss. */
+            ShapeRatioLoss measure_level(const LevelView& view, const ShapeRatioDeltaInput& input,
+                                         SushiRuntime::span<const float> targets,
+                                         const ShapeRatioFactors& factors)
+            {
+                ShapeRatioLoss loss;
+                loss.box = measure_box_loss(view, input);
+                loss.objectness = measure_objectness_loss(view, targets);
+                loss.classes = measure_class_loss(view, input);
+                loss.total = static_cast<double>(input.shape.batch) *
+                             (loss.box * factors.box + loss.objectness * factors.objectness +
+                              loss.classes * factors.classes);
+                return loss;
+            }
         } // namespace
 
         double objectness_balance(std::int64_t levels, std::int64_t level) noexcept
@@ -512,22 +528,15 @@ namespace SushiAI
                        "head {} has {} slots and needs as many objectness targets; got {}",
                        input.head_index, view.slots(), targets.size());
 
-            const ShapeRatioFactors factors = derive_shape_ratio_factors(input);
-            ShapeRatioLoss loss;
-            loss.box = measure_box_loss(view, input);
-            loss.objectness = measure_objectness_loss(view, targets);
-            loss.classes = measure_class_loss(view, input);
-            loss.total = static_cast<double>(input.shape.batch) *
-                         (loss.box * factors.box + loss.objectness * factors.objectness +
-                          loss.classes * factors.classes);
-            return loss;
+            return measure_level(view, input, targets, derive_shape_ratio_factors(input));
         }
 
-        Status compute_shape_ratio_delta(const ShapeRatioDeltaInput& input,
-                                         HeadDelta& result) noexcept
+        Result<ShapeRatioLoss> compute_shape_ratio_delta(const ShapeRatioDeltaInput& input,
+                                                         HeadDelta& result) noexcept
         {
             SA_TRY(validate_shape_ratio_delta(input));
             const LevelView view(input);
+            const std::vector<float> targets = make_objectness_targets(view, input);
 
             result.delta.assign(view.slots() * view.entries(), 0.0f);
             result.assigned_row.assign(view.slots(), K_UNASSIGNED);
@@ -539,7 +548,7 @@ namespace SushiAI
             const double batch = static_cast<double>(input.shape.batch);
             const double scale = batch * batch;
             const ShapeRatioFactors factors = derive_shape_ratio_factors(input);
-            write_objectness_deltas(view, make_objectness_targets(view, input),
+            write_objectness_deltas(view, targets,
                                     scale * factors.objectness /
                                         static_cast<double>(view.slots()),
                                     result.delta);
@@ -564,7 +573,9 @@ namespace SushiAI
             }
 
             weigh_head_delta(result, input.weights);
-            return Status();
+            return measure_level(view, input,
+                                 SushiRuntime::span<const float>(targets.data(), targets.size()),
+                                 factors);
         }
 
     } // namespace Vision::Detect::Anchor

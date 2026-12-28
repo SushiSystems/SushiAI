@@ -130,10 +130,11 @@ namespace SushiAI
          *        logit, with the objectness targets held fixed.
          * @param result Receives the delta, the assigned rows and classes, the assignment
          *        count and the sum of each assigned slot's IoU; a failure leaves it untouched.
-         * @return Success, or the failure of validate_shape_ratio_delta.
+         * @return The loss, as measure_shape_ratio_loss gives it for the targets of
+         *         build_objectness_targets, or the failure of validate_shape_ratio_delta.
          */
-        [[nodiscard]] Status compute_shape_ratio_delta(const ShapeRatioDeltaInput& input,
-                                                       HeadDelta& result) noexcept;
+        [[nodiscard]] Result<ShapeRatioLoss> compute_shape_ratio_delta(
+            const ShapeRatioDeltaInput& input, HeadDelta& result) noexcept;
 
     } // namespace Vision::Detect::Anchor
 } // namespace SushiAI

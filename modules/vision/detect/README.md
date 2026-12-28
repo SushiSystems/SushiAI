@@ -99,7 +99,8 @@ levels; 4, 1, 0.25, 0.06, 0.02 up to five); the class term is a one-hot cross-en
 is more than one class. The gains `box_gain`, `class_gain` and `objectness_gain` of the training
 section (0.05, 0.5, 1) are scaled by three over the level count, the classes over 80 and the
 input area over 640 squared. The delta is the loss's gradient times minus the batch, as the
-anchor objective's loss expects. Validation also refuses two assignments to one slot of one cell
+anchor objective's loss expects; `compute_shape_ratio_delta` returns the loss with it, so a caller
+that needs both validates the level once. Validation also refuses two assignments to one slot of one cell
 and a head value that is NaN or infinite.
 
 ## anchor/shape_ratio_assignment.hpp

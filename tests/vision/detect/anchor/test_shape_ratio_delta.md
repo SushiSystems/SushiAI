@@ -120,6 +120,11 @@ they held before the call.
 Runs in `Medium_DetectAnchorShapeRatioDeltaFatal`, since a fatal check ends a child process. Level 3
 of 3 and a count of 6 levels both stop it.
 
+### TheDeltaReturnsTheLossItIsTheDerivativeOf
+
+The loss `compute_shape_ratio_delta` returns equals what `measure_shape_ratio_loss` gives for the
+targets of `build_objectness_targets`, in every mean and in the total.
+
 ### AWeightCountThatIsNotTheBatchIsRefused
 
 Two weights for a batch of one fail with `InvalidDescription`, naming the image weights.
