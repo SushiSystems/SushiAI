@@ -67,12 +67,13 @@ sa demo mlp --epochs 1 --batches 4
 ```
 Dataset  : MNIST not found (...); falling back to the seeded synthetic problem.
 Schedule : 1 epochs x 4 batches = 4 steps, seed 942917386647760909
-  epoch   1/1   loss 1.791759 -> 1.133352   accuracy 100.00%
+  epoch   1/1   loss 1.791759 -> 1.141652   accuracy 100.00%
 compiles       : 1
 steps          : 4
-ops per step   : 25
-loss           : 1.791759 -> 1.133352
+ops per step   : 23
+loss           : 1.791759 -> 1.141652
 final accuracy : 100.00%
+  submits : each task, on one in-order queue at the last step.
 ```
 
 Read those lines carefully, because each one is a claim the library is making
@@ -81,9 +82,10 @@ about itself:
 | Line | What it is actually asserting |
 |---|---|
 | `compiles : 1` | One lowering, one compile, four replays. If this is ever 2, something re-entered the compiler between steps and the whole design premise is broken. |
-| `ops per step : 25` | How many SushiBLAS calls the compiled plan consists of: also its node count. This is the number fusion moves. |
+| `ops per step : 23` | How many SushiBLAS calls the compiled plan consists of: also its node count. This is the number fusion moves. |
 | `loss ... -> ...` | The first and last batch loss. `1.791759` is `ln 6`, which is exactly the cross-entropy of a uniform guess over 6 classes, so an untrained model starting anywhere else means the initialisation or the loss is wrong. |
 | `accuracy` | Costs one host read of the logits per step, which is why it is optional. |
+| `submits : each task ...` | How the last step reached the device. `--replay on` lets the runtime launch a step as one command graph; [`DEMO.md`](../guides/DEMO.md) says when it does. |
 
 Drop MNIST's IDX files into `data/mnist/` and the same command trains on
 784 → 10 instead, with no other change.
@@ -294,12 +296,12 @@ among combinations that already exist in the binary.
 Watch it work:
 
 ```bash
-sa demo mlp --epochs 1 --batches 4 --activation gelu                        # 25 ops/step
-sa demo mlp --epochs 1 --batches 4 --activation gelu --no-fuse gemm+bias+gelu # 27
-sa demo mlp --epochs 1 --batches 4 --activation gelu --fusion off             # 35
+sa demo mlp --epochs 1 --batches 4 --activation gelu                        # 23 ops/step
+sa demo mlp --epochs 1 --batches 4 --activation gelu --no-fuse gemm+bias+gelu # 25
+sa demo mlp --epochs 1 --batches 4 --activation gelu --fusion off             # 31
 ```
 
-All three print **`loss 1.791759 -> 1.124512`**. That identity across three
+All three print **`loss 1.791759 -> 1.135530`**. That identity across three
 different kernel counts is the whole contract: *fusion moves no bits.* If those
 three numbers ever diverge, a fused kernel is computing something its unfused
 spelling does not, and that is a defect regardless of which one looks better.
@@ -352,11 +354,11 @@ reports what that cost:
 
 ```
 Precision: mixed; 10 cast(s) - 6 narrowing, 4 widening back to the master type
-ops per step   : 35
-loss           : 1.791759 -> 1.133352
+ops per step   : 33
+loss           : 1.791759 -> 1.141761
 ```
 
-35 against fp32's 25: the ten casts, exactly.
+33 against fp32's 23: the ten casts, exactly.
 
 **Master weights are the reason this converges at all.** fp16's spacing at 1.0
 is 9.8e-4, so `1.0 + 1e-4` is `1.0` in half precision: a weight update smaller
@@ -387,7 +389,7 @@ no catalog entry matches. You can see it:
 sa demo mlp --epochs 1 --batches 4 --activation gelu --precision mixed
 #  fused    gemm+bias -> value 5
 #  fused    gemm+bias -> value 29        <- never gemm+bias+gelu
-#  ops per step : 40
+#  ops per step : 38
 ```
 
 The reason is arithmetic: GELU's tanh form computes `x*x*x`, which overflows
@@ -404,8 +406,8 @@ sa demo mlp --epochs 1 --batches 4 --precision mixed --loss-scale 65536
 
 ```
 Scaling  : gradients scaled by 65536, halved on overflow, doubled every 2000 clean steps
-ops per step   : 41
-loss           : 1.791759 -> 1.346261
+ops per step   : 40
+loss           : 1.791759 -> 1.353079
 loss scale     : 32768 (steps overflowed: 1, backoffs: 1, growths: 0)
 ```
 
@@ -421,8 +423,8 @@ the *fp32* arm with a scale and the loss is unchanged to the last printed digit:
 
 ```bash
 sa demo mlp --epochs 1 --batches 4 --loss-scale 65536
-#  ops per step : 31
-#  loss         : 1.791759 -> 1.133352      <- identical to the unscaled run
+#  ops per step : 30
+#  loss         : 1.791759 -> 1.141652      <- identical to the unscaled run
 #  loss scale   : 65536 (steps overflowed: 0, backoffs: 0, growths: 0)
 ```
 

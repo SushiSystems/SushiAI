@@ -347,11 +347,11 @@ spills that input to a second buffer on the way past (cuBLASLt calls the shape
 
 | run | `ops per step` | buffers | final loss |
 |---|---|---|---|
-| `--activation gelu` | 25 | 112.7 KiB | 0.000343 |
-| `--activation gelu --no-fuse gemm+bias+gelu` | 27 | 112.7 KiB | 0.000343 |
-| `--activation gelu --fusion off` | 35 | 112.7 KiB | 0.000343 |
+| `--activation gelu` | 23 | 93.2 KiB | 0.000748 |
+| `--activation gelu --no-fuse gemm+bias+gelu` | 25 | 93.2 KiB | 0.000748 |
+| `--activation gelu --fusion off` | 31 | 93.2 KiB | 0.000748 |
 
-Two launches saved against the fallback and ten against the unfused graph, at
+Two launches saved against the fallback and eight against the unfused graph, at
 **no cost in memory at all**: the spill is not a new buffer, it is the
 pre-activation the unfused `BIAS_ADD` would have written anyway, kept instead of
 eliminated. The identical final loss across all three is the point of the
