@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-29 — deps: Raised SushiRuntime to v0.13.0 and SushiBLAS to v0.7.1 (`cli/sushistack.deps.toml`).
 - 2026-12-28 — execution: Added `StepSubmission` and `StepTasks::expect_many_replays()`; a compiled step runs as one command graph of the device when its backend asks for it (`step_submission.hpp`).
 - 2026-12-28 — execution: Added `RuntimeBackend::step_submission()`, a breaking change for a class that implements the port (`runtime_backend.hpp`).
 - 2026-12-28 — eager: Added the replay of `RegionExecutor`'s graph as one command graph, for a backend that asks for it (`region_executor.cpp`).
