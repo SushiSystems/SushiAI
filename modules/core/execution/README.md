@@ -28,13 +28,14 @@ ignores the call. `RuntimeExecutionBackend` answers it as its `StepSubmission` s
 
 | `StepSubmission` | The runtime's graph |
 | --- | --- |
-| `CommandGraph` | may replay (`SushiRuntime::Graph::allow_replay`): the runtime records the whole step once and launches it with one submission |
-| `EachTask`, `K_DEFAULT_STEP_SUBMISSION` | submits every task at every replay |
+| `CommandGraph`, `K_DEFAULT_STEP_SUBMISSION` | may replay (`SushiRuntime::Graph::allow_replay`): the runtime records the whole step once and launches it with one submission |
+| `EachTask` | submits every task at every replay |
 
-A step replays only when SushiRuntime can record every task of it; one task that it cannot record
-keeps the whole step on the chain, and `RunReport::layer` says which it was. A recording fixes the
-arguments of its kernels, so a value that changes from step to step lives in memory a kernel reads,
-as `Optim`'s step scalars do. `Medium_DeterminismRun` trains with both settings and compares the bytes.
+A step replays only when SushiRuntime can record every task of it; one task that it cannot record has
+every task of the step submitted, on the chain or by the scheduler, and `RunReport::layer` says which
+it was. A recording fixes the arguments of its kernels, so a value that changes from step to step
+lives in memory a kernel reads, as `Optim`'s step scalars do. `Medium_DeterminismRun` trains with both
+settings and compares the bytes.
 
 `create_runtime` creates the runtime an engine is built on. `record_and_run(backend, record)` makes
 tasks on the backend, calls the caller's recording with their `SushiBLAS::TaskRecorder` under the

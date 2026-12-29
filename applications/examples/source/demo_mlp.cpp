@@ -106,8 +106,11 @@ namespace
         /** @brief Lists the catalog entries the fusion pass leaves unmatched. */
         std::vector<sa::Graph::FusedForm> without;
 
-        /** @brief Holds whether the runtime may replay the step as one command graph. */
-        bool replay = false;
+        /**
+         * @brief Holds whether the runtime may replay the step as one command graph; on by default,
+         *        as in the library.
+         */
+        bool replay = true;
 
         /** @brief Holds whether the compute-bound operations run in fp16; off by default. */
         bool mixed_precision = false;
@@ -139,7 +142,7 @@ Usage: sushiai_demo_mlp [options]
   --fusion on|off   run the operator fusion pass           (default on)
   --replay on|off   let the runtime record the step as one command graph and
                     launch it whole; 'off' submits every task at every step
-                                                            (default off)
+                                                             (default on)
   --precision P     fp32 | mixed                          (default fp32)
                     'mixed' runs the matrix products and the epilogues a fused
                     GEMM folds into them in fp16, keeping fp32 master weights,

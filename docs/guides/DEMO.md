@@ -58,7 +58,7 @@ loss           : 1.791759 -> 0.000851
 final accuracy : 100.00%
 ----------------------------------------------------------------
   compiles: 1  <- one lowering, one compile, 128 replays.
-  submits : each task, on one in-order queue at the last step.
+  submits : one command graph at the last step.
 ================================================================
 ```
 
@@ -77,10 +77,10 @@ and the graph itself has been through the fusion pass
 ([§5.2](../architecture/FUSION_AND_PRECISION.md#52-fusion-is-a-selector-over-a-catalog-not-a-code-generator)).
 With `--fusion off` the same run makes 31.
 
-**`submits`** says how the last step reached the device. With `--replay on` SushiRuntime may record
-the step once and launch it whole, and the line then reads `one command graph at the last step`. The
-losses are the same either way. With SushiBLAS 0.7.0 this step still goes task by task: its matrix
-products are task bodies, which SushiRuntime 0.12.0 does not record.
+**`submits`** says how the last step reached the device. SushiRuntime records the step once as a
+command graph and launches it whole when every task of it allows that. With `--replay off`, or where
+the driver refuses the recording, the line reads `each task` instead. The losses are the same either
+way.
 
 The **`Fusion`** line is the pass reporting itself, refusals included. Run
 `--fusion off` to get the unfused graph back, or `--no-fuse gemm+bias+relu` to

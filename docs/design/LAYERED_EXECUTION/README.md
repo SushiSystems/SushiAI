@@ -1,6 +1,6 @@
 # Layered execution
 
-**Status:** Open — phases 6-12 to be verified
+**Status:** Open — phases 6-11 to be verified
 
 **About:** SushiAI's share of the stack's layered execution: it leaves SushiBLAS's engine graph and trains one model over the owner's five machines.
 **Modules:** modules/core/execution, modules/core/distribution
@@ -308,8 +308,8 @@ weight `ordered_sum()` takes for integers, so their totals are exact; floating o
 
 On 2026-12-28 the owner ruled that a step replays by default, with a switch that turns it off, once
 a run with replay trains the same bytes as a run without. `Medium_DeterminismRun` makes that
-comparison. Until it has passed on a CUDA GPU, `K_DEFAULT_STEP_SUBMISSION` and the `replay` key of a
-training file submit each task.
+comparison, and it passed on 2026-12-29 on an RTX 3080 Ti under Windows. `K_DEFAULT_STEP_SUBMISSION`
+is therefore `CommandGraph`, and the `replay` key of a training file is true without a value.
 
 `StepTasks::expect_many_replays()` carries what the owner of a recording knows, and `StepSubmission`
 what the maker of the backend wants. The adapter over the runtime alone turns the two into
@@ -317,26 +317,31 @@ what the maker of the backend wants. The adapter over the runtime alone turns th
 eager graph may run as a chain, and so replay, under the same setting, and the scheduler runs it
 otherwise. A training file states the switch as `replay`, and the replicas of a cluster run follow it.
 
-A step replays whole or not at all: one task SushiRuntime cannot record keeps the step on the chain.
-It records a kernel whose arguments and range are fixed, as SushiBLAS's `for_each` is. The version
-after SushiRuntime 0.12.0 also records a task body that promises the same work at every run
-(`NodeOptions::submits_fixed_work`), and the version after SushiBLAS 0.7.0 makes that promise for
-its matrix products. Until SushiAI takes both, a step that holds a product stays on the chain.
+A step replays whole or not at all: with one task that SushiRuntime cannot record, every task of the
+step is submitted, on the chain or by the scheduler. SushiRuntime records a kernel whose arguments
+and range are fixed, as SushiBLAS's `for_each` is, and a task body that promises the same work at
+every run (`NodeOptions::submits_fixed_work`). SushiBLAS makes that promise for its matrix products,
+except one large enough to run as resident groups, and not for its triangular solves, `sptrsv` and
+the FFT.
 
-**By hand, 2026-12-29.** The test has not run. `sushiai_train` made its comparison, built for
-release over the unreleased SushiRuntime and SushiBLAS, on an RTX 3080 Ti under Windows. Two epochs
-of 64 steps leave the same checkpoint with the switch on and off, byte for byte, for eight optimizer
-types and for Muon on the matrices with AdamW on the rest. So do ten epochs of AdamW on the four
-networks below. The profiler kept 150 steps of each of their runs: all of them launched one
-recording with the switch on, and none did with it off. Microseconds a step of 64 rows, median of
-five runs (lowest–highest):
+**By hand, 2026-12-29.** `sushiai_train` made the same comparison on whole training files, built for
+release over SushiRuntime 0.13.0 and SushiBLAS 0.7.1 as they stood before their tags, on the same GPU.
+Two epochs of 64 steps leave the same checkpoint with the switch on and off, byte for byte, for eight
+optimizer types and for Muon on the matrices with AdamW on the rest. So do ten epochs of AdamW on the
+four networks of linear layers below, and twelve on the three image networks, which ran over the two
+releases on 1,024 generated images of 28 × 28. The profiler kept 150 steps of each of their runs: all
+of them launched one recording with the switch on, and none did with it off. Microseconds a step of 64
+rows, median of five runs (lowest–highest):
 
-| Units of the linear layers | Learnable scalars | Each task submitted | One command graph |
+| Network, with the units of its linear layers | Learnable scalars | Each task submitted | One command graph |
 | --- | ---: | ---: | ---: |
 | 64 × 4, 4 | 13,188 | 410.9 (406.4–416.0) | 185.5 (183.8–187.0) |
 | 256, 256, 128, 64, 4 | 108,996 | 426.5 (421.2–432.3) | 219.7 (216.2–223.4) |
 | 1024 × 4, 4 | 3,160,068 | 669.2 (665.3–673.5) | 457.5 (452.9–460.5) |
 | 512 × 12, 4 | 2,894,852 | 1205.0 (1204.2–1209.1) | 747.7 (744.5–750.0) |
+| `mnist_cnn` of the examples | 9,098 | 595.7 (589.9–605.6) | 395.4 (394.0–397.3) |
+| Six `convnext_block`s of 48 channels | 128,794 | 3997.4 (3944.3–4012.6) | 2436.5 (2424.8–2442.7) |
+| Six `vit_block`s of 64 channels | 302,538 | 12489.1 (12392.1–12540.5) | 5649.8 (5603.1–5677.3) |
 
 Over the nine choices of optimizer the second network's step is 1.87 to 3.14 times as fast.
 
@@ -375,7 +380,7 @@ makes false change in its own commit.
 | 9 | Work sharing through the engine: the work_sharing key of a training file goes to Engine::set_work_sharing, and the row split device_split is withdrawn. Done when: a version 6 file with time sets the engine to Time, and a shared step reaches the unshared loss on two devices. | built |
 | 10 | DiLoCo: local optimizer steps between synchronisations, the ordered outer pseudo-gradient average and outer Nesterov momentum over the master-star transport. Waits on: 7, when its measurements show the link bounds the step. Done when: two replicas on `InProcessFabric` run 16 inner steps per synchronisation deterministically with 16 times fewer wire bytes | planned |
 | 11 | `CompressedGradientExchange` behind `StepRecorder` with error feedback, in its dense forms `fp16` and `int8_block`. Waits on: 7, as 10 does. Done when: each converges on a parity fixture and its wire bytes are a half and about a quarter of float32's | planned |
-| 12 | A compiled step as one command graph: StepSubmission on RuntimeExecutionBackend, StepTasks::expect_many_replays(), the replay key of a version 8 training file and the eager graph (B-264). Files: modules/core/execution, modules/core/eager, modules/core/config, applications/programs. Waits on: SushiBLAS operations whose tasks SushiRuntime can record. Done when: two epochs with each optimizer train the same bytes with the switch on and off, and the step reports ExecutionLayer::Replay on a CUDA GPU | building |
+| 12 | A compiled step as one command graph: StepSubmission on RuntimeExecutionBackend, StepTasks::expect_many_replays(), the replay key of a version 8 training file and the eager graph (B-264). Files: modules/core/execution, modules/core/eager, modules/core/config, applications/programs. Done when: two epochs with each optimizer train the same bytes with the switch on and off, and the step reports ExecutionLayer::Replay on a CUDA GPU | verified |
 
 Phase 1 has no dependency and can land first; SushiBLAS's phase 5 waits on it. Phases 10 and 11
 are specified in [LOW_BANDWIDTH_SCALING.md](LOW_BANDWIDTH_SCALING.md) (inline execution).

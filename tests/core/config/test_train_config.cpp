@@ -864,20 +864,20 @@ TEST(Small_TrainConfig, AVersionFiveFileRefusesWorkSharing)
                       StatusCode::InvalidDescription, "'work_sharing'");
 }
 
-/** @brief Tests that a file without "replay" has every task submitted at every step. */
-TEST(Small_TrainConfig, AFileWithoutReplaySubmitsEachTask)
+/** @brief Tests that a file without "replay" lets a step run as one command graph. */
+TEST(Small_TrainConfig, AFileWithoutReplayLetsAStepReplay)
 {
     SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(8, ""));
 
-    EXPECT_FALSE(spec.replay);
+    EXPECT_TRUE(spec.replay);
 }
 
-/** @brief Tests that "replay": true reads back as true. */
-TEST(Small_TrainConfig, AReplayTurnedOnReadsAsTrue)
+/** @brief Tests that "replay": false reads back as false. */
+TEST(Small_TrainConfig, AReplayTurnedOffReadsAsFalse)
 {
-    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(8, R"(, "replay": true)"));
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(8, R"(, "replay": false)"));
 
-    EXPECT_TRUE(spec.replay);
+    EXPECT_FALSE(spec.replay);
 }
 
 /** @brief Tests that a "replay" that is no boolean is refused, naming the key. */

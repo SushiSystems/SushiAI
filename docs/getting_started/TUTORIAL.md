@@ -73,7 +73,7 @@ steps          : 4
 ops per step   : 23
 loss           : 1.791759 -> 1.141652
 final accuracy : 100.00%
-  submits : each task, on one in-order queue at the last step.
+  submits : one command graph at the last step.
 ```
 
 Read those lines carefully, because each one is a claim the library is making
@@ -85,7 +85,7 @@ about itself:
 | `ops per step : 23` | How many SushiBLAS calls the compiled plan consists of: also its node count. This is the number fusion moves. |
 | `loss ... -> ...` | The first and last batch loss. `1.791759` is `ln 6`, which is exactly the cross-entropy of a uniform guess over 6 classes, so an untrained model starting anywhere else means the initialisation or the loss is wrong. |
 | `accuracy` | Costs one host read of the logits per step, which is why it is optional. |
-| `submits : each task ...` | How the last step reached the device. `--replay on` lets the runtime launch a step as one command graph; [`DEMO.md`](../guides/DEMO.md) says when it does. |
+| `submits : one command graph ...` | How the last step reached the device. `--replay off` submits every task at every step; [`DEMO.md`](../guides/DEMO.md) says when the runtime does so by itself. |
 
 Drop MNIST's IDX files into `data/mnist/` and the same command trains on
 784 → 10 instead, with no other change.

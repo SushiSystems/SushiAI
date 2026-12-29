@@ -324,7 +324,7 @@ sa demo mlp                              # the defaults
 sa demo mlp --epochs 4 --optimizer sgd   # anything you like
 sa demo mlp --fusion off                 # the unfused graph, for an A/B
 sa demo mlp --no-fuse gemm+bias+relu     # one catalog entry off; repeatable
-sa demo mlp --replay on                  # the step recorded once and launched whole
+sa demo mlp --replay off                 # every task submitted at every step, for an A/B
 sa demo mlp --activation gelu            # the epilogue that spills its input
 sa demo mlp --precision mixed            # fp16 products, fp32 master weights
 sa demo mlp --loss-scale 65536           # gradient loss scaling, halving on overflow

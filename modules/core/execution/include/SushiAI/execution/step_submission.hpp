@@ -45,5 +45,5 @@ namespace SushiAI
     };
 
     /** @brief Holds how a backend submits its recordings when its maker names no way. */
-    inline constexpr StepSubmission K_DEFAULT_STEP_SUBMISSION = StepSubmission::EachTask;
+    inline constexpr StepSubmission K_DEFAULT_STEP_SUBMISSION = StepSubmission::CommandGraph;
 } // namespace SushiAI

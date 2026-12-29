@@ -528,13 +528,13 @@ A version 6 file without the `work_sharing` key parses with `spec.work_sharing` 
 
 A version 5 file that states `work_sharing` returns `InvalidDescription` naming the key.
 
-### AFileWithoutReplaySubmitsEachTask
+### AFileWithoutReplayLetsAStepReplay
 
-A version 8 file without the `replay` key parses with `spec.replay` false.
+A version 8 file without the `replay` key parses with `spec.replay` true.
 
-### AReplayTurnedOnReadsAsTrue
+### AReplayTurnedOffReadsAsFalse
 
-`"replay": true` reads as true.
+`"replay": false` reads as false.
 
 ### AReplayThatIsNoBooleanIsRefused
 

@@ -618,7 +618,7 @@ namespace SushiAI
                     SA_TRY(read_count(root, "nominal_batch_size", origin, spec.nominal_batch_size));
                 }
                 SA_TRY_ASSIGN(spec.work_sharing, read_work_sharing(root, origin));
-                SA_TRY(read_switch(root, "replay", false, origin, spec.replay));
+                SA_TRY(read_switch(root, "replay", true, origin, spec.replay));
 
                 // No key asks for an unordered path yet, so a true value refuses none.
                 return read_switch(root, "deterministic", true, origin, spec.deterministic);

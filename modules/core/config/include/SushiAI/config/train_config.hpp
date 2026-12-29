@@ -265,7 +265,7 @@ namespace SushiAI
              *
              * Both give the same bytes.
              */
-            bool replay = false;
+            bool replay = true;
 
             /**
              * @brief Holds the "precision" value of the file, null when the file has none.

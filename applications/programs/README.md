@@ -307,14 +307,16 @@ prints the setting on its `Sharing` line.
 
 ### Replay
 
-A training file of version 8 may state `"replay": true`; without the key it is false, and every task
-is submitted at every step. While it is true, the runtime records a step whose tasks all allow it as
-one command graph of the device and launches the whole step with one submission. A step that holds
-another kind of task, or that a profile session times task by task, is submitted task by task all the
-same. Replay reorders no arithmetic, and `Medium_DeterminismRun` compares the trained bytes of both
-ways. `train`, `lr-find`, `prune` and `quantize` build their backend with the key, and so does the
-replica of a cluster run. The header prints it on its `Replay` line. `inference` takes no such key;
-its backend has the default, `EachTask`.
+When the file has no `replay` key, the runtime records a step whose tasks all allow it as one command
+graph of the device and launches the whole step with one submission. A step that holds another kind of
+task, or that a profile session times task by task, is submitted task by task. `"replay": false`, in a
+file of version 8, submits every task at every step. Replay reorders no arithmetic, and
+`Medium_DeterminismRun` compares the trained bytes of both ways.
+
+`train`, `lr-find`, `quantize` and `prune` with `--training` build their backend with the key, and so
+does the replica of a cluster run. The header of `sushiai train` prints it on its `Replay` line.
+`inference` does not follow the key, also in a file given with `--training`; its backend has the
+default, `CommandGraph`.
 
 ### Precision, fusion and rematerialisation
 

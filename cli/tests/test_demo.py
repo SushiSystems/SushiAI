@@ -59,8 +59,8 @@ def _output(completed: subprocess.CompletedProcess) -> str:
     ["--loss-scale", "65536"],
     ["--activation", "relu"],
     ["--activation", "gelu"],
-    ["--replay", "on"],
-], ids=["default", "fp32", "mixed", "loss-scale", "relu", "gelu", "replay-on"])
+    ["--replay", "off"],
+], ids=["default", "fp32", "mixed", "loss-scale", "relu", "gelu", "replay-off"])
 def test_sa_demo_mlp_runs_and_reports_one_compile(flags):
     """`sa demo mlp` exits 0 and reports exactly one compile, in every mode it offers."""
     completed = _demo(*flags)

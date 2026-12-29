@@ -93,7 +93,7 @@ the file has no key; `work_sharing_name` spells a `WorkSharing` as the file does
 hand it to the engine; see `applications/programs/README.md`, section "Work sharing". A file of
 any version that states `device_split` is `Unsupported`, and the message names `work_sharing`.
 The `replay` key is allowed from `K_TRAIN_REPLAY_VERSION`, 8. It is a boolean read into
-`TrainSpec::replay`, false when the file has no key: whether the runtime may record a step as one
+`TrainSpec::replay`, true when the file has no key: whether the runtime may record a step as one
 command graph. The programs hand it to the backend; see `applications/programs/README.md`, section
 "Replay".
 The `precision`, `fusion` and `rematerialise` keys are allowed from
