@@ -323,6 +323,22 @@ after SushiRuntime 0.12.0 also records a task body that promises the same work a
 (`NodeOptions::submits_fixed_work`), and the version after SushiBLAS 0.7.0 makes that promise for
 its matrix products. Until SushiAI takes both, a step that holds a product stays on the chain.
 
+**By hand, 2026-12-29.** The test has not run. `sushiai_train` made its comparison, built for
+release over the unreleased SushiRuntime and SushiBLAS, on an RTX 3080 Ti under Windows. Two epochs
+of 64 steps leave the same checkpoint with the switch on and off, byte for byte, for eight optimizer
+types and for Muon on the matrices with AdamW on the rest. So do ten epochs of AdamW on the four
+networks below. In the profiled runs every step launched one recording. Microseconds a step of 64
+rows, median of five runs (lowest–highest):
+
+| Units of the linear layers | Learnable scalars | Each task submitted | One command graph |
+| --- | ---: | ---: | ---: |
+| 64 × 4, 4 | 13,188 | 410.9 (406.4–416.0) | 185.5 (183.8–187.0) |
+| 256, 256, 128, 64, 4 | 108,996 | 426.5 (421.2–432.3) | 219.7 (216.2–223.4) |
+| 1024 × 4, 4 | 3,160,068 | 669.2 (665.3–673.5) | 457.5 (452.9–460.5) |
+| 512 × 12, 4 | 2,894,852 | 1205.0 (1204.2–1209.1) | 747.7 (744.5–750.0) |
+
+Over the nine choices of optimizer the second network's step is 1.87 to 3.14 times as fast.
+
 ### Out of this document
 
 - **Per-operation offload.** Ruled out by the owner on 2026-10-19.

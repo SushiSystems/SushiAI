@@ -1,6 +1,6 @@
 # Training engine
 
-**Status:** Shipped — 2026-12-27
+**Status:** Open — phases 19 to be verified
 
 **About:** How SushiAI trains a model: its optimizers, rate schedules, parameter groups, gradient accumulation, weight averaging, update gate and the life of a training run.
 **Modules:** modules/core/optim, modules/layers/train, applications/programs
@@ -87,6 +87,9 @@ checks:
   early stopping, the checkpoint policy, metric sinks, `sushiai inspect`, `sushiai lr-find`, and
   one loop for every run.
 
+[STEP_TRAFFIC.md](STEP_TRAFFIC.md) proposes how a step waits for the device once instead of seven
+times, phase 19.
+
 ### Module and include boundaries
 
 Every new unit keeps SushiAI's acyclic tier DAG (`core` < `layers` < domains) intact:
@@ -133,6 +136,7 @@ test that closes it.
 | 16 | Detection validation: a validation pass behind an interface, with a detection form that decodes the averaged weights and reports mAP@0.5 and mAP@0.5:0.95. Waits on: 15. Done when: a detection run writes both per epoch, stops on patience over them and keeps the checkpoint of the best | verified |
 | 17 | Accumulation for the detection runs: `MicroBatchStep` carries the host stage of a detection step (B-227). Waits on: 15. Done when: at `grad_accum_steps` 4, four equal micro batches move the weights of an anchor run as one of them does, and those of an anchor-free run, whose loss is a sum, four times as far, within fp32 tolerance | verified |
 | 18 | Warmup and batch scaling as the reference recipes use them: a per-group warmup start, momentum warmup and weight decay scaled by a nominal batch size (B-225). Done when: rate, momentum and decay per update equal a host table over the warmup and after it | verified |
+| 19 | The host's traffic of a step in one wait: inputs, objective leaves and step scalars reach the device in the step's first task, the loss and the measured outputs come back in its last (STEP_TRAFFIC.md). Waits on: LAYERED_EXECUTION phase 12, and the owner's word on StepScalarView. Done when: a step of a class loss waits for the device once with compile_count 1, and every optimizer trains the same bytes as before | planned |
 
 ### Work
 
