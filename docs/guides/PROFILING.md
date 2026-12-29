@@ -9,7 +9,7 @@ sa train     train.json --profile profile.json
 sa inference model.json model.sushi eval.json --profile profile.json
 ```
 
-`profile.json` is a SushiProfiler configuration; SushiProfiler's configuration format reference lists its keys. A run profiled on the production path looks like this:
+`profile.json` is a SushiProfiler configuration; SushiProfiler's configuration format reference lists its keys. A profile configuration looks like this:
 
 ```json
 {
@@ -25,6 +25,8 @@ sa inference model.json model.sushi eval.json --profile profile.json
     "output": "build/profiles/mlp"
 }
 ```
+
+With the `sushiruntime.device` source the runtime times each task, so the step is submitted task by task and not as one command graph.
 
 Without `--profile` no session opens, nothing is written and every zone stays closed. With it:
 

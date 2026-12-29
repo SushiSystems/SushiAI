@@ -768,7 +768,7 @@ are ignored on the MNIST path, which is fixed at 784 -> 10.
         }
         run.compile_count = trainer->compile_count();
 
-        // The compile count is the last line printed, in one write.
+        // The whole result goes out in one write, so no log line lands inside it.
         std::cout
             << "\n================================================================\n"
             << " SushiAI MLP demo - result\n"

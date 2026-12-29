@@ -61,7 +61,7 @@ Each test file has a page beside it that says what its cases pin.
 | `test_conv_transpose2d.cpp` | [`test_conv_transpose2d.md`](test_conv_transpose2d.md) |
 | `test_gated_feed_forward.cpp` | [`test_gated_feed_forward.md`](test_gated_feed_forward.md) |
 | `test_rotary_turn.cpp` | [`test_rotary_turn.md`](test_rotary_turn.md) |
-| `test_layer_stack.cpp, tests/core/config/test_value.cpp, tests/core/config/test_train_config.cpp, tests/core/config/test_model_config.cpp` | [`test_layer_stack.md`](test_layer_stack.md) |
+| `test_layer_stack.cpp` | [`test_layer_stack.md`](test_layer_stack.md) |
 | `test_depthwise_conv2d.cpp` | [`test_depthwise_conv2d.md`](test_depthwise_conv2d.md) |
 | `test_dropout.cpp` | [`test_dropout.md`](test_dropout.md) |
 | `test_embedding.cpp` | [`test_embedding.md`](test_embedding.md) |

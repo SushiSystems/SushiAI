@@ -394,6 +394,59 @@ parse a file that states `sushiai_train`, `model`, `objective`, `data` and an `s
 followed by the members the case adds. Four cases parse a file whose `data` block the case
 supplies, and three read the `root` of a data block against a base.
 
+### ParsesATrainDocumentIntoItsFourTypedBlocks
+
+`K_GOOD_TRAIN` parses to the objective type "cross_entropy", the data type "rings", the
+optimizer type "adamw" and 3 epochs. The optimizer attributes hold no `type` and a
+`learning_rate` of 0.003, and the data attributes hold a `batch_size` of 8.
+
+### Medium_TrainConfig.ResolvesRelativePathsAgainstTheConfigsOwnDirectory
+
+`load_train` of a `train.json` written under the system's temporary directory gives a model
+path of `model.json` and a checkpoint of `out/model.sushi`, both under that directory. A relative path
+resolves against the file's own directory and not against that of the process, which only a file on
+disk can show.
+
+### LeavesAnAbsolutePathAlone
+
+An absolute `model` path is kept when the document is parsed against another base. The test spells it
+with `generic_string()`, whose '/' JSON does not need to escape.
+
+### EpochsDefaultsToOne, ANonPositiveEpochsIsRefused
+
+A train document without `epochs` parses to 1 epoch and an empty checkpoint path. `epochs` 0
+returns `InvalidDescription` with a message holding "'epochs'" and "positive".
+
+### AnUnknownTopLevelTrainKeyIsAnError
+
+The key `epochz` returns `InvalidDescription` with a message holding "'epochz'" and "'epochs'".
+
+### AMissingTrainBlockNamesIt
+
+A train document without `data` returns `InvalidDescription` with a message holding "'data'".
+
+### ATypedBlockThatIsNotAnObjectIsAnError
+
+An `objective` given as a string returns `InvalidDescription` with a message holding "'objective'" and "a string".
+
+### AFutureTrainVersionIsAnError
+
+`sushiai_train` 9 returns `InvalidFile` with a message holding "version 9" and "version 8".
+
+### ParsesAnEvalDocument
+
+`parse_data` of a `sushiai_data` 1 document gives the data type "rings", a `batch_size` of
+512 and a `seed` of 3735928575.
+
+### AnEvalDocumentCarriesNoModelBlock
+
+A `sushiai_data` document that states `model` returns `InvalidDescription` with a message holding
+"'model'" and "'data'": the architecture is a separate file that inference is handed separately.
+
+### Medium_TrainConfig.LoadingAnAbsentFileNamesThePath
+
+`load_train("no/such/train.json")` returns `FileNotFound` with a message holding that path.
+
 ### AFileWithoutAScheduleHoldsTheNullValue
 
 Without a `schedule` member, `spec.schedule` is null, the optimizer type is "sgd" and `epochs`
@@ -663,6 +716,11 @@ with an empty pattern, the file is `InvalidDescription`.
 ### AnOlderFileRefusesFreshWeights
 
 A version 1 file that states `fresh_weights` is refused as an unknown key.
+
+## test_value.cpp and test_model_config.cpp
+
+The tree a JSON text parses to is in [`test_value.md`](test_value.md), and the model document, apart
+from its extra inputs, in [`test_model_config.md`](test_model_config.md).
 
 ## test_input_normalise.cpp and test_data_normalise.cpp
 

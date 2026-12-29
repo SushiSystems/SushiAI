@@ -34,4 +34,5 @@ pages will miss them:
 - `graph/fusion.hpp`: why an activation whose gradient reads its *input* cannot be folded away
   without an auxiliary buffer, and why removing that `static_assert` produces a model that trains
   and is silently wrong.
-- `optim/step_scalars.hpp`: why a number that changes between replays lives in device memory.
+- `optim/step_scalars.hpp`: why a number that changes between replays lives in memory the kernels
+  read, and not in the recorded task.

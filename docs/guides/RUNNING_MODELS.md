@@ -63,17 +63,12 @@ Four things about the schema are worth knowing before you write one, and each
 closes a way of being silently wrong:
 
 - **Each document leads with a version key.** A format change is then an error
-  rather than a misread. The training file states version 8, which may carry a
-  `cluster` section, the `deterministic` key, the `checkpoint_every` key, the
-  `work_sharing` key (`"off"`, the default, `"time"` or `"energy"`), the `replay` key (`false`, the
-  default, or `true`) and the three graph keys, `precision`, `fusion` and `rematerialise`,
-  `parameter_groups`, `grad_accum_steps`, `ema` and `averaged_weights`; a file that states version 7
-  to 1 still reads, `replay` in version 7 or older is an error, any key of version 7 in version 6 or
-  older is an error, a `work_sharing` key
-  in version 5 or older is an error, a `checkpoint_every` key in version 3 or older is an error, a
-  `deterministic` key in version 2 or older is an error, and a `cluster` section
-  in a version 1 file is an error. A `device_split` list is refused in every
-  version; `work_sharing` replaces it.
+  rather than a misread. The newest training file states version 8, and a file of
+  version 1 to 7 still reads. A file that states a key younger than its version is
+  refused: `cluster` came with version 2, `deterministic` with 3, `checkpoint_every`
+  with 4, `work_sharing` with 6 and `replay` with 8, and the tables below mark the keys
+  of version 7. A `device_split` list is refused in every version; `work_sharing`
+  replaces it.
 - **`units` is an output width only.** The input width is chained from
   `input.features`, so a dimension mismatch between adjacent layers is not
   expressible.
@@ -101,6 +96,8 @@ Optional parts of `train.json`:
 | `data` with `reader` | A dataset read from files, in place of `type` |
 | `deterministic` | Version 3 and later. A boolean, `true` when absent. While it is `true`, the same files, seed and device give the same weights after every step, bit for bit, and a key that asks for an unordered path is refused when the file is read, naming the key. `false` opens such paths. One key asks for one: a `cluster` replica with `"if_absent": "local"`, or `"wait"` once its `wait_ms` has passed, runs a lost worker's replica on the master's device, so a file that states either also states `"deterministic": false`. The data loader hands batches over in index order whatever `workers` and `prefetch` say |
 | `cluster` | Version 2 and later. The replicas that train the model on several machines. Its fields are in `modules/core/distribution/README.md` |
+| `work_sharing` | Version 6 and later. `"off"`, the default, runs every operation whole. `"time"` and `"energy"` let the runtime cut an operation that states a split into parts on several devices, sized for the shortest step or the least energy |
+| `replay` | Version 8. A boolean, `true` when absent. `true` records a step whose tasks all allow it as one command graph of the device and launches it with one submission; `false` submits every task at every step. Both train the same bytes |
 | `precision` | Version 7 and later. `"fp32"`, the default, or `"fp16"`, which trains in mixed precision: the compute-bound operations run in half and the rest stay in the type of the model. An fp16 run scales its loss, and a step whose gradients overflow changes no parameter and halves the scale. The object form `{ "type": "fp16", "loss_scaling": ... }` turns the scaling off with `false` or states its options; a file with a `cluster` section states `false` |
 | `fusion` | Version 7 and later. `false` turns the fusion pass off, and `{ "disabled": ["gemm+bias+relu"] }` leaves the fused forms it names unmatched. Every form is on when the key is absent |
 | `rematerialise` | Version 7 and later. `"im2col"`, the default, recomputes a stored im2col result at its later readers, which shortens the span of a step that holds each column matrix; `"off"` keeps the stored result |

@@ -112,17 +112,14 @@ domain is one include and one `concat_lowerings` argument in `all.hpp`.
 
 ### 5.0.1 The compiled step
 
-`graph/compiled_step.hpp` wraps the compile-once/replay contract in a type,
-because the ordering has a silent failure mode: `rearm()` before
-`capture_base_state()` leaves the completion sentinel armed at in-degree
-zero, so the run reports complete before any kernel has been dispatched and
-the step quietly does nothing. `CompiledStep::compile` is the only way to
-obtain a step, and it captures the base state before it returns; `run()`
-re-arms and executes. That makes the state unrepresentable.
+`graph/compiled_step.hpp` wraps the compile-once/replay contract in a type.
+`CompiledStep::compile` is the only way to obtain a step, and it seals the
+recording into a plan before it returns; `run()` replays that plan. A caller
+therefore never holds a step that was not compiled.
 
-A `CompiledStep` owns its `SushiRuntime::Graph`, the
-`SushiBLAS::TaskRecorder` bound to that graph's recorder, and the
-`SushiRuntime::RunReport` each run refills. The graph holds the plan.
+A `CompiledStep` owns the `StepTasks` its backend made and the
+`SushiRuntime::RunReport` each run refills. On a runtime backend those tasks
+hold the `SushiRuntime::Graph`, which holds the plan, and its recorder.
 The engine and the pool are borrowed and must outlive it. When the recording
 fails, `compile` discards the recorded nodes and returns the refusal.
 
@@ -135,8 +132,8 @@ optimizer's parameter update is what it exists for; see §5.1.
 
 Spelled as separate SushiBLAS calls, an AdamW update is about eleven launches
 per parameter per step: for an eight-tensor model, ~88 launches against the
-~31 the whole forward and backward graph costs. Both optimizers now issue
-**one** `Dispatch::execute_zip_inplace` per parameter instead: that seam hands
+~31 the whole forward and backward graph costs. The fused kernels of AdamW and SGD
+are **one** `Dispatch::execute_zip_inplace` per parameter instead: that seam hands
 a functor lvalue references to every operand's element, so the entire recipe
 runs in one kernel with `g²`, the denominator and `m/denom` living in
 registers. The scratch buffers those temporaries needed are not allocated at
@@ -166,8 +163,5 @@ an optimizer a plan already owns stops the process: the update is invisible
 inside a replay, so a stray call would train at double the learning rate and
 report nothing.
 
-On `sa demo mlp`'s four parameters a step goes from 81 device tasks in three
-dispatch rounds to 37 in two, and a whole run from 278
-`SushiRuntime::Graph::compile()` calls to 150. The wall clock moves less than the
-launch counts, because most of a step of a model this small is neither the
-optimizer nor arithmetic.
+The same file holds that the fused update submits fewer tasks than the separate one, for
+AdamW and for SGD.

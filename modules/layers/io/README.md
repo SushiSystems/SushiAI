@@ -92,7 +92,7 @@ A record has one layout in every section and version:
 | --- | --- | --- |
 | 1 | Before 0.1.0, untagged | A header of 12 bytes, magic, version and M, then M records |
 | 2 | v0.1.0 | R joins the header, and the run-state section follows the model records. The four progress records joined the section before version 2 shipped, so the number did not change |
-| 3 | Unreleased | The table above: A joins the header, and the annotation records follow it |
+| 3 | v0.4.0 | The table above: A joins the header, and the annotation records follow it |
 
 `CheckpointReader::open` reads any of the three headers and upgrades an older one in memory, one
 version at a time: a version 1 header gets R of 0, and a version 2 header A of 0. It reads the

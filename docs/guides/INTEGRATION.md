@@ -6,7 +6,7 @@ How to consume SushiAI from another project today, at AI-1.
 
 ## 1. The fact that shapes everything
 
-**SushiAI writes no SYCL, yet every consumer needs a SYCL compiler anyway.** The library has a
+**SushiAI submits no SYCL work of its own, yet every consumer needs a SYCL compiler.** The library has a
 graph IR, the differentiation transform, layers, losses, optimizers, a `Dataset` seam and a
 `Trainer`, and all compute is drawn from `SushiBLAS::sushiblas`, which SushiAI links `PUBLIC`.
 

@@ -20,25 +20,28 @@ built on [SushiBLAS](https://github.com/SushiSystems/SushiBLAS)'s tensor and
 op library, which is in turn scheduled by
 [SushiRuntime](https://github.com/SushiSystems/SushiRuntime).
 
-**SushiAI writes no SYCL.** No file here names a `sycl::` type, submits to a
-queue or writes a `parallel_for`. Every compute call is recorded through a
+**SushiAI submits no SYCL work of its own.** No file under `modules/` submits to
+a queue or writes a `parallel_for`; `sycl::half` and a few `sycl::` math
+functions are the only SYCL names there. Every compute call is recorded through a
 SushiBLAS operation view (`BLASOps`, `ElementwiseOps`, `RandomOps`, `SpatialOps`
 and their siblings) built from a `SushiBLAS::TaskRecorder`. The lowering is the
 one place that turns *IR* into those calls: the driver in
-`modules/core/graph/source/lowering.cpp` and the twelve domain files under
+`modules/core/graph/source/lowering.cpp` and the domain files under
 `modules/core/graph/source/lowering/`
 (§5.0). That keeps the differentiation, fusion and memory-planning passes
 device-free and testable without hardware.
 
-Two places outside the lowering record SushiBLAS work, because neither has an
-IR node to lower: `modules/layers/nn/source/init.cpp` and `data/` build their views from the engine,
-which binds them to the engine's own recorder and RNG, and `optim/` records the
-parameter update on the recorder of the compiled step. `optim/` additionally
-hands SushiBLAS a **device functor**:
-`Dispatch::execute_zip_inplace`'s generic elementwise seam inlines it into a
-kernel SushiBLAS owns. That is plain C++ arithmetic on `auto&` parameters, not
-a kernel this repository defines, but it is device code and §5.1 says what
-holds it correct.
+Work with no IR node behind it is recorded outside the lowering, in two ways.
+The first weights (`modules/layers/nn/source/init.cpp`), the synthetic batches of
+`data/`, the constant fills of the tensor pool and the feeds of the eager session
+each run once, on tasks of their own (`record_and_run`). The parameter update of
+`optim/`, the buffer updates and a cluster run's gradient exchange go on the
+recorder of the compiled step, after the lowering.
+
+`modules/core/device_kernels/` hands SushiBLAS **device functors**: a seam such as
+`Dispatch::execute_zip_inplace` inlines one into a kernel SushiBLAS owns. That is
+plain C++ arithmetic on `auto&` parameters, not a kernel this repository submits,
+but it is device code and §5.1 says what holds it correct.
 
 The pipeline for one training step is:
 

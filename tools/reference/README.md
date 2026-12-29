@@ -252,7 +252,7 @@ written; the mean is accumulated in float64.
 
 | Version | Shipped in | Change |
 | --- | --- | --- |
-| 1 | Unreleased | First version |
+| 1 | v0.1.0 | First version |
 
 ## export_yolox_reference.py
 

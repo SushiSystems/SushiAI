@@ -206,8 +206,8 @@ INFO to stdout in a Release build. Its level is a compile-time constant, so a co
 turn it down, and a report emitted line by line comes out shredded between the log lines.
 Held back and printed in one write, the result survives intact.
 
-The compile count is the last line on screen. Every step replayed one compiled plan, and
-that line is the number that says so.
+The result block ends with the compile count and the `submits` line. Every step replayed one
+compiled plan, and the compile count is the number that says so.
 
 ### Phases inside the functions
 
