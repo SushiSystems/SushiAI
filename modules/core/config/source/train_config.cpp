@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 #include <SushiRuntime/core/span.hpp>
@@ -43,75 +44,67 @@ namespace SushiAI
     {
         namespace
         {
+            /** @brief Names a top-level key of a train document and the version that brought it. */
+            struct TrainKey
+            {
+                std::string_view name;      /**< The key as a file spells it. */
+                std::int64_t first_version; /**< The oldest version whose files may state it. */
+            };
+
             /** @brief Every key a train document may carry at the top level. */
-            constexpr std::string_view K_TRAIN_KEYS[] = {
-                "sushiai_train", "model", "objective", "data", "optimizer",
-                "schedule", "epochs", "seed", "weights", "resume", "checkpoint", "cluster",
-                "deterministic", "checkpoint_every", "work_sharing",
-                "precision", "fusion", "rematerialise", "parameter_groups",
-                "grad_accum_steps", "ema", "averaged_weights",
-                "validation", "early_stopping", "checkpoint_policy", "spike_guard",
-                "metric_sinks", "save_on_signal", "freeze", "freeze_batchnorm", "warmup",
-                "nominal_batch_size", "initialization", "multi_scale", "adapters",
-                "adapter_checkpoint", "teacher", "quantization", "sam", "fresh_weights",
-                "replay",
+            constexpr TrainKey K_TRAIN_KEYS[] = {
+                {"sushiai_train", 1},
+                {"model", 1},
+                {"objective", 1},
+                {"data", 1},
+                {"optimizer", 1},
+                {"schedule", 1},
+                {"epochs", 1},
+                {"seed", 1},
+                {"weights", 1},
+                {"resume", 1},
+                {"checkpoint", 1},
+                {"cluster", K_TRAIN_CLUSTER_VERSION},
+                {"deterministic", K_TRAIN_DETERMINISTIC_VERSION},
+                {"checkpoint_every", K_TRAIN_CHECKPOINT_EVERY_VERSION},
+                {"work_sharing", K_TRAIN_WORK_SHARING_VERSION},
+                {"precision", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"fusion", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"rematerialise", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"parameter_groups", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"grad_accum_steps", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"ema", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"averaged_weights", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"validation", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"early_stopping", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"checkpoint_policy", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"spike_guard", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"metric_sinks", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"save_on_signal", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"freeze", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"freeze_batchnorm", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"warmup", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"nominal_batch_size", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"initialization", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"multi_scale", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"adapters", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"adapter_checkpoint", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"teacher", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"quantization", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"sam", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"fresh_weights", K_TRAIN_GRAPH_KEYS_VERSION},
+                {"replay", K_TRAIN_REPLAY_VERSION},
             };
 
             /** @brief Every key the "validation" object may carry. */
             constexpr std::string_view K_VALIDATION_KEYS[] = {"data", "every_epochs", "use_ema"};
 
-            /** @brief Every key a train document before K_TRAIN_REPLAY_VERSION may carry. */
-            constexpr std::string_view K_TRAIN_KEYS_BEFORE_REPLAY[] = {
-                "sushiai_train", "model", "objective", "data", "optimizer",
-                "schedule", "epochs", "seed", "weights", "resume", "checkpoint", "cluster",
-                "deterministic", "checkpoint_every", "work_sharing",
-                "precision", "fusion", "rematerialise", "parameter_groups",
-                "grad_accum_steps", "ema", "averaged_weights",
-                "validation", "early_stopping", "checkpoint_policy", "spike_guard",
-                "metric_sinks", "save_on_signal", "freeze", "freeze_batchnorm", "warmup",
-                "nominal_batch_size", "initialization", "multi_scale", "adapters",
-                "adapter_checkpoint", "teacher", "quantization", "sam", "fresh_weights",
-            };
-
-            /** @brief Every key a train document before K_TRAIN_GRAPH_KEYS_VERSION may carry. */
-            constexpr std::string_view K_TRAIN_KEYS_BEFORE_GRAPH_KEYS[] = {
-                "sushiai_train", "model", "objective", "data", "optimizer",
-                "schedule", "epochs", "seed", "weights", "resume", "checkpoint", "cluster",
-                "deterministic", "checkpoint_every", "work_sharing",
-            };
-
-            /** @brief Every key a train document before K_TRAIN_WORK_SHARING_VERSION may carry. */
-            constexpr std::string_view K_TRAIN_KEYS_BEFORE_WORK_SHARING[] = {
-                "sushiai_train", "model", "objective", "data", "optimizer",
-                "schedule", "epochs", "seed", "weights", "resume", "checkpoint", "cluster",
-                "deterministic", "checkpoint_every",
-            };
-
             /** @brief Every work sharing a training file may spell, in enumerator order. */
             constexpr WorkSharing K_WORK_SHARINGS[] = {WorkSharing::Off, WorkSharing::Time,
                                                       WorkSharing::Energy};
 
-            /** @brief Every key a train document before K_TRAIN_CHECKPOINT_EVERY_VERSION may carry. */
-            constexpr std::string_view K_TRAIN_KEYS_BEFORE_CHECKPOINT_EVERY[] = {
-                "sushiai_train", "model", "objective", "data", "optimizer",
-                "schedule", "epochs", "seed", "weights", "resume", "checkpoint", "cluster",
-                "deterministic",
-            };
-
             /** @brief Every key the "checkpoint_every" object may carry. */
             constexpr std::string_view K_CHECKPOINT_EVERY_KEYS[] = {"epochs", "batches"};
-
-            /** @brief Every key a train document before K_TRAIN_DETERMINISTIC_VERSION may carry. */
-            constexpr std::string_view K_TRAIN_KEYS_BEFORE_DETERMINISTIC[] = {
-                "sushiai_train", "model", "objective", "data", "optimizer",
-                "schedule", "epochs", "seed", "weights", "resume", "checkpoint", "cluster",
-            };
-
-            /** @brief Every key a train document before K_TRAIN_CLUSTER_VERSION may carry. */
-            constexpr std::string_view K_TRAIN_KEYS_BEFORE_CLUSTER[] = {
-                "sushiai_train", "model", "objective", "data", "optimizer",
-                "schedule", "epochs", "seed", "weights", "resume", "checkpoint",
-            };
 
             /** @brief Every key a standalone data document may carry. */
             constexpr std::string_view K_DATA_KEYS[] = {"sushiai_data", "data"};
@@ -446,23 +439,17 @@ namespace SushiAI
                 return *found;
             }
 
-            /** @brief Returns the keys a train file of @p version may state. */
-            [[nodiscard]] SushiRuntime::span<const std::string_view> keys_of(
-                std::int64_t version) noexcept
+            /** @brief Returns the keys a train file of @p version may state, in the table's order. */
+            [[nodiscard]] std::vector<std::string_view> keys_of(std::int64_t version)
             {
-                if (version < K_TRAIN_CLUSTER_VERSION)
-                    return K_TRAIN_KEYS_BEFORE_CLUSTER;
-                if (version < K_TRAIN_DETERMINISTIC_VERSION)
-                    return K_TRAIN_KEYS_BEFORE_DETERMINISTIC;
-                if (version < K_TRAIN_CHECKPOINT_EVERY_VERSION)
-                    return K_TRAIN_KEYS_BEFORE_CHECKPOINT_EVERY;
-                if (version < K_TRAIN_WORK_SHARING_VERSION)
-                    return K_TRAIN_KEYS_BEFORE_WORK_SHARING;
-                if (version < K_TRAIN_GRAPH_KEYS_VERSION)
-                    return K_TRAIN_KEYS_BEFORE_GRAPH_KEYS;
-                if (version < K_TRAIN_REPLAY_VERSION)
-                    return K_TRAIN_KEYS_BEFORE_REPLAY;
-                return K_TRAIN_KEYS;
+                std::vector<std::string_view> keys;
+                keys.reserve(std::size(K_TRAIN_KEYS));
+                for (const TrainKey& key : K_TRAIN_KEYS)
+                {
+                    if (key.first_version <= version)
+                        keys.push_back(key.name);
+                }
+                return keys;
             }
 
             /** @brief Names @p key of the file @p origin in a message. */
