@@ -32,12 +32,12 @@
 /** @brief Holds the major version component. */
 #define SUSHIAI_VERSION_MAJOR 0
 /** @brief Holds the minor version component. */
-#define SUSHIAI_VERSION_MINOR 4
+#define SUSHIAI_VERSION_MINOR 5
 /** @brief Holds the patch version component. */
 #define SUSHIAI_VERSION_PATCH 0
 
 /** @brief Holds the dotted version literal. */
-#define SUSHIAI_VERSION_STRING "0.4.0"
+#define SUSHIAI_VERSION_STRING "0.5.0"
 
 /**
  * @brief Encodes the version components into a single comparable integer.

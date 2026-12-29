@@ -21,7 +21,7 @@ result back and prints it as one block at the end, so that no log line falls int
 ```text
 SushiAI MLP demo - configuration
 ----------------------------------------------------------------
-SushiAI  : 0.4.0 on SushiBLAS 0.7.0
+SushiAI  : 0.5.0 on SushiBLAS 0.7.1
 Data     : SYNTHETIC FALLBACK - no MNIST here.
            Looked for images: data/mnist\train-images-idx3-ubyte, labels: data/mnist\train-labels-idx1-ubyte.
 Model    : 32 -> 128 -> 6  (4998 learnable scalars)
