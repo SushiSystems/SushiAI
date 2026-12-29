@@ -327,8 +327,9 @@ its matrix products. Until SushiAI takes both, a step that holds a product stays
 release over the unreleased SushiRuntime and SushiBLAS, on an RTX 3080 Ti under Windows. Two epochs
 of 64 steps leave the same checkpoint with the switch on and off, byte for byte, for eight optimizer
 types and for Muon on the matrices with AdamW on the rest. So do ten epochs of AdamW on the four
-networks below. In the profiled runs every step launched one recording. Microseconds a step of 64
-rows, median of five runs (lowest–highest):
+networks below. The profiler kept 150 steps of each of their runs: all of them launched one
+recording with the switch on, and none did with it off. Microseconds a step of 64 rows, median of
+five runs (lowest–highest):
 
 | Units of the linear layers | Learnable scalars | Each task submitted | One command graph |
 | --- | ---: | ---: | ---: |
