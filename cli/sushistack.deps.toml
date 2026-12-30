@@ -63,7 +63,7 @@ windows_vcpkg = ["nlohmann-json"]
 [libjpeg-turbo]
 description   = "JPEG decoder. Read by modules/vision/codecs/source/*.cpp alone, to turn the bytes of a JPEG file into an Imaging::Image; its headers appear in no public header, so it links PRIVATE to the sushiai_vision library."
 required      = true
-linux_apt     = ["libturbojpeg0-dev"]
+linux_apt     = ["libjpeg-dev"]
 windows_vcpkg = ["libjpeg-turbo"]
 
 [libpng]

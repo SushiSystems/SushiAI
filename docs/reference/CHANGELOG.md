@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-31 — cli: Fixed `sa setup` on Linux installing `libturbojpeg0-dev`, which lacks the `jpeglib.h` the decoder includes; it installs `libjpeg-dev` (`sushistack.deps.toml`).
 - 2026-12-31 — deps: Changed the pinned SushiBLAS to v0.7.2, which is built on the pinned SushiRuntime v0.13.2 (`sushistack.deps.toml`).
 - 2026-12-31 — deps: Changed the pinned SushiRuntime to v0.13.2, whose runtimes have SYCL contexts of their own: arguments of two no longer mix, and a kernel cannot read USM of a `sycl::queue` you made (`sushistack.deps.toml`).
 - 2026-12-30 — deps: Changed the pinned SushiRuntime to v0.13.1, which lists a GPU before the processor on SushiSYCL and AdaptiveCpp too (`sushistack.deps.toml`).
