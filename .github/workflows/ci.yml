@@ -359,8 +359,9 @@ jobs:
         with:
           path: ~/.sushisystems
           key: ${{ steps.toolchain.outputs.cache-primary-key }}
-      - name: sa build
-        run: sa build
+      # A processor's kernels are host code on SushiSYCL, so a Debug build would run them unoptimised.
+      - name: sa build --type release
+        run: sa build --type release
       # A GPU the configure leaves out is a warning there, and an error here.
       - name: grep -e -fsycl-targets=nvidia_gpu_sm_86 build/*/build.ninja
         shell: bash
@@ -370,10 +371,10 @@ jobs:
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
-      - name: sa test --label small --repeat ${{ inputs.repeat || 0 }}
-        run: sa test --label small --repeat ${{ inputs.repeat || 0 }}
-      - name: sa test --label medium --repeat ${{ inputs.repeat || 0 }}
-        run: sa test --label medium --repeat ${{ inputs.repeat || 0 }}
+      - name: sa test --label small --type release --repeat ${{ inputs.repeat || 0 }}
+        run: sa test --label small --type release --repeat ${{ inputs.repeat || 0 }}
+      - name: sa test --label medium --type release --repeat ${{ inputs.repeat || 0 }}
+        run: sa test --label medium --type release --repeat ${{ inputs.repeat || 0 }}
       - name: Print the tests over their time limit
         if: failure()
         shell: bash
