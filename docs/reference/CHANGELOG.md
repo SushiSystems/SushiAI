@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- 2026-12-30 — deps: Changed the pinned SushiRuntime to v0.13.1, whose setup installs SushiSYCL and which lists a GPU before the processor on SushiSYCL and AdaptiveCpp too (`sushistack.deps.toml`).
+- 2026-12-31 — deps: Changed the pinned SushiRuntime to v0.13.2, whose runtimes have SYCL contexts of their own: arguments of two no longer mix, and a kernel cannot read USM of a `sycl::queue` you made (`sushistack.deps.toml`).
+- 2026-12-30 — deps: Changed the pinned SushiRuntime to v0.13.1, which lists a GPU before the processor on SushiSYCL and AdaptiveCpp too (`sushistack.deps.toml`).
 - 2026-12-30 — ci: Added a job that builds SushiAI on SushiSYCL, on Linux and Windows, and runs its tests as often as the workflow's input `repeat` says, once by default (`ci.yml`).
 - 2026-12-30 — cli: Changed `sa devices` to name what the chosen toolchain lacks for each GPU, and no toolkit it does not use (`cli.py`).
 
