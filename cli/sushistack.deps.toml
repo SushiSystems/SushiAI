@@ -51,8 +51,8 @@ commit  = "239f593871a0d29e70b0c28152ed51dfa20a2e31"
 
 # SushiBLAS, the tensor and BLAS engine, pinned the same way.
 [sushisystems.sushiblas]
-version = "v0.7.1"
-commit  = "14c19d6210cf88498b46d28e02829767d60be0d2"
+version = "v0.7.2"
+commit  = "e5c3213500a69a6146c5c7be7c7307c2f45862f2"
 
 [nlohmann-json]
 description   = "Header-only JSON parser. Read by modules/core/config/source/*.cpp alone, to turn a configuration file into Config::Value; the library's name appears in no public header, so it links PRIVATE and no consumer of SushiAI inherits it."
