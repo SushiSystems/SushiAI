@@ -46,8 +46,8 @@ commit  = "cc871c113748646c07ccc42034dd4143826fa610"
 
 # SushiRuntime, the task graph and devices. The CLI builds or reuses its package at this tag, so no checkout beside this one is needed.
 [sushisystems.sushiruntime]
-version = "v0.13.0"
-commit  = "2ad5093d267550274b2688465c39e7df37e407bd"
+version = "v0.13.1"
+commit  = "b2f6030c315fab94963598c12c80bd2863b713da"
 
 # SushiBLAS, the tensor and BLAS engine, pinned the same way.
 [sushisystems.sushiblas]
