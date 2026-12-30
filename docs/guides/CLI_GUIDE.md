@@ -127,7 +127,7 @@ as packages built the same way. It compiles each kernel once per GPU generation,
 longer. Only `sa package` needs it, and that command packs `build/any-machine-release` unless told otherwise:
 
 ```bash
-sa setup --runs-on any-machine   # once: the CUDA and the ROCm toolkit, whatever cards are here
+sa setup --runs-on any-machine   # once: what NVIDIA and AMD cards need, whatever cards are here
 sa build --type release --runs-on any-machine
 sa package
 ```
@@ -446,12 +446,12 @@ sa devices --choose          # set every device in one view
 ```
 
 The levels are `off`, `build`, `use` and `share`, and each includes the one before it. `sa setup`
-installs the toolkit of every maker with a GPU at `build` or above, and a build compiles kernels for
-those GPUs alone. A GPU at one of those levels whose toolkit is missing is named in a warning. On
-`sushisycl` an NVIDIA card needs `ptxas` and libdevice in place of the CUDA toolkit. The choice is kept
-in `devices.txt` under `~/.sushisystems` and holds for every Sushi
-program of this machine. `SUSHI_DEVICES` makes it for one process: with `SUSHI_DEVICES=cpu`, which a CI
-job sets, `sa setup` installs no GPU toolkit. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/source/sushicore/devices/README.md)
+installs what the toolchain needs for every maker with a GPU at `build` or above, and a build compiles
+kernels for those GPUs alone. A GPU at one of those levels whose toolkit is missing is named in a
+warning. On `sushisycl` an NVIDIA card needs `ptxas`, libdevice and `cuda.h` in place of the CUDA
+toolkit, and an AMD card no HIP adapter. The choice is kept in `devices.txt` under `~/.sushisystems`
+and holds for every Sushi program of this machine. `SUSHI_DEVICES` makes it for one process: with
+`SUSHI_DEVICES=cpu`, which a CI job sets, `sa setup` installs no GPU toolkit. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/source/sushicore/devices/README.md)
 describes the levels, the names and the rule that holds without a choice.
 
 Setup and the build read the levels. A running program does not: it uses every device it holds
@@ -529,7 +529,8 @@ SushiRuntime and SushiBLAS list, into the shared root, `~/.sushisystems` (or
 `SUSHISYSTEMS_HOME`). It then writes the tool paths it found to
 `cli/config.local.toml` and prints the doctor report. Before that it fetches each pinned Sushi
 library that no directory or sibling checkout provides. After `sa toolchain sushisycl` it installs
-SushiSYCL, the `clang++` it compiles through and, for an NVIDIA GPU, NVIDIA's `ptxas` and libdevice.
+SushiSYCL, the `clang++` it compiles through and, for an NVIDIA GPU, NVIDIA's `ptxas`,
+libdevice and `cuda.h`.
 
 - `--dry-run` reports what is missing and what would be written, and changes nothing.
 - `--yes` skips the confirmation prompt before the intel/llvm download.

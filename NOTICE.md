@@ -42,7 +42,8 @@ installed in the SushiStack workspace on 2026-10-05 where the licence was read f
 | Ultralytics | Imported by the scripts of `tools/reference/`, which run it and write the numbers the reference tests compare with; no build, test or program needs it | https://github.com/ultralytics/ultralytics | commit `ce1399439b93c490b648b55dedd0a6334f0199da` | AGPL-3.0 |
 | YOLOX | Imported by the YOLOX scripts of `tools/reference/`, for the same use | https://github.com/Megvii-BaseDetection/YOLOX | 0.3.0 | Apache-2.0; read from the `LICENSE` file of the tag |
 | pyflakes | `.github/workflows/ci.yml`, lint step only | https://github.com/PyCQA/pyflakes | no pin | unverified; no copy was installed to read it from |
-| SYCL toolchain (AdaptiveCpp or Intel oneAPI DPC++) | Chosen and installed by the SushiStack workspace; used through `cmake/SushiAISyclTarget.cmake` | https://github.com/AdaptiveCpp/AdaptiveCpp, https://github.com/intel/llvm | set by the workspace | unverified from this repository; SushiRuntime's `NOTICE.md` is where the runtime's terms are recorded |
+| SYCL toolchain (SushiSYCL, intel/llvm, AdaptiveCpp or Intel oneAPI DPC++) | Chosen with `sa toolchain` and installed by `sa setup`; used through `cmake/SushiAISyclTarget.cmake` | https://github.com/SushiSystems/SushiSYCL, https://github.com/intel/llvm, https://github.com/AdaptiveCpp/AdaptiveCpp | the versions SushiRuntime and sushicore pin | unverified from this repository; SushiRuntime's `NOTICE.md` is where the runtime's terms are recorded |
+| NVIDIA's `ptxas`, libdevice and `cuda.h` (`cuda_nvcc`, `cuda_cudart`) | Downloaded by `sa setup` for `sushisycl` on a machine that compiles for an NVIDIA GPU, and by the SushiSYCL jobs of the CI; not redistributed; sushicore pins both archives | https://developer.download.nvidia.com/compute/cuda/redist/ | 12.9.86, 12.9.79 | NVIDIA's end user licence, which `sa setup` asks for; unverified |
 
 ## Sushi Systems modules
 
