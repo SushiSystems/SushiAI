@@ -44,4 +44,4 @@ Contributors read [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md).
 
 ## Licence
 
-SushiAI is open source under the Apache License 2.0; see [LICENSE](LICENSE). Two scripts under `tools/reference/`, which no part of the library uses, are under the AGPL-3.0. [NOTICE.md](NOTICE.md) names them and lists the third-party components.
+SushiAI is open source under the Apache License 2.0; see [LICENSE](LICENSE). [NOTICE.md](NOTICE.md) lists the third-party components.
