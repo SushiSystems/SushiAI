@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2026-12-30 — ci: Added a job that builds SushiAI on SushiSYCL, on Linux and Windows, and runs its tests as often as the workflow's input `repeat` says, once by default (`ci.yml`).
 - 2026-12-30 — cli: Changed `sa devices` to name what the chosen toolchain lacks for each GPU, and no toolkit it does not use (`cli.py`).
 
 ## v0.5.0 — 2026-12-29

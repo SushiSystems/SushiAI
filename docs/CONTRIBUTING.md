@@ -97,9 +97,10 @@ Expectations for a mergeable change:
 
 `.github/workflows/ci.yml` runs the pre-merge stage on every pull request, behind one `gate` job:
 `python -m sushicore.tools check .`, the CLI's own tests, the distributed tree on Linux and the
-default tree on Windows with the small and medium tests, and the small tests again under
-AddressSanitizer and UndefinedBehaviorSanitizer. A push to `main` adds ThreadSanitizer. Every job
-builds against the refs `SUSHIRUNTIME_REF` and `SUSHIBLAS_REF` pin.
+default tree on Windows with the small and medium tests, the default tree on SushiSYCL on both
+systems, and the small tests again under AddressSanitizer and UndefinedBehaviorSanitizer. A push to
+`main` adds ThreadSanitizer. Every job builds against the refs `SUSHIRUNTIME_REF` and `SUSHIBLAS_REF`
+pin. `gh workflow run CI -f repeat=10` runs each test on SushiSYCL ten times, or up to its first failure.
 `.github/workflows/nightly.yml` adds the quarantined tests, which report and never gate. The large
 tests run on no runner: run `sa test --label large` on a machine with a GPU before a release is
 proposed, and put the command and its output in the proposal.

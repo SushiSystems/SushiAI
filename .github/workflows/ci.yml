@@ -14,6 +14,11 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      repeat:
+        description: How often the SushiSYCL jobs run each test, up to its first failure; 0 is once.
+        type: number
+        default: 0
   workflow_call:
     inputs:
       post_merge:
@@ -271,6 +276,109 @@ jobs:
         shell: bash
         run: cat build/*/Testing/over_limit.txt || echo "no over_limit.txt"
 
+  sushisycl:
+    env:
+      # This job checks the repository out into sushiai/.
+      PIP_CONSTRAINT: ${{ github.workspace }}/sushiai/.github/constraints.txt
+      SA_SYCL_TOOLCHAIN: sushisycl
+      SB_SYCL_TOOLCHAIN: sushisycl
+      SR_SYCL_TOOLCHAIN: sushisycl
+      # Every kernel is compiled for an NVIDIA GPU too, which no runner has; the tests run on the processor.
+      SUSHI_DEVICES: cpu,sm_86
+    name: SushiSYCL on ${{ matrix.os }} (small, medium)
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: sushiai
+    steps:
+      - name: sa setup, sa build, sa test --label small, sa test --label medium
+        working-directory: .
+        run: echo "sa setup --yes --accept-licences; sa build; sa test --label small; sa test --label medium"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          path: sushiai
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: SushiSystems/SushiLog
+          ref: ${{ env.SUSHILOG_REF }}
+          path: sushilog
+          token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: SushiSystems/SushiProfiler
+          ref: ${{ env.SUSHIPROFILER_REF }}
+          path: sushiprofiler
+          token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: SushiSystems/SushiRuntime
+          ref: ${{ env.SUSHIRUNTIME_REF }}
+          path: sushiruntime
+          token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: SushiSystems/SushiBLAS
+          ref: ${{ env.SUSHIBLAS_REF }}
+          path: sushiblas
+          token: ${{ secrets.SUSHISTACK_CI_TOKEN || github.token }}
+      - uses: ./sushiai/.github/actions/setup-sa
+      - name: choco install ccache
+        if: runner.os == 'Windows'
+        run: choco install ccache -y --no-progress
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: ccache
+        with:
+          path: .ccache
+          key: ccache-${{ runner.os }}-sushisycl-release-${{ hashFiles('sushiai/**/CMakeLists.txt', 'sushiai/cmake/**') }}-${{ github.sha }}
+          restore-keys: |
+            ccache-${{ runner.os }}-sushisycl-release-${{ hashFiles('sushiai/**/CMakeLists.txt', 'sushiai/cmake/**') }}-
+            ccache-${{ runner.os }}-sushisycl-release-
+      # The three setups put SushiSYCL, its clang++ and NVIDIA's ptxas and libdevice under
+      # ~/.sushisystems. The pinned sushicore names their releases, so its version is part of the key.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: toolchain
+        with:
+          path: ~/.sushisystems
+          key: sushisystems-${{ runner.os }}-sushisycl-${{ hashFiles('sushiai/cli/sushistack.deps.toml', 'sushiai/cli/pyproject.toml', 'sushiai/.github/constraints.txt') }}
+      # The SushiRuntime and SushiBLAS packages are built by sr and sb, which read the paths their
+      # setups record.
+      - name: sr setup --yes --accept-licences
+        working-directory: sushiruntime
+        run: sr setup --yes --accept-licences
+      - name: sb setup --yes --accept-licences
+        working-directory: sushiblas
+        run: sb setup --yes --accept-licences
+      - name: sa setup --yes --accept-licences
+        run: sa setup --yes --accept-licences
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.sushisystems
+          key: ${{ steps.toolchain.outputs.cache-primary-key }}
+      - name: sa build
+        run: sa build
+      # A GPU the configure leaves out is a warning there, and an error here.
+      - name: grep -e -fsycl-targets=nvidia_gpu_sm_86 build/*/build.ninja
+        shell: bash
+        run: grep -m 1 -o -e "-fsycl-targets=nvidia_gpu_sm_86[^ ]*" build/*/build.ninja
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: always()
+        with:
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: sa test --label small --repeat ${{ inputs.repeat || 0 }}
+        run: sa test --label small --repeat ${{ inputs.repeat || 0 }}
+      - name: sa test --label medium --repeat ${{ inputs.repeat || 0 }}
+        run: sa test --label medium --repeat ${{ inputs.repeat || 0 }}
+      - name: Print the tests over their time limit
+        if: failure()
+        shell: bash
+        run: cat build/*/Testing/over_limit.txt || echo "no over_limit.txt"
+
   sanitizers:
     name: ASan and UBSan (small)
     timeout-minutes: 150
@@ -343,7 +451,7 @@ jobs:
   gate:
     name: gate
     if: always()
-    needs: [checks, cli, linux, windows, sanitizers]
+    needs: [checks, cli, linux, windows, sushisycl, sanitizers]
     timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
