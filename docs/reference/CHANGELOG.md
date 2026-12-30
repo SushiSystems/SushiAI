@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 2026-12-30 — cli: Changed `sa devices` to name what the chosen toolchain lacks for each GPU, and no toolkit it does not use (`cli.py`).
+
 ## v0.5.0 — 2026-12-29
 
 - 2026-12-29 — docs: Fixed pages that said a step re-arms its own state, that the compile count is the demo's last line and that no file names a SYCL type (`LOWERING.md`, `ARCHITECTURE.md`).

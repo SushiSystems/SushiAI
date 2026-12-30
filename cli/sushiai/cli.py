@@ -292,7 +292,7 @@ register_toolchain_command(
                      find_root=find_project_root, config_dir=config_dir),
     program=PROFILE.program, names=DEFAULT_REGISTRY.names(), panel=K_TOOLCHAIN)
 
-register_devices_command(app, machine_device_chooser(PROFILE.program, console),
+register_devices_command(app, machine_device_chooser(PROFILE.program, console, settings=load_config),
                          program=PROFILE.program, panel=K_TOOLCHAIN)
 
 
