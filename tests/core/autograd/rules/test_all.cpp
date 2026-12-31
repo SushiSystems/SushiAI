@@ -79,7 +79,7 @@ namespace SushiAI
             };
         } // namespace
 
-        /** @brief Tests that the combined table holds the rows of the nine domain tables. */
+        /** @brief Tests that the combined table holds the rows of the domain tables. */
         TEST(Small_RuleTable, EveryDomainsRulesReachTheCombinedTable)
         {
             // A domain left out of all.hpp still compiles; see tests/core/autograd/README.md.
@@ -88,7 +88,8 @@ namespace SushiAI
                 + Autograd::K_ACTIVATION_RULES.size() + Autograd::K_LOSS_RULES.size()
                 + Autograd::K_SHAPE_RULES.size() + Autograd::K_SPATIAL_RULES.size()
                 + Autograd::K_NORM_RULES.size() + Autograd::K_RANDOM_RULES.size()
-                + Autograd::K_BROADCAST_RULES.size() + Autograd::K_QUANTIZE_RULES.size();
+                + Autograd::K_BROADCAST_RULES.size() + Autograd::K_QUANTIZE_RULES.size()
+                + Autograd::K_DETECTION_LOSS_RULES.size();
 
             EXPECT_EQ(Autograd::K_RULES.size(), K_DOMAINS);
         }

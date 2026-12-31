@@ -41,6 +41,7 @@
 #include <SushiAI/graph/lowering/mask.hpp>
 #include <SushiAI/graph/lowering/quantize.hpp>
 #include <SushiAI/graph/lowering/loss.hpp>
+#include <SushiAI/graph/lowering/detection_loss.hpp>
 #include <SushiAI/graph/lowering/shape.hpp>
 #include <SushiAI/graph/lowering/spatial.hpp>
 #include <SushiAI/graph/lowering/norm.hpp>
@@ -63,7 +64,8 @@ namespace SushiAI
                 concat_lowerings(
                     concat_lowerings(K_MATMUL_LOWERINGS, K_ROW_INDEX_LOWERINGS),
                     concat_lowerings(concat_lowerings(K_MASK_LOWERINGS, K_QUANTIZE_LOWERINGS),
-                                     K_LOSS_LOWERINGS))),
+                                     concat_lowerings(K_LOSS_LOWERINGS,
+                                                      K_DETECTION_LOSS_LOWERINGS)))),
             concat_lowerings(
                 concat_lowerings(K_SHAPE_LOWERINGS, K_SPATIAL_LOWERINGS),
                 concat_lowerings(

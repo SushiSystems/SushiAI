@@ -36,6 +36,7 @@
 #include <SushiAI/autograd/rules/linalg.hpp>
 #include <SushiAI/autograd/rules/activation.hpp>
 #include <SushiAI/autograd/rules/loss.hpp>
+#include <SushiAI/autograd/rules/detection_loss.hpp>
 #include <SushiAI/autograd/rules/shape.hpp>
 #include <SushiAI/autograd/rules/spatial.hpp>
 #include <SushiAI/autograd/rules/norm.hpp>
@@ -57,7 +58,8 @@ namespace SushiAI
             concat_rules(
                 concat_rules(
                     concat_rules(K_ELEMENTWISE_RULES, K_LINALG_RULES),
-                    concat_rules(K_ACTIVATION_RULES, K_LOSS_RULES)),
+                    concat_rules(K_ACTIVATION_RULES,
+                                 concat_rules(K_LOSS_RULES, K_DETECTION_LOSS_RULES))),
                 concat_rules(
                     concat_rules(K_SHAPE_RULES, K_SPATIAL_RULES),
                     concat_rules(K_NORM_RULES, K_RANDOM_RULES))),

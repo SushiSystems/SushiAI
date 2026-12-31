@@ -20,6 +20,7 @@ Each test file has a page beside it that says what its cases pin.
 | `rules/test_activation/test_gradients.cpp` | [`rules/test_activation/test_gradients.md`](rules/test_activation/test_gradients.md) |
 | `rules/test_elementwise/test_rules.cpp` | [`rules/test_elementwise/test_rules.md`](rules/test_elementwise/test_rules.md) |
 | `rules/test_elementwise/test_gradients.cpp` | [`rules/test_elementwise/test_gradients.md`](rules/test_elementwise/test_gradients.md) |
+| `rules/test_detection_loss.cpp` | [`rules/test_detection_loss.md`](rules/test_detection_loss.md) |
 | `rules/test_loss/test_rules.cpp` | [`rules/test_loss/test_rules.md`](rules/test_loss/test_rules.md) |
 | `rules/test_loss/test_gradients.cpp` | [`rules/test_loss/test_gradients.md`](rules/test_loss/test_gradients.md) |
 | `rules/test_shape/test_rules.cpp` | [`rules/test_shape/test_rules.md`](rules/test_shape/test_rules.md) |

@@ -34,6 +34,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <string_view>
 #include <utility>
 #include <vector>
 #include <SushiAI/failure/check.hpp>
@@ -1001,6 +1002,182 @@ namespace SushiAI
                                              "loss");
             graph_->add_node(Ops::K_NLL_LOSS.id, {log_probs, one_hot}, {out});
             return out;
+        }
+
+        Traced GraphBuilder::logistic_loss(const Traced& predictions, const Traced& target,
+                                           const Traced& weight) const noexcept
+        {
+            SA_TRY_ASSIGN(const ValueID logits, predictions);
+            SA_TRY_ASSIGN(const ValueID targets, target);
+            SA_TRY_ASSIGN(const ValueID weights, weight);
+            SA_TRY(require_logistic_operands(logits, targets, weights));
+
+            const DType dtype = graph_->value(logits).dtype;
+            const ValueID loss =
+                declare(shape_of(1), dtype, Lifetime::Activation, "logistic_loss");
+            std::vector<ValueID> inputs = {logits, targets};
+            if (weights != K_NO_VALUE)
+                inputs.push_back(weights);
+            graph_->add_node(Ops::K_LOGISTIC_LOSS.id, std::move(inputs), {loss});
+            return loss;
+        }
+
+        Traced GraphBuilder::logistic_loss_backward(const Traced& gradient,
+                                                    const Traced& predictions,
+                                                    const Traced& target,
+                                                    const Traced& weight) const noexcept
+        {
+            SA_TRY_ASSIGN(const ValueID dloss, gradient);
+            SA_TRY_ASSIGN(const ValueID logits, predictions);
+            SA_TRY_ASSIGN(const ValueID targets, target);
+            SA_TRY_ASSIGN(const ValueID weights, weight);
+            SA_TRY(require_logistic_operands(logits, targets, weights));
+
+            // A declaration grows the value table, so the description is held by value.
+            const Shape shape = graph_->value(logits).shape;
+            const DType dtype = graph_->value(logits).dtype;
+            SA_TRY(require_loss_gradient(dloss, dtype, "logistic_loss_backward"));
+
+            const ValueID dlogits =
+                declare_like(logits, shape, dtype, Lifetime::Activation, "logistic_dlogits");
+            std::vector<ValueID> inputs = {dloss, logits, targets};
+            if (weights != K_NO_VALUE)
+                inputs.push_back(weights);
+            graph_->add_node(Ops::K_LOGISTIC_LOSS_BACKWARD.id, std::move(inputs), {dlogits});
+            return dlogits;
+        }
+
+        Result<FreeBoxLoss> GraphBuilder::free_box_loss(const FreeBoxValues& values) const noexcept
+        {
+            SA_TRY(require_box_values(values));
+
+            const DType dtype = graph_->value(values.boxes).dtype;
+            FreeBoxLoss loss;
+            loss.box = declare(shape_of(1), dtype, Lifetime::Activation, "box_loss");
+            std::vector<ValueID> inputs = {values.boxes, values.mask, values.weight,
+                                           values.targets, values.points};
+            std::vector<ValueID> outputs = {loss.box};
+            if (values.bin_weights != K_NO_VALUE)
+            {
+                loss.distribution =
+                    declare(shape_of(1), dtype, Lifetime::Activation, "distribution_loss");
+                inputs.push_back(values.bin_weights);
+                outputs.push_back(loss.distribution);
+            }
+
+            graph_->add_node(Ops::K_FREE_BOX_LOSS.id, std::move(inputs), std::move(outputs));
+            return loss;
+        }
+
+        Traced GraphBuilder::free_box_loss_backward(
+            const FreeBoxValues& values, const Traced& box_gradient,
+            const Traced& distribution_gradient) const noexcept
+        {
+            SA_TRY_ASSIGN(const ValueID dbox, box_gradient);
+            SA_TRY_ASSIGN(const ValueID ddistribution, distribution_gradient);
+            SA_TRY(require_box_values(values));
+
+            // A declaration grows the value table, so the description is held by value.
+            const Shape shape = graph_->value(values.boxes).shape;
+            const DType dtype = graph_->value(values.boxes).dtype;
+            SA_TRY(require_loss_gradient(dbox, dtype, "free_box_loss_backward"));
+
+            const bool distributed = values.bin_weights != K_NO_VALUE;
+            SA_REFUSE_IF(*this, distributed != (ddistribution != K_NO_VALUE),
+                         "free_box_loss_backward reads a distribution gradient exactly when it "
+                         "reads bin weights; got bin weights: {}, gradient: {}",
+                         distributed, ddistribution != K_NO_VALUE);
+
+            std::vector<ValueID> inputs = {values.boxes, values.mask, values.weight,
+                                           values.targets, values.points};
+            if (distributed)
+            {
+                SA_TRY(require_loss_gradient(ddistribution, dtype, "free_box_loss_backward"));
+                inputs.push_back(values.bin_weights);
+            }
+            inputs.push_back(dbox);
+            if (distributed)
+                inputs.push_back(ddistribution);
+
+            const ValueID dboxes =
+                declare_like(values.boxes, shape, dtype, Lifetime::Activation, "box_loss_dboxes");
+            graph_->add_node(Ops::K_FREE_BOX_LOSS_BACKWARD.id, std::move(inputs), {dboxes});
+            return dboxes;
+        }
+
+        Status GraphBuilder::require_logistic_operands(ValueID logits, ValueID targets,
+                                                       ValueID weights) const
+        {
+            const DType dtype = graph_->value(logits).dtype;
+            SA_REFUSE_IF(*this, !is_real_float(dtype),
+                         "LOGISTIC_LOSS needs half, float32 or float64 logits; got {}",
+                         dtype_name(dtype));
+            SA_TRY(observe(require_same(logits, targets, "LOGISTIC_LOSS")));
+            if (weights != K_NO_VALUE)
+                SA_TRY(observe(require_same(logits, weights, "LOGISTIC_LOSS")));
+            return Status();
+        }
+
+        Status GraphBuilder::require_loss_gradient(ValueID gradient, DType dtype,
+                                                   std::string_view what) const
+        {
+            SA_REFUSE_IF(*this, gradient == K_NO_VALUE, "{} needs the gradient of its loss", what);
+
+            const Value& held = graph_->value(gradient);
+            SA_REFUSE_IF(*this, held.shape.num_elements() != 1 || held.dtype != dtype,
+                         "{} needs a 1-element {} gradient; got {} of {}", what,
+                         dtype_name(dtype), held.shape.to_string(), dtype_name(held.dtype));
+            return Status();
+        }
+
+        Status GraphBuilder::require_box_values(const FreeBoxValues& values) const
+        {
+            constexpr int64_t K_SIDES = 4;
+            constexpr int64_t K_POINT_VALUES = 2;
+
+            for (const ValueID id : {values.boxes, values.mask, values.weight, values.targets,
+                                     values.points})
+                SA_REFUSE_IF(*this, id == K_NO_VALUE,
+                             "FREE_BOX_LOSS needs its boxes, mask, weight, targets and points");
+
+            const Value& boxes = graph_->value(values.boxes);
+            const Shape& port = boxes.shape;
+            SA_REFUSE_IF(*this, port.rank() != 4 || port[3] < K_SIDES || port[3] % K_SIDES != 0,
+                         "FREE_BOX_LOSS needs [B, H, W, 4 * bins] boxes; got {}",
+                         port.to_string());
+            SA_REFUSE_IF(*this, !is_real_float(boxes.dtype),
+                         "FREE_BOX_LOSS needs half, float32 or float64 boxes; got {}",
+                         dtype_name(boxes.dtype));
+            SA_REFUSE_IF(*this, (port[3] > K_SIDES) != (values.bin_weights != K_NO_VALUE),
+                         "FREE_BOX_LOSS reads bin weights exactly when a side has several bins; "
+                         "got {} boxes and bin weights: {}",
+                         port.to_string(), values.bin_weights != K_NO_VALUE);
+
+            struct Leaf
+            {
+                ValueID id;            /**< The value; may be absent. */
+                int64_t channels;      /**< The extent of its last axis. */
+                std::string_view name; /**< What a refusal calls it. */
+            };
+            const Leaf leaves[] = {
+                {values.mask, K_SIDES, "mask"},
+                {values.weight, 1, "weight"},
+                {values.targets, K_SIDES, "targets"},
+                {values.points, K_POINT_VALUES, "points"},
+                {values.bin_weights, port[3], "bin weights"}};
+            for (const Leaf& leaf : leaves)
+            {
+                if (leaf.id == K_NO_VALUE)
+                    continue;
+
+                const Value& held = graph_->value(leaf.id);
+                const Shape expected{port[0], port[1], port[2], leaf.channels};
+                SA_REFUSE_IF(*this, held.shape != expected || held.dtype != boxes.dtype,
+                             "FREE_BOX_LOSS needs {} of {} as its {}; got {} of {}",
+                             expected.to_string(), dtype_name(boxes.dtype), leaf.name,
+                             held.shape.to_string(), dtype_name(held.dtype));
+            }
+            return Status();
         }
 
         Traced GraphBuilder::cast(const Traced& operand, DType dtype,

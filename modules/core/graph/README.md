@@ -70,6 +70,7 @@ Each header is named by its include path under `include/`.
 | `SushiAI/graph/lowering/broadcast.hpp` | `K_BROADCAST_LOWERINGS` |
 | `SushiAI/graph/lowering/context.hpp` | `LoweringContext` |
 | `SushiAI/graph/lowering/convolution.hpp` | `K_CONVOLUTION_LOWERINGS` |
+| `SushiAI/graph/lowering/detection_loss.hpp` | `K_DETECTION_LOSS_LOWERINGS` |
 | `SushiAI/graph/lowering/elementwise.hpp` | `K_ELEMENTWISE_LOWERINGS` |
 | `SushiAI/graph/lowering/fused.hpp` | `K_FUSED_LOWERINGS` |
 | `SushiAI/graph/lowering/mask.hpp` | `K_MASK_LOWERINGS` |

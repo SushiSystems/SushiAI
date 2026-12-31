@@ -153,6 +153,24 @@ namespace SushiAI
             ValueID dbeta;   /**< @brief The [C] shift gradient. */
         };
 
+        /** @brief Names what the box terms of a level read, boxes as x1 y1 x2 y2 in grid units. */
+        struct FreeBoxValues
+        {
+            ValueID boxes = K_NO_VALUE;       /**< `[B, H, W, 4 * bins]` logits or distances. */
+            ValueID mask = K_NO_VALUE;        /**< `[B, H, W, 4]`; 0 where no box is assigned. */
+            ValueID weight = K_NO_VALUE;      /**< `[B, H, W, 1]` weight of a box. */
+            ValueID targets = K_NO_VALUE;     /**< `[B, H, W, 4]` assigned boxes. */
+            ValueID points = K_NO_VALUE;      /**< `[B, H, W, 2]` anchor points. */
+            ValueID bin_weights = K_NO_VALUE; /**< As boxes; absent for one bin a side. */
+        };
+
+        /** @brief Holds the two `[1]` sums FREE_BOX_LOSS yields. */
+        struct FreeBoxLoss
+        {
+            ValueID box = K_NO_VALUE;          /**< The sum of `(1 - CIoU) * weight`. */
+            ValueID distribution = K_NO_VALUE; /**< The bins' cross entropy; absent for one bin. */
+        };
+
         /** @brief Holds the normalised value and the two row statistics LAYER_NORM saves. */
         struct LayerNormResult
         {
@@ -558,6 +576,42 @@ namespace SushiAI
                                               const Traced& one_hot) const noexcept;
 
                 /**
+                 * @brief Emits @c K_LOGISTIC_LOSS: the sum of `(softplus(x) - x * t) * w`.
+                 * @param weights Shaped as the logits; absent for a weight of 1.
+                 * @return A 1-element loss, or InvalidDescription when the operands are not of
+                 *         one shape and one real floating type.
+                 */
+                [[nodiscard]] Traced logistic_loss(const Traced& logits, const Traced& targets,
+                                                   const Traced& weights = {}) const noexcept;
+
+                /**
+                 * @brief Emits @c K_LOGISTIC_LOSS_BACKWARD, the gradient by the logits.
+                 * @param dloss The 1-element gradient of the loss.
+                 * @return A value like @p logits, or InvalidDescription as logistic_loss().
+                 */
+                [[nodiscard]] Traced logistic_loss_backward(
+                    const Traced& dloss, const Traced& logits, const Traced& targets,
+                    const Traced& weights = {}) const noexcept;
+
+                /**
+                 * @brief Emits @c K_FREE_BOX_LOSS over one level of an anchor-free head.
+                 * @return Its sums, or InvalidDescription when a value of @p values has another
+                 *         shape or type than FreeBoxValues states.
+                 */
+                [[nodiscard]] Result<FreeBoxLoss> free_box_loss(
+                    const FreeBoxValues& values) const noexcept;
+
+                /**
+                 * @brief Emits @c K_FREE_BOX_LOSS_BACKWARD, the gradient by the boxes.
+                 * @param dbox The 1-element gradient of the box sum.
+                 * @param ddistribution The gradient of the other; absent as bin_weights is.
+                 * @return A value like the boxes, or InvalidDescription as free_box_loss().
+                 */
+                [[nodiscard]] Traced free_box_loss_backward(
+                    const FreeBoxValues& values, const Traced& dbox,
+                    const Traced& ddistribution = {}) const noexcept;
+
+                /**
                  * @brief Emits ACCUMULATE: acc_out = acc + delta into buffer of @p acc.
                  * @return The accumulated value, or InvalidDescription when the operands differ
                  *         in shape or type.
@@ -961,6 +1015,17 @@ namespace SushiAI
                  *        @p b differ in shape or element type.
                  */
                 Status require_same(ValueID a, ValueID b, std::string_view what) const;
+
+                /** @brief Refuses what LOGISTIC_LOSS does not read; @p weights may be absent. */
+                Status require_logistic_operands(ValueID logits, ValueID targets,
+                                                 ValueID weights) const;
+
+                /** @brief Refuses a @p gradient that is not one element of @p dtype. */
+                Status require_loss_gradient(ValueID gradient, DType dtype,
+                                             std::string_view what) const;
+
+                /** @brief Refuses values whose shape or type FreeBoxValues does not state. */
+                Status require_box_values(const FreeBoxValues& values) const;
 
                 /** @brief Points at the graph this builder appends to. */
                 Graph* graph_;

@@ -11,6 +11,7 @@ sushiai_add_module(NAME autograd TIER core
         source/gradcheck.cpp
         source/rules/activation.cpp
         source/rules/broadcast.cpp
+        source/rules/detection_loss.cpp
         source/rules/elementwise.cpp
         source/rules/linalg.cpp
         source/rules/loss.cpp

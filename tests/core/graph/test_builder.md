@@ -660,3 +660,21 @@ neighbours join into fewer than five runs, so the copy refuses it with "runs of 
 
 `sum_along` of the cube to [2, 4] on the leading side and to [4, 5] on the trailing side give those
 shapes, and the trailing node holds its side.
+
+Suites: `Small_DetectionLossEmitters`.
+
+## OneBinASideYieldsTheBoxSumAlone
+
+`free_box_loss` over `[1, 2, 3, 4]` distances yields a 1-element box sum and no distribution sum.
+
+## SeveralBinsYieldBothSumsFromOneNode
+
+Over `[1, 2, 3, 20]` logits, five bins a side, both 1-element sums come from the same node.
+
+## BoxValuesOfAnotherShapeAreRefused
+
+Five bins without bin weights, and a mask of one channel, are refused by name.
+
+## LogisticTargetsOfAnotherShapeAreRefused
+
+`logistic_loss` of `[2, 3]` logits against `[3, 2]` targets returns `InvalidDescription`.

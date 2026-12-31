@@ -99,6 +99,14 @@ namespace SushiAI::Vision::Training
                     return builder.sub(builder.softplus(logits),
                                        builder.mul(logits, target_scores));
                 }
+
+                [[nodiscard]] Traced emit_sum(const Graph::GraphBuilder& builder,
+                                              const Graph::Graph&, ValueID logits,
+                                              ValueID target_scores, ValueID,
+                                              ValueID weights) const noexcept override
+                {
+                    return builder.logistic_loss(logits, target_scores, weights);
+                }
         };
 
         /** @brief Varifocal terms over the quality targets. */

@@ -32,5 +32,6 @@ Each test file has a page beside it that says what its cases pin.
 | `lowering/test_row_index.cpp` | [`lowering/test_row_index.md`](lowering/test_row_index.md) |
 | `test_lowering/test_hand_values.cpp` | [`test_lowering/test_hand_values.md`](test_lowering/test_hand_values.md) |
 | `test_lowering/test_host_values.cpp` | [`test_lowering/test_host_values.md`](test_lowering/test_host_values.md) |
+| `lowering/test_detection_loss.cpp` | [`lowering/test_detection_loss.md`](lowering/test_detection_loss.md) |
 | `lowering/test_loss.cpp` | [`lowering/test_loss.md`](lowering/test_loss.md) |
 | `test_permuted_copy.cpp` | [`test_permuted_copy.md`](test_permuted_copy.md) |

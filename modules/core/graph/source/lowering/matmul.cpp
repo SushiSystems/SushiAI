@@ -31,6 +31,7 @@
 
 #include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/broadcast/broadcast.hpp>
+#include <SushiBLAS/reductions/reductions.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/result.hpp>
@@ -87,11 +88,13 @@ namespace SushiAI
 
             const SushiBLAS::Tensor& x = context.input(0);
             SA_TRY_ASSIGN(SushiBLAS::Tensor& sums, context.output(0));
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& ones_rows,
-                          context.ones(Shape{x_value.shape[0]}, x_value.dtype));
 
-            SushiBLAS::BLASOps blas(context.recorder());
-            blas.gemv(x, ones_rows, sums, SushiBLAS::Core::Transpose::Trans, 1.0f, 0.0f);
+            // One column is a whole tensor, which a reduction shares among all work-groups.
+            SushiBLAS::ReductionOps reductions(context.recorder());
+            if (x_value.shape[1] == 1)
+                reductions.sum(x, sums);
+            else
+                reductions.sum_along(x, 0, sums);
             context.count(1);
             return Status();
         }

@@ -19,6 +19,7 @@ sushiai_add_module(
         source/blend_kernels.cpp
         source/elementwise_kernels.cpp
         source/ema_kernels.cpp
+        source/free_box_loss_kernels.cpp
         source/fused_gelu_kernels.cpp
         source/fused_kernels.cpp
         source/fused_relu_kernels.cpp
@@ -30,6 +31,7 @@ sushiai_add_module(
         source/lion_kernels.cpp
         source/schedule_free_kernels.cpp
         source/sharpness_kernels.cpp
+        source/logistic_loss_kernels.cpp
         source/loss_kernels.cpp
         source/mask_kernels.cpp
         source/muon_kernels.cpp
@@ -47,6 +49,7 @@ sushiai_add_module(
         source/blend_kernels.cpp
         source/elementwise_kernels.cpp
         source/ema_kernels.cpp
+        source/free_box_loss_kernels.cpp
         source/fused_gelu_kernels.cpp
         source/fused_kernels.cpp
         source/fused_relu_kernels.cpp
@@ -58,6 +61,7 @@ sushiai_add_module(
         source/lion_kernels.cpp
         source/schedule_free_kernels.cpp
         source/sharpness_kernels.cpp
+        source/logistic_loss_kernels.cpp
         source/loss_kernels.cpp
         source/mask_kernels.cpp
         source/muon_kernels.cpp

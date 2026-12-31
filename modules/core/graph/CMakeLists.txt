@@ -34,6 +34,7 @@ sushiai_add_module(NAME graph TIER core
         source/lowering/broadcast.cpp
         source/lowering/context.cpp
         source/lowering/convolution.cpp
+        source/lowering/detection_loss.cpp
         source/lowering/elementwise.cpp
         source/lowering/fused.cpp
         source/lowering/loss.cpp

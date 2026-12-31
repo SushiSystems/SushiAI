@@ -38,7 +38,6 @@
 #include <SushiAI/train/dense_losses.hpp>
 #include <SushiAI/vision/training/box_overlap_graph.hpp>
 #include <SushiAI/vision/training/distribution_expectation_graph.hpp>
-#include <SushiAI/vision/training/distribution_focal_loss.hpp>
 
 #include "loss_operands.hpp"
 
@@ -58,14 +57,8 @@ namespace SushiAI::Vision::Training
         /** @brief Names the values of an anchor point: x then y. */
         constexpr std::int64_t K_POINT_VALUES = 2;
 
-        /** @brief Holds the term each divisor of the complete IoU is kept above 0 by. */
+        /** @brief Holds the term each divisor of the IoU is kept above 0 by. */
         constexpr double K_EPSILON = 1e-7;
-
-        /** @brief Holds 4 / pi^2, the factor of CIoU's aspect term. */
-        constexpr double K_ASPECT_FACTOR = 0.40528473456935108578;
-
-        /** @brief Holds a quarter, the factor of CIoU's centre distance. */
-        constexpr double K_QUARTER = 0.25;
 
         /** @brief Stops the process unless every value of @p level fits @p facts. */
         void require_level(const Detail::LossOperands& operands, const FreeModelFacts& facts,
@@ -92,18 +85,6 @@ namespace SushiAI::Vision::Training
                                      K_BOX_VALUES * facts.reg_max, "distribution weights");
         }
 
-        /** @brief Returns `x * x`. */
-        Traced square(const Graph::GraphBuilder& builder, const Traced& x)
-        {
-            return builder.mul(x, x);
-        }
-
-        /** @brief Returns `x + value`, the constant shaped like @p x. */
-        Traced add_constant(const Graph::GraphBuilder& builder, const Traced& x, double value)
-        {
-            return builder.add(x, builder.constant_like(x, value));
-        }
-
         /** @brief Returns the `[B, H, W, 4]` x1 y1 x2 y2 of distances around anchor points. */
         Traced decode_boxes(const Graph::GraphBuilder& builder, const Traced& distances,
                             ValueID points)
@@ -123,48 +104,37 @@ namespace SushiAI::Vision::Training
                 SushiRuntime::span<const ValueID>(corners.data(), corners.size()));
         }
 
-        /** @brief Holds both `[B, H, W, 1]` overlaps of a predicted and a target box. */
-        struct Overlap
-        {
-            Traced iou;      /**< Intersection over union. */
-            Traced complete; /**< CIoU. */
-        };
-
         /**
-         * @brief Returns the IoU and the CIoU of @p predicted against @p target.
-         * @pre Every row of both is a box of positive height, so no division reads a zero.
+         * @brief Returns the `[B, H, W]` IoU of the predicted and the target boxes of @p level,
+         *        without a gradient.
+         * @param distances The `[B, H, W, 4]` distances the boxes port stands for.
          */
-        Overlap compare_boxes(const Graph::GraphBuilder& builder, const Traced& predicted,
-                            ValueID target)
+        Traced emit_quality(const Graph::GraphBuilder& builder, const Graph::Graph& graph,
+                            const FreeLevelLossValues& level, const Traced& distances)
         {
-            const BoxCorners p = split_box_corners(builder, predicted);
-            const BoxCorners t = split_box_corners(builder, target);
-            const BoxOverlap overlap = emit_box_overlap(builder, p, t, K_EPSILON);
-            const Traced iou = overlap.iou;
+            const Traced guarded = builder.select(
+                level.box_mask, decode_boxes(builder, distances, level.anchor_points),
+                level.safe_boxes);
+            const BoxOverlap overlap =
+                emit_box_overlap(builder, split_box_corners(builder, guarded),
+                                 split_box_corners(builder, level.target_boxes), K_EPSILON);
+            const Shape shape = graph.value(level.boxes).shape;
+            return builder.reshape(builder.stop_gradient(overlap.iou),
+                                   Shape{shape[0], shape[1], shape[2]});
+        }
 
-            const Traced cw =
-                builder.sub(builder.maximum(p.x2, t.x2), builder.minimum(p.x1, t.x1));
-            const Traced ch =
-                builder.sub(builder.maximum(p.y2, t.y2), builder.minimum(p.y1, t.y1));
-            const Traced c2 = add_constant(
-                builder, builder.add(square(builder, cw), square(builder, ch)), K_EPSILON);
-            const Traced dx =
-                builder.sub(builder.add(t.x1, t.x2), builder.add(p.x1, p.x2));
-            const Traced dy =
-                builder.sub(builder.add(t.y1, t.y2), builder.add(p.y1, p.y2));
-            const Traced rho2 = builder.scale(
-                builder.add(square(builder, dx), square(builder, dy)), K_QUARTER);
-
-            const Traced angle =
-                builder.sub(builder.atan(builder.div(overlap.width2, overlap.height2)),
-                            builder.atan(builder.div(overlap.width1, overlap.height1)));
-            const Traced v = builder.scale(square(builder, angle), K_ASPECT_FACTOR);
-            const Traced alpha = builder.stop_gradient(builder.div(
-                v, add_constant(builder, builder.sub(v, iou), 1.0 + K_EPSILON)));
-
-            const Traced penalty =
-                builder.add(builder.div(rho2, c2), builder.mul(v, alpha));
-            return Overlap{iou, builder.sub(iou, penalty)};
+        /** @brief Returns the values of @p level the box terms read; @p bins are of one side. */
+        Graph::FreeBoxValues box_values_of(const FreeLevelLossValues& level, std::int64_t bins)
+        {
+            Graph::FreeBoxValues values;
+            values.boxes = level.boxes;
+            values.mask = level.box_mask;
+            values.weight = level.normalized_weight;
+            values.targets = level.target_boxes;
+            values.points = level.anchor_points;
+            if (bins > 1)
+                values.bin_weights = level.distribution_weights;
+            return values;
         }
 
         /** @brief Returns `a + b`, or @p b alone when @p a is K_NO_VALUE. */
@@ -213,42 +183,31 @@ namespace SushiAI::Vision::Training
         ValueID class_sum = Graph::K_NO_VALUE;
         for (const FreeLevelLossValues& level : values.levels)
         {
-            const Traced distances =
-                emit_distribution_expectation(builder, graph, level.boxes, values.projection);
-            const Traced guarded = builder.select(
-                level.box_mask, decode_boxes(builder, distances, level.anchor_points),
-                level.safe_boxes);
-            const Overlap overlap = compare_boxes(builder, guarded, level.target_boxes);
-            const Traced ciou = overlap.complete;
-
-            ValueID quality = Graph::K_NO_VALUE;
-            if (class_loss.reads_quality())
-            {
-                const Shape shape = graph.value(level.boxes).shape;
-                SA_TRY_ASSIGN(quality,
-                              builder.reshape(builder.stop_gradient(overlap.iou),
-                                              Shape{shape[0], shape[1], shape[2]}));
-            }
-            Traced classes = class_loss.emit(builder, graph, level.scores, level.target_scores,
-                                             quality);
-            if (level.score_weights != Graph::K_NO_VALUE)
-                classes = builder.mul(classes, level.score_weights);
-            const Traced level_classes = Train::emit_sum_of_elements(builder, graph, classes);
-            SA_TRY_ASSIGN(class_sum, accumulate_term(builder, class_sum, level_classes));
-
-            const Traced miss = builder.sub(builder.constant_like(ciou, 1.0), ciou);
-            const Traced box_error = builder.mul(miss, level.normalized_weight);
-            const Traced level_box = Train::emit_sum_of_elements(builder, graph, box_error);
-            SA_TRY_ASSIGN(terms.box, accumulate_term(builder, terms.box, level_box));
-
+            SA_TRY_ASSIGN(const Graph::FreeBoxLoss sums,
+                          builder.free_box_loss(box_values_of(level, facts.reg_max)));
+            SA_TRY_ASSIGN(terms.box, accumulate_term(builder, terms.box, sums.box));
             if (facts.reg_max > 1)
             {
                 SA_TRY_ASSIGN(terms.distribution,
-                              accumulate_term(builder, terms.distribution,
-                                              emit_distribution_focal_loss(
-                                                  builder, graph, level.boxes,
-                                                  level.distribution_weights)));
+                              accumulate_term(builder, terms.distribution, sums.distribution));
             }
+
+            // The box terms decode the port themselves; only these two read the distances.
+            const bool weighs_quality = class_loss.reads_quality();
+            Traced distances;
+            if (weighs_quality || gains.l1_gain > 0.0f)
+                distances = emit_distribution_expectation(builder, graph, level.boxes,
+                                                          values.projection);
+
+            ValueID quality = Graph::K_NO_VALUE;
+            if (weighs_quality)
+            {
+                SA_TRY_ASSIGN(quality, emit_quality(builder, graph, level, distances));
+            }
+            const Traced level_classes =
+                class_loss.emit_sum(builder, graph, level.scores, level.target_scores, quality,
+                                    level.score_weights);
+            SA_TRY_ASSIGN(class_sum, accumulate_term(builder, class_sum, level_classes));
 
             if (gains.l1_gain > 0.0f)
             {

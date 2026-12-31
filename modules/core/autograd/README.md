@@ -31,6 +31,7 @@ Each header is named by its include path under `include/`.
 | `SushiAI/autograd/rules/linalg.hpp` | `matmul_backward`, `bias_add_backward`, `sum_rows_backward`, `gather_rows_backward`, `scatter_add_rows_backward`, `take_along_backward`, `put_along_backward`, `causal_mask_backward`, `K_LINALG_RULES` |
 | `SushiAI/autograd/rules/broadcast.hpp` | `broadcast_add_backward`, `broadcast_sub_backward`, `broadcast_mul_backward`, `broadcast_div_backward`, `sum_along_backward`, `K_BROADCAST_RULES` |
 | `SushiAI/autograd/rules/quantize.hpp` | `fake_quantize_backward`, `K_QUANTIZE_RULES` |
+| `SushiAI/autograd/rules/detection_loss.hpp` | `logistic_loss_backward`, `free_box_loss_backward`, `K_DETECTION_LOSS_RULES` |
 | `SushiAI/autograd/rules/loss.hpp` | `log_softmax_backward`, `nll_loss_backward`, `starts_from_implicit_seed`, `K_LOSS_RULES` |
 | `SushiAI/autograd/rules/norm.hpp` | `batchnorm2d_backward`, `channel_affine_backward`, `layer_norm_backward`, `K_NORM_RULES` |
 | `SushiAI/autograd/rules/random.hpp` | `dropout_backward`, `K_RANDOM_RULES` |
@@ -83,6 +84,14 @@ and contributes `(exp(log_probs) - targets) / N` to the logits. That closed form
 derivative only when each target row sums to one. Every other `K_LOG_SOFTMAX` is differentiated
 by `log_softmax_backward`, a row of `K_LOSS_RULES`, which emits `K_LOG_SOFTMAX_BACKWARD` over the
 incoming gradient and the forward result: `dx = dy - exp(log_probs) * rowsum(dy)`.
+
+## The summed detection losses
+
+`logistic_loss_backward` and `free_box_loss_backward` emit one node each, `K_LOGISTIC_LOSS_BACKWARD`
+and `K_FREE_BOX_LOSS_BACKWARD`. The second reads the gradients of both sums of its node, and a sum
+the loss does not reach counts as a gradient of 0. Both differentiate the predictions alone: a
+target or a weight that requires a gradient is refused as `InvalidDescription`, so a target
+computed from the predictions goes through `stop_gradient()` first.
 
 ## Designs
 

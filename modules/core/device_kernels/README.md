@@ -9,6 +9,8 @@ once per build instead of once per executable.
 - `<SushiAI/device_kernels/export.hpp>`: `SA_DEVICE_API` symbol visibility macro.
 - `<SushiAI/device_kernels/graph_kernels.hpp>`: stateless device-kernel launchers invoked by
   `core/graph` for its lowering rows and for `BufferUpdateRecorder`.
+- `<SushiAI/device_kernels/detection_loss_kernels.hpp>`: stateless device-kernel launchers invoked
+  by `core/graph`, which sum the terms of an anchor-free detection loss and write their gradients.
 - `<SushiAI/device_kernels/optim_kernels.hpp>`: stateless device-kernel launchers invoked by
   `core/optim` (the optimizers, `AgreementMask`, `GradientAccumulator`, `GradientClip`, the
   gradient transforms, `LossScaler`, `MuonDirection` and `WeightEMA`).
@@ -32,6 +34,8 @@ once per build instead of once per executable.
 - `SushiAI::DeviceKernels::record_batchnorm_statistics`, `record_batchnorm_apply`,
   `record_batchnorm_gradient_sums`, `record_batchnorm_backward_dx`, over the tensors
   `BatchNormTerms` names; `record_layer_norm_*`
+- `SushiAI::DeviceKernels::record_free_box_loss` and `record_free_box_loss_backward`, over the
+  tensors `FreeBoxOperands` names; `record_logistic_loss` and `record_logistic_loss_backward`
 - `SushiAI::DeviceKernels::record_blends`, over `BlendSlot`: running statistics moved towards those
   of a batch
 - `SushiAI::DeviceKernels::record_adamw_fused_slot`, `record_gradient_clip_scale`,
@@ -55,6 +59,16 @@ once per build instead of once per executable.
   `LionScalar`, `AdoptScalar`:
   the index of
   each scalar an update kernel reads from the tuple its caller writes
+
+## The box terms of a detection level in one kernel a pass
+
+`record_free_box_loss` folds the anchors of a level once. An anchor with a box takes the softmax of
+its bins, the box those bins stand for, the CIoU of that box with the assigned one and the cross
+entropy of the bins; an anchor without a box reads its mask and stops, and most of a batch's anchors
+have none. `record_free_box_loss_backward` runs the same arithmetic on numbers that carry their
+derivatives by the four corners (`source/dual_number.hpp`), so the CIoU is written once, in
+`source/free_box_terms.hpp`, and its gradient cannot part from it. The weight of the aspect term is
+a constant of that derivative, as Zheng et al. (2020) take it.
 
 ## Batch normalisation in two kernels a pass
 

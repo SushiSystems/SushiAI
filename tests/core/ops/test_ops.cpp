@@ -209,6 +209,10 @@ namespace
             std::string_view("sushiai.fake_quantize_mask"),
             std::string_view("sushiai.fake_quantize_step"),
             std::string_view("sushiai.transpose"),
+            std::string_view("sushiai.logistic_loss"),
+            std::string_view("sushiai.logistic_loss_backward"),
+            std::string_view("sushiai.free_box_loss"),
+            std::string_view("sushiai.free_box_loss_backward"),
             std::string_view("sushiai.fused.convolution"),
             std::string_view("sushiai.fused.convolution_silu"),
             std::string_view("sushiai.fused.convolution_leaky_relu"),
@@ -255,6 +259,8 @@ namespace
             Ops::K_CONVOLUTION_BACKWARD_INPUT, Ops::K_CONVOLUTION_BACKWARD_WEIGHT,
             Ops::K_BATCHNORM2D_SILU, Ops::K_BATCHNORM2D_LEAKY_RELU,
             Ops::K_BATCHNORM2D_SILU_BACKWARD, Ops::K_BATCHNORM2D_LEAKY_RELU_BACKWARD,
+            Ops::K_LOGISTIC_LOSS, Ops::K_LOGISTIC_LOSS_BACKWARD,
+            Ops::K_FREE_BOX_LOSS, Ops::K_FREE_BOX_LOSS_BACKWARD,
         };
     }
 

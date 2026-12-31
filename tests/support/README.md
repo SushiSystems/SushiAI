@@ -7,6 +7,7 @@ header, such as `free_detection_loss_host`, is listed in the `SOURCES` of each t
 
 | Header | Holds |
 | --- | --- |
+| `detection_loss_graphs.hpp` | `LossGraph`, a FLOAT64 graph of one variable and its leaves; `emit_fused_box_loss` and `emit_primitive_box_loss`, the two spellings of the anchor-free box loss; `evaluate_box_loss` and `evaluate_logistic_loss`, which run either spelling with its gradient |
 | `free_detection_loss_host.hpp` | `FreeLevelLossArrays` and `evaluate_free_detection_loss`, the double-precision host oracle of the anchor-free detection loss; its definitions are in `free_detection_loss_host.cpp` |
 | `gradient_probe.hpp` | `GradientProbe`, a FLOAT64 graph whose loss and gradient a test evaluates at a point, and `expect_gradient_matches`, which compares the gradient with central differences; the build callback names the variable and returns the log-probabilities the loss reads, and `GradientProbeOptions` runs the fusion pass or fills every other leaf with noise |
 | `host_row_values.hpp` | `HostLeaf` and `evaluate_on_host`, which evaluate a traced graph on the host in double, write the host tables a trace declared, and return the elements of one value |

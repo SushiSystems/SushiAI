@@ -24,6 +24,7 @@ sushiai_add_module(NAME training TIER vision
         source/free_batch_decoder.cpp
         source/free_bias_init.cpp
         source/free_branch_weights.cpp
+        source/free_class_loss.cpp
         source/free_class_loss_choice.cpp
         source/free_detection_loss.cpp
         source/free_loss_gains.cpp

@@ -77,6 +77,7 @@
 #include <SushiAI/graph/lowering/quantize.hpp>
 #include <SushiAI/graph/lowering/activation.hpp>
 #include <SushiAI/graph/lowering/loss.hpp>
+#include <SushiAI/graph/lowering/detection_loss.hpp>
 #include <SushiAI/graph/lowering/shape.hpp>
 #include <SushiAI/graph/lowering/spatial.hpp>
 #include <SushiAI/graph/lowering/norm.hpp>
@@ -108,6 +109,7 @@
 #include <SushiAI/autograd/rules/linalg.hpp>
 #include <SushiAI/autograd/rules/activation.hpp>
 #include <SushiAI/autograd/rules/loss.hpp>
+#include <SushiAI/autograd/rules/detection_loss.hpp>
 #include <SushiAI/autograd/rules/random.hpp>
 #include <SushiAI/autograd/rules/shape.hpp>
 #include <SushiAI/autograd/rules/spatial.hpp>

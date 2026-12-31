@@ -24,3 +24,13 @@ negative is weighted by `p^1.5` with no gradient through the weight.
 ### APositiveOfNoOverlapStaysAPositive
 
 With an IoU of 0 the positive keeps the weight 1 of a positive.
+
+### TheAssignedSumWeighsEachTerm
+
+`emit_sum` of the default loss, which is `LOGISTIC_LOSS`, equals the sum of the cross entropies times
+four weights, and so does its gradient.
+
+### TheVarifocalSumWeighsTheTermsItEmits
+
+Varifocal has no sum of its own, so `emit_sum` weighs and adds what `emit` returns. At gamma 0 a
+negative is `alpha` times its cross entropy against 0.

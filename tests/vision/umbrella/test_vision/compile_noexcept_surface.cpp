@@ -2055,6 +2055,12 @@ namespace SushiAI::Vision::Training
 {
     static_assert(noexcept(std::declval<const FreeClassLoss&>().reads_quality()),
                   "FreeClassLoss::reads_quality is noexcept");
+    static_assert(
+        noexcept(std::declval<const FreeClassLoss&>().emit_sum(
+            std::declval<const Graph::GraphBuilder&>(), std::declval<const Graph::Graph&>(),
+            std::declval<Graph::ValueID>(), std::declval<Graph::ValueID>(),
+            std::declval<Graph::ValueID>(), std::declval<Graph::ValueID>())),
+        "FreeClassLoss::emit_sum is noexcept");
     static_assert(noexcept(make_assigned_class_loss()),
                   "make_assigned_class_loss is noexcept");
     static_assert(noexcept(read_free_class_loss(std::declval<const Config::Value&>())),

@@ -511,6 +511,12 @@ namespace SushiAI::Autograd
     static_assert(
         noexcept(starts_from_implicit_seed(std::declval<OpID>())),
         "starts_from_implicit_seed is noexcept");
+    static_assert(
+        noexcept(logistic_loss_backward(std::declval<const GradientTape&>())),
+        "logistic_loss_backward is noexcept");
+    static_assert(
+        noexcept(free_box_loss_backward(std::declval<const GradientTape&>())),
+        "free_box_loss_backward is noexcept");
 } // namespace SushiAI::Autograd
 
 namespace SushiAI::Autograd
@@ -1438,6 +1444,25 @@ namespace SushiAI::Graph
                 std::declval<const Traced&>())),
         "nll_loss is noexcept");
     static_assert(
+        noexcept(std::declval<const GraphBuilder&>().logistic_loss(
+            std::declval<const Traced&>(), std::declval<const Traced&>(),
+            std::declval<const Traced&>())),
+        "logistic_loss is noexcept");
+    static_assert(
+        noexcept(std::declval<const GraphBuilder&>().logistic_loss_backward(
+            std::declval<const Traced&>(), std::declval<const Traced&>(),
+            std::declval<const Traced&>(), std::declval<const Traced&>())),
+        "logistic_loss_backward is noexcept");
+    static_assert(
+        noexcept(std::declval<const GraphBuilder&>().free_box_loss(
+            std::declval<const FreeBoxValues&>())),
+        "free_box_loss is noexcept");
+    static_assert(
+        noexcept(std::declval<const GraphBuilder&>().free_box_loss_backward(
+            std::declval<const FreeBoxValues&>(), std::declval<const Traced&>(),
+            std::declval<const Traced&>())),
+        "free_box_loss_backward is noexcept");
+    static_assert(
         noexcept(std::declval<const GraphBuilder&>().accumulate(std::declval<const Traced&>(),
                 std::declval<const Traced&>())),
         "accumulate is noexcept");
@@ -2081,6 +2106,18 @@ namespace SushiAI::Graph
     static_assert(
         noexcept(lower_nll_loss(std::declval<const LoweringContext&>())),
         "lower_nll_loss is noexcept");
+    static_assert(
+        noexcept(lower_logistic_loss(std::declval<const LoweringContext&>())),
+        "lower_logistic_loss is noexcept");
+    static_assert(
+        noexcept(lower_logistic_loss_backward(std::declval<const LoweringContext&>())),
+        "lower_logistic_loss_backward is noexcept");
+    static_assert(
+        noexcept(lower_free_box_loss(std::declval<const LoweringContext&>())),
+        "lower_free_box_loss is noexcept");
+    static_assert(
+        noexcept(lower_free_box_loss_backward(std::declval<const LoweringContext&>())),
+        "lower_free_box_loss_backward is noexcept");
 } // namespace SushiAI::Graph
 
 namespace SushiAI::Graph

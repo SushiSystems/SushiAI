@@ -2507,3 +2507,79 @@ TEST(Small_NewOperationEmitters, SumAlongYieldsTheKeptShapeOnEitherSide)
                   bench.graph.node(bench.graph.value(suffix).producer).attributes),
               BroadcastSide::Trailing);
 }
+
+namespace
+{
+    /** @brief Declares the values of a level of @p bins bins a side over one 2 by 3 image. */
+    Graph::FreeBoxValues declare_box_values(const Graph::GraphBuilder& builder, std::int64_t bins)
+    {
+        Graph::FreeBoxValues values;
+        values.boxes = builder.parameter(Shape{1, 2, 3, 4 * bins}, "boxes");
+        values.mask = builder.input(Shape{1, 2, 3, 4}, "mask");
+        values.weight = builder.input(Shape{1, 2, 3, 1}, "weight");
+        values.targets = builder.input(Shape{1, 2, 3, 4}, "targets");
+        values.points = builder.input(Shape{1, 2, 3, 2}, "points");
+        if (bins > 1)
+            values.bin_weights = builder.input(Shape{1, 2, 3, 4 * bins}, "bin_weights");
+        return values;
+    }
+} // namespace
+
+/** @brief Tests that a level of one bin a side has a box sum alone. */
+TEST(Small_DetectionLossEmitters, OneBinASideYieldsTheBoxSumAlone)
+{
+    Graph::Graph graph;
+    const Graph::GraphBuilder builder(graph);
+
+    SA_ASSERT_OK_AND_ASSIGN(const Graph::FreeBoxLoss loss,
+                            builder.free_box_loss(declare_box_values(builder, 1)));
+
+    EXPECT_EQ(graph.value(loss.box).shape, (Shape{1}));
+    EXPECT_EQ(loss.distribution, Graph::K_NO_VALUE);
+}
+
+/** @brief Tests that a level of several bins a side has both sums, from one node. */
+TEST(Small_DetectionLossEmitters, SeveralBinsYieldBothSumsFromOneNode)
+{
+    Graph::Graph graph;
+    const Graph::GraphBuilder builder(graph);
+
+    SA_ASSERT_OK_AND_ASSIGN(const Graph::FreeBoxLoss loss,
+                            builder.free_box_loss(declare_box_values(builder, 5)));
+
+    EXPECT_EQ(graph.value(loss.distribution).shape, (Shape{1}));
+    EXPECT_EQ(graph.value(loss.distribution).producer, graph.value(loss.box).producer);
+}
+
+/** @brief Tests that bins without weights, and a mask of one channel, are refused. */
+TEST(Small_DetectionLossEmitters, BoxValuesOfAnotherShapeAreRefused)
+{
+    Graph::Graph graph;
+    const Graph::GraphBuilder builder(graph);
+    Graph::FreeBoxValues unweighted = declare_box_values(builder, 5);
+    Graph::FreeBoxValues narrow = declare_box_values(builder, 1);
+    unweighted.bin_weights = Graph::K_NO_VALUE;
+    narrow.mask = narrow.weight;
+
+    const Result<Graph::FreeBoxLoss> without_weights = builder.free_box_loss(unweighted);
+    const Result<Graph::FreeBoxLoss> with_narrow_mask = builder.free_box_loss(narrow);
+
+    ASSERT_FALSE(without_weights.has_value());
+    ASSERT_FALSE(with_narrow_mask.has_value());
+    EXPECT_NE(without_weights.status().message().find("bin weights"), std::string::npos);
+    EXPECT_NE(with_narrow_mask.status().message().find("mask"), std::string::npos);
+}
+
+/** @brief Tests that targets of another shape than the logits are refused. */
+TEST(Small_DetectionLossEmitters, LogisticTargetsOfAnotherShapeAreRefused)
+{
+    Graph::Graph graph;
+    const Graph::GraphBuilder builder(graph);
+    const ValueID logits = builder.parameter(Shape{2, 3}, "logits");
+    const ValueID targets = builder.input(Shape{3, 2}, "targets");
+
+    const Graph::Traced loss = builder.logistic_loss(logits, targets);
+
+    ASSERT_FALSE(loss.has_value());
+    EXPECT_EQ(loss.status().code(), StatusCode::InvalidDescription);
+}

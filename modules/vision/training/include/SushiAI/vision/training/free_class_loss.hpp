@@ -45,7 +45,7 @@ namespace SushiAI::Vision::Training
             [[nodiscard]] virtual bool reads_quality() const noexcept = 0;
 
             /**
-             * @brief Emits the `[B, H, W, C]` terms of @p logits; the loss sums them.
+             * @brief Emits the `[B, H, W, C]` terms of @p logits.
              * @param target_scores `[B, H, W, C]` task-aligned targets, above 0 only in the
              *        class of a positive anchor.
              * @param quality `[B, H, W]` IoU with no gradient; K_NO_VALUE when
@@ -56,6 +56,17 @@ namespace SushiAI::Vision::Training
                                                      Graph::ValueID logits,
                                                      Graph::ValueID target_scores,
                                                      Graph::ValueID quality) const noexcept = 0;
+
+            /**
+             * @brief Emits the `[1]` sum of the terms of emit(), each times its weight.
+             * @param weights `[B, H, W, C]`; K_NO_VALUE for a weight of 1.
+             */
+            [[nodiscard]] virtual Graph::Traced emit_sum(const Graph::GraphBuilder& builder,
+                                                         const Graph::Graph& graph,
+                                                         Graph::ValueID logits,
+                                                         Graph::ValueID target_scores,
+                                                         Graph::ValueID quality,
+                                                         Graph::ValueID weights) const noexcept;
     };
 
 } // namespace SushiAI::Vision::Training

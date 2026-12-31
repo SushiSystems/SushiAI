@@ -29,6 +29,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -89,9 +90,19 @@ namespace
         std::vector<double> gradient;
     };
 
+    /** @brief Names what an evaluation sums the terms with. */
+    enum class Summed : std::uint8_t
+    {
+        ByTheTest, /**< emit(), its terms summed by primitive operations. */
+        ByTheLoss, /**< emit_sum(), with the weights K_WEIGHTS. */
+    };
+
+    /** @brief Holds a weight for each term. */
+    const std::vector<double> K_WEIGHTS = {2.0, 0.5, 1.5, 3.0};
+
     /** @brief Builds, differentiates and runs the sum of @p loss at K_LOGITS. */
     Evaluation evaluate(ExecutionBackend& backend, const FreeClassLoss& loss,
-                        const std::vector<double>& quality)
+                        const std::vector<double>& quality, Summed summed = Summed::ByTheTest)
     {
         Graph::Graph graph;
         const GraphBuilder builder(graph);
@@ -99,8 +110,13 @@ namespace
         const ValueID logits = builder.parameter(values, "logits", DType::Float64);
         const ValueID targets = builder.input(values, "targets", DType::Float64);
         const ValueID iou = builder.input(Shape{1, 1, 2}, "quality", DType::Float64);
-        const ValueID terms = loss.emit(builder, graph, logits, targets, iou).value();
-        const ValueID total = builder.sum_rows(builder.reshape(terms, Shape{4, 1})).value();
+        const ValueID weights = builder.input(values, "weights", DType::Float64);
+        const Graph::Traced sum =
+            summed == Summed::ByTheLoss
+                ? loss.emit_sum(builder, graph, logits, targets, iou, weights)
+                : builder.sum_rows(builder.reshape(
+                      loss.emit(builder, graph, logits, targets, iou), Shape{4, 1}));
+        const ValueID total = Graph::Traced(sum).value();
         const std::vector<ValueID> wrt = {logits};
         const std::vector<ValueID> gradients =
             Autograd::differentiate(graph, total,
@@ -118,6 +134,7 @@ namespace
         SaTest::write_tensor(pool.tensor(logits), K_LOGITS);
         SaTest::write_tensor(pool.tensor(targets), K_TARGETS);
         SaTest::write_tensor(pool.tensor(iou), quality);
+        SaTest::write_tensor(pool.tensor(weights), K_WEIGHTS);
         SA_EXPECT_OK(compiled.value()->run());
 
         Evaluation result;
@@ -159,6 +176,39 @@ TEST_F(Medium_FreeClassLoss, TheAssignedLossIsTheCrossEntropyAgainstTheScores)
     }
     EXPECT_NEAR(result.sum, sum, K_TOLERANCE);
     expect_near(result.gradient, gradient);
+}
+
+/** @brief Tests that the default sum weighs each cross entropy and its gradient. */
+TEST_F(Medium_FreeClassLoss, TheAssignedSumWeighsEachTerm)
+{
+    const Evaluation result =
+        evaluate(backend(), *loss_of(R"({})"), {0.6, 0.9}, Summed::ByTheLoss);
+
+    double sum = 0.0;
+    std::vector<double> gradient;
+    for (std::size_t at = 0; at < K_LOGITS.size(); ++at)
+    {
+        sum += K_WEIGHTS[at] * cross_entropy(K_LOGITS[at], K_TARGETS[at]);
+        gradient.push_back(K_WEIGHTS[at] * (sigmoid(K_LOGITS[at]) - K_TARGETS[at]));
+    }
+    EXPECT_NEAR(result.sum, sum, K_TOLERANCE);
+    expect_near(result.gradient, gradient);
+}
+
+/** @brief Tests that a loss without a sum of its own weighs the terms it emits. */
+TEST_F(Medium_FreeClassLoss, TheVarifocalSumWeighsTheTermsItEmits)
+{
+    const char* const varifocal = R"({"class_loss": {"type": "varifocal", "gamma": 0.0}})";
+    const double alpha = 0.75;
+
+    const Evaluation result =
+        evaluate(backend(), *loss_of(varifocal), {0.6, 0.9}, Summed::ByTheLoss);
+
+    const double positive = 0.6 * cross_entropy(K_LOGITS[0], 0.6);
+    double sum = K_WEIGHTS[0] * positive;
+    for (std::size_t at = 1; at < K_LOGITS.size(); ++at)
+        sum += K_WEIGHTS[at] * alpha * cross_entropy(K_LOGITS[at], 0.0);
+    EXPECT_NEAR(result.sum, sum, K_TOLERANCE);
 }
 
 /** @brief Tests that varifocal weighs a positive by its IoU and a negative by its score. */

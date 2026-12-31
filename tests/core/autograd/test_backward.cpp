@@ -497,6 +497,8 @@ TEST(Small_Precision, OnlyTheProductAndWhatAGEMMFoldsIntoItNarrow)
     // Reductions stay wide; fp16 has ~11 significand bits; see tests/core/autograd/README.md.
     const OpID stays[] = {
         Ops::K_SUM_ROWS.id, Ops::K_LOG_SOFTMAX.id, Ops::K_NLL_LOSS.id, Ops::K_ACCUMULATE.id,
+        Ops::K_LOGISTIC_LOSS.id, Ops::K_LOGISTIC_LOSS_BACKWARD.id,
+        Ops::K_FREE_BOX_LOSS.id, Ops::K_FREE_BOX_LOSS_BACKWARD.id,
         Ops::K_EXP.id, Ops::K_SUB.id, Ops::K_SCALE.id, Ops::K_EXP_SUB_SCALE.id,
         // DYNAMIC_SCALE applies the loss scale and stays wide; see tests/core/autograd/README.md.
         Ops::K_DYNAMIC_SCALE.id,
@@ -1855,6 +1857,12 @@ namespace
         {Ops::K_SUM_ROWS.id,   "Medium_Autograd.SumRowsBroadcastsItsGradientBack"},
         {Ops::K_ACCUMULATE.id, "Medium_Autograd.AccumulateInTheForwardGraph"},
         {Ops::K_NLL_LOSS.id,   "Medium_Autograd.FusedCrossEntropyAgainstOneHotTargets"},
+        {Ops::K_LOGISTIC_LOSS.id,
+         "Medium_Autograd.ALogisticLossDifferentiatesUnderItsWeights"},
+        {Ops::K_FREE_BOX_LOSS.id,
+         "Medium_Autograd.TheBoxLossOfDistancesDifferentiatesAtEachSide"},
+        {Ops::K_FREE_BOX_LOSS.id,
+         "Medium_Autograd.TheBoxLossOfBinsDifferentiatesThroughBothSums"},
 
         {Ops::K_LOG_SOFTMAX.id,
          "Medium_AttentionGradient.AnUnfusedLogSoftmaxMatchesItsClosedForm"},

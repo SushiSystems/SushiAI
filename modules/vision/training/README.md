@@ -113,7 +113,12 @@ level and index.
 
 The class term of each level comes from a `FreeClassLoss`, which the section's `class_loss`
 chooses; `emit_free_detection_loss` divides the sum of every level's terms by `target_scores_sum`
-whichever it is.
+whichever it is. `FreeClassLoss::emit_sum` weighs and adds what `emit` returns; `bce` overrides it
+with `LOGISTIC_LOSS`, one node for the terms, the weights and the sum.
+
+The box and the distribution terms of a level are one node too, `FREE_BOX_LOSS`, which decodes the
+port itself. The distances and the safe boxes are read only by a loss that weighs quality and, the
+distances alone, by the L1 term.
 
 | `class_loss.type` | Positive anchor | Negative anchor | Keys (default) |
 | --- | --- | --- | --- |

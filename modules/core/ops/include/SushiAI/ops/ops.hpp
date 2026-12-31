@@ -301,6 +301,15 @@ namespace SushiAI
         /** @brief Mean negative log-likelihood against integer-valued targets. */
         inline constexpr OpName K_NLL_LOSS = differentiable_op("sushiai.nll_loss");
 
+        /** @brief Sum of `(softplus(x) - x * t) * w` over logits x, targets t and weights w. */
+        inline constexpr OpName K_LOGISTIC_LOSS = differentiable_op("sushiai.logistic_loss");
+        /** @brief Gradient of LOGISTIC_LOSS by its logits. */
+        inline constexpr OpName K_LOGISTIC_LOSS_BACKWARD = op("sushiai.logistic_loss_backward");
+        /** @brief CIoU and distribution sums over the assigned anchors of a detection level. */
+        inline constexpr OpName K_FREE_BOX_LOSS = differentiable_op("sushiai.free_box_loss");
+        /** @brief Gradient of FREE_BOX_LOSS by its boxes, from the gradients of both sums. */
+        inline constexpr OpName K_FREE_BOX_LOSS_BACKWARD = op("sushiai.free_box_loss_backward");
+
         /** @brief Sums a matrix along its rows, yielding one value per column. */
         inline constexpr OpName K_SUM_ROWS = differentiable_op("sushiai.sum_rows");
 
@@ -470,6 +479,8 @@ namespace SushiAI
             K_RELU_BACKWARD, K_GELU_BACKWARD, K_SIGMOID_BACKWARD, K_TANH_BACKWARD,
             K_LEAKY_RELU_BACKWARD, K_SILU_BACKWARD, K_SOFTPLUS_BACKWARD,
             K_LOG_SOFTMAX, K_LOG_SOFTMAX_BACKWARD, K_NLL_LOSS,
+            K_LOGISTIC_LOSS, K_LOGISTIC_LOSS_BACKWARD,
+            K_FREE_BOX_LOSS, K_FREE_BOX_LOSS_BACKWARD,
             K_SUM_ROWS, K_GATHER_ROWS, K_SCATTER_ADD_ROWS,
             K_TAKE_ALONG, K_PUT_ALONG, K_ARGMAX_ROWS,
             K_BROADCAST_ADD, K_BROADCAST_SUB, K_BROADCAST_MUL, K_BROADCAST_DIV, K_SUM_ALONG,
