@@ -29,13 +29,6 @@ a checkout you already have. [`docs/getting_started/INSTALL.md`](docs/getting_st
 has the prerequisites for both, and [`docs/guides/CLI_GUIDE.md`](docs/guides/CLI_GUIDE.md) lists
 every command.
 
-## Status
-
-An MLP trains end to end, with memory planning, kernel fusion, mixed precision and gradient
-loss scaling. A model can also be described as a JSON file and saved to a checkpoint.
-`sa backlog list` lists what does not work yet,
-and [`docs/design/PROGRAMME/README.md`](docs/design/PROGRAMME/README.md) lists what is planned.
-
 ## Documentation
 
 [`docs/README.md`](docs/README.md) indexes the manual. The
