@@ -33,6 +33,7 @@
 #include <SushiAI/engine_fixture/engine_test.hpp>
 #include <SushiAI/engine_fixture/test_environment.hpp>
 #include <SushiAI/execution/runtime_execution_backend.hpp>
+#include <SushiAI/execution/step_submission.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <support/step_tasks_contract.hpp>
 
@@ -85,6 +86,18 @@ TEST_F(Medium_StepTasksContract, ARecordingTakesTheProductPrecisionOfTheEngine)
 
     EXPECT_EQ(tasks->recorder().product_precision(),
               SushiBLAS::Core::ProductPrecision::TensorFloat32);
+}
+
+/** @brief Tests that a backend that submits each task plans the kernels a command graph holds. */
+TEST_F(Medium_StepTasksContract, ARecordingSubmittedTaskByTaskPlansTheKernelsOfACommandGraph)
+{
+    SushiAI::RuntimeExecutionBackend each_task(SaTest::TestEnvironment::runtime(),
+                                               SaTest::TestEnvironment::engine(),
+                                               SushiAI::StepSubmission::EachTask);
+
+    SA_ASSERT_OK_AND_ASSIGN(const auto tasks, each_task.make_tasks());
+
+    EXPECT_TRUE(tasks->recorder().expects_command_graph());
 }
 
 /** @brief Tests that record_and_run calls its work once on the runtime. */

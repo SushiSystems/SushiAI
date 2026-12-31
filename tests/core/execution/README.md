@@ -54,6 +54,11 @@ and needs that runtime, which makes the file medium.
 
 The recorder of a recording holds the `product_precision()` its engine was set to.
 
+### ARecordingSubmittedTaskByTaskPlansTheKernelsOfACommandGraph
+
+A backend made with `StepSubmission::EachTask` tells its recorder to expect a command graph all the
+same: stream-K, which a command graph cannot hold, rounds otherwise, and both ways give the same bytes.
+
 ## test_step_submission.cpp
 
 The `Medium_StepSubmission` cases record one kernel that a command graph may hold, the norms of the

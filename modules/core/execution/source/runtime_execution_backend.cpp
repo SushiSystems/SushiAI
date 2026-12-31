@@ -72,6 +72,8 @@ namespace SushiAI
                                 engine.mode()),
                       submission_(submission)
                 {
+                    // Both submissions give the same bytes, so both plan the same kernels.
+                    recorder_.set_expects_command_graph(true);
                     recorder_.set_product_precision(engine.product_precision());
                 }
 
