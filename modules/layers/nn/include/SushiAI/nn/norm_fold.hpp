@@ -33,7 +33,7 @@
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/graph/ir.hpp>
-#include <SushiAI/graph/state_id.hpp>
+#include <SushiAI/graph/norm_folding.hpp>
 
 namespace SushiAI
 {
@@ -45,26 +45,7 @@ namespace SushiAI
         class Trace;
 
         /** @brief Names the state of one convolution and the normalisation folded into it. */
-        struct NormFold
-        {
-            /** @brief Names the filters, which the fold scales per output channel. */
-            Graph::StateID weight = Graph::K_NO_STATE;
-
-            /** @brief Names gamma, which the fold reads. */
-            Graph::StateID scale = Graph::K_NO_STATE;
-
-            /** @brief Names beta, which the fold turns into the convolution's bias. */
-            Graph::StateID shift = Graph::K_NO_STATE;
-
-            /** @brief Names the running mean, which the fold reads. */
-            Graph::StateID mean = Graph::K_NO_STATE;
-
-            /** @brief Names the running variance, which the fold reads. */
-            Graph::StateID variance = Graph::K_NO_STATE;
-
-            /** @brief Holds the constant added to the variance before its square root. */
-            double epsilon = 0.0;
-        };
+        using NormFold = Graph::NormFold;
 
         /** @brief Collects the folds one evaluation trace emitted, one per set of filters. */
         class NormFoldList final

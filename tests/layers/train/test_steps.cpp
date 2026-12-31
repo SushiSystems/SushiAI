@@ -51,6 +51,7 @@
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/graph/state_id.hpp>
 #include <SushiAI/nn/batch_norm2d.hpp>
+#include <SushiAI/nn/conv2d.hpp>
 #include <SushiAI/nn/depthwise_conv2d.hpp>
 #include <SushiAI/nn/flatten.hpp>
 #include <SushiAI/nn/layers.hpp>
@@ -59,6 +60,7 @@
 #include <SushiAI/nn/model_outputs.hpp>
 #include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/nn/module.hpp>
+#include <SushiAI/nn/norm_fold.hpp>
 #include <SushiAI/nn/trace.hpp>
 #include <SushiAI/sample_models/two_output_model.hpp>
 #include <SushiAI/train/in_memory_objective.hpp>
@@ -550,6 +552,30 @@ INSTANTIATE_TEST_SUITE_P(Rows, Small_StepsFold,
                          ::testing::Values(BuilderRow{"Evaluation", &trace_evaluation},
                                            BuilderRow{"Carrying", &trace_carrying}),
                          builder_row_name);
+
+/** @brief Tests that an evaluation graph folds a normalisation listed as a layer of its own. */
+TEST(Small_Steps, AnEvaluationGraphFoldsAConvolutionAndANormListedApart)
+{
+    NN::Conv2d convolution = NN::Conv2d::same_padded(K_CHANNELS, K_CHANNELS, 1, 1);
+    convolution.use_bias = false;
+    NN::Sequential<NN::Conv2d, BatchNorm2d> model(std::move(convolution),
+                                                  BatchNorm2d(K_CHANNELS, NormOptions{}));
+    Train::GraphOptions options;
+    options.fold_batch_norms = true;
+
+    SA_ASSERT_OK_AND_ASSIGN(const Train::TracedStep step,
+                            Train::build_evaluation_graph(model, image_batch(), options));
+
+    HostExecutionBackend backend;
+    SA_ASSERT_OK_AND_ASSIGN(NN::ModelState state,
+                            NN::ModelState::create(backend.engine(), model));
+    ASSERT_EQ(step.folds.folds().size(), 1u);
+    const NN::NormFold& fold = step.folds.folds()[0];
+    SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor* const weight, state.tensor(fold.weight));
+    SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor* const shift, state.tensor(fold.shift));
+    EXPECT_EQ(weight->num_elements, K_CHANNELS * K_CHANNELS);
+    EXPECT_EQ(shift->num_elements, K_CHANNELS);
+}
 
 /** @brief Tests that a probe, an evaluation and a carrying graph publish one output. */
 TEST_P(Small_StepsForward, AGraphPublishesTheOneOutputOfTheLayer)

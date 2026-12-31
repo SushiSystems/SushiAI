@@ -125,6 +125,12 @@ scales are 2/3 and 1/2 and the shifts 2/3 and 1, so the same image becomes
 the stored statistics are read; the buffers have no update because the graph has no node that
 writes one.
 
+## AnEvaluationGraphFoldsAConvolutionAndANormListedApart
+
+A `Sequential` of a `Conv2d` and a `BatchNorm2d` traces two layers that know nothing of each other,
+as an imported Darknet model does. With `fold_batch_norms` the step lists one fold, over the
+filters of the first layer and the shift of the second.
+
 ## AGraphPublishesTheOneOutputOfTheLayer and AGraphFeedsTheModelInputAloneAndCarriesNothing
 
 Rows: probe, evaluation and carrying, over a `BatchNorm2d(3)`: one output; no fed leaf and no

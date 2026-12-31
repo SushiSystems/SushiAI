@@ -193,6 +193,12 @@ namespace SushiAI
                 return map_unary(context, [](double v) { return v > 0.0 ? v : 0.0; });
             }
 
+            Status host_leaky_relu(const HostNodeContext& context) noexcept
+            {
+                const double slope = context.node().attributes.get(0);
+                return map_unary(context, [slope](double v) { return v > 0.0 ? v : slope * v; });
+            }
+
             Status host_abs(const HostNodeContext& context) noexcept
             {
                 return map_unary(context, [](double v) { return std::fabs(v); });

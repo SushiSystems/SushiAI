@@ -26,10 +26,10 @@ One row per ADD, SUB, MUL, MAXIMUM and LESS_EQUAL over a = {1, 4, -2} and b = {3
 
 ## AUnaryRuleMapsEachElement
 
-One row per SCALE by -0.5, EXP, GELU, SILU, RELU, ABS and SOFTPLUS over {1, -2}. The expected
+One row per SCALE by -0.5, EXP, GELU, SILU, RELU, LEAKY_RELU of slope 0.25, ABS and SOFTPLUS over {1, -2}. The expected
 values are e and 0.1353352832366127 for EXP, 0.8411919906082768 and -0.04540230591222494 for the
 tanh form of GELU, and 0.7310585786300049 and -0.2384058440442351 for SILU, v / (1 + exp(-v)).
-RELU gives {1, 0} and ABS gives {1, 2}. SOFTPLUS, log(1 + exp(v)), gives 1.3132616875182228 and
+RELU gives {1, 0}, LEAKY_RELU {1, -0.5} and ABS {1, 2}. SOFTPLUS, log(1 + exp(v)), gives 1.3132616875182228 and
 0.1269280110429725.
 
 ## TheLossIsTheMeanNegativeLogLikelihood

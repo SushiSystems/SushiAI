@@ -123,7 +123,8 @@ namespace
      * @brief Lists the unary rules with their hand-derived values over {1, -2}: exp(v) is e and
      *        0.1353352832366127, the tanh GELU is 0.8411919906082768 and -0.04540230591222494,
      *        v / (1 + exp(-v)) is 0.7310585786300049 and -0.2384058440442351, max(v, 0) is 1 and
-     *        0, |v| is 1 and 2, and log(1 + exp(v)) is 1.3132616875182228 and 0.1269280110429725.
+     *        0, a leaky ReLU of slope 0.25 is 1 and -0.5, |v| is 1 and 2, and log(1 + exp(v)) is
+     *        1.3132616875182228 and 0.1269280110429725.
      */
     std::vector<UnaryRow> unary_rows()
     {
@@ -137,6 +138,8 @@ namespace
             {"Silu", [](const GraphBuilder& b, ValueID x) { return b.silu(x); },
              {0.7310585786300049, -0.2384058440442351}},
             {"Relu", [](const GraphBuilder& b, ValueID x) { return b.relu(x); }, {1.0, 0.0}},
+            {"LeakyRelu", [](const GraphBuilder& b, ValueID x) { return b.leaky_relu(x, 0.25); },
+             {1.0, -0.5}},
             {"Abs", [](const GraphBuilder& b, ValueID x) { return b.abs(x); }, {1.0, 2.0}},
             {"Softplus", [](const GraphBuilder& b, ValueID x) { return b.softplus(x); },
              {1.3132616875182228, 0.1269280110429725}},
@@ -359,8 +362,12 @@ INSTANTIATE_TEST_SUITE_P(
                       CoverageRow{"LayerNorm", Ops::K_LAYER_NORM.id, true},
                       CoverageRow{"Silu", Ops::K_SILU.id, true},
                       CoverageRow{"Im2col", Ops::K_IM2COL.id, true},
+                      CoverageRow{"Col2im", Ops::K_COL2IM.id, true},
+                      CoverageRow{"Convolution", Ops::K_CONVOLUTION.id, true},
                       CoverageRow{"DepthwiseConv2d", Ops::K_DEPTHWISE_CONV2D.id, true},
                       CoverageRow{"BatchNorm2d", Ops::K_BATCHNORM2D.id, true},
+                      CoverageRow{"BatchNorm2dBackward", Ops::K_BATCHNORM2D_BACKWARD.id, true},
+                      CoverageRow{"BatchNorm2dSilu", Ops::K_BATCHNORM2D_SILU.id, true},
                       CoverageRow{"BatchNormFold", Ops::K_BATCHNORM_FOLD.id, true},
                       CoverageRow{"Relu", Ops::K_RELU.id, true},
                       CoverageRow{"NllLoss", Ops::K_NLL_LOSS.id, true},

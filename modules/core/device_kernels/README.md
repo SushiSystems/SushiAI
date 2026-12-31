@@ -29,7 +29,9 @@ once per build instead of once per executable.
 - `SushiAI::DeviceKernels::record_gemm_bias`, `record_gemm_bias_relu`, `record_gemm_bias_sigmoid`,
   `record_gemm_bias_tanh`, `record_gemm_bias_gelu`, `record_exp_sub_scale`
 - `SushiAI::DeviceKernels::record_log_softmax_backward_scale`, `record_causal_mask`, `record_fake_quantize`
-- `SushiAI::DeviceKernels::record_batchnorm_*`, `record_layer_norm_*`
+- `SushiAI::DeviceKernels::record_batchnorm_statistics`, `record_batchnorm_apply`,
+  `record_batchnorm_gradient_sums`, `record_batchnorm_backward_dx`, over the tensors
+  `BatchNormTerms` names; `record_layer_norm_*`
 - `SushiAI::DeviceKernels::record_adamw_fused_slot`, `record_gradient_clip_scale`,
   `record_global_overflow_reduce`, `record_sgd_fused_plain`, `record_sgd_fused_momentum`
 - `SushiAI::DeviceKernels::record_release_mean`, `record_ema_slot`
@@ -50,3 +52,19 @@ once per build instead of once per executable.
   `LionScalar`, `AdoptScalar`:
   the index of
   each scalar an update kernel reads from the tuple its caller writes
+
+## Batch normalisation in two kernels a pass
+
+`record_batchnorm_statistics` reads the input once and gives each channel its mean, its biased
+variance and its inverse deviation. Two sums of a channel, of its values and of their squares, are kept
+as pairs of floats (`source/twin_sum.hpp`), so a mean far above the deviation leaves the variance its
+digits: on values of 1024 plus or minus 1/4 the variance is exact to 4 roundoffs in FLOAT32.
+`record_batchnorm_apply` then writes the normalised image, through a SiLU or a leaky ReLU when
+`BatchNormTerms::activation` names one.
+
+The gradient takes two kernels as well: `record_batchnorm_gradient_sums` folds the gradients of the
+scale and the shift, and `record_batchnorm_backward_dx` writes the input's. Behind an activation both
+compute the normalised image again from the input and the saved statistics, so a step keeps no copy of
+it. `source/channel_fold.hpp` runs either fold; it cuts a channel into parts over the device's groups as
+`SushiBLAS::Reduce::plan_axis_split` says.
+

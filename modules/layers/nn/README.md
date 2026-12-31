@@ -237,6 +237,10 @@ the pair. The caller runs `apply_norm_folds` once, after the checkpoint is loade
 listed filter and writes each offset. A trace with no list folds nothing, and `folds_into`
 leaves out a convolution that has a bias, several groups, standardised weights or an adapter.
 
+`NormFold` is `Graph::NormFold`. A model that lists a `conv2d` row and a `batchnorm2d` row apart,
+as an imported Darknet model does, folds no pair while it is traced. `build_evaluation_graph` runs
+`Graph::fold_batch_norms` on the traced graph for those and appends what it folded to the same list.
+
 ## Layers
 
 ### weight_adapter.hpp and lora_adapter.hpp

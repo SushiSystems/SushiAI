@@ -1,6 +1,6 @@
 # Graph capabilities
 
-**Status:** Open — phases 3-6, 8-13 to be verified
+**Status:** Open — phases 3-6, 8, 10-14 to be verified
 
 **About:** The changes below SushiAI's layers tier that lift the limits found while the language, dataset, model-import and Darknet work was written in October 2026.
 **Modules:** modules/core/autograd, modules/core/graph, modules/core/ops, modules/core/device_kernels
@@ -125,7 +125,7 @@ a top-k, a sort and a compaction do not.
 | [BLAS_RANDOM_AND_INDEX.md](BLAS_RANDOM_AND_INDEX.md) | The rules common to every B item, B1 and B2 |
 | [BLAS_BROADCAST_AND_OPERATIONS.md](BLAS_BROADCAST_AND_OPERATIONS.md) | B3 to B8 |
 | [GRAPH.md](GRAPH.md) | G1 to G10, SushiAI's graph |
-| [TRAINING_GRAPH_SCALING.md](TRAINING_GRAPH_SCALING.md) | Phases 4 to 13: segment activation checkpointing, `K_SDPA`, `K_FAKE_QUANTIZE`, the fused kernels, the mixed-precision gradient check, and the additions that wait on a SushiBLAS release |
+| [TRAINING_GRAPH_SCALING.md](TRAINING_GRAPH_SCALING.md) | Phases 4 to 14: segment activation checkpointing, `K_SDPA`, `K_FAKE_QUANTIZE`, the fused kernels, the convolutions that read the image, the mixed-precision gradient check, and the additions that wait on a SushiBLAS release |
 
 ### Set aside
 
@@ -178,11 +178,12 @@ the migrated tree, which the pinned tags now are.
 | 6 | BFloat16 from a tagged SushiBLAS release (B-109): the type, the `bfloat16` preset of `MixedPrecisionPolicy` and stochastic weight rounding for an update without a float32 master. Done when: the pinned tag builds and a bf16 step trains with the loss scale fixed at 1 | planned |
 | 7 | `K_FAKE_QUANTIZE` with a straight-through gradient. Done when: its forward equals a host rounding reference and its gradient check passes inside and outside the clamp range | verified |
 | 8 | Fused loss kernels: `K_FUSED_LOG_SOFTMAX_NLL` (B-106, B-107) and the chunked cross entropy over row chunks. Done when: each equals the unfused loss and gradient within tolerance and the chunked form's peak arena is measured | planned |
-| 9 | Fused batch normalisation (B-218): one forward and one backward task for `K_BATCHNORM2D`. Done when: the fused step equals the three-task form within tolerance and its YOLOv4 step time is measured. Missing: one task a pass, since each pass records four, and the YOLOv4 step time | building |
+| 9 | Fused batch normalisation (B-218): one forward and one backward task for `K_BATCHNORM2D`. Done when: the fused step equals the three-task form within tolerance and its YOLOv4 step time is measured. Each pass records two tasks, with or without the SiLU or the leaky ReLU behind it. A YOLOv4 step at batch 4 and 608 pixels takes 195 ms in SushiRuntime on the RTX 3080 Ti; the four-task form was recorded at 486 ms, with neither batch nor input size | verified |
 | 10 | Fused layer kernels behind `FusionSelector`: `K_GEMM_BIAS_SILU`, `K_FUSED_SWIGLU`, `K_FUSED_RMS_NORM` and `K_FUSED_ROPE`. Done when: each equals its unfused form and lands with its before and after timing | planned |
 | 11 | Mixed-precision gradient check (B-205). Done when: `gradcheck_mixed_precision` compares the half-precision backward of a graph with float64 differences within a derived tolerance | planned |
 | 12 | A tiled attention kernel from a tagged SushiBLAS release behind `K_SDPA`. Done when: the pinned tag builds and the tiled lane equals the composed lane on a sequence longer than one tile | planned |
 | 13 | Packed INT8 dequantising GEMM from a tagged SushiBLAS release. Done when: the pinned tag builds and a packed linear layer equals its float form within the quantisation step | planned |
+| 14 | Convolutions and their gradients as nodes that read the image, on the convolution calls of a tagged SushiBLAS release. Done when: the pinned tag builds, the fused step equals the traced one within tolerance, and a YOLOv8n step at batch 16 and 640 pixels spends at most 77 ms in SushiRuntime | building |
 
 Phases 2 and 3 do not depend on each other and may swap. Inside a phase the B items are
 independent of one another. Rule 4 of the `api-stability` skill holds: SushiAI consumes a phase

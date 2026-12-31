@@ -45,6 +45,7 @@
 #include <SushiAI/graph/lowering/spatial.hpp>
 #include <SushiAI/graph/lowering/norm.hpp>
 #include <SushiAI/graph/lowering/fused.hpp>
+#include <SushiAI/graph/lowering/convolution.hpp>
 #include <SushiAI/graph/lowering/random.hpp>
 #include <SushiAI/graph/lowering/broadcast.hpp>
 
@@ -67,7 +68,8 @@ namespace SushiAI
                 concat_lowerings(K_SHAPE_LOWERINGS, K_SPATIAL_LOWERINGS),
                 concat_lowerings(
                     concat_lowerings(concat_lowerings(K_NORM_LOWERINGS, K_FUSED_LOWERINGS),
-                                     K_RANDOM_LOWERINGS),
+                                     concat_lowerings(K_CONVOLUTION_LOWERINGS,
+                                                      K_RANDOM_LOWERINGS)),
                     K_BROADCAST_LOWERINGS)));
 
         /** @brief Returns the rule of the first row that names @p op, or nullptr when none does. */

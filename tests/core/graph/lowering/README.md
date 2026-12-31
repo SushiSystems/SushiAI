@@ -9,6 +9,7 @@ The test sources kept in this folder. The suite prefix of a case gives its ctest
 | `test_broadcast.cpp` | Tests the broadcast lowering table, the four broadcast operations and the sum along. |
 | `test_context.cpp` | Tests what a lowering context gives a row: its node, its tensors, counts and lists. |
 | `test_elementwise.cpp` | Tests the elementwise lowering table, the run-time factor of DYNAMIC_SCALE and CAST. |
+| `test_convolution.cpp` | Tests the table of the fused convolutions and what its rows compute on the device. |
 | `test_fused.cpp` | Tests the fused lowering table and the GEMM row with a bias and a ReLU epilogue. |
 | `test_loss.cpp` | Tests the loss lowerings: log-softmax and cross-entropy stay finite and exact far below the batch maximum. |
 | `test_mask.cpp` | Tests the causal mask lowering on a device: a HALF mask holds the lowest finite value. |

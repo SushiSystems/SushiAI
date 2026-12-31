@@ -166,6 +166,22 @@ time. [The demo guide](../guides/DEMO.md) holds the measurements of both terms.
 
 ---
 
+### Two passes rewrite what the catalog cannot match
+
+A catalog entry is a chain of nodes that ends in one root. A convolution and a batch normalisation
+with its gradient are not such chains: the gradients of both read values the forward nodes wrote. Two
+passes of their own run in a compiled step, after the casts and before the catalog.
+
+- `fuse_convolutions` (`graph/convolution_fusion.hpp`) replaces a product over an im2col matrix, the
+  bias and the activation behind it, and the two gradients, by nodes that read the image. The matrix
+  leaves the arena when nothing else reads it.
+- `fuse_batch_norms` (`graph/batch_norm_fusion.hpp`) gives a normalisation the SiLU or the leaky ReLU
+  that alone reads it, and its gradient the gradient of both.
+
+`fuse_convolutions` takes FLOAT32 nodes alone. Both passes leave a node whose result something outside
+the graph, or a second node, reads. [`graph/README.md`](../../modules/core/graph/README.md) holds what each new
+node reads and writes.
+
 ## 5.3 Mixed precision is structure in the IR, not a runtime switch
 
 `graph/precision.hpp` and `graph/cast_insertion.hpp` are the dtype half of

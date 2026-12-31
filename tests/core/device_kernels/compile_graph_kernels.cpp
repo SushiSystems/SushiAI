@@ -34,3 +34,14 @@ static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_dynamic_s
               "record_dynamic_scale must be declared as a host-callable function");
 static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_gemm_bias)>::value,
               "record_gemm_bias must be declared as a host-callable function");
+static_assert(
+    std::is_function<decltype(SushiAI::DeviceKernels::record_batchnorm_statistics)>::value,
+    "record_batchnorm_statistics must be declared as a host-callable function");
+static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_batchnorm_apply)>::value,
+              "record_batchnorm_apply must be declared as a host-callable function");
+static_assert(
+    std::is_function<decltype(SushiAI::DeviceKernels::record_batchnorm_gradient_sums)>::value,
+    "record_batchnorm_gradient_sums must be declared as a host-callable function");
+static_assert(
+    std::is_function<decltype(SushiAI::DeviceKernels::record_batchnorm_backward_dx)>::value,
+    "record_batchnorm_backward_dx must be declared as a host-callable function");

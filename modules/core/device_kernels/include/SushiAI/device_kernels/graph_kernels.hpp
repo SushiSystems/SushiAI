@@ -36,6 +36,7 @@
 #include <SushiRuntime/core/operation_id.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
+#include <SushiBLAS/geometry/convolution_activation.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiAI/device_kernels/export.hpp>
 
@@ -151,54 +152,63 @@ namespace SushiAI
                                               const char* task_name,
                                               SushiRuntime::OperationID op_id);
 
-        /** @brief Records the compensated-sum channel mean of a rank-2 `[rows, C]` view. */
-        SA_DEVICE_API void record_batchnorm_channel_mean(SushiBLAS::TaskRecorder& recorder,
-                                                         const SushiBLAS::Tensor& rows,
-                                                         SushiBLAS::Tensor& result,
-                                                         const char* task_name,
-                                                         SushiRuntime::OperationID op_id);
+        /**
+         * @brief Names what a batch normalisation computes from an input:
+         *        `activation((x - mean) * inv_std * gamma + beta)`, each per channel.
+         */
+        struct BatchNormTerms
+        {
+            const SushiBLAS::Tensor& mean;    /**< The mean of each channel. */
+            const SushiBLAS::Tensor& inv_std; /**< One over the deviation of each channel. */
+            const SushiBLAS::Tensor& gamma;   /**< The scale of each channel. */
+            const SushiBLAS::Tensor* beta;    /**< The shifts; a gradient of Identity needs none. */
+            SushiBLAS::Spatial::ConvolutionActivation activation{}; /**< What follows the shift. */
+        };
 
-        /** @brief Records `(x - mean)^2` broadcast across trailing channel axis into @p y. */
-        SA_DEVICE_API void record_batchnorm_squared_deviation(SushiBLAS::TaskRecorder& recorder,
-                                                              const SushiBLAS::Tensor& x,
-                                                              const SushiBLAS::Tensor& mean,
-                                                              SushiBLAS::Tensor& y,
-                                                              const char* task_name,
-                                                              SushiRuntime::OperationID op_id);
+        /**
+         * @brief Records one pass over the NHWC @p x that writes the mean, the biased variance and
+         *        `1 / sqrt(variance + epsilon)` of each channel.
+         * @pre @p x is contiguous.
+         */
+        SA_DEVICE_API void record_batchnorm_statistics(SushiBLAS::TaskRecorder& recorder,
+                                                       const SushiBLAS::Tensor& x,
+                                                       double epsilon,
+                                                       SushiBLAS::Tensor& mean,
+                                                       SushiBLAS::Tensor& variance,
+                                                       SushiBLAS::Tensor& inv_std,
+                                                       const char* task_name,
+                                                       SushiRuntime::OperationID op_id);
 
-        /** @brief Records the NHWC batch-normalization apply kernel writing @p y and @p inv_std. */
+        /** @brief Records the result of @p terms over the NHWC @p x into @p y. */
         SA_DEVICE_API void record_batchnorm_apply(SushiBLAS::TaskRecorder& recorder,
                                                   const SushiBLAS::Tensor& x,
-                                                  const SushiBLAS::Tensor& mean,
-                                                  const SushiBLAS::Tensor& variance,
-                                                  const SushiBLAS::Tensor& gamma,
-                                                  const SushiBLAS::Tensor& beta,
+                                                  const BatchNormTerms& terms,
                                                   SushiBLAS::Tensor& y,
-                                                  SushiBLAS::Tensor& inv_std,
-                                                  std::size_t channels,
-                                                  double epsilon);
+                                                  const char* task_name);
 
-        /** @brief Records the NHWC batch-normalization backward `dy * x_hat` product kernel. */
-        SA_DEVICE_API void record_batchnorm_backward_product(SushiBLAS::TaskRecorder& recorder,
-                                                             const SushiBLAS::Tensor& dy,
-                                                             const SushiBLAS::Tensor& x,
-                                                             const SushiBLAS::Tensor& mean,
-                                                             const SushiBLAS::Tensor& inv_std,
-                                                             SushiBLAS::Tensor& dx,
-                                                             std::size_t channels);
+        /**
+         * @brief Records one pass over @p dy, the gradient of what @p terms gives for @p x, that
+         *        writes the gradients of the scales and of the shifts.
+         * @pre @p dy and @p x are contiguous.
+         */
+        SA_DEVICE_API void record_batchnorm_gradient_sums(SushiBLAS::TaskRecorder& recorder,
+                                                          const SushiBLAS::Tensor& dy,
+                                                          const SushiBLAS::Tensor& x,
+                                                          const BatchNormTerms& terms,
+                                                          SushiBLAS::Tensor& dgamma,
+                                                          SushiBLAS::Tensor& dbeta,
+                                                          const char* task_name,
+                                                          SushiRuntime::OperationID op_id);
 
-        /** @brief Records the NHWC batch-normalization backward input gradient kernel. */
+        /** @brief Records the gradient of @p x from what record_batchnorm_gradient_sums() wrote. */
         SA_DEVICE_API void record_batchnorm_backward_dx(SushiBLAS::TaskRecorder& recorder,
                                                         const SushiBLAS::Tensor& dy,
                                                         const SushiBLAS::Tensor& x,
-                                                        const SushiBLAS::Tensor& gamma,
-                                                        const SushiBLAS::Tensor& mean,
-                                                        const SushiBLAS::Tensor& inv_std,
+                                                        const BatchNormTerms& terms,
                                                         const SushiBLAS::Tensor& dgamma,
                                                         const SushiBLAS::Tensor& dbeta,
                                                         SushiBLAS::Tensor& dx,
-                                                        std::size_t channels,
-                                                        double negative_inverse_rows);
+                                                        const char* task_name);
 
         /** @brief Records `(x - mean)^2 + epsilon` broadcast along the leading axis into @p y. */
         SA_DEVICE_API void record_layer_norm_deviation(SushiBLAS::TaskRecorder& recorder,

@@ -9,7 +9,7 @@ needs no device.
 
 ## TheTableHoldsExactlyTheRowsTheHeaderNames
 
-The table has as many rows as the header names (six).
+The table has as many rows as the header names (ten).
 
 ## EachRowPairsItsOperationWithItsLowering
 

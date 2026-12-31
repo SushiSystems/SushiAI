@@ -316,18 +316,18 @@ namespace
     };
 } // namespace
 
-/** @brief Tests that the forward node of a batch normalization records four tasks. */
-TEST_F(Small_FusedBatchNorm, TheForwardRecordsFourTasks)
+/** @brief Tests that the forward node of a batch normalization records two tasks. */
+TEST_F(Small_FusedBatchNorm, TheForwardRecordsTwoTasks)
 {
     BatchNormGraph traced;
     ASSERT_NO_FATAL_FAILURE(trace_batch_norm(traced, DType::Float64));
 
     const Graph::NodeID forward = traced.graph.value(traced.forward.output).producer;
-    EXPECT_EQ(tasks_of(recorded_origins(backend, traced), forward, Ops::K_BATCHNORM2D.id), 4u);
+    EXPECT_EQ(tasks_of(recorded_origins(backend, traced), forward, Ops::K_BATCHNORM2D.id), 2u);
 }
 
-/** @brief Tests that the gradient node of a batch normalization records four tasks. */
-TEST_F(Small_FusedBatchNorm, TheBackwardRecordsFourTasks)
+/** @brief Tests that the gradient node of a batch normalization records two tasks. */
+TEST_F(Small_FusedBatchNorm, TheBackwardRecordsTwoTasks)
 {
     BatchNormGraph traced;
     ASSERT_NO_FATAL_FAILURE(trace_batch_norm(traced, DType::Float64));
@@ -335,7 +335,7 @@ TEST_F(Small_FusedBatchNorm, TheBackwardRecordsFourTasks)
     const Graph::NodeID backward = traced.graph.value(traced.backward.dx).producer;
     EXPECT_EQ(tasks_of(recorded_origins(backend, traced), backward,
                        Ops::K_BATCHNORM2D_BACKWARD.id),
-              4u);
+              2u);
 }
 
 /** @brief Tests that the host path gives the unfused values of both passes in FLOAT64. */
@@ -358,4 +358,39 @@ TEST_F(Medium_FusedBatchNorm, TheDeviceMatchesTheUnfusedComputation)
     BatchNormValues got;
     ASSERT_NO_FATAL_FAILURE(run_batch_norm(backend(), traced, got));
     expect_values(got, unfused_batch_norm(), K_FLOAT32_TOLERANCE);
+}
+
+/**
+ * @brief Tests that a mean a thousand times the deviation leaves the variance its digits.
+ *
+ * Channel values are 1024 plus or minus 1, 1/2 and 1/4 for the three channels, so the variances are
+ * exactly 1, 1/4 and 1/16.
+ */
+TEST_F(Medium_FusedBatchNorm, AMeanFarAboveTheDeviationKeepsTheVariance)
+{
+    BatchNormGraph traced;
+    ASSERT_NO_FATAL_FAILURE(trace_batch_norm(traced, DType::Float32));
+    TensorPool pool(backend().engine());
+    SA_EXPECT_OK(pool.materialise_leaves(traced.graph));
+    std::vector<double> x(K_ELEMENTS);
+    for (std::size_t i = 0; i < K_ELEMENTS; ++i)
+    {
+        const std::size_t channel = i % static_cast<std::size_t>(K_CHANNELS);
+        const std::size_t row = i / static_cast<std::size_t>(K_CHANNELS);
+        x[i] = 1024.0
+             + (row % 2 == 0 ? 1.0 : -1.0) / static_cast<double>(std::size_t{1} << channel);
+    }
+    SaTest::write_tensor(pool.tensor(traced.x), x);
+    SaTest::write_tensor(pool.tensor(traced.gamma), gamma_values());
+    SaTest::write_tensor(pool.tensor(traced.beta), beta_values());
+    SaTest::write_tensor(pool.tensor(traced.dy), gradient_values());
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<CompiledStep> step,
+                            CompiledStep::compile(backend(), traced.graph, pool));
+    SA_EXPECT_OK(step->run());
+
+    const Tolerance rounding{0.0, 4.0 * TestSupport::unit_roundoff<float>()};
+    expect_elements(SaTest::read_tensor(pool.tensor(traced.forward.saved_mean)),
+                    {1024.0, 1024.0, 1024.0}, rounding, "mean");
+    expect_elements(SaTest::read_tensor(pool.tensor(traced.forward.batch_variance)),
+                    {1.0, 0.25, 0.0625}, rounding, "variance");
 }

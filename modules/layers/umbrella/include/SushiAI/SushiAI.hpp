@@ -81,6 +81,7 @@
 #include <SushiAI/graph/lowering/spatial.hpp>
 #include <SushiAI/graph/lowering/norm.hpp>
 #include <SushiAI/graph/lowering/fused.hpp>
+#include <SushiAI/graph/lowering/convolution.hpp>
 #include <SushiAI/graph/lowering/random.hpp>
 #include <SushiAI/graph/lowering/all.hpp>
 #include <SushiAI/graph/replay_prelude.hpp>
@@ -89,6 +90,9 @@
 #include <SushiAI/graph/step_recorder.hpp>
 #include <SushiAI/graph/step_recording.hpp>
 #include <SushiAI/graph/compiled_step.hpp>
+#include <SushiAI/graph/norm_folding.hpp>
+#include <SushiAI/graph/batch_norm_fusion.hpp>
+#include <SushiAI/graph/convolution_fusion.hpp>
 #include <SushiAI/graph/rematerialise.hpp>
 #include <SushiAI/graph/traced.hpp>
 #include <SushiAI/graph/state_id.hpp>

@@ -1,12 +1,12 @@
 # Training graph scaling, checkpointing, attention, and precision
 
-Companion to [README.md](README.md) (phases 4 to 13). Covers general activation checkpointing,
+Companion to [README.md](README.md) (phases 4 to 14). Covers general activation checkpointing,
 graph operations for attention and quantisation, expanded kernel fusion, mixed-precision gradient
 verification, and the additions that wait on a SushiBLAS release.
 
 Execution ruling (2026-12-19): the owner selected inline execution and delegated IR op contracts,
 checkpoint pass design and SushiBLAS seam boundaries to the engineer. Phases 4, 5 and 7 to 11 are
-SushiAI's own work on the pinned SushiBLAS tag; phases 6, 12 and 13 advance only when a tagged
+SushiAI's own work on the pinned SushiBLAS tag; phases 6 and 12 to 14 advance only when a tagged
 SushiBLAS MINOR release lands (`api-stability` rule 4).
 
 ## Phase 4: General segment activation checkpointing (`modules/core/graph`)
@@ -132,7 +132,25 @@ skill: never claim a speedup without a timed run):
 | `K_FUSED_SWIGLU` | `core/ops` + `core/device_kernels` + `core/graph` | Single-pass forward `silu(gate) * up` and fused backward computing `(d_gate, d_up)` in one memory pass (matching Liger Kernel / Unsloth), cutting SwiGLU activation traffic in ViTs and transformers. |
 | `K_FUSED_RMS_NORM` | `core/ops` + `core/device_kernels` + `core/graph` | Single-pass mean-square + normalize + scale forward kernel and single-pass backward kernel, replacing 6 unfused nodes per `RMSNorm` call. |
 | `K_FUSED_ROPE` | `core/ops` + `core/device_kernels` + `core/graph` | Single-pass rotary pair rotation forward and inverse-angle backward, replacing split/slice/mul/add/concat chains in `NN::RotaryTurn`. |
-| `K_FUSED_BATCH_NORM2D` (B-218) | `core/device_kernels` + `core/graph` | A batch norm records four tasks a pass (forward: mean, squared deviation, variance, apply). The pinned SushiBLAS folding reductions take no per-column operand and give one value a column, so two tasks a pass need a work-group kernel per channel in `core/device_kernels`, timed against the four-task form. |
+| `K_BATCHNORM2D` and its gradient (B-218) | `core/device_kernels` + `core/graph` | A batch norm records two tasks a pass. Forward: one fold gives a channel its mean, variance and inverse deviation, then one kernel normalises. Backward: one fold gives the gradients of the scale and the shift, then one kernel writes the input's. A fold keeps each sum as a pair of floats, because one pass over raw squares loses the variance of a channel whose mean is far above its deviation. `fuse_batch_norms` puts the SiLU or the leaky ReLU behind the norm into the same kernels; the gradient computes the normalised image again and the step keeps no copy of it. |
+
+### Convolutions that read the image (phase 14)
+
+A convolution was traced as IM2COL, a product, a bias and a reshape, and both of its gradients as
+products over the matrix IM2COL wrote. For YOLOv8n at batch 16 and 640 pixels those matrices were most
+of the arena, and writing them, reading them back and scattering the input gradient took about as long
+as the products.
+
+- **The trace keeps its form.** `fuse_convolutions` runs over the finished graph, after the casts, and
+  replaces each product over gathered windows by a node that reads the image. The gradient rules, the
+  gradient checks and the host evaluator see the primitive form, which stays the oracle of the pass.
+- **The kernels are SushiBLAS's.** `SpatialOps::convolution` and its two gradients draw their tiles from
+  the image through an operand policy of the same tiled product a GEMM runs, so a convolution takes
+  every improvement of that product. The bias and the SiLU or the leaky ReLU run on the finished tile.
+- **The pass declines quietly.** A product whose result has a second reader, or is read from outside the
+  graph, keeps its form, and so does any type but FLOAT32.
+- **A sum of padded slices is a concatenation.** The gradient of a channel split adds zero-padded
+  copies of the slices. `fuse` writes one CONCAT_CHANNELS when the slices fill the channels once each.
 
 ### Mixed-precision `gradcheck` (B-205)
 

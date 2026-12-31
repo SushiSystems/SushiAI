@@ -361,7 +361,7 @@ it is 0 when the caller states none.
 `GraphOptions::resized_input` makes the training, probe, evaluation and calibration graphs trace a
 batch of another height and width than the model declares, which multi-scale training does.
 `GraphOptions::fold_batch_norms` makes `build_evaluation_graph` fold batch normalisations into
-their convolutions; the pairs are `TracedStep::folds`, for `NN::apply_norm_folds`.
+their convolutions, inside a block and between two rows of a model alike; the pairs are `TracedStep::folds`, for `NN::apply_norm_folds`.
 `describe_input_leaf(graph.value(input))` returns the leaf's extents past the batch axis
 and that type as a `Data::InputDescription`, and `match_input(required, dataset)` compares it
 with `Data::describe_input(dataset)`. A difference is `Incompatible` and names the dataset

@@ -23,7 +23,7 @@
 
 /**
  * @file norm.cpp
- * @brief Defines the host rules of the row-wise log-softmax and layer normalisation.
+ * @brief Defines the host rules of the row-wise log-softmax and the normalisations.
  * @author Mustafa Garip
  */
 
@@ -39,6 +39,71 @@ namespace SushiAI
 {
     namespace Graph
     {
+        namespace
+        {
+            /** @brief Holds the slot of the slope of a leaky ReLU behind a batch normalisation. */
+            constexpr std::size_t K_NORM_SLOPE_SLOT = 1;
+
+            /** @brief Returns the derivative of the SiLU at @p x. */
+            [[nodiscard]] double silu_slope(double x)
+            {
+                const double sigmoid = 1.0 / (1.0 + std::exp(-x));
+                return sigmoid + x * sigmoid * (1.0 - sigmoid);
+            }
+
+            /** @brief Names the operands of the gradient of one batch normalisation. */
+            struct NormGradientOperands
+            {
+                const std::vector<double>& mean;    /**< The mean of each channel. */
+                const std::vector<double>& inv_std; /**< One over the deviation of each. */
+                const std::vector<double>* beta;    /**< The shifts; null without an activation. */
+            };
+
+            /**
+             * @brief Writes dx, dgamma and dbeta of the node's batch normalisation.
+             * @param slope Callable `(double y) -> double`, the derivative of what follows it.
+             */
+            template<typename Slope>
+            [[nodiscard]] Status write_norm_gradients(const Detail::HostNodeContext& context,
+                                                      const NormGradientOperands& operands,
+                                                      const Slope& slope)
+            {
+                const std::vector<double>& dz = context.input(0);
+                const std::vector<double>& x = context.input(1);
+                const std::vector<double>& gamma = context.input(2);
+                const std::size_t channels = gamma.size();
+                const std::size_t rows = x.size() / channels;
+                std::vector<double>& dx = context.output(0);
+
+                for (std::size_t c = 0; c < channels; ++c)
+                {
+                    const double shift = operands.beta != nullptr ? (*operands.beta)[c] : 0.0;
+                    const double scale = gamma[c] * operands.inv_std[c];
+                    const auto normalised = [&](std::size_t at)
+                    { return (x[at] - operands.mean[c]) * operands.inv_std[c]; };
+                    const auto gradient = [&](std::size_t at)
+                    { return dz[at] * slope(normalised(at) * gamma[c] + shift); };
+
+                    double sum = 0.0;
+                    double product = 0.0;
+                    for (std::size_t at = c; at < x.size(); at += channels)
+                    {
+                        sum += gradient(at);
+                        product += gradient(at) * normalised(at);
+                    }
+                    for (std::size_t at = c; at < x.size(); at += channels)
+                        dx[at] = scale
+                               * (gradient(at)
+                                  - (sum + normalised(at) * product) / static_cast<double>(rows));
+
+                    context.output(1)[c] = product;
+                    context.output(2)[c] = sum;
+                }
+
+                return Status();
+            }
+        } // namespace
+
         namespace Detail
         {
             Status host_log_softmax(const HostNodeContext& context) noexcept
@@ -139,6 +204,43 @@ namespace SushiAI
                 }
 
                 return Status();
+            }
+
+            Status host_batchnorm2d_silu(const HostNodeContext& context) noexcept
+            {
+                SA_TRY(host_batchnorm2d(context));
+                for (double& y : context.output(0))
+                    y = y / (1.0 + std::exp(-y));
+                return Status();
+            }
+
+            Status host_batchnorm2d_leaky_relu(const HostNodeContext& context) noexcept
+            {
+                SA_TRY(host_batchnorm2d(context));
+                const double below = context.node().attributes.get(K_NORM_SLOPE_SLOT);
+                for (double& y : context.output(0))
+                    y = y > 0.0 ? y : y * below;
+                return Status();
+            }
+
+            Status host_batchnorm2d_backward(const HostNodeContext& context) noexcept
+            {
+                return write_norm_gradients(context, {context.input(3), context.input(4), nullptr},
+                                            [](double) { return 1.0; });
+            }
+
+            Status host_batchnorm2d_silu_backward(const HostNodeContext& context) noexcept
+            {
+                return write_norm_gradients(
+                    context, {context.input(4), context.input(5), &context.input(3)}, silu_slope);
+            }
+
+            Status host_batchnorm2d_leaky_relu_backward(const HostNodeContext& context) noexcept
+            {
+                const double below = context.node().attributes.get(K_NORM_SLOPE_SLOT);
+                return write_norm_gradients(
+                    context, {context.input(4), context.input(5), &context.input(3)},
+                    [below](double y) { return y > 0.0 ? 1.0 : below; });
             }
 
             Status host_batchnorm_fold(const HostNodeContext& context) noexcept

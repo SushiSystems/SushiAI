@@ -37,66 +37,24 @@
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/graph/lowering/context.hpp>
 
+#include "window_geometry.hpp"
+
 namespace SushiAI
 {
     namespace Graph
     {
-        namespace
-        {
-            /**
-             * @brief Reads a node's eight geometry slots back into a SushiBLAS geometry.
-             * @param node A node whose attribute slots 0 to 7 hold the window description.
-             * @return The sliding-window geometry the node describes.
-             */
-            SushiBLAS::Spatial::ConvGeometry blas_geometry_of(const Node& node) noexcept
-            {
-                SushiBLAS::Spatial::ConvGeometry g;
-                g.kernel_h   = static_cast<int64_t>(node.attributes.get(0));
-                g.kernel_w   = static_cast<int64_t>(node.attributes.get(1));
-                g.stride_h   = static_cast<int64_t>(node.attributes.get(2));
-                g.stride_w   = static_cast<int64_t>(node.attributes.get(3));
-                g.dilation_h = static_cast<int64_t>(node.attributes.get(4));
-                g.dilation_w = static_cast<int64_t>(node.attributes.get(5));
-                g.pad_top    = static_cast<int64_t>(node.attributes.get(6));
-                g.pad_left   = static_cast<int64_t>(node.attributes.get(7));
-                return g;
-            }
-
-            /**
-             * @brief Reads the output window grid from attribute slots 8 and 9.
-             * @param context The node to lower; both slots must hold a positive extent.
-             * @param what The operation's name, as the failure message spells it.
-             * @param out_h Receives the output height.
-             * @param out_w Receives the output width.
-             */
-            void windowed_extents_of(const LoweringContext& context, const char* what,
-                                     int64_t& out_h, int64_t& out_w)
-            {
-                const Node& node = context.node();
-                out_h = static_cast<int64_t>(node.attributes.get(8));
-                out_w = static_cast<int64_t>(node.attributes.get(9));
-
-                SA_FATAL_IF(out_h <= 0 || out_w <= 0,
-                            "{} (node {}) carries a {}x{} window grid; its emitter did "
-                            "not write the output extents into attribute slots 8 and 9",
-                            what, context.id(), out_h, out_w);
-            }
-        } // namespace
-
         Status lower_im2col(const LoweringContext& context) noexcept
         {
             context.require_arity(1, 1);
 
-            const SushiBLAS::Spatial::ConvGeometry g = blas_geometry_of(context.node());
-            int64_t out_h = 0;
-            int64_t out_w = 0;
-            windowed_extents_of(context, "IM2COL", out_h, out_w);
+            const SushiBLAS::Spatial::ConvGeometry g = Detail::blas_geometry_of(context.node());
+            const Detail::WindowCounts windows = Detail::window_counts_of(context);
 
             const SushiBLAS::Tensor& in = context.input(0);
             SA_TRY_ASSIGN(SushiBLAS::Tensor& cols, context.output(0));
 
             SushiBLAS::SpatialOps spatial(context.recorder());
-            spatial.im2col(in, cols, g, out_h, out_w);
+            spatial.im2col(in, cols, g, windows.height, windows.width);
             context.count(1);
             return Status();
         }
@@ -105,16 +63,14 @@ namespace SushiAI
         {
             context.require_arity(1, 1);
 
-            const SushiBLAS::Spatial::ConvGeometry g = blas_geometry_of(context.node());
-            int64_t out_h = 0;
-            int64_t out_w = 0;
-            windowed_extents_of(context, "COL2IM", out_h, out_w);
+            const SushiBLAS::Spatial::ConvGeometry g = Detail::blas_geometry_of(context.node());
+            const Detail::WindowCounts windows = Detail::window_counts_of(context);
 
             const SushiBLAS::Tensor& cols = context.input(0);
             SA_TRY_ASSIGN(SushiBLAS::Tensor& image, context.output(0));
 
             SushiBLAS::SpatialOps spatial(context.recorder());
-            spatial.col2im(cols, image, g, out_h, out_w);
+            spatial.col2im(cols, image, g, windows.height, windows.width);
             context.count(1);
             return Status();
         }
@@ -123,7 +79,7 @@ namespace SushiAI
         {
             context.require_arity(1, 2);
 
-            const SushiBLAS::Spatial::ConvGeometry g = blas_geometry_of(context.node());
+            const SushiBLAS::Spatial::ConvGeometry g = Detail::blas_geometry_of(context.node());
 
             const SushiBLAS::Tensor& in = context.input(0);
             SA_TRY_ASSIGN(SushiBLAS::Tensor& out, context.output(0));
@@ -139,7 +95,7 @@ namespace SushiAI
         {
             context.require_arity(2, 1);
 
-            const SushiBLAS::Spatial::ConvGeometry g = blas_geometry_of(context.node());
+            const SushiBLAS::Spatial::ConvGeometry g = Detail::blas_geometry_of(context.node());
 
             const SushiBLAS::Tensor& dy = context.input(0);
             const SushiBLAS::Tensor& indices = context.input(1);
@@ -155,7 +111,7 @@ namespace SushiAI
         {
             context.require_arity(1, 1);
 
-            const SushiBLAS::Spatial::ConvGeometry g = blas_geometry_of(context.node());
+            const SushiBLAS::Spatial::ConvGeometry g = Detail::blas_geometry_of(context.node());
 
             const SushiBLAS::Tensor& in = context.input(0);
             SA_TRY_ASSIGN(SushiBLAS::Tensor& out, context.output(0));
@@ -170,7 +126,7 @@ namespace SushiAI
         {
             context.require_arity(1, 1);
 
-            const SushiBLAS::Spatial::ConvGeometry g = blas_geometry_of(context.node());
+            const SushiBLAS::Spatial::ConvGeometry g = Detail::blas_geometry_of(context.node());
 
             const SushiBLAS::Tensor& dy = context.input(0);
             SA_TRY_ASSIGN(SushiBLAS::Tensor& dx, context.output(0));
@@ -322,7 +278,7 @@ namespace SushiAI
         {
             context.require_arity(2, 1);
 
-            const SushiBLAS::Spatial::ConvGeometry g = blas_geometry_of(context.node());
+            const SushiBLAS::Spatial::ConvGeometry g = Detail::blas_geometry_of(context.node());
 
             const SushiBLAS::Tensor& in = context.input(0);
             const SushiBLAS::Tensor& weights = context.input(1);
@@ -338,7 +294,7 @@ namespace SushiAI
         {
             context.require_arity(2, 1);
 
-            const SushiBLAS::Spatial::ConvGeometry g = blas_geometry_of(context.node());
+            const SushiBLAS::Spatial::ConvGeometry g = Detail::blas_geometry_of(context.node());
 
             const SushiBLAS::Tensor& dy = context.input(0);
             const SushiBLAS::Tensor& weights = context.input(1);
@@ -354,7 +310,7 @@ namespace SushiAI
         {
             context.require_arity(2, 1);
 
-            const SushiBLAS::Spatial::ConvGeometry g = blas_geometry_of(context.node());
+            const SushiBLAS::Spatial::ConvGeometry g = Detail::blas_geometry_of(context.node());
 
             const SushiBLAS::Tensor& dy = context.input(0);
             const SushiBLAS::Tensor& in = context.input(1);

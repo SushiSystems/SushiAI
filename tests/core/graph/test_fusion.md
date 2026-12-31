@@ -1,7 +1,8 @@
 # tests/core/graph/test_fusion.cpp
 
 
-Suites: `Small_Fusion`, `Small_FusionFormIdentity`, `Small_FusionFormWithoutSpill`, `Medium_FusionFatal`.
+Suites: `Small_Fusion`, `Small_FusionFormIdentity`, `Small_FusionFormWithoutSpill`, `Small_SliceSumJoining`,
+`Medium_FusionFatal`.
 
 Tests the matches and the refusals of the static fusion pass on synthetic graphs.
 
@@ -233,3 +234,34 @@ more than the 0.1 s of a `small` test on the debug build (RW-166).
 
 Two RELU nodes added by hand, the first reading the value the second writes, make `fuse` stop
 the process with a report naming "Node 0 reads value 1" and "which node 1 writes later".
+
+## Small_SliceSumJoining
+
+`fuse` first writes a sum of padded channel slices as one concatenation. Each case emits slices of a
+[2, 3, 5, 6] image between zeros, adds them, and reads the nodes left. The gradient of a split is
+tested in `tests/core/autograd/test_backward.cpp`.
+
+## TwoSlicesThatFillTheChannelsBecomeOneConcatenation
+
+Channels 2 to 5 are added before channels 0 and 1. One CONCAT_CHANNELS is left, which reads the low
+slice first and writes the value the sum wrote.
+
+## AnAccumulatedSumOfThreeSlicesBecomesOneConcatenation
+
+Two ACCUMULATEs add the slices from the last to the first, as the backward pass does.
+
+## SlicesThatShareAChannelAreAdded
+
+Both slices hold channel 2, so the sum has to add them.
+
+## SlicesThatLeaveAChannelEmptyAreAdded
+
+No slice holds channel 2, whose zeros have to come from somewhere.
+
+## ASumWithAWholeImageStays
+
+A third term covers every channel, so the sum is no concatenation.
+
+## AnObservedPaddedSliceStays
+
+A padded slice is read from outside the graph and must still be written.

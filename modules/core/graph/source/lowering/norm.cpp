@@ -34,6 +34,7 @@
 #include <SushiRuntime/core/span.hpp>
 #include <SushiBLAS/blas/blas.hpp>
 #include <SushiBLAS/elementwise/elementwise.hpp>
+#include <SushiBLAS/geometry/convolution_activation.hpp>
 #include <SushiBLAS/random/random.hpp>
 #include <SushiBLAS/reductions/reductions.hpp>
 #include <SushiBLAS/spatial/spatial.hpp>
@@ -110,102 +111,143 @@ namespace SushiAI
                 return RowExtents{shape.num_elements() / width, width};
             }
 
-            /** @brief Writes the mean of each column of a `[rows, C]` view into a `[C]` vector. */
-            void record_channel_mean(const LoweringContext& context, const SushiBLAS::Tensor& rows,
-                                     SushiBLAS::Tensor& result)
+            /** @brief Names the kernels a batch normalization and its gradient are recorded as. */
+            struct BatchNormTasks
             {
-                DeviceKernels::record_batchnorm_channel_mean(
-                    context.recorder(), rows, result, Ops::K_BATCHNORM2D.name.data(),
-                    Ops::K_BATCHNORM2D.id);
+                const char* first;  /**< The pass that folds the rows of each channel. */
+                const char* second; /**< The pass that writes the image. */
+            };
+
+            /** @brief Holds the slot of the slope of a leaky ReLU behind a batch normalization. */
+            constexpr std::size_t K_NORM_SLOPE_SLOT = 1;
+
+            /** @brief Returns the leaky ReLU of the slope the node holds. */
+            SushiBLAS::Spatial::ConvolutionActivation leaky_relu_of(const LoweringContext& context)
+            {
+                return {SushiBLAS::Spatial::ActivationKind::LeakyReLU,
+                        static_cast<float>(context.node().attributes.get(K_NORM_SLOPE_SLOT))};
+            }
+
+            /** @brief Stops the process unless @p tensor is a contiguous [N, H, W, C] image. */
+            void require_image(const LoweringContext& context, const SushiBLAS::Tensor& tensor)
+            {
+                SA_FATAL_IF(tensor.rank != 4 || !tensor.is_contiguous(),
+                            "{} (node {}) folds the rows of its images, so each must be a "
+                            "contiguous [N, H, W, C] tensor; one has rank {} or a stride",
+                            context.name(), context.id(), tensor.rank);
+            }
+
+            /** @brief Records a batch normalization with @p activation behind it. */
+            Status record_batchnorm2d(const LoweringContext& context, const BatchNormTasks& tasks,
+                                      const SushiBLAS::Spatial::ConvolutionActivation& activation)
+            {
+                context.require_arity(3, 4);
+
+                const SushiBLAS::Tensor& x = context.input(0);
+                require_image(context, x);
+                SA_TRY_ASSIGN(SushiBLAS::Tensor& y, context.output(0));
+                SA_TRY_ASSIGN(SushiBLAS::Tensor& mean, context.output(1));
+                SA_TRY_ASSIGN(SushiBLAS::Tensor& inv_std, context.output(2));
+                SA_TRY_ASSIGN(SushiBLAS::Tensor& variance, context.output(3));
+
+                DeviceKernels::record_batchnorm_statistics(
+                    context.recorder(), x, context.node().attributes.get(0), mean, variance,
+                    inv_std, tasks.first, context.node().op);
+                DeviceKernels::record_batchnorm_apply(
+                    context.recorder(), x,
+                    DeviceKernels::BatchNormTerms{mean, inv_std, context.input(1),
+                                                  &context.input(2), activation},
+                    y, tasks.second);
+
+                context.count(2);
+                return Status();
+            }
+
+            /**
+             * @brief Records the gradients of a batch normalization with @p activation behind it.
+             * @param beta The shifts, or null for Identity.
+             */
+            Status record_batchnorm2d_backward(
+                const LoweringContext& context, const BatchNormTasks& tasks,
+                const SushiBLAS::Tensor* beta, const SushiBLAS::Tensor& mean,
+                const SushiBLAS::Tensor& inv_std,
+                const SushiBLAS::Spatial::ConvolutionActivation& activation)
+            {
+                const SushiBLAS::Tensor& dy = context.input(0);
+                const SushiBLAS::Tensor& x = context.input(1);
+                require_image(context, dy);
+                require_image(context, x);
+                SA_TRY_ASSIGN(SushiBLAS::Tensor& dx, context.output(0));
+                SA_TRY_ASSIGN(SushiBLAS::Tensor& dgamma, context.output(1));
+                SA_TRY_ASSIGN(SushiBLAS::Tensor& dbeta, context.output(2));
+
+                const DeviceKernels::BatchNormTerms terms{mean, inv_std, context.input(2), beta,
+                                                          activation};
+                DeviceKernels::record_batchnorm_gradient_sums(context.recorder(), dy, x, terms,
+                                                              dgamma, dbeta, tasks.first,
+                                                              context.node().op);
+                DeviceKernels::record_batchnorm_backward_dx(context.recorder(), dy, x, terms,
+                                                            dgamma, dbeta, dx, tasks.second);
+
+                context.count(2);
+                return Status();
+            }
+
+            /** @brief Records the gradients of a node whose fourth operand is the shifts. */
+            Status record_activated_backward(
+                const LoweringContext& context, const BatchNormTasks& tasks,
+                const SushiBLAS::Spatial::ConvolutionActivation& activation)
+            {
+                context.require_arity(6, 3);
+                return record_batchnorm2d_backward(context, tasks, &context.input(3),
+                                                   context.input(4), context.input(5), activation);
             }
         } // namespace
 
         Status lower_batchnorm2d(const LoweringContext& context) noexcept
         {
-            context.require_arity(3, 4);
+            return record_batchnorm2d(
+                context, {"sushiai.batchnorm2d.statistics", "sushiai.batchnorm2d.apply"}, {});
+        }
 
-            const Shape& x_shape = context.input_value(0).shape;
-            SA_FATAL_IF(x_shape.rank() != 4,
-                        "BATCHNORM2D (node {}) needs a rank-4 [N,H,W,C] operand; got {}",
-                        context.id(), x_shape.to_string());
+        Status lower_batchnorm2d_silu(const LoweringContext& context) noexcept
+        {
+            return record_batchnorm2d(
+                context,
+                {"sushiai.batchnorm2d_silu.statistics", "sushiai.batchnorm2d_silu.apply"},
+                {SushiBLAS::Spatial::ActivationKind::SiLU, 0.0f});
+        }
 
-            const SushiBLAS::Tensor& x = context.input(0);
-            SA_FATAL_IF(!x.is_contiguous(),
-                        "BATCHNORM2D (node {}) folds its statistics over a rank-2 view of its "
-                        "operand, which a strided view would read wrong", context.id());
-
-            const SushiBLAS::Tensor& gamma = context.input(1);
-            const SushiBLAS::Tensor& beta = context.input(2);
-
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& y, context.output(0));
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& mean, context.output(1));
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& inv_std, context.output(2));
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& variance, context.output(3));
-
-            const int64_t channels = x_shape[3];
-            const int64_t rows = x_shape[0] * x_shape[1] * x_shape[2];
-            const double epsilon = context.node().attributes.get(0);
-
-            record_channel_mean(context, channel_rows(x, rows, channels), mean);
-
-            // y holds the squares until their means are taken; its own values are written last.
-            DeviceKernels::record_batchnorm_squared_deviation(
-                context.recorder(), x, mean, y, Ops::K_BATCHNORM2D.name.data(),
-                Ops::K_BATCHNORM2D.id);
-
-            // variance stays biased and without epsilon; only inv_std receives it.
-            record_channel_mean(context, channel_rows(y, rows, channels), variance);
-
-            DeviceKernels::record_batchnorm_apply(
-                context.recorder(), x, mean, variance, gamma, beta, y, inv_std,
-                static_cast<std::size_t>(channels), epsilon);
-
-            context.count(4);
-            return Status();
+        Status lower_batchnorm2d_leaky_relu(const LoweringContext& context) noexcept
+        {
+            return record_batchnorm2d(context,
+                                      {"sushiai.batchnorm2d_leaky_relu.statistics",
+                                       "sushiai.batchnorm2d_leaky_relu.apply"},
+                                      leaky_relu_of(context));
         }
 
         Status lower_batchnorm2d_backward(const LoweringContext& context) noexcept
         {
             context.require_arity(5, 3);
+            return record_batchnorm2d_backward(
+                context, {"sushiai.batchnorm2d_backward.sums", "sushiai.batchnorm2d_backward.dx"},
+                nullptr, context.input(3), context.input(4), {});
+        }
 
-            const Shape& x_shape = context.input_value(1).shape;
-            SA_FATAL_IF(x_shape.rank() != 4,
-                        "BATCHNORM2D_BACKWARD (node {}) needs a rank-4 [N,H,W,C] input; got {}",
-                        context.id(), x_shape.to_string());
+        Status lower_batchnorm2d_silu_backward(const LoweringContext& context) noexcept
+        {
+            return record_activated_backward(context,
+                                             {"sushiai.batchnorm2d_silu_backward.sums",
+                                              "sushiai.batchnorm2d_silu_backward.dx"},
+                                             {SushiBLAS::Spatial::ActivationKind::SiLU, 0.0f});
+        }
 
-            const SushiBLAS::Tensor& dy = context.input(0);
-            const SushiBLAS::Tensor& x = context.input(1);
-            const SushiBLAS::Tensor& gamma = context.input(2);
-            const SushiBLAS::Tensor& mean = context.input(3);
-            const SushiBLAS::Tensor& inv_std = context.input(4);
-
-            SA_FATAL_IF(!dy.is_contiguous() || !x.is_contiguous(),
-                        "BATCHNORM2D_BACKWARD (node {}) folds over rank-2 views of its two "
-                        "rank-4 operands, which a strided view would read wrong", context.id());
-
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& dx, context.output(0));
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& dgamma, context.output(1));
-            SA_TRY_ASSIGN(SushiBLAS::Tensor& dbeta, context.output(2));
-
-            const int64_t channels = x_shape[3];
-            const int64_t rows = x_shape[0] * x_shape[1] * x_shape[2];
-            const double inverse_rows = 1.0 / static_cast<double>(rows);
-
-            SushiBLAS::ReductionOps reductions(context.recorder());
-
-            reductions.sum_along(channel_rows(dy, rows, channels), 0, dbeta);
-
-            // dx holds dy * x_hat until its sums are taken; its own values are written after.
-            DeviceKernels::record_batchnorm_backward_product(
-                context.recorder(), dy, x, mean, inv_std, dx, static_cast<std::size_t>(channels));
-            reductions.sum_along(channel_rows(dx, rows, channels), 0, dgamma);
-
-            DeviceKernels::record_batchnorm_backward_dx(
-                context.recorder(), dy, x, gamma, mean, inv_std, dgamma, dbeta, dx,
-                static_cast<std::size_t>(channels), -inverse_rows);
-
-            context.count(4);
-            return Status();
+        Status lower_batchnorm2d_leaky_relu_backward(const LoweringContext& context) noexcept
+        {
+            return record_activated_backward(context,
+                                             {"sushiai.batchnorm2d_leaky_relu_backward.sums",
+                                              "sushiai.batchnorm2d_leaky_relu_backward.dx"},
+                                             leaky_relu_of(context));
         }
 
         Status lower_channel_affine(const LoweringContext& context) noexcept

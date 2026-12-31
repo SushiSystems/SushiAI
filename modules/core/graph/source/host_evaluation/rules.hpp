@@ -166,6 +166,8 @@ namespace SushiAI
             [[nodiscard]] Status host_silu(const HostNodeContext& context) noexcept;
             /** @brief Writes the operand where it is positive and 0 elsewhere. */
             [[nodiscard]] Status host_relu(const HostNodeContext& context) noexcept;
+            /** @brief Writes the operand, times attribute slot 0 where it is not positive. */
+            [[nodiscard]] Status host_leaky_relu(const HostNodeContext& context) noexcept;
             /** @brief Writes the absolute value of the operand. */
             [[nodiscard]] Status host_abs(const HostNodeContext& context) noexcept;
             /** @brief Writes log(1 + exp(x)) of each element without overflow. */
@@ -222,11 +224,44 @@ namespace SushiAI
             [[nodiscard]] Status host_layer_norm(const HostNodeContext& context) noexcept;
             /** @brief Writes the batch normalisation of an NHWC operand and its statistics. */
             [[nodiscard]] Status host_batchnorm2d(const HostNodeContext& context) noexcept;
+
+            /** @brief Writes what host_batchnorm2d() writes, with the SiLU of the image. */
+            [[nodiscard]] Status host_batchnorm2d_silu(const HostNodeContext& context) noexcept;
+
+            /** @brief Writes what host_batchnorm2d() writes, with the leaky ReLU of the image. */
+            [[nodiscard]] Status host_batchnorm2d_leaky_relu(
+                const HostNodeContext& context) noexcept;
+
+            /** @brief Writes the gradients of a batch normalization's input, scales and shifts. */
+            [[nodiscard]] Status host_batchnorm2d_backward(const HostNodeContext& context) noexcept;
+
+            /** @brief Writes the gradients of a batch normalization behind a SiLU. */
+            [[nodiscard]] Status host_batchnorm2d_silu_backward(
+                const HostNodeContext& context) noexcept;
+
+            /** @brief Writes the gradients of a batch normalization behind a leaky ReLU. */
+            [[nodiscard]] Status host_batchnorm2d_leaky_relu_backward(
+                const HostNodeContext& context) noexcept;
             /** @brief Writes the scale and the shift that fold a normalisation into a conv. */
             [[nodiscard]] Status host_batchnorm_fold(const HostNodeContext& context) noexcept;
 
             /** @brief Writes each NHWC window as a row of the column matrix, padding with zeros. */
             [[nodiscard]] Status host_im2col(const HostNodeContext& context) noexcept;
+            /** @brief Writes an NHWC image with each window row added to the pixels it holds. */
+            [[nodiscard]] Status host_col2im(const HostNodeContext& context) noexcept;
+            /** @brief Writes the convolution of an NHWC image with a filter bank, and a bias. */
+            [[nodiscard]] Status host_convolution(const HostNodeContext& context) noexcept;
+            /** @brief Writes the SiLU of a convolution and its bias. */
+            [[nodiscard]] Status host_convolution_silu(const HostNodeContext& context) noexcept;
+            /** @brief Writes the leaky ReLU of a convolution and its bias; slot 8 is the slope. */
+            [[nodiscard]] Status host_convolution_leaky_relu(
+                const HostNodeContext& context) noexcept;
+            /** @brief Writes the gradient of a convolution's image from that of its rows. */
+            [[nodiscard]] Status host_convolution_backward_input(
+                const HostNodeContext& context) noexcept;
+            /** @brief Writes the gradient of a convolution's filters from that of its rows. */
+            [[nodiscard]] Status host_convolution_backward_weight(
+                const HostNodeContext& context) noexcept;
             /** @brief Writes each channel of an NHWC operand filtered by its own taps. */
             [[nodiscard]] Status host_depthwise_conv2d(const HostNodeContext& context) noexcept;
             /** @brief Writes the maximum of each NHWC window and the flat index it came from. */

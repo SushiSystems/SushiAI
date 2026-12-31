@@ -546,6 +546,12 @@ TEST(Small_Precision, OnlyTheProductAndWhatAGEMMFoldsIntoItNarrow)
         Ops::K_ARGMAX_ROWS.id,
         // Fake quantization rounds to a grid of the operand's own type.
         Ops::K_FAKE_QUANTIZE.id, Ops::K_FAKE_QUANTIZE_MASK.id, Ops::K_FAKE_QUANTIZE_STEP.id,
+        // The fused convolutions are written after the casts and compute in FLOAT32 alone.
+        Ops::K_CONVOLUTION.id, Ops::K_CONVOLUTION_SILU.id, Ops::K_CONVOLUTION_LEAKY_RELU.id,
+        Ops::K_CONVOLUTION_BACKWARD_INPUT.id, Ops::K_CONVOLUTION_BACKWARD_WEIGHT.id,
+        // A batch normalisation is fused with its activation after the casts as well.
+        Ops::K_BATCHNORM2D_SILU.id, Ops::K_BATCHNORM2D_LEAKY_RELU.id,
+        Ops::K_BATCHNORM2D_SILU_BACKWARD.id, Ops::K_BATCHNORM2D_LEAKY_RELU_BACKWARD.id,
     };
 
     for (OpID op : stays)
@@ -3801,4 +3807,58 @@ TEST(Medium_DiagnosticsFatal, AGradientContributedToTheWrongShapeNamesBothShapes
 
     SA_EXPECT_FATAL((void)differentiate_wrt(graph, loss, x),
                     "gradient of shape [4, 3]", "shape [2, 6]");
+}
+
+namespace
+{
+    /** @brief Holds a split image, the loss over its parts and the gradient of the image. */
+    struct SplitGraph
+    {
+        Graph::Graph graph;                      /**< The traced nodes. */
+        ValueID gradient = Graph::K_NO_VALUE;    /**< The gradient of the image. */
+    };
+
+    /**
+     * @brief Splits a [2, 3, 3, 6] image after channel 1 as a C2f block does: one part is read
+     *        by a further operation, and both are concatenated.
+     */
+    void build_and_differentiate(SplitGraph& split)
+    {
+        const GraphBuilder builder(split.graph);
+        const ValueID image = builder.parameter(Shape{2, 3, 3, 6}, "image");
+        SA_ASSERT_OK_AND_ASSIGN(const ValueID low, builder.slice_channels(image, 0, 2));
+        SA_ASSERT_OK_AND_ASSIGN(const ValueID high, builder.slice_channels(image, 2, 4));
+        SA_ASSERT_OK_AND_ASSIGN(const ValueID turned, builder.silu(high));
+
+        const std::array<ValueID, 3> parts = {low, high, turned};
+        SA_ASSERT_OK_AND_ASSIGN(
+            const ValueID scores,
+            builder.log_softmax(builder.spatial_mean(builder.concat_channels(
+                SushiRuntime::span<const ValueID>(parts.data(), parts.size())))));
+        const ValueID target = builder.input(split.graph.value(scores).shape, "target");
+        SA_ASSERT_OK_AND_ASSIGN(const ValueID loss, builder.nll_loss(scores, target));
+        SA_EXPECT_OK(split.graph.finalise());
+
+        SA_ASSERT_OK_AND_ASSIGN(
+            const std::vector<ValueID> gradients,
+            Autograd::differentiate(split.graph, loss,
+                                    SushiRuntime::span<const ValueID>(&image, 1)));
+        split.gradient = gradients.front();
+    }
+} // namespace
+
+/** @brief Tests that fuse() leaves no block of zeros and no sum over the two padded slices. */
+TEST(Small_SplitGradient, TheSlicesOfASplitImageAreConcatenatedOnce)
+{
+    SplitGraph split;
+    ASSERT_NO_FATAL_FAILURE(build_and_differentiate(split));
+    ASSERT_GT(count_op(split.graph, Ops::K_ZERO.id), 0u);
+
+    static_cast<void>(Graph::fuse(split.graph));
+
+    EXPECT_EQ(count_op(split.graph, Ops::K_ZERO.id), 0u);
+    const Graph::Node& joined =
+        split.graph.node(split.graph.value(split.gradient).producer);
+    EXPECT_EQ(joined.op, Ops::K_CONCAT_CHANNELS.id);
+    EXPECT_EQ(joined.inputs.size(), 2u);
 }

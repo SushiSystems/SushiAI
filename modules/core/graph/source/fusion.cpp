@@ -35,6 +35,9 @@
 #include <SushiAI/graph/fusion.hpp>
 #include <SushiAI/failure/check.hpp>
 
+#include "slice_sum_joining.hpp"
+#include "value_readers.hpp"
+
 namespace SushiAI
 {
     namespace Graph
@@ -216,32 +219,10 @@ namespace SushiAI
                     Matcher(const Graph& graph, const FusionOptions& options)
                         : graph_(graph),
                           options_(options),
-                          use_count_(graph.value_count(), 0),
-                          consumers_(graph.value_count()),
-                          observed_(graph.value_count(), false),
+                          readers_(graph, options.observed, "FusionOptions::observed"),
                           claimed_(graph.node_count(), false),
                           root_(graph.node_count(), K_NO_NODE)
                     {
-                        // Tracks read counts and consumer node IDs for safety and spill ordering.
-                        for (NodeID id = 0; id < static_cast<NodeID>(graph.node_count()); ++id)
-                            for (ValueID in : graph.node(id).inputs)
-                            {
-                                ++use_count_[in];
-                                consumers_[in].push_back(id);
-                            }
-
-                        // Marks persistent values as externally observed to prevent elimination.
-                        for (ValueID id = 0; id < graph.value_count(); ++id)
-                            observed_[id] = is_persistent(graph.value(id).lifetime);
-
-                        for (ValueID id : options.observed)
-                        {
-                            SA_FATAL_IF(id >= graph.value_count(),
-                                        "FusionOptions::observed names value {}, which this "
-                                        "graph does not have", id);
-                            observed_[id] = true;
-                        }
-
                         candidates_.resize(graph.node_count());
                     }
 
@@ -298,9 +279,7 @@ namespace SushiAI
 
                     const Graph& graph_;
                     const FusionOptions& options_;
-                    std::vector<std::uint32_t> use_count_;
-                    std::vector<std::vector<NodeID>> consumers_;
-                    std::vector<bool> observed_;
+                    const Detail::ValueReaders readers_;
                     std::vector<bool> claimed_;
                     std::vector<NodeID> root_;
                     std::vector<Candidate> candidates_;
@@ -309,14 +288,14 @@ namespace SushiAI
 
             FusionDecline Matcher::interior_verdict(ValueID value) const
             {
-                if (observed_[value]) return FusionDecline::ValueIsObserved;
-                if (use_count_[value] == 1) return FusionDecline::None;
+                if (readers_.is_observed(value)) return FusionDecline::ValueIsObserved;
+                if (readers_.of(value).size() == 1) return FusionDecline::None;
                 return FusionDecline::ValueHasOtherConsumers;
             }
 
             bool Matcher::spill_is_ordered(ValueID value, NodeID chain_consumer, NodeID root) const
             {
-                for (NodeID consumer : consumers_[value])
+                for (NodeID consumer : readers_.of(value))
                     if (consumer != chain_consumer && consumer < root) return false;
                 return true;
             }
@@ -583,6 +562,8 @@ namespace SushiAI
                                 "order; emit the producer first.",
                                 id, in, producer);
                 }
+
+            Detail::join_slice_sums(graph, options.observed);
 
             const Status input_proof = graph.prove_layout_uniformity();
             SA_FATAL_IF(!input_proof.is_ok(),

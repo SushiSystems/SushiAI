@@ -209,6 +209,15 @@ namespace
             std::string_view("sushiai.fake_quantize_mask"),
             std::string_view("sushiai.fake_quantize_step"),
             std::string_view("sushiai.transpose"),
+            std::string_view("sushiai.fused.convolution"),
+            std::string_view("sushiai.fused.convolution_silu"),
+            std::string_view("sushiai.fused.convolution_leaky_relu"),
+            std::string_view("sushiai.fused.convolution_backward_input"),
+            std::string_view("sushiai.fused.convolution_backward_weight"),
+            std::string_view("sushiai.fused.batchnorm2d_silu"),
+            std::string_view("sushiai.fused.batchnorm2d_leaky_relu"),
+            std::string_view("sushiai.fused.batchnorm2d_silu_backward"),
+            std::string_view("sushiai.fused.batchnorm2d_leaky_relu_backward"),
         };
         return names;
     }
@@ -242,6 +251,10 @@ namespace
             Ops::K_BROADCAST_DIV, Ops::K_SUM_ALONG, Ops::K_FAKE_QUANTIZE,
             Ops::K_FAKE_QUANTIZE_MASK, Ops::K_FAKE_QUANTIZE_STEP,
             Ops::K_LAYER_NORM_DEVIATION, Ops::K_LAYER_NORM_APPLY,
+            Ops::K_CONVOLUTION, Ops::K_CONVOLUTION_SILU, Ops::K_CONVOLUTION_LEAKY_RELU,
+            Ops::K_CONVOLUTION_BACKWARD_INPUT, Ops::K_CONVOLUTION_BACKWARD_WEIGHT,
+            Ops::K_BATCHNORM2D_SILU, Ops::K_BATCHNORM2D_LEAKY_RELU,
+            Ops::K_BATCHNORM2D_SILU_BACKWARD, Ops::K_BATCHNORM2D_LEAKY_RELU_BACKWARD,
         };
     }
 

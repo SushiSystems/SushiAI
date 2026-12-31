@@ -36,6 +36,8 @@
 
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/ops/ops.hpp>
+#include <SushiAI/graph/batch_norm_fusion.hpp>
+#include <SushiAI/graph/convolution_fusion.hpp>
 #include <SushiAI/graph/lowering.hpp>
 #include <SushiAI/graph/rematerialise.hpp>
 
@@ -117,6 +119,12 @@ namespace SushiAI
 
             Graph::FusionOptions fusion_options = options.fusion;
             fusion_options.observed = view_of(shared);
+            if (fusion_options.enabled)
+            {
+                Graph::fuse_convolutions(program.graph, fusion_options.observed);
+                Graph::fuse_batch_norms(program.graph, fusion_options.observed);
+            }
+
             program.fusion = Graph::fuse(program.graph, fusion_options);
 
             if (options.rematerialise)

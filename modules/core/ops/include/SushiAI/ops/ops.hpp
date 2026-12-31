@@ -428,6 +428,32 @@ namespace SushiAI
          */
         inline constexpr OpName K_EXP_SUB_SCALE = op("sushiai.fused.exp_sub_scale");
 
+        /** @brief A convolution that reads its windows from the image, with an optional bias. */
+        inline constexpr OpName K_CONVOLUTION = op("sushiai.fused.convolution");
+        /** @brief A CONVOLUTION with a SiLU folded into its store. */
+        inline constexpr OpName K_CONVOLUTION_SILU = op("sushiai.fused.convolution_silu");
+        /** @brief A CONVOLUTION with a leaky ReLU, whose slope is slot 8, folded into its store. */
+        inline constexpr OpName K_CONVOLUTION_LEAKY_RELU =
+            op("sushiai.fused.convolution_leaky_relu");
+        /** @brief Gradient of CONVOLUTION with respect to its input. */
+        inline constexpr OpName K_CONVOLUTION_BACKWARD_INPUT =
+            op("sushiai.fused.convolution_backward_input");
+        /** @brief Gradient of CONVOLUTION with respect to its filters. */
+        inline constexpr OpName K_CONVOLUTION_BACKWARD_WEIGHT =
+            op("sushiai.fused.convolution_backward_weight");
+
+        /** @brief A BATCHNORM2D with a SiLU folded into its store. */
+        inline constexpr OpName K_BATCHNORM2D_SILU = op("sushiai.fused.batchnorm2d_silu");
+        /** @brief A BATCHNORM2D with a leaky ReLU, whose slope is slot 1, folded into its store. */
+        inline constexpr OpName K_BATCHNORM2D_LEAKY_RELU =
+            op("sushiai.fused.batchnorm2d_leaky_relu");
+        /** @brief Gradient of BATCHNORM2D_SILU, for input, gamma and beta. */
+        inline constexpr OpName K_BATCHNORM2D_SILU_BACKWARD =
+            op("sushiai.fused.batchnorm2d_silu_backward");
+        /** @brief Gradient of BATCHNORM2D_LEAKY_RELU, for input, gamma and beta. */
+        inline constexpr OpName K_BATCHNORM2D_LEAKY_RELU_BACKWARD =
+            op("sushiai.fused.batchnorm2d_leaky_relu_backward");
+
         /**
          * @brief Every identity declared above, in one enumerable table.
          *
@@ -460,6 +486,10 @@ namespace SushiAI
             K_GRADIENT_ZERO, K_GRADIENT_CLAMP, K_GRADIENT_BLOCK_RMS,
             K_GEMM_BIAS, K_GEMM_BIAS_RELU, K_GEMM_BIAS_SIGMOID, K_GEMM_BIAS_TANH, K_GEMM_BIAS_GELU,
             K_EXP_SUB_SCALE,
+            K_CONVOLUTION, K_CONVOLUTION_SILU, K_CONVOLUTION_LEAKY_RELU,
+            K_CONVOLUTION_BACKWARD_INPUT, K_CONVOLUTION_BACKWARD_WEIGHT,
+            K_BATCHNORM2D_SILU, K_BATCHNORM2D_LEAKY_RELU,
+            K_BATCHNORM2D_SILU_BACKWARD, K_BATCHNORM2D_LEAKY_RELU_BACKWARD,
             K_RESHAPE, K_TRANSPOSE, K_LAYOUT_CONVERT, K_STOP_GRADIENT,
             K_IM2COL, K_COL2IM,
             K_DEPTHWISE_CONV2D, K_DEPTHWISE_CONV2D_BACKWARD_INPUT,

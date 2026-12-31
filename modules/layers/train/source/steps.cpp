@@ -48,14 +48,18 @@
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/graph/builder.hpp>
 #include <SushiAI/graph/cast_insertion.hpp>
+#include <SushiAI/graph/batch_norm_fusion.hpp>
+#include <SushiAI/graph/convolution_fusion.hpp>
 #include <SushiAI/graph/fusion.hpp>
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/graph/lowering.hpp>
 #include <SushiAI/graph/memory_plan.hpp>
+#include <SushiAI/graph/norm_folding.hpp>
 #include <SushiAI/graph/rematerialise.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
 #include <SushiAI/nn/node.hpp>
+#include <SushiAI/nn/norm_fold.hpp>
 #include <SushiAI/nn/trace.hpp>
 #include <SushiAI/ops/ops.hpp>
 #include <SushiAI/train/objective.hpp>
@@ -106,6 +110,13 @@ namespace SushiAI
 
                 // insert_casts() proves the layouts fuse() requires.
                 SA_TRY_ASSIGN(casts, Graph::insert_casts(graph, cast_options));
+
+                if (fusion_options.enabled)
+                {
+                    Graph::fuse_convolutions(graph, fusion_options.observed);
+                    Graph::fuse_batch_norms(graph, fusion_options.observed);
+                }
+
                 fusion = Graph::fuse(graph, fusion_options);
 
                 if (options.rematerialise)
@@ -397,6 +408,14 @@ namespace SushiAI
 
                     return Status();
                 }));
+
+                if (options.fold_batch_norms)
+                {
+                    // The trace folded the blocks; the pass folds the layers a model lists apart.
+                    for (const NN::NormFold& fold : Graph::fold_batch_norms(step.graph,
+                                                                            view_of(observed)))
+                        step.folds.add(fold);
+                }
 
                 return run_passes(step.graph, observed, options, step.casts, step.fusion);
             }

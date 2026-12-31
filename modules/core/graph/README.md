@@ -33,9 +33,11 @@ Each header is named by its include path under `include/`.
 | Header | Declares |
 | --- | --- |
 | `SushiAI/graph/arena.hpp` | `ArenaSet` |
+| `SushiAI/graph/batch_norm_fusion.hpp` | `fuse_batch_norms` |
 | `SushiAI/graph/builder.hpp` | `ConvGeometry`, `output_extent`, `SpatialExtents`, `PoolResult`, `BatchNormResult`, `BatchNormFold`, `BatchNormGrads`, `LayerNormResult`, `LayerNormGrads`, `DropoutResult`, `K_DROPOUT_RATE_SLOT`, `dropout_seed`, `BroadcastSide`, `broadcast_side`, `GraphBuilder` |
 | `SushiAI/graph/cast_insertion.hpp` | `CastOptions`, `InsertedCast`, `CastReport`, `insert_casts`, `DTypeMismatch`, `find_dtype_mismatches`, `describe` |
 | `SushiAI/graph/compiled_step.hpp` | `CompiledStep`, with its `compile` and `run`, and `check_compilable` |
+| `SushiAI/graph/convolution_fusion.hpp` | `fuse_convolutions` |
 | `SushiAI/graph/dropout_mask.hpp` | `splitmix64_at`, `dropout_site_seed` |
 | `SushiAI/graph/fake_quant_grid.hpp` | `QuantAxis`, `FakeQuantGrid`, `fake_quant_attributes`, `read_fake_quant_grid` |
 | `SushiAI/graph/fusion.hpp` | `FusedForm`, `fused_form_name`, `fused_form_from_name`, `fused_form_op`, `fused_form_of`, `FusionDecline`, `FusionOptions`, `FusedSubtree`, `DeclinedFusion`, `FusionReport`, `fuse` |
@@ -46,6 +48,7 @@ Each header is named by its include path under `include/`.
 | `SushiAI/graph/lowering.hpp` | `Lowering`, with its `record` |
 | `SushiAI/graph/node_range.hpp` | `NodeRange`, `check_node_range` |
 | `SushiAI/graph/memory_plan.hpp` | `ArenaID`, `K_NO_ARENA`, `Arena`, `Placement`, `PlanOptions`, `MemoryPlan` |
+| `SushiAI/graph/norm_folding.hpp` | `NormFold`, `fold_batch_norms` |
 | `SushiAI/graph/precision.hpp` | `PrecisionQuery`, `PrecisionChoice`, `PrecisionPolicy`, `UniformPrecisionPolicy`, `MixedPrecisionPolicy`, `narrows_under_mixed_precision` |
 | `SushiAI/graph/precision_section.hpp` | `K_PRECISION_SECTION`, `K_FP32_PRECISION`, `K_FP16_PRECISION`, `PrecisionSection`, `read_precision_section`, `precision_name`, `make_precision_policy` |
 | `SushiAI/graph/in_memory_precision_policy.hpp` | `InMemoryPrecisionPolicy` |
@@ -66,6 +69,7 @@ Each header is named by its include path under `include/`.
 | `SushiAI/graph/lowering/all.hpp` | `K_LOWERINGS` |
 | `SushiAI/graph/lowering/broadcast.hpp` | `K_BROADCAST_LOWERINGS` |
 | `SushiAI/graph/lowering/context.hpp` | `LoweringContext` |
+| `SushiAI/graph/lowering/convolution.hpp` | `K_CONVOLUTION_LOWERINGS` |
 | `SushiAI/graph/lowering/elementwise.hpp` | `K_ELEMENTWISE_LOWERINGS` |
 | `SushiAI/graph/lowering/fused.hpp` | `K_FUSED_LOWERINGS` |
 | `SushiAI/graph/lowering/mask.hpp` | `K_MASK_LOWERINGS` |
@@ -130,13 +134,12 @@ Each seam keeps the default behaviour: a `TensorPool` built over an `Engine` all
 - `HostEvaluator(graph)` computes a graph on the host with no engine. `write(leaf, elements)`
   fills a leaf, `run()` evaluates the nodes in insertion order and `read(value)` returns a value's
   elements. Every value is held as double, so the result is the host reference of the graph, not
-  the rounding of a device run. It has a rule for 51 operations: ZERO, CONSTANT, CAST to float32
-  or float64, ADD, SUB, MUL, DIV, MAXIMUM, SQRT, LOG, POW, SCALE, EXP, LESS_EQUAL, SELECT, GELU, SILU, RELU, ABS, SOFTPLUS, MATMUL, BIAS_ADD, SUM_ROWS,
+  the rounding of a device run. It has a rule for 63 operations: ZERO, CONSTANT, CAST to float32
+  or float64, ADD, SUB, MUL, DIV, MAXIMUM, SQRT, LOG, POW, SCALE, EXP, LESS_EQUAL, SELECT, GELU, SILU, RELU, LEAKY_RELU, ABS, SOFTPLUS, MATMUL, BIAS_ADD, SUM_ROWS,
   SCATTER_ADD_ROWS, CAUSAL_MASK, TAKE_ALONG, PUT_ALONG, ARGMAX_ROWS, BROADCAST_ADD, BROADCAST_SUB,
   BROADCAST_MUL, BROADCAST_DIV, SUM_ALONG,
   FAKE_QUANTIZE, FAKE_QUANTIZE_MASK, FAKE_QUANTIZE_STEP, RESHAPE, TRANSPOSE, GATHER_ROWS, SLICE_CHANNELS, CONCAT_CHANNELS, CHANNEL_AFFINE, LOG_SOFTMAX, NLL_LOSS, LAYER_NORM,
-  BATCHNORM2D, BATCHNORM_FOLD, IM2COL, DEPTHWISE_CONV2D, MAXPOOL2D and UPSAMPLE2D. A
-  convolution has no node of its own: the builder emits IM2COL, MATMUL, BIAS_ADD and RESHAPE. `run()` returns `Unsupported` for any other operation, and
+  BATCHNORM2D and BATCHNORM2D_BACKWARD, alone, with a SiLU and with a leaky ReLU, BATCHNORM_FOLD, IM2COL, COL2IM, the five CONVOLUTION operations, DEPTHWISE_CONV2D, MAXPOOL2D and UPSAMPLE2D. `run()` returns `Unsupported` for any other operation, and
   `host_evaluates(op)` says beforehand whether it has a rule. The rules live under
   `source/host_evaluation/`, one file per family, in one table in `host_evaluator.cpp`.
 - `RunCounter` holds the count of runs of a `CompiledStep` and the rule that a restore comes before
@@ -245,6 +248,31 @@ infinity. A reciprocal root is `pow(x, -0.5)`.
 pair, not a mode of it, so no existing row carries a mode switch. They lower to
 `SpatialOps::upsample_bilinear` and `upsample_bilinear_backward`, which interpolate from the four
 pixels around a half-pixel centre. Both read NHWC and refuse a scale below one.
+
+## Convolutions and batch normalisations fused after the trace
+
+The builder emits a convolution as IM2COL, MATMUL, BIAS_ADD and RESHAPE, and the backward pass writes
+its two gradients as products over the same matrix of windows. A step runs two passes over the finished
+graph, after the casts, since the fused convolutions compute in FLOAT32 alone.
+
+`fuse_convolutions` replaces a product over gathered windows by a node that reads the image:
+`K_CONVOLUTION`, `K_CONVOLUTION_SILU` or `K_CONVOLUTION_LEAKY_RELU` with the bias and the activation
+that follow it, `K_CONVOLUTION_BACKWARD_INPUT` for a product scattered by COL2IM, and
+`K_CONVOLUTION_BACKWARD_WEIGHT`. IM2COL and COL2IM go once nothing reads them, and their matrices leave
+the arena with them. The rows call `SushiBLAS::SpatialOps::convolution` and its two gradients. The window
+sits in slots 0 to 7 as IM2COL holds it, and slot 8 of the leaky form holds the slope.
+
+`fuse_batch_norms` then gives a BATCHNORM2D the SiLU or the leaky ReLU that alone reads its image, and
+the gradient of the two becomes one node over the input, the scales, the shifts and the saved
+statistics. Epsilon is slot 0 and the slope slot 1. A batch normalisation records two tasks in each
+direction, with or without its activation.
+
+Both passes take the values read from outside the graph, and leave a node whose result is one of them or
+has a second reader.
+
+The backward pass pads the gradient of a channel slice with zeros and adds the padded values. `fuse`
+first replaces such a sum by one CONCAT_CHANNELS of the slices when they fill the channels once each, so
+the gradient of a C2f block's split costs two copies in place of two fills, four copies and an addition.
 
 ## Transposing the per-sample axes
 

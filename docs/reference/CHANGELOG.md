@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 2027-01-01 — graph: Added `fuse_convolutions`, which replaces IM2COL, a product, a bias and an activation, and both gradients, by nodes that read the image (`convolution_fusion.hpp`).
+- 2027-01-01 — graph: Added `fuse_batch_norms`, which puts the SiLU or the leaky ReLU behind a batch normalisation into its kernels (`batch_norm_fusion.hpp`).
+- 2027-01-01 — graph: Added `fold_batch_norms`, so an evaluation graph folds a convolution and a batch normalisation a model lists apart (`norm_folding.hpp`).
+- 2027-01-01 — graph: Changed `fuse` to write one concatenation for a sum of padded slices that fill the channels once each (`slice_sum_joining.cpp`).
+- 2027-01-01 — device_kernels: Replaced the batch-norm mean, deviation and product launchers by `record_batchnorm_statistics` and `record_batchnorm_gradient_sums`, a breaking change (`graph_kernels.hpp`).
 - 2027-01-01 — detect: Added `check_box_delta`; an anchor objective of `squared_error` over an activated head is refused before a run starts (`head_delta.hpp`).
 - 2027-01-01 — examples: Fixed the yolov7-tiny example, whose box loss had no delta for its heads, so that its first step stopped the process (`train.json`).
 - 2026-12-31 — cli: Changed the default SYCL toolchain from `intel-llvm` to `sushisycl`, which `sa setup` installs; `sa toolchain intel-llvm` keeps the former one (`CLI_GUIDE.md`).

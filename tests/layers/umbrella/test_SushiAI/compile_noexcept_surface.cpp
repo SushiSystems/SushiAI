@@ -81,9 +81,11 @@
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/graph/arena.hpp>
+#include <SushiAI/graph/batch_norm_fusion.hpp>
 #include <SushiAI/graph/builder.hpp>
 #include <SushiAI/graph/cast_insertion.hpp>
 #include <SushiAI/graph/compiled_step.hpp>
+#include <SushiAI/graph/convolution_fusion.hpp>
 #include <SushiAI/graph/dropout_mask.hpp>
 #include <SushiAI/graph/fake_quant_grid.hpp>
 #include <SushiAI/graph/fusion.hpp>
@@ -94,6 +96,7 @@
 #include <SushiAI/graph/lowering/activation.hpp>
 #include <SushiAI/graph/lowering/all.hpp>
 #include <SushiAI/graph/lowering/context.hpp>
+#include <SushiAI/graph/lowering/convolution.hpp>
 #include <SushiAI/graph/lowering/elementwise.hpp>
 #include <SushiAI/graph/lowering/fused.hpp>
 #include <SushiAI/graph/lowering/loss.hpp>
@@ -106,6 +109,7 @@
 #include <SushiAI/graph/lowering/shape.hpp>
 #include <SushiAI/graph/lowering/spatial.hpp>
 #include <SushiAI/graph/memory_plan.hpp>
+#include <SushiAI/graph/norm_folding.hpp>
 #include <SushiAI/graph/precision.hpp>
 #include <SushiAI/graph/precision_section.hpp>
 #include <SushiAI/graph/rematerialise.hpp>
@@ -2088,6 +2092,18 @@ namespace SushiAI::Graph
         noexcept(lower_batchnorm2d_backward(std::declval<const LoweringContext&>())),
         "lower_batchnorm2d_backward is noexcept");
     static_assert(
+        noexcept(lower_batchnorm2d_silu(std::declval<const LoweringContext&>())),
+        "lower_batchnorm2d_silu is noexcept");
+    static_assert(
+        noexcept(lower_batchnorm2d_leaky_relu(std::declval<const LoweringContext&>())),
+        "lower_batchnorm2d_leaky_relu is noexcept");
+    static_assert(
+        noexcept(lower_batchnorm2d_silu_backward(std::declval<const LoweringContext&>())),
+        "lower_batchnorm2d_silu_backward is noexcept");
+    static_assert(
+        noexcept(lower_batchnorm2d_leaky_relu_backward(std::declval<const LoweringContext&>())),
+        "lower_batchnorm2d_leaky_relu_backward is noexcept");
+    static_assert(
         noexcept(lower_channel_affine(std::declval<const LoweringContext&>())),
         "lower_channel_affine is noexcept");
     static_assert(
@@ -2126,6 +2142,21 @@ namespace SushiAI::Graph
 
 namespace SushiAI::Graph
 {
+    static_assert(
+        noexcept(lower_convolution(std::declval<const LoweringContext&>())),
+        "lower_convolution is noexcept");
+    static_assert(
+        noexcept(lower_convolution_silu(std::declval<const LoweringContext&>())),
+        "lower_convolution_silu is noexcept");
+    static_assert(
+        noexcept(lower_convolution_leaky_relu(std::declval<const LoweringContext&>())),
+        "lower_convolution_leaky_relu is noexcept");
+    static_assert(
+        noexcept(lower_convolution_backward_input(std::declval<const LoweringContext&>())),
+        "lower_convolution_backward_input is noexcept");
+    static_assert(
+        noexcept(lower_convolution_backward_weight(std::declval<const LoweringContext&>())),
+        "lower_convolution_backward_weight is noexcept");
     static_assert(
         noexcept(lower_im2col(std::declval<const LoweringContext&>())),
         "lower_im2col is noexcept");
@@ -2228,6 +2259,18 @@ namespace SushiAI::Graph
     static_assert(
         noexcept(rematerialise_im2col(std::declval<Graph&>())),
         "rematerialise_im2col is noexcept");
+    static_assert(
+        noexcept(fold_batch_norms(std::declval<Graph&>(),
+                std::declval<SushiRuntime::span<const ValueID>>())),
+        "fold_batch_norms is noexcept");
+    static_assert(
+        noexcept(fuse_convolutions(std::declval<Graph&>(),
+                std::declval<SushiRuntime::span<const ValueID>>())),
+        "fuse_convolutions is noexcept");
+    static_assert(
+        noexcept(fuse_batch_norms(std::declval<Graph&>(),
+                std::declval<SushiRuntime::span<const ValueID>>())),
+        "fuse_batch_norms is noexcept");
 } // namespace SushiAI::Graph
 
 namespace SushiAI::Graph

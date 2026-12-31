@@ -12,12 +12,15 @@ sushiai_add_module(NAME graph TIER core
         source/builder.cpp
         source/cast_insertion.cpp
         source/compiled_step.cpp
+        source/batch_norm_fusion.cpp
+        source/convolution_fusion.cpp
         source/dropout_mask.cpp
         source/fake_quant_grid.cpp
         source/fusion.cpp
         source/fusion_section.cpp
         source/fusion_selector.cpp
         source/host_evaluation/broadcast.cpp
+        source/host_evaluation/convolution.cpp
         source/host_evaluation/elementwise.cpp
         source/host_evaluation/linalg.cpp
         source/host_evaluation/loss.cpp
@@ -30,6 +33,7 @@ sushiai_add_module(NAME graph TIER core
         source/lowering/activation.cpp
         source/lowering/broadcast.cpp
         source/lowering/context.cpp
+        source/lowering/convolution.cpp
         source/lowering/elementwise.cpp
         source/lowering/fused.cpp
         source/lowering/loss.cpp
@@ -42,10 +46,12 @@ sushiai_add_module(NAME graph TIER core
         source/lowering/shape.cpp
         source/lowering/spatial.cpp
         source/memory_plan.cpp
+        source/norm_folding.cpp
         source/precision.cpp
         source/precision_section.cpp
         source/rematerialise.cpp
         source/rematerialise_section.cpp
+        source/slice_sum_joining.cpp
         source/tensor_pool.cpp
     PUBLIC_DEPENDS allocation config dtype execution failure ops seam shape
     PRIVATE_DEPENDS device_kernels hash profile

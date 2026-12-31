@@ -30,14 +30,17 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 #include <gtest/gtest.h>
+#include <SushiRuntime/core/span.hpp>
 #include <SushiAI/ops/ops.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/graph/builder.hpp>
 #include <SushiAI/graph/fusion.hpp>
 #include <SushiAI/graph/ir.hpp>
+#include <SushiAI/shape/shape.hpp>
 
 using namespace SushiAI;
 using Graph::DeclinedFusion;
@@ -719,4 +722,168 @@ TEST(Medium_FusionFatal, AGraphThatIsNotInTopologicalOrderIsFatal)
 
     SA_EXPECT_FATAL((void)Graph::fuse(graph, FusionOptions{}), "Node 0 reads value 1",
                     "which node 1 writes later");
+}
+
+namespace
+{
+    /** @brief Holds the channels of every sum. */
+    constexpr std::int64_t K_CHANNELS = 6;
+
+    /** @brief Returns the shape of an image of @p channels channels. */
+    Shape image(std::int64_t channels)
+    {
+        return Shape({2, 3, 5, channels});
+    }
+
+    /** @brief Holds a slice and the value that pads it with zeros. */
+    struct Padded
+    {
+        ValueID slice = Graph::K_NO_VALUE; /**< The slice, an input of the graph. */
+        ValueID value = Graph::K_NO_VALUE; /**< The slice between its zeros. */
+    };
+
+    /** @brief Emits an input of @p taken channels between zeros that start it at @p first. */
+    void pad(Graph::Graph& graph, std::int64_t first, std::int64_t taken, Padded& padded)
+    {
+        const GraphBuilder builder(graph);
+        padded.slice = builder.input(image(taken), "slice");
+        std::vector<ValueID> parts;
+        if (first > 0)
+            parts.push_back(builder.zeros(image(first), DType::Float32));
+        parts.push_back(padded.slice);
+        if (first + taken < K_CHANNELS)
+            parts.push_back(builder.zeros(image(K_CHANNELS - first - taken), DType::Float32));
+
+        SA_ASSERT_OK_AND_ASSIGN(padded.value,
+                                builder.concat_channels(SushiRuntime::span<const ValueID>(
+                                    parts.data(), parts.size())));
+    }
+
+    /** @brief Runs the fusion on @p graph with @p observed read from outside. */
+    void run_fuse(Graph::Graph& graph, const std::vector<ValueID>& observed)
+    {
+        SA_EXPECT_OK(graph.finalise());
+        Graph::FusionOptions options;
+        options.observed = SushiRuntime::span<const ValueID>(observed.data(), observed.size());
+        static_cast<void>(Graph::fuse(graph, options));
+    }
+
+    /** @brief Returns the operations of @p graph in the order of its nodes, leaves apart. */
+    std::vector<OpID> operations(const Graph::Graph& graph)
+    {
+        std::vector<OpID> found;
+        for (const Graph::Node& node : graph.nodes())
+        {
+            if (node.op != Ops::K_LEAF.id)
+                found.push_back(node.op);
+        }
+        return found;
+    }
+} // namespace
+
+/** @brief Tests that two slices that fill the channels are concatenated in channel order. */
+TEST(Small_SliceSumJoining, TwoSlicesThatFillTheChannelsBecomeOneConcatenation)
+{
+    Graph::Graph graph;
+    Padded high;
+    Padded low;
+    ASSERT_NO_FATAL_FAILURE(pad(graph, 2, 4, high));
+    ASSERT_NO_FATAL_FAILURE(pad(graph, 0, 2, low));
+    SA_ASSERT_OK_AND_ASSIGN(const ValueID sum, GraphBuilder(graph).add(high.value, low.value));
+
+    ASSERT_NO_FATAL_FAILURE(run_fuse(graph, {sum}));
+
+    ASSERT_EQ(operations(graph), std::vector<OpID>{Ops::K_CONCAT_CHANNELS.id});
+    const Graph::Node& joined = graph.node(static_cast<Graph::NodeID>(graph.node_count() - 1));
+    EXPECT_EQ(joined.inputs, (decltype(joined.inputs){low.slice, high.slice}));
+    EXPECT_EQ(joined.outputs, decltype(joined.outputs){sum});
+}
+
+/** @brief Tests that a sum accumulated over three slices becomes one concatenation. */
+TEST(Small_SliceSumJoining, AnAccumulatedSumOfThreeSlicesBecomesOneConcatenation)
+{
+    Graph::Graph graph;
+    Padded first;
+    Padded second;
+    Padded third;
+    ASSERT_NO_FATAL_FAILURE(pad(graph, 0, 1, first));
+    ASSERT_NO_FATAL_FAILURE(pad(graph, 1, 2, second));
+    ASSERT_NO_FATAL_FAILURE(pad(graph, 3, 3, third));
+    const GraphBuilder builder(graph);
+    SA_ASSERT_OK_AND_ASSIGN(const ValueID sum,
+                            builder.accumulate(builder.accumulate(third.value, second.value),
+                                               first.value));
+
+    ASSERT_NO_FATAL_FAILURE(run_fuse(graph, {sum}));
+
+    ASSERT_EQ(operations(graph), std::vector<OpID>{Ops::K_CONCAT_CHANNELS.id});
+    const Graph::Node& joined = graph.node(static_cast<Graph::NodeID>(graph.node_count() - 1));
+    EXPECT_EQ(joined.inputs, (decltype(joined.inputs){first.slice, second.slice, third.slice}));
+}
+
+/** @brief Tests that slices that share a channel are still added. */
+TEST(Small_SliceSumJoining, SlicesThatShareAChannelAreAdded)
+{
+    Graph::Graph graph;
+    Padded low;
+    Padded high;
+    ASSERT_NO_FATAL_FAILURE(pad(graph, 0, 3, low));
+    ASSERT_NO_FATAL_FAILURE(pad(graph, 2, 4, high));
+    SA_ASSERT_OK_AND_ASSIGN(const ValueID sum, GraphBuilder(graph).add(low.value, high.value));
+    const std::vector<OpID> before = operations(graph);
+
+    ASSERT_NO_FATAL_FAILURE(run_fuse(graph, {sum}));
+
+    EXPECT_EQ(operations(graph), before);
+}
+
+/** @brief Tests that slices that leave a channel to the zeros of both keep their zeros. */
+TEST(Small_SliceSumJoining, SlicesThatLeaveAChannelEmptyAreAdded)
+{
+    Graph::Graph graph;
+    Padded low;
+    Padded high;
+    ASSERT_NO_FATAL_FAILURE(pad(graph, 0, 2, low));
+    ASSERT_NO_FATAL_FAILURE(pad(graph, 3, 3, high));
+    SA_ASSERT_OK_AND_ASSIGN(const ValueID sum, GraphBuilder(graph).add(low.value, high.value));
+    const std::vector<OpID> before = operations(graph);
+
+    ASSERT_NO_FATAL_FAILURE(run_fuse(graph, {sum}));
+
+    EXPECT_EQ(operations(graph), before);
+}
+
+/** @brief Tests that a sum with a term that is no padded slice is left as it is. */
+TEST(Small_SliceSumJoining, ASumWithAWholeImageStays)
+{
+    Graph::Graph graph;
+    Padded low;
+    Padded high;
+    ASSERT_NO_FATAL_FAILURE(pad(graph, 0, 2, low));
+    ASSERT_NO_FATAL_FAILURE(pad(graph, 2, 4, high));
+    const GraphBuilder builder(graph);
+    const ValueID whole = builder.input(image(K_CHANNELS), "whole");
+    SA_ASSERT_OK_AND_ASSIGN(const ValueID sum,
+                            builder.accumulate(builder.add(low.value, high.value), whole));
+    const std::vector<OpID> before = operations(graph);
+
+    ASSERT_NO_FATAL_FAILURE(run_fuse(graph, {sum}));
+
+    EXPECT_EQ(operations(graph), before);
+}
+
+/** @brief Tests that a padded slice read from outside the graph is still written. */
+TEST(Small_SliceSumJoining, AnObservedPaddedSliceStays)
+{
+    Graph::Graph graph;
+    Padded low;
+    Padded high;
+    ASSERT_NO_FATAL_FAILURE(pad(graph, 0, 2, low));
+    ASSERT_NO_FATAL_FAILURE(pad(graph, 2, 4, high));
+    SA_ASSERT_OK_AND_ASSIGN(const ValueID sum, GraphBuilder(graph).add(low.value, high.value));
+    const std::vector<OpID> before = operations(graph);
+
+    ASSERT_NO_FATAL_FAILURE(run_fuse(graph, {sum, low.value}));
+
+    EXPECT_EQ(operations(graph), before);
 }

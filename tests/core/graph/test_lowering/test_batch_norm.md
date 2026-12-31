@@ -15,15 +15,14 @@ biased variance, `x_hat = (x - mean) * inv_std`, `y = gamma * x_hat + beta`, `db
 The `Small_` cases run on a `HostExecutionBackend`, whose tasks run the reference path of each
 SushiBLAS operation on the host and keep the origin `<node id>:<operation>` of each task.
 
-## TheForwardRecordsFourTasks
+## TheForwardRecordsTwoTasks
 
-The forward node's origin labels four tasks: the channel mean, the squared deviation, the
-channel variance and the normalisation.
+The forward node's origin labels two tasks: the pass that folds the statistics of each channel, and
+the normalisation.
 
-## TheBackwardRecordsFourTasks
+## TheBackwardRecordsTwoTasks
 
-The gradient node's origin labels four tasks: the sum of dy, the product of dy and the
-normalised input, its sum, and dx.
+The gradient node's origin labels two tasks: the pass that folds dbeta and dgamma, and dx.
 
 ## TheHostPathMatchesTheUnfusedComputation
 
@@ -34,3 +33,9 @@ In FLOAT64 on the host, y, the mean, inv_std, the variance, dx, dgamma and dbeta
 
 In FLOAT32 on the device, the same seven values lie within 1024 unit roundoffs of float plus 256
 relative of the oracle.
+
+## AMeanFarAboveTheDeviationKeepsTheVariance
+
+Channel values alternate around 1024 by 1, 1/2 and 1/4, so the variances are 1, 1/4 and 1/16. On the
+device in FLOAT32 the means and the variances lie within 4 unit roundoffs. A fold that kept the sum of
+squares in one float would lose about 20 of its 24 bits here.

@@ -473,3 +473,17 @@ consumers.
 `slice_channels` refuses an NCHW operand, and the refusal sets the graph's flag. The loss is then
 built from the NHWC parameter and is differentiable on its own, so only the flag stops
 `differentiate()`. It returns `InvalidDescription` and appends no node.
+
+Suites: `Small_SplitGradient`.
+
+Tests the gradient of an image that is split into channel slices, from `Autograd::differentiate`
+through `Graph::fuse`. No device is needed. The rewrite itself is tested in
+`tests/core/graph/test_fusion.cpp`, and the values of a slice's gradient in
+`rules/test_spatial/test_gradients.cpp`.
+
+## TheSlicesOfASplitImageAreConcatenatedOnce
+
+A [2, 3, 3, 6] image is split after channel 1, the high part goes through a SiLU, and all three images
+are concatenated, as a C2f block does. The backward pass pads each part with zeros and adds the two.
+After `fuse` no block of zeros is left, and one CONCAT_CHANNELS of two slices writes the gradient of
+the image.
