@@ -462,11 +462,11 @@ TEST(Small_TrainConfig, ATypedBlockThatIsNotAnObjectIsAnError)
 TEST(Small_TrainConfig, AFutureTrainVersionIsAnError)
 {
     SA_EXPECT_FAILURE(train_from(R"({
-        "sushiai_train": 9, "model": "m.json",
+        "sushiai_train": 10, "model": "m.json",
         "objective": {"type": "cross_entropy"},
         "data": {"type": "rings"},
         "optimizer": {"type": "adamw"}
-    })"), StatusCode::InvalidFile, "version 9", "version 8");
+    })"), StatusCode::InvalidFile, "version 10", "version 9");
 }
 
 namespace
@@ -892,6 +892,37 @@ TEST(Small_TrainConfig, AVersionSevenFileRefusesReplay)
 {
     SA_EXPECT_FAILURE(sharing_file(7, R"(, "replay": true)"), StatusCode::InvalidDescription,
                       "'replay'");
+}
+
+/** @brief Tests that a file without "product_precision" keeps every bit of a factor. */
+TEST(Small_TrainConfig, AFileWithoutAProductPrecisionKeepsEveryBit)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec, sharing_file(9, ""));
+
+    EXPECT_EQ(spec.product_precision, Config::ProductPrecision::Float32);
+}
+
+/** @brief Tests that "tensor_float32" reads back as the precision it names. */
+TEST(Small_TrainConfig, ATensorFloatFileReadsAsRoundedFactors)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const TrainSpec spec,
+                            sharing_file(9, R"(, "product_precision": "tensor_float32")"));
+
+    EXPECT_EQ(spec.product_precision, Config::ProductPrecision::TensorFloat32);
+}
+
+/** @brief Tests that a precision no build has is refused, naming the key and the spelling. */
+TEST(Small_TrainConfig, AnUnknownProductPrecisionIsRefused)
+{
+    SA_EXPECT_FAILURE(sharing_file(9, R"(, "product_precision": "tf32")"),
+                      StatusCode::InvalidDescription, "'product_precision'", "'tf32'");
+}
+
+/** @brief Tests that a version 8 file that states "product_precision" is refused. */
+TEST(Small_TrainConfig, AVersionEightFileRefusesAProductPrecision)
+{
+    SA_EXPECT_FAILURE(sharing_file(8, R"(, "product_precision": "float32")"),
+                      StatusCode::InvalidDescription, "'product_precision'");
 }
 
 /** @brief Tests that a file stating "device_split" is refused, naming "work_sharing". */

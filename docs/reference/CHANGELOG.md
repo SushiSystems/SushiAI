@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 2027-01-01 — config: Raised the training file to version 9 with the `product_precision` key, a breaking change; older files still read (`train_config.hpp`).
+- 2027-01-01 — programs: Added `--product-precision` to `sushiai inference`; `tensor_float32` lets a device round each float32 factor to 11 bits (`inference.cpp`).
 - 2027-01-01 — inference: Changed a report to run the one-to-one copy of an end-to-end head alone and to keep its best rows, with no suppression (`free_detection_decoder.hpp`).
 - 2027-01-01 — detect: Added `LabelledBoxes` and the overloads of `select_nms_detections` and `select_top_detections` that take it (`labelled_boxes.hpp`).
 - 2027-01-01 — training: Added `FreeBatchDecoder::decode_rows`, which decodes the anchors whose best class passes the floor (`free_batch_decoder.hpp`).

@@ -128,6 +128,7 @@ namespace SushiAI
                 SA_TRY(prepare_checkpoint_folder(spec));
                 // Set before any graph is built, as Engine::set_work_sharing requires.
                 apply_work_sharing(spec, backend.engine());
+                backend.engine().set_product_precision(spec.product_precision);
                 SA_TRY_ASSIGN(const Config::ModelSpec model_spec,
                               Config::load_model(spec.model_path));
 
@@ -178,6 +179,9 @@ namespace SushiAI
                                                      spec.replay ? "on" : "off")
                           << SushiLog::format_text("Precision  : {}\n",
                                                      setup.controls().describe())
+                          << SushiLog::format_text(
+                                 "Products   : {}\n",
+                                 Config::product_precision_name(spec.product_precision))
                           << SushiLog::format_text("Seed       : {}\n", start.seed)
                           << SushiLog::format_text("Schedule   : {} epochs\n\n", spec.epochs);
 

@@ -50,6 +50,10 @@ The `Medium_StepTasksContract` cases run the same `StepTasksContract` against
 `RuntimeExecutionBackend`, which records on a `SushiRuntime::Graph` of the runtime of the program
 and needs that runtime, which makes the file medium.
 
+### ARecordingTakesTheProductPrecisionOfTheEngine
+
+The recorder of a recording holds the `product_precision()` its engine was set to.
+
 ## test_step_submission.cpp
 
 The `Medium_StepSubmission` cases record one kernel that a command graph may hold, the norms of the

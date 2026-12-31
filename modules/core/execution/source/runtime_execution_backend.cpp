@@ -72,7 +72,7 @@ namespace SushiAI
                                 engine.mode()),
                       submission_(submission)
                 {
-
+                    recorder_.set_product_precision(engine.product_precision());
                 }
 
                 RuntimeStepTasks(const RuntimeStepTasks&) = delete;

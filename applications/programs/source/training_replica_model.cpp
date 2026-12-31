@@ -162,6 +162,7 @@ namespace SushiAI
                        "a replica model needs the files of its run");
             // ReplicaStep::make hands a fresh engine, so no graph of its runtime is running.
             apply_work_sharing(source->spec, backend.engine());
+            backend.engine().set_product_precision(source->spec.product_precision);
 
             SA_TRY_ASSIGN(std::unique_ptr<TrainingSetup> setup,
                           TrainingSetup::make(source->registries, source->spec,

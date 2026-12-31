@@ -28,9 +28,12 @@
  */
 
 #include <gtest/gtest.h>
+#include <SushiBLAS/core/product_precision.hpp>
+#include <SushiBLAS/engine/engine.hpp>
 #include <SushiAI/engine_fixture/engine_test.hpp>
 #include <SushiAI/engine_fixture/test_environment.hpp>
 #include <SushiAI/execution/runtime_execution_backend.hpp>
+#include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <support/step_tasks_contract.hpp>
 
 namespace SaTest = SushiAI::Test;
@@ -69,6 +72,19 @@ TEST_F(Medium_StepTasksContract, HooksRunBeforeTheTasksInTheOrderAdded)
 TEST_F(Medium_StepTasksContract, ARecordingWithNoTaskReplaysAsSuccess)
 {
     SaTest::StepTasksContract::expect_recording_with_no_task_replays_as_success(backend);
+}
+
+/** @brief Tests that a recording rounds the factors of a product as the engine says. */
+TEST_F(Medium_StepTasksContract, ARecordingTakesTheProductPrecisionOfTheEngine)
+{
+    SushiBLAS::Engine rounding(SaTest::TestEnvironment::runtime());
+    rounding.set_product_precision(SushiBLAS::Core::ProductPrecision::TensorFloat32);
+    SushiAI::RuntimeExecutionBackend rounding_backend(SaTest::TestEnvironment::runtime(), rounding);
+
+    SA_ASSERT_OK_AND_ASSIGN(const auto tasks, rounding_backend.make_tasks());
+
+    EXPECT_EQ(tasks->recorder().product_precision(),
+              SushiBLAS::Core::ProductPrecision::TensorFloat32);
 }
 
 /** @brief Tests that record_and_run calls its work once on the runtime. */

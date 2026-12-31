@@ -8,7 +8,8 @@ model and carries no data block, so without the data file there would be nothing
 An optional flag that always errors when omitted would misstate what is optional. The flags are
 `--profile <profile.json>`, which `train.cpp` takes too and which opens a `ProfileSession` over
 the run and marks one `inference.batch` period per batch, `--calibrate <out.sushi>`,
-`--training <train.json>` and `--tta <scales>`.
+`--training <train.json>`, `--tta <scales>` and `--product-precision <float32 | tensor_float32>`, which
+the engine is set to before its backend is made; see "Products" in the programs README.
 
 Each batch runs through `EvaluationStep::run_batch`, which feeds the model input from the batch and
 each extra input of the model from the batch role of its name. A model with extra inputs runs when

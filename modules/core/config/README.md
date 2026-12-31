@@ -78,8 +78,8 @@ Each header is named by its include path under `include/`.
 
 ## Training file versions
 
-`parse_train` reads versions 1 to 8 (`K_TRAIN_VERSION`) and writes none itself; the
-importer writes `K_TRAIN_VERSION`, which is 8. The `cluster` key is allowed from
+`parse_train` reads versions 1 to 9 (`K_TRAIN_VERSION`) and writes none itself; the
+importer writes `K_TRAIN_VERSION`, which is 9. The `cluster` key is allowed from
 `K_TRAIN_CLUSTER_VERSION`, 2, and is an error in a version 1 file. The `deterministic` key is
 allowed from `K_TRAIN_DETERMINISTIC_VERSION`, 3, and is an error in an older file. The
 `checkpoint_every` key is allowed from `K_TRAIN_CHECKPOINT_EVERY_VERSION`, 4. It is an object with
@@ -96,6 +96,11 @@ The `replay` key is allowed from `K_TRAIN_REPLAY_VERSION`, 8. It is a boolean re
 `TrainSpec::replay`, true when the file has no key: whether the runtime may record a step as one
 command graph. The programs hand it to the backend; see `applications/programs/README.md`, section
 "Replay".
+The `product_precision` key is allowed from `K_TRAIN_PRODUCT_PRECISION_VERSION`, 9. It is `"float32"`,
+which keeps every bit and holds without the key, or `"tensor_float32"`, which lets a device round each
+factor of a float32 matrix product to 11 bits. `TrainSpec::product_precision` holds it as a
+`ProductPrecision`, the enumeration of SushiBLAS; `product_precision_name` spells one and
+`parse_product_precision` reads a spelling, also that of a flag.
 The `precision`, `fusion` and `rematerialise` keys are allowed from
 `K_TRAIN_GRAPH_KEYS_VERSION`, 7, and each is an unknown key in an older file.
 `TrainSpec::precision`, `fusion` and `rematerialise` hold them as the file states them, null
@@ -149,10 +154,11 @@ either a frozen `model` with its `weights`, or `"averaged": true`, the model its
 "ema" average, which needs `ema`. `outputs` maps each batch role to the teacher output that fills
 it; without it, the teacher's only output fills "teacher_logits".
 
-| Version | The reader | Differs from version 8 |
+| Version | The reader | Differs from version 9 |
 | --- | --- | --- |
-| 8 | reads | The current one |
-| 7 | reads | `replay` is an unknown key |
+| 9 | reads | The current one |
+| 8 | reads | `product_precision` is an unknown key |
+| 7 | reads | `replay` is an unknown key as well |
 | 6 | reads | `adapters`, `adapter_checkpoint`, `initialization`, `freeze`, `freeze_batchnorm`, `warmup`, `nominal_batch_size`, `multi_scale`, `precision`, `fusion`, `rematerialise`, `parameter_groups`, `grad_accum_steps`, `ema`, `averaged_weights`, `validation`, `early_stopping`, `checkpoint_policy`, `spike_guard`, `metric_sinks`, `save_on_signal`, `teacher`, `quantization`, `sam` and `fresh_weights` are unknown keys as well |
 | 5 and 4 | reads | `work_sharing` is an unknown key as well |
 | 3 | reads | `checkpoint_every` is an unknown key as well |

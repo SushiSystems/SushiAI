@@ -35,6 +35,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <SushiBLAS/core/product_precision.hpp>
 #include <SushiAI/config/value.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
@@ -44,7 +45,7 @@ namespace SushiAI
     namespace Config
     {
         /** @brief The train-file version this build writes; it reads this one and every older. */
-        inline constexpr std::int64_t K_TRAIN_VERSION = 8;
+        inline constexpr std::int64_t K_TRAIN_VERSION = 9;
 
         /** @brief The first train-file version that may carry the "cluster" key. */
         inline constexpr std::int64_t K_TRAIN_CLUSTER_VERSION = 2;
@@ -69,6 +70,9 @@ namespace SushiAI
 
         /** @brief The first train-file version that may carry the "replay" key. */
         inline constexpr std::int64_t K_TRAIN_REPLAY_VERSION = 8;
+
+        /** @brief The first train-file version that may carry the "product_precision" key. */
+        inline constexpr std::int64_t K_TRAIN_PRODUCT_PRECISION_VERSION = 9;
 
         /** @brief The standalone data-file version this build reads. */
         inline constexpr std::int64_t K_DATA_VERSION = 1;
@@ -185,6 +189,23 @@ namespace SushiAI
          */
         [[nodiscard]] const char* work_sharing_name(WorkSharing sharing) noexcept;
 
+        /** @brief How a float32 matrix product may round its factors, aliased from SushiBLAS. */
+        using ProductPrecision = SushiBLAS::Core::ProductPrecision;
+
+        /**
+         * @brief Returns how a file or a flag spells @p precision.
+         * @return A null-terminated literal owned by the library; never null.
+         */
+        [[nodiscard]] const char* product_precision_name(ProductPrecision precision) noexcept;
+
+        /**
+         * @brief Returns the precision @p text spells, as product_precision_name() does.
+         * @param context What holds the text, for a diagnostic.
+         * @return InvalidDescription, naming both spellings, for any other text.
+         */
+        [[nodiscard]] Result<ProductPrecision> parse_product_precision(
+            std::string_view text, std::string_view context) noexcept;
+
         /**
          * @struct TrainSpec
          * @brief One training run, end to end.
@@ -266,6 +287,9 @@ namespace SushiAI
              * Both give the same bytes.
              */
             bool replay = true;
+
+            /** @brief The "product_precision" key; every bit is kept when the file has none. */
+            ProductPrecision product_precision = ProductPrecision::Float32;
 
             /**
              * @brief Holds the "precision" value of the file, null when the file has none.

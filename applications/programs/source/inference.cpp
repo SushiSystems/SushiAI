@@ -64,6 +64,7 @@ namespace
         "Usage: sushiai inference <model.json> <model.sushi> <eval.json | image>\n"
         "                         [--profile <profile.json>] [--calibrate <out.sushi>]\n"
         "                         [--training <train.json>] [--tta <scales>]\n"
+        "                         [--product-precision <float32 | tensor_float32>]\n"
         "\n"
         "  model.json   the architecture the checkpoint was trained under\n"
         "  model.sushi  the weights `sushiai train` or `sushiai import` wrote\n"
@@ -80,6 +81,9 @@ namespace
         "  --tta        runs each input at every scale of a comma list, such as\n"
         "               0.83,1,1.17, plain and mirrored, and merges the answers;\n"
         "               for a classifier or a detector\n"
+        "  --product-precision  tensor_float32 lets a device with float32 matrix units\n"
+        "               round each factor of a product to 11 bits; float32, the default,\n"
+        "               keeps every bit\n"
         "\n"
         "  A model file without a task section is reported as a classifier. One with\n"
         "  a task section is reported by the row of its task type; the data of a\n"
@@ -95,19 +99,23 @@ namespace
     /** @brief Names the flag that runs augmented views. */
     constexpr std::string_view K_VIEWS_FLAG = "--tta";
 
+    /** @brief Names the flag that says how a float32 product may round its factors. */
+    constexpr std::string_view K_PRODUCT_PRECISION_FLAG = "--product-precision";
+
     /** @brief Lists the flags of `sushiai inference`. */
     constexpr sa::Apps::FlagRule K_FLAGS[] = {
         {sa::Apps::K_PROFILE_FLAG, {}, "path of a profile configuration"},
         {K_CALIBRATE_FLAG, {}, "path"},
         {K_TRAINING_FLAG, {}, "path"},
         {K_VIEWS_FLAG, {}, "scales"},
+        {K_PRODUCT_PRECISION_FLAG, {}, "product precision"},
     };
 
     /** @brief Holds the usage line a refused command line quotes. */
     constexpr std::string_view K_USAGE_LINE =
         "usage: sushiai inference <model.json> <model.sushi> <eval.json> "
         "[--profile <profile.json>] [--calibrate <out.sushi>] [--training <train.json>] "
-        "[--tta <scales>]";
+        "[--tta <scales>] [--product-precision <float32 | tensor_float32>]";
 
     /** @brief Holds the files and flags of one inference command line. */
     struct InferenceCommand
@@ -117,6 +125,9 @@ namespace
         std::optional<std::filesystem::path> calibrated; /**< The value of --calibrate. */
         std::optional<std::filesystem::path> training;   /**< The value of --training. */
         std::optional<sa::Apps::AugmentedViews> views;   /**< The value of --tta. */
+
+        /** @brief The value of --product-precision. */
+        sa::Config::ProductPrecision precision = sa::Config::ProductPrecision::Float32;
     };
 
     /** @brief Returns the scales of the comma list @p text, or InvalidDescription. */
@@ -162,6 +173,11 @@ namespace
             {
                 SA_TRY_ASSIGN(command.views, read_view_scales(word.text));
             }
+            else if (word.flag == K_PRODUCT_PRECISION_FLAG)
+            {
+                SA_TRY_ASSIGN(command.precision, sa::Config::parse_product_precision(
+                                                     word.text, K_PRODUCT_PRECISION_FLAG));
+            }
             else
                 command.files.emplace_back(word.text);
         }
@@ -201,6 +217,7 @@ namespace
 
         SA_TRY_ASSIGN(sr::Runtime runtime, sa::Detail::create_runtime());
         sb::Engine engine(runtime);
+        engine.set_product_precision(command.precision);
         sa::RuntimeExecutionBackend backend(runtime, engine);
 
         // The session opens after the engine and closes before it, so both outlive it.

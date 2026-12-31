@@ -14,7 +14,7 @@ the schema.
 | File | Command |
 | --- | --- |
 | `train.cpp` | `sushiai train <train.json> [--profile <profile.json>]` |
-| `inference.cpp` | `sushiai inference <model.json> <model.sushi> <eval.json or image> [--profile <profile.json>] [--calibrate <out.sushi>] [--training <train.json>] [--tta <scales>]` |
+| `inference.cpp` | `sushiai inference <model.json> <model.sushi> <eval.json or image> [--profile <profile.json>] [--calibrate <out.sushi>] [--training <train.json>] [--tta <scales>] [--product-precision <name>]` |
 | `import.cpp` | `sushiai import <format> <files...> --output <directory> [--task <task.json>] [--force]` and `sushiai import weights <model.json> <weights-file> --map <map.json> --output <file.sushi> [--force]` |
 | `export.cpp` | `sushiai export <format> <model.json> [<weights.sushi>] --output <directory> [--training <train.json>] [--name <stem>] [--force]` and `sushiai export weights <safetensors\|torch> <model.json> <weights.sushi> --output <file> [--map <map.json>] [--force]` |
 | `average.cpp` | `sushiai average <checkpoint.sushi>... --output <file.sushi> [--force]` |
@@ -317,6 +317,15 @@ file of version 8, submits every task at every step. Replay reorders no arithmet
 does the replica of a cluster run. The header of `sushiai train` prints it on its `Replay` line.
 `inference` does not follow the key, also in a file given with `--training`; its backend has the
 default, `CommandGraph`.
+
+### Products
+
+`"product_precision": "tensor_float32"`, in a training file of version 9, lets SushiBLAS round each factor
+of a float32 matrix product or convolution to 11 bits, on a device whose matrix units multiply such
+factors; the sums stay float32. It changes the trained bytes, so a file has to ask for it. `train`,
+`lr-find` and each replica of a cluster run set their engine from the key, and the header of
+`sushiai train` prints it on its `Products` line. `quantize` and `prune` keep every bit. `inference` takes
+the same names behind `--product-precision` and does not follow the key.
 
 ### Precision, fusion and rematerialisation
 

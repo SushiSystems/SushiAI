@@ -431,7 +431,7 @@ An `objective` given as a string returns `InvalidDescription` with a message hol
 
 ### AFutureTrainVersionIsAnError
 
-`sushiai_train` 9 returns `InvalidFile` with a message holding "version 9" and "version 8".
+`sushiai_train` 10 returns `InvalidFile` with a message holding "version 10" and "version 9".
 
 ### ParsesAnEvalDocument
 
@@ -596,6 +596,22 @@ A version 8 file without the `replay` key parses with `spec.replay` true.
 ### AVersionSevenFileRefusesReplay
 
 A version 7 file that states `replay` returns `InvalidDescription` naming the key.
+
+### AFileWithoutAProductPrecisionKeepsEveryBit
+
+A version 9 file without `product_precision` reads as `Float32`.
+
+### ATensorFloatFileReadsAsRoundedFactors
+
+`"product_precision": "tensor_float32"` reads as `TensorFloat32`.
+
+### AnUnknownProductPrecisionIsRefused
+
+`"product_precision": "tf32"` returns `InvalidDescription` naming the key and the spelling.
+
+### AVersionEightFileRefusesAProductPrecision
+
+A version 8 file that states `product_precision` returns `InvalidDescription` naming the key.
 
 ### ADeviceSplitIsRefusedNamingWorkSharing
 

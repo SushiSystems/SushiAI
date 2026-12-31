@@ -94,6 +94,7 @@ namespace SushiAI
                 {"sam", K_TRAIN_GRAPH_KEYS_VERSION},
                 {"fresh_weights", K_TRAIN_GRAPH_KEYS_VERSION},
                 {"replay", K_TRAIN_REPLAY_VERSION},
+                {"product_precision", K_TRAIN_PRODUCT_PRECISION_VERSION},
             };
 
             /** @brief Every key the "validation" object may carry. */
@@ -102,6 +103,10 @@ namespace SushiAI
             /** @brief Every work sharing a training file may spell, in enumerator order. */
             constexpr WorkSharing K_WORK_SHARINGS[] = {WorkSharing::Off, WorkSharing::Time,
                                                       WorkSharing::Energy};
+
+            /** @brief Every product precision a file may spell, in enumerator order. */
+            constexpr ProductPrecision K_PRODUCT_PRECISIONS[] = {ProductPrecision::Float32,
+                                                                 ProductPrecision::TensorFloat32};
 
             /** @brief Every key the "checkpoint_every" object may carry. */
             constexpr std::string_view K_CHECKPOINT_EVERY_KEYS[] = {"epochs", "batches"};
@@ -439,6 +444,22 @@ namespace SushiAI
                 return *found;
             }
 
+            /**
+             * @brief Reads the "product_precision" of @p root; an absent key keeps every bit.
+             * @return InvalidDescription for a value that is no string or names no precision.
+             */
+            Result<ProductPrecision> read_product_precision(const Value& root,
+                                                            std::string_view origin) noexcept
+            {
+                if (!root.has("product_precision"))
+                    return ProductPrecision::Float32;
+
+                const std::string context = "'" + std::string(origin) + "'s 'product_precision'";
+                SA_TRY_ASSIGN(const Value& stated, root.at("product_precision", origin));
+                SA_TRY_ASSIGN(const std::string& spelled, stated.as_string(context));
+                return parse_product_precision(spelled, context);
+            }
+
             /** @brief Returns the keys a train file of @p version may state, in the table's order. */
             [[nodiscard]] std::vector<std::string_view> keys_of(std::int64_t version)
             {
@@ -619,6 +640,7 @@ namespace SushiAI
                 }
                 SA_TRY_ASSIGN(spec.work_sharing, read_work_sharing(root, origin));
                 SA_TRY(read_switch(root, "replay", true, origin, spec.replay));
+                SA_TRY_ASSIGN(spec.product_precision, read_product_precision(root, origin));
 
                 // No key asks for an unordered path yet, so a true value refuses none.
                 return read_switch(root, "deterministic", true, origin, spec.deterministic);
@@ -634,6 +656,30 @@ namespace SushiAI
                 case WorkSharing::Energy: return "energy";
             }
             return "unknown";
+        }
+
+        const char* product_precision_name(ProductPrecision precision) noexcept
+        {
+            switch (precision)
+            {
+                case ProductPrecision::Float32: return "float32";
+                case ProductPrecision::TensorFloat32: return "tensor_float32";
+            }
+            return "unknown";
+        }
+
+        Result<ProductPrecision> parse_product_precision(std::string_view text,
+                                                         std::string_view context) noexcept
+        {
+            const ProductPrecision* const found = std::find_if(
+                std::begin(K_PRODUCT_PRECISIONS), std::end(K_PRODUCT_PRECISIONS),
+                [text](ProductPrecision precision)
+            {
+                return text == product_precision_name(precision);
+            });
+            SA_FAIL_IF(found == std::end(K_PRODUCT_PRECISIONS), StatusCode::InvalidDescription,
+                       "{} is '{}'; it names \"float32\" or \"tensor_float32\"", context, text);
+            return *found;
         }
 
         Result<TrainSpec> parse_train(const Value& root, std::string_view origin,

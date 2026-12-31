@@ -81,6 +81,10 @@ namespace
         "  allow it as one command graph of the device and launch that; false submits\n"
         "  every task at every step.\n"
         "\n"
+        "  \"product_precision\": \"tensor_float32\" lets a device with float32 matrix units\n"
+        "  round each factor of a product to 11 bits; \"float32\", the default, keeps every\n"
+        "  bit.\n"
+        "\n"
         "  \"save_on_signal\": true ends the run behind the update it is in when the\n"
         "  process is interrupted or terminated, writes the checkpoint where the run\n"
         "  stood and exits with 130; a second signal ends the process at once.\n";

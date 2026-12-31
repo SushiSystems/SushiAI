@@ -137,6 +137,7 @@ namespace SushiAI
 
             // Set before any graph is built, as Engine::set_work_sharing requires.
             apply_work_sharing(spec, backend.engine());
+            backend.engine().set_product_precision(spec.product_precision);
             SA_TRY_ASSIGN(const Config::ModelSpec model_spec,
                           Config::load_model(spec.model_path));
             SA_TRY_ASSIGN(const Registries registries, compose_registries());
