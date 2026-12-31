@@ -225,26 +225,26 @@ namespace SushiAI
             // Null without a clip, and then no update declares a read of the factor.
             const SushiBLAS::Tensor* const clip = clip_scale();
 
+            std::vector<DeviceKernels::SGDSlot> batch;
+            batch.reserve(slots().size());
             for (std::size_t i = 0; i < slots().size(); ++i)
             {
                 ParameterSlot& slot = slots()[i];
-                const bool decays = slot_decays(slot, options_.decay_all);
 
                 // The kernel reads the tuple of the slot's group.
-                const DeviceKernels::StepScalarView s =
-                    view_of(scalars_, slot.group_id * Scalar::K_COUNT);
-
-                if (has_momentum_)
-                    DeviceKernels::record_sgd_fused_momentum(
-                        recorder, slot.parameter, slot.gradient, state_[i].buffer, s, overflow,
-                        clip, decays, K_TASK_NAME, Ops::K_SGD_UPDATE.id);
-                else
-                    DeviceKernels::record_sgd_fused_plain(
-                        recorder, slot.parameter, slot.gradient, s, overflow, clip, decays,
-                        K_TASK_NAME, Ops::K_SGD_UPDATE.id);
+                batch.push_back(DeviceKernels::SGDSlot{
+                    &slot.parameter, &slot.gradient, has_momentum_ ? &state_[i].buffer : nullptr,
+                    view_of(scalars_, slot.group_id * Scalar::K_COUNT),
+                    slot_decays(slot, options_.decay_all)});
             }
 
-            return slots().size();
+            const SushiRuntime::span<const DeviceKernels::SGDSlot> updates(batch.data(),
+                                                                          batch.size());
+            return has_momentum_
+                       ? DeviceKernels::record_sgd_fused_momentum(
+                             recorder, updates, overflow, clip, K_TASK_NAME, Ops::K_SGD_UPDATE.id)
+                       : DeviceKernels::record_sgd_fused_plain(
+                             recorder, updates, overflow, clip, K_TASK_NAME, Ops::K_SGD_UPDATE.id);
         }
 
         std::size_t SGD::record_separate(SushiBLAS::TaskRecorder& recorder)

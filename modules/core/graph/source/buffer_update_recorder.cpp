@@ -33,21 +33,16 @@
 #include <utility>
 #include <vector>
 
-#include <SushiBLAS/blas/blas.hpp>
+#include <SushiRuntime/core/span.hpp>
 
-#include <SushiAI/failure/status.hpp>
+#include <SushiAI/device_kernels/graph_kernels.hpp>
+#include <SushiAI/ops/ops.hpp>
 #include <SushiAI/seam/seam.hpp>
 
 namespace SushiAI
 {
     namespace Graph
     {
-        namespace
-        {
-            /** @brief Counts the device tasks one slot records: a scale and an axpy. */
-            constexpr std::size_t K_TASKS_PER_SLOT = 2;
-        } // namespace
-
         BufferUpdateRecorder::BufferUpdateRecorder(std::vector<BufferUpdateSlot> slots) noexcept
             : slots_(std::move(slots))
         {
@@ -56,18 +51,21 @@ namespace SushiAI
 
         Result<std::size_t> BufferUpdateRecorder::record_into_step(const StepRecording& recording)
         {
-            SA_TRY(::SushiAI::Detail::guard(::SushiAI::Detail::SeamPhase::Record, [&]() -> Status
+            return ::SushiAI::Detail::guard_value(::SushiAI::Detail::SeamPhase::Record, [&]()
             {
-                SushiBLAS::BLASOps blas(recording.tasks());
+                std::vector<DeviceKernels::BlendSlot> blends;
+                blends.reserve(slots_.size());
                 for (BufferUpdateSlot& slot : slots_)
-                {
-                    blas.scal(1.0 - slot.momentum, slot.target);
-                    blas.axpy(slot.momentum * slot.source_scale, slot.source, slot.target);
-                }
-                return Status();
-            }));
+                    blends.push_back(DeviceKernels::BlendSlot{&slot.target, &slot.source,
+                                                              1.0 - slot.momentum,
+                                                              slot.momentum * slot.source_scale});
 
-            return slots_.size() * K_TASKS_PER_SLOT;
+                return DeviceKernels::record_blends(
+                    recording.tasks(),
+                    SushiRuntime::span<const DeviceKernels::BlendSlot>(blends.data(),
+                                                                       blends.size()),
+                    Ops::K_BATCHNORM_UPDATE_STATS.name.data(), Ops::K_BATCHNORM_UPDATE_STATS.id);
+            });
         }
 
         std::size_t BufferUpdateRecorder::slot_count() const noexcept

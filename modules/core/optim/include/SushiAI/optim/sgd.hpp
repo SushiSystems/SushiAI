@@ -150,7 +150,7 @@ namespace SushiAI
                 /**
                  * @brief Records the update for every parameter onto @p recorder.
                  * @param recorder The recorder the update tasks are added to.
-                 * @return One task per parameter when fused, four or five each when not.
+                 * @return One task for several parameters when fused, four or five each when not.
                  */
                 std::size_t record_update(SushiBLAS::TaskRecorder& recorder) override;
 
@@ -179,7 +179,7 @@ namespace SushiAI
                     std::vector<ParameterGroup> groups, SGDOptions options,
                     std::vector<State> state, StepScalars scalars, bool has_momentum) noexcept;
 
-                /** @brief Records one fused kernel per parameter; returns the task count. */
+                /** @brief Records the fused kernels of every parameter; returns the task count. */
                 std::size_t record_fused(SushiBLAS::TaskRecorder& recorder);
 
                 /** @brief Records the separate ops of every parameter; returns the task count. */

@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <string>
 #include <utility>
+#include <vector>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/device_kernels/optim_kernels.hpp>
@@ -218,6 +219,8 @@ namespace SushiAI
             // Null without a clip, and then no task declares a read of the factor.
             const SushiBLAS::Tensor* const clip = clip_scale();
             std::size_t recorded = 0;
+            std::vector<DeviceKernels::SGDSlot> descents;
+            descents.reserve(slots().size());
             for (std::size_t i = 0; i < slots().size(); ++i)
             {
                 ParameterSlot& slot = slots()[i];
@@ -233,13 +236,16 @@ namespace SushiAI
                 // The decay of the SGD half reads the parameter the direction has moved.
                 const std::size_t tuple =
                     group_offset(slot.group_id) + (is_matrix ? 0 : SGDTuple::K_COUNT);
-                DeviceKernels::record_sgd_fused_momentum(
-                    recorder, slot.parameter, slot.gradient, state.buffer,
-                    view_of(scalars_, tuple), overflow, clip,
-                    slot_decays(slot, options_.decay_all), K_SGD_TASK, Ops::K_SGD_UPDATE.id);
-                ++recorded;
+                descents.push_back(DeviceKernels::SGDSlot{
+                    &slot.parameter, &slot.gradient, &state.buffer, view_of(scalars_, tuple),
+                    slot_decays(slot, options_.decay_all)});
             }
-            return recorded;
+            return recorded
+                 + DeviceKernels::record_sgd_fused_momentum(
+                       recorder,
+                       SushiRuntime::span<const DeviceKernels::SGDSlot>(descents.data(),
+                                                                        descents.size()),
+                       overflow, clip, K_SGD_TASK, Ops::K_SGD_UPDATE.id);
         }
 
         Result<std::unique_ptr<Optimizer>> make_musgd(ExecutionBackend& backend,

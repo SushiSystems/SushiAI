@@ -45,6 +45,9 @@ namespace SushiAI
         class StepScalarView final
         {
             public:
+                /** @brief Points at no scalar; at() must not be called. */
+                StepScalarView() noexcept = default;
+
                 /**
                  * @brief Points at @p single and @p precise, which hold the same scalars in the
                  *        same order.
@@ -71,10 +74,10 @@ namespace SushiAI
 
             private:
                 /// @brief The scalars rounded to float32.
-                const float* single_;
+                const float* single_ = nullptr;
 
                 /// @brief The scalars as they were given.
-                const double* precise_;
+                const double* precise_ = nullptr;
         };
     } // namespace DeviceKernels
 } // namespace SushiAI

@@ -34,6 +34,7 @@
 
 #include <cstddef>
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/core/span.hpp>
 #include <SushiBLAS/core/blas_types.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/geometry/convolution_activation.hpp>
@@ -209,6 +210,25 @@ namespace SushiAI
                                                         const SushiBLAS::Tensor& dbeta,
                                                         SushiBLAS::Tensor& dx,
                                                         const char* task_name);
+
+        /** @brief Holds one tensor a blend moves towards another. */
+        struct BlendSlot
+        {
+            SushiBLAS::Tensor* target = nullptr;       /**< Moved in place. */
+            const SushiBLAS::Tensor* source = nullptr; /**< Of the target's shape and type. */
+            double kept = 1.0;                         /**< The weight of what the target holds. */
+            double added = 0.0;                        /**< The weight of the source. */
+        };
+
+        /**
+         * @brief Records `target = kept * target + added * source` for every slot, in the order
+         *        given, several slots to a task; a target kept by 0 is not read.
+         * @return How many tasks were recorded.
+         */
+        SA_DEVICE_API std::size_t record_blends(SushiBLAS::TaskRecorder& recorder,
+                                                SushiRuntime::span<const BlendSlot> slots,
+                                                const char* task_name,
+                                                SushiRuntime::OperationID op_id);
 
         /** @brief Records `(x - mean)^2 + epsilon` broadcast along the leading axis into @p y. */
         SA_DEVICE_API void record_layer_norm_deviation(SushiBLAS::TaskRecorder& recorder,

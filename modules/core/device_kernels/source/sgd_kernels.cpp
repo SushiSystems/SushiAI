@@ -29,11 +29,10 @@
 
 #include <SushiAI/device_kernels/optim_kernels.hpp>
 
-#include <array>
 #include <cstddef>
-#include <type_traits>
-#include <SushiBLAS/elementwise/dispatch.hpp>
-#include "update_reads.hpp"
+#include <vector>
+
+#include "slot_batch.hpp"
 
 namespace SushiAI
 {
@@ -44,90 +43,95 @@ namespace SushiAI
             /** @brief Names the layout of the tuple the update reads. */
             namespace Scalar = SGDScalar;
 
-            /** @brief Applies one element's SGD update without momentum. */
+            /** @brief Returns the gradient @p g unscaled, clipped and with @p theta's decay. */
             template<typename T>
-            void apply_plain(T& theta, T staged, StepScalarView s, bool decays)
+            T staged_gradient(T theta, T g, bool decays, const StepReads<T>& reads)
             {
-                const T decay = s.at<T>(Scalar::K_WEIGHT_DECAY);
-                if (decays && decay != static_cast<T>(0)) staged = staged + decay * theta;
-
-                theta = theta + s.at<T>(Scalar::K_NEG_LEARNING_RATE) * staged;
+                const T staged = g * reads.scalars[Scalar::K_INVERSE_LOSS_SCALE] * reads.factor();
+                const T decay = reads.scalars[Scalar::K_WEIGHT_DECAY];
+                return decays && decay != static_cast<T>(0) ? staged + decay * theta : staged;
             }
 
-            /** @brief Applies one element's SGD update through its momentum buffer @p b. */
-            template<typename T>
-            void apply_momentum(T& theta, T staged, T& b, StepScalarView s, bool decays)
+            /** @brief Moves one element without momentum. */
+            struct PlainUpdate
             {
-                const T decay = s.at<T>(Scalar::K_WEIGHT_DECAY);
-                if (decays && decay != static_cast<T>(0)) staged = staged + decay * theta;
+                /** @brief The scalars it reads. */
+                static constexpr std::size_t K_SCALARS = Scalar::K_COUNT;
 
-                const T momentum = s.at<T>(Scalar::K_MOMENTUM);
+                StepScalarView scalars; /**< The tuple of the slot's group. */
+                bool decays = false;    /**< Whether weight decay applies. */
 
-                if (s.at<T>(Scalar::K_FIRST_STEP) != static_cast<T>(0))
-                    b = staged;
-                else
-                    b = b * momentum + s.at<T>(Scalar::K_RETAINED) * staged;
+                /** @brief Moves @p theta along its gradient @p g. */
+                template<typename T>
+                void operator()(T& theta, T& g, const StepReads<T>& reads) const
+                {
+                    if (reads.overflowed()) return;
 
-                if (s.at<T>(Scalar::K_NESTEROV) != static_cast<T>(0))
-                    staged = staged + momentum * b;
-                else
-                    staged = b;
+                    theta = theta + reads.scalars[Scalar::K_NEG_LEARNING_RATE]
+                                  * staged_gradient(theta, g, decays, reads);
+                }
+            };
 
-                theta = theta + s.at<T>(Scalar::K_NEG_LEARNING_RATE) * staged;
-            }
+            /** @brief Moves one element through its momentum. */
+            struct MomentumUpdate
+            {
+                /** @brief The scalars it reads. */
+                static constexpr std::size_t K_SCALARS = Scalar::K_COUNT;
+
+                StepScalarView scalars; /**< The tuple of the slot's group. */
+                bool decays = false;    /**< Whether weight decay applies. */
+
+                /** @brief Moves the momentum @p b by the gradient @p g, then @p theta by @p b. */
+                template<typename T>
+                void operator()(T& theta, T& g, T& b, const StepReads<T>& reads) const
+                {
+                    if (reads.overflowed()) return;
+
+                    const T* const scalar = reads.scalars;
+                    const T staged = staged_gradient(theta, g, decays, reads);
+                    const T momentum = scalar[Scalar::K_MOMENTUM];
+
+                    if (scalar[Scalar::K_FIRST_STEP] != static_cast<T>(0))
+                        b = staged;
+                    else
+                        b = b * momentum + scalar[Scalar::K_RETAINED] * staged;
+
+                    const bool looks_ahead = scalar[Scalar::K_NESTEROV] != static_cast<T>(0);
+                    const T direction = looks_ahead ? staged + momentum * b : b;
+                    theta = theta + scalar[Scalar::K_NEG_LEARNING_RATE] * direction;
+                }
+            };
         } // namespace
 
-        void record_sgd_fused_plain(SushiBLAS::TaskRecorder& recorder,
-                                    SushiBLAS::Tensor& parameter,
-                                    SushiBLAS::Tensor& gradient,
-                                    StepScalarView scalars,
-                                    const SushiBLAS::Tensor* overflow,
-                                    const SushiBLAS::Tensor* clip,
-                                    bool decays,
-                                    const char* task_name,
-                                    SushiRuntime::OperationID op_id)
+        std::size_t record_sgd_fused_plain(SushiBLAS::TaskRecorder& recorder,
+                                           SushiRuntime::span<const SGDSlot> slots,
+                                           const SushiBLAS::Tensor* overflow,
+                                           const SushiBLAS::Tensor* clip, const char* task_name,
+                                           SushiRuntime::OperationID op_id)
         {
-            const std::array<SushiBLAS::Tensor*, 2> operands{&parameter, &gradient};
+            std::vector<BatchSlot<2, PlainUpdate>> batch;
+            batch.reserve(slots.size());
+            for (const SGDSlot& slot : slots)
+                batch.push_back({{slot.parameter, slot.gradient}, {slot.scalars, slot.decays}});
 
-            Detail::record_update(
-                recorder, operands, clip, overflow, task_name, op_id,
-                [scalars, decays](auto& theta, auto& g, auto... reads)
-                {
-                    using T = std::decay_t<decltype(theta)>;
-
-                    if (Detail::step_overflowed<T>(reads...)) return;
-
-                    const T staged = g * scalars.at<T>(Scalar::K_INVERSE_LOSS_SCALE)
-                                   * Detail::clip_factor<T>(reads...);
-                    apply_plain<T>(theta, staged, scalars, decays);
-                });
+            return record_slot_batches(recorder, batch, {true, false}, clip, overflow, task_name,
+                                       op_id);
         }
 
-        void record_sgd_fused_momentum(SushiBLAS::TaskRecorder& recorder,
-                                       SushiBLAS::Tensor& parameter,
-                                       SushiBLAS::Tensor& gradient,
-                                       SushiBLAS::Tensor& buffer,
-                                       StepScalarView scalars,
-                                       const SushiBLAS::Tensor* overflow,
-                                       const SushiBLAS::Tensor* clip,
-                                       bool decays,
-                                       const char* task_name,
-                                       SushiRuntime::OperationID op_id)
+        std::size_t record_sgd_fused_momentum(SushiBLAS::TaskRecorder& recorder,
+                                              SushiRuntime::span<const SGDSlot> slots,
+                                              const SushiBLAS::Tensor* overflow,
+                                              const SushiBLAS::Tensor* clip, const char* task_name,
+                                              SushiRuntime::OperationID op_id)
         {
-            const std::array<SushiBLAS::Tensor*, 3> operands{&parameter, &gradient, &buffer};
+            std::vector<BatchSlot<3, MomentumUpdate>> batch;
+            batch.reserve(slots.size());
+            for (const SGDSlot& slot : slots)
+                batch.push_back({{slot.parameter, slot.gradient, slot.buffer},
+                                 {slot.scalars, slot.decays}});
 
-            Detail::record_update(
-                recorder, operands, clip, overflow, task_name, op_id,
-                [scalars, decays](auto& theta, auto& g, auto& b, auto... reads)
-                {
-                    using T = std::decay_t<decltype(theta)>;
-
-                    if (Detail::step_overflowed<T>(reads...)) return;
-
-                    const T staged = g * scalars.at<T>(Scalar::K_INVERSE_LOSS_SCALE)
-                                   * Detail::clip_factor<T>(reads...);
-                    apply_momentum<T>(theta, staged, b, scalars, decays);
-                });
+            return record_slot_batches(recorder, batch, {true, false, true}, clip, overflow,
+                                       task_name, op_id);
         }
     } // namespace DeviceKernels
 } // namespace SushiAI

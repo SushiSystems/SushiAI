@@ -384,8 +384,8 @@ keeps. `build_probe_graph` and `build_evaluation_graph` leave both lists empty.
 "inputs", and the fed leaves after it in the order they were declared. For each carried value
 it pins the next value, so the planner keeps it past its last reader, and hands a
 `BufferUpdateSlot` of the leaf, the next value, momentum 1 and scale 1 to the
-`BufferUpdateRecorder` it compiles behind the graph. That is a scale by zero and an axpy over
-the leaf on every run, the work a running statistic costs in a training step.
+`BufferUpdateRecorder` it compiles behind the graph. A run then writes the next value over the
+leaf in the kernel that moves the running statistics of a training step.
 
 | Call | Does |
 | --- | --- |

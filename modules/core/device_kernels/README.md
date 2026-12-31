@@ -8,7 +8,7 @@ once per build instead of once per executable.
 
 - `<SushiAI/device_kernels/export.hpp>`: `SA_DEVICE_API` symbol visibility macro.
 - `<SushiAI/device_kernels/graph_kernels.hpp>`: stateless device-kernel launchers invoked by
-  `core/graph` lowering (`elementwise`, `fused`, `loss`, `mask`, `norm`, `quantize`).
+  `core/graph` for its lowering rows and for `BufferUpdateRecorder`.
 - `<SushiAI/device_kernels/optim_kernels.hpp>`: stateless device-kernel launchers invoked by
   `core/optim` (the optimizers, `AgreementMask`, `GradientAccumulator`, `GradientClip`, the
   gradient transforms, `LossScaler`, `MuonDirection` and `WeightEMA`).
@@ -32,8 +32,11 @@ once per build instead of once per executable.
 - `SushiAI::DeviceKernels::record_batchnorm_statistics`, `record_batchnorm_apply`,
   `record_batchnorm_gradient_sums`, `record_batchnorm_backward_dx`, over the tensors
   `BatchNormTerms` names; `record_layer_norm_*`
+- `SushiAI::DeviceKernels::record_blends`, over `BlendSlot`: running statistics moved towards those
+  of a batch
 - `SushiAI::DeviceKernels::record_adamw_fused_slot`, `record_gradient_clip_scale`,
-  `record_global_overflow_reduce`, `record_sgd_fused_plain`, `record_sgd_fused_momentum`
+  `record_global_overflow_reduce`, `record_sgd_fused_plain` and `record_sgd_fused_momentum` over
+  `SGDSlot`
 - `SushiAI::DeviceKernels::record_release_mean`, `record_ema_slot`
 - `SushiAI::DeviceKernels::record_muon_momentum`, `record_muon_normalise`, `record_muon_apply`,
   `record_lion_fused_slot`, `record_adopt_fused_slot`
@@ -68,3 +71,15 @@ compute the normalised image again from the input and the saved statistics, so a
 it. `source/channel_fold.hpp` runs either fold; it cuts a channel into parts over the device's groups as
 `SushiBLAS::Reduce::plan_axis_split` says.
 
+## Several tensors in one kernel
+
+`source/slot_batch.hpp` moves the elements of up to sixteen tensors in one task. A small kernel costs 4
+to 7 microseconds whatever its size on an RTX 3080 Ti, and a yolov8n step has 183 parameters and 114
+running statistics. An element finds its slot in four comparisons. Slots join one task only when they
+have one element type and none writes memory another one touches, so a target given twice is moved twice,
+in order. SGD, MuSGD's descent and the running statistics go through it.
+
+The rate, the momentum and the decay of a step lie in pinned host memory. Read there by every element,
+they set the pace: the 3.2 million parameters of yolov8n took 2.4 ms, most of it on the bus. A batch
+whose update names scalars (`K_SCALARS`) therefore submits two kernels. The first copies the scalars of
+its slots into leased device memory, and the second updates the elements from there.

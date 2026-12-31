@@ -30,6 +30,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <string>
 #include <utility>
@@ -64,9 +65,8 @@ namespace
     constexpr double K_SOURCE_SCALE = 2.0;
 
     /**
-     * @brief The rounded operations on the longest path to one blended element: the scale
-     *        rounds 1 - momentum and then its product with the running value, the axpy rounds
-     *        momentum * scale and then its product with the batch value, and the sum of the two
+     * @brief The rounded operations on the longest path to one blended element: a weight rounds,
+     *        its product with the running or the batch value rounds, and the sum of the two
      *        rounds once; each path is 3 deep, and the paths run side by side.
      */
     constexpr std::size_t K_BLEND_OPERATIONS = 3;
@@ -103,7 +103,7 @@ namespace
     {
         std::string name;               /**< The row's name. */
         std::size_t slots;              /**< The slots the recorder holds. */
-        std::size_t recorded_tasks;     /**< The tasks it records: two for each slot. */
+        std::size_t recorded_tasks;     /**< The tasks it records: one for up to 16 slots. */
     };
 
     /** @brief Records a recorder of a given slot count. */
@@ -120,14 +120,34 @@ namespace
         double batch;           /**< The element the source holds. */
     };
 
+    /** @brief Replays recorders whose slots differ. */
+    class Small_BufferUpdateSlots : public HostBlend, public ::testing::Test
+    {
+        protected:
+            /** @brief Records @p slots, expects @p tasks tasks and replays them once. */
+            void blend(const std::vector<Graph::BufferUpdateSlot>& slots, std::size_t tasks)
+            {
+                Graph::BufferUpdateRecorder recorder(slots);
+                SA_ASSERT_OK_AND_ASSIGN(std::unique_ptr<StepTasks> step_tasks,
+                                        backend.make_tasks());
+                const Graph::StepRecording step(step_tasks->recorder(),
+                                                step_tasks->runtime_recorder());
+                SA_ASSERT_OK_AND_ASSIGN(const std::size_t recorded,
+                                        recorder.record_into_step(step));
+                EXPECT_EQ(recorded, tasks);
+                SA_EXPECT_OK(step_tasks->seal());
+                SA_EXPECT_OK(replay_once(*step_tasks));
+            }
+    };
+
     /** @brief Replays one blend of one element. */
     class Small_BufferUpdateBlend : public HostBlend, public ::testing::TestWithParam<BlendRow>
     {
     };
 } // namespace
 
-/** @brief Tests that a recorder records two tasks for every slot it holds, and none for none. */
-TEST_P(Small_BufferUpdateRecorderCount, TwoTasksPerSlotAndNoneForNoSlot)
+/** @brief Tests that a recorder records one task for up to sixteen slots, and none for none. */
+TEST_P(Small_BufferUpdateRecorderCount, OneTaskForSixteenSlotsAndNoneForNoSlot)
 {
     const SlotCountRow& row = GetParam();
     std::vector<Graph::BufferUpdateSlot> slots;
@@ -151,8 +171,9 @@ TEST_P(Small_BufferUpdateRecorderCount, TwoTasksPerSlotAndNoneForNoSlot)
 
 INSTANTIATE_TEST_SUITE_P(
     Rows, Small_BufferUpdateRecorderCount,
-    ::testing::Values(SlotCountRow{"NoSlot", 0, 0}, SlotCountRow{"OneSlot", 1, 2},
-                      SlotCountRow{"TwoSlots", 2, 4}),
+    ::testing::Values(SlotCountRow{"NoSlot", 0, 0}, SlotCountRow{"OneSlot", 1, 1},
+                      SlotCountRow{"SixteenSlots", 16, 1},
+                      SlotCountRow{"SeventeenSlots", 17, 2}),
     [](const ::testing::TestParamInfo<SlotCountRow>& info) { return info.param.name; });
 
 /**
@@ -191,3 +212,65 @@ INSTANTIATE_TEST_SUITE_P(
     ::testing::Values(BlendRow{"AboveTheBatch", 1.0, 0.25}, BlendRow{"BelowTheBatch", -2.0, 3.0},
                       BlendRow{"BatchBelowZero", 0.5, -1.0}, BlendRow{"BatchAboveRunning", 4.0, 2.0}),
     [](const ::testing::TestParamInfo<BlendRow>& info) { return info.param.name; });
+
+/** @brief Tests that slots of different extents each move by their own weight and source. */
+TEST_F(Small_BufferUpdateSlots, EachSlotOfATaskMovesByItsOwnWeights)
+{
+    std::vector<Graph::BufferUpdateSlot> slots;
+    std::vector<std::vector<double>> expected;
+    for (std::size_t slot = 0; slot < 5; ++slot)
+    {
+        const double base = static_cast<double>(slot);
+        const double momentum = 0.25 * base;
+        std::vector<double> running;
+        std::vector<double> batch;
+        expected.emplace_back();
+        for (std::size_t at = 0; at < 2 * slot + 1; ++at)
+        {
+            running.push_back(base + static_cast<double>(at));
+            batch.push_back(8.0 - static_cast<double>(at));
+            expected.back().push_back((1.0 - momentum) * running.back() + momentum * batch.back());
+        }
+        SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor target,
+                                vector_of(backend.engine(), running, DType::Float64));
+        SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor source,
+                                vector_of(backend.engine(), batch, DType::Float64));
+        slots.push_back(Graph::BufferUpdateSlot{target, source, momentum, 1.0});
+    }
+
+    ASSERT_NO_FATAL_FAILURE(blend(slots, 1));
+
+    for (std::size_t slot = 0; slot < slots.size(); ++slot)
+        EXPECT_EQ(SaTest::read_tensor(slots[slot].target), expected[slot]) << "slot " << slot;
+}
+
+/** @brief Tests that a target given twice is blended twice, in the order of its slots. */
+TEST_F(Small_BufferUpdateSlots, ATargetGivenTwiceIsBlendedTwiceInOrder)
+{
+    SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor target,
+                            vector_of(backend.engine(), {8.0}, DType::Float64));
+    SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor first,
+                            vector_of(backend.engine(), {4.0}, DType::Float64));
+    SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor second,
+                            vector_of(backend.engine(), {16.0}, DType::Float64));
+
+    ASSERT_NO_FATAL_FAILURE(blend({Graph::BufferUpdateSlot{target, first, 0.5, 1.0},
+                                   Graph::BufferUpdateSlot{target, second, 0.25, 1.0}},
+                                  2));
+
+    EXPECT_EQ(SaTest::read_tensor(target), std::vector<double>{8.5});
+}
+
+/** @brief Tests that a momentum of 1 replaces a target that holds no number. */
+TEST_F(Small_BufferUpdateSlots, AMomentumOfOneReplacesANaN)
+{
+    SA_ASSERT_OK_AND_ASSIGN(
+        SushiBLAS::Tensor target,
+        vector_of(backend.engine(), {std::numeric_limits<double>::quiet_NaN()}, DType::Float64));
+    SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor source,
+                            vector_of(backend.engine(), {3.0}, DType::Float64));
+
+    ASSERT_NO_FATAL_FAILURE(blend({Graph::BufferUpdateSlot{target, source, 1.0, 1.0}}, 1));
+
+    EXPECT_EQ(SaTest::read_tensor(target), std::vector<double>{3.0});
+}

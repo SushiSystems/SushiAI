@@ -60,3 +60,7 @@ static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_unit_cent
 static_assert(
     std::is_function<decltype(SushiAI::DeviceKernels::record_global_overflow_reduce)>::value,
     "record_global_overflow_reduce must be declared as a host-callable function");
+static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_sgd_fused_plain)>::value,
+              "record_sgd_fused_plain must be declared as a host-callable function");
+static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_sgd_fused_momentum)>::value,
+              "record_sgd_fused_momentum must be declared as a host-callable function");

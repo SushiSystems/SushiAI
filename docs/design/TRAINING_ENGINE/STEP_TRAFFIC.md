@@ -19,7 +19,8 @@ For a class loss with one leaf of targets, in the order `Trainer::fit()` meets t
 | The logits are read back for the metrics | `Train::Objective::measure()` |
 
 An optimizer adds no wait. `Optim::StepScalars` lies in pinned host memory, and every thread of an
-update kernel reads the rate and the bias corrections from there, over the bus.
+update kernel reads the rate and the bias corrections from there, over the bus. SGD and MuSGD's
+descent do not: a batch of slots copies its scalars to the device in a kernel of its own first.
 
 ## What they cost
 

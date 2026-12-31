@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 2027-01-01 — device_kernels: Changed `record_sgd_fused_plain` and `record_sgd_fused_momentum` to take a span of `SGDSlot`, a breaking change; one task moves up to 16 tensors (`optim_kernels.hpp`).
+- 2027-01-01 — graph: Changed the running statistics of a step to move in one kernel for up to 16 of them, through `record_blends` (`buffer_update_recorder.cpp`).
 - 2027-01-01 — graph: Added `fuse_convolutions`, which replaces IM2COL, a product, a bias and an activation, and both gradients, by nodes that read the image (`convolution_fusion.hpp`).
 - 2027-01-01 — graph: Added `fuse_batch_norms`, which puts the SiLU or the leaky ReLU behind a batch normalisation into its kernels (`batch_norm_fusion.hpp`).
 - 2027-01-01 — graph: Added `fold_batch_norms`, so an evaluation graph folds a convolution and a batch normalisation a model lists apart (`norm_folding.hpp`).

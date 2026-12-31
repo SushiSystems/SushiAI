@@ -61,7 +61,8 @@ namespace SushiAI
 
         /**
          * @brief Records target = (1 - momentum) * target + momentum * source_scale * source
-         *        for every slot, as device work behind a compiled step.
+         *        for every slot, as device work behind a compiled step; a momentum of 1 replaces
+         *        the target without reading it.
          */
         class BufferUpdateRecorder final : public StepRecorder
         {
@@ -73,9 +74,8 @@ namespace SushiAI
                 explicit BufferUpdateRecorder(std::vector<BufferUpdateSlot> slots) noexcept;
 
                 /**
-                 * @brief Records two tasks per slot: a scale of the target, then an axpy of the
-                 *        source into it.
-                 * @return Twice slot_count(), or the failure of a recorded call.
+                 * @brief Records the blends in the order of the slots, several slots to a task.
+                 * @return How many tasks were recorded, or the failure of a recorded call.
                  */
                 [[nodiscard]] Result<std::size_t> record_into_step(
                     const StepRecording& recording) override;

@@ -1,7 +1,7 @@
 # tests/core/optim/test_sgd.cpp
 
 
-Suites: `Small_SGD`, `Small_SGDKernel`.
+Suites: `Small_SGD`, `Medium_SGD`, `Small_SGDKernel`.
 
 Tests what `SGD::make()` refuses and the update it applies with and without momentum.
 
@@ -50,3 +50,10 @@ Rows over `UpdateKernel`: two steps of a float64 slot at a rate of 0.1, momentum
 decay of 0.01 end where the same two steps written in double end, within 32 unit roundoffs of
 double. None of the three options is exact in float32, so a rate rounded to float32 misses the
 bound by a factor of about a million.
+
+## Small_SGD and Medium_SGD, EverySlotOfASharedKernelMovesByItsOwnGradient
+
+One update kernel moves up to sixteen slots, so 19 slots of 1 to 19 elements take two. Each element has
+its own gradient, a multiple of 1/4. With the rate 1/2 and the momentum 1/2 two steps move an element
+by 5/4 of its gradient, and every value is exact in float32. The small case runs on the host, the
+medium one on the device.

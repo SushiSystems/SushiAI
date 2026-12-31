@@ -31,11 +31,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <SushiAI/allocation/allocation.hpp>
+#include <SushiAI/engine_fixture/engine_test.hpp>
+#include <SushiAI/execution/execution_backend.hpp>
 #include <SushiAI/execution/host_execution_backend.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/shape/shape.hpp>
@@ -102,6 +105,65 @@ namespace
 
             /** @brief Holds the host adapter the optimizer allocates from and runs on. */
             HostExecutionBackend backend;
+    };
+
+    /** @brief Holds more slots than one update kernel moves. */
+    constexpr std::size_t K_MANY_SLOTS = 19;
+
+    /** @brief Returns element @p at of the gradient of slot @p slot, exact in binary. */
+    double many_gradient(std::size_t slot, std::size_t at)
+    {
+        return 0.5 * static_cast<double>(slot) - 0.25 * static_cast<double>(at);
+    }
+
+    /**
+     * @brief Steps K_MANY_SLOTS slots of 1 to K_MANY_SLOTS elements twice on @p backend and expects
+     *        every element at its own value.
+     *
+     * With the rate 1/2 and the momentum 1/2, b1 = g, w1 = 1 - g / 2, b2 = 3 g / 2 and
+     * w2 = w1 - 3 g / 4.
+     */
+    void expect_many_slots_step(ExecutionBackend& backend)
+    {
+        std::vector<Optim::ParameterSlot> slots;
+        for (std::size_t slot = 0; slot < K_MANY_SLOTS; ++slot)
+        {
+            const Shape shape{static_cast<std::int64_t>(slot + 1)};
+            SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor parameter,
+                                    allocate_tensor(backend.engine(), shape, DType::Float32));
+            SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor gradient,
+                                    allocate_tensor(backend.engine(), shape, DType::Float32));
+            std::vector<double> slope;
+            for (std::size_t at = 0; at <= slot; ++at)
+                slope.push_back(many_gradient(slot, at));
+            SaTest::write_tensor(parameter, std::vector<double>(slope.size(), K_START));
+            SaTest::write_tensor(gradient, slope);
+            slots.push_back(Optim::ParameterSlot{"weight" + std::to_string(slot),
+                                                 std::move(parameter), std::move(gradient)});
+        }
+        SGDOptions options;
+        options.learning_rate = 0.5;
+        options.momentum = 0.5;
+        SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<SGD> optimizer,
+                                SGD::make(backend, std::move(slots), options));
+
+        SA_EXPECT_OK(optimizer->step());
+        SA_EXPECT_OK(optimizer->step());
+
+        for (std::size_t slot = 0; slot < K_MANY_SLOTS; ++slot)
+        {
+            std::vector<double> expected;
+            for (std::size_t at = 0; at <= slot; ++at)
+                expected.push_back(K_START - 1.25 * many_gradient(slot, at));
+            EXPECT_EQ(SaTest::read_tensor(optimizer->parameters()[slot].parameter), expected)
+                << "slot " << slot;
+        }
+    }
+
+    /** @brief Runs the update on the device. */
+    class Medium_SGD : public SaTest::EngineTest
+    {
+
     };
 
     /** @brief Names one kernel and whether its update replays. */
@@ -214,4 +276,16 @@ TEST_P(Small_SGDKernel, AFloat64SlotStepsWithinRoundoffsOfDouble)
     const double first = K_START - 0.1 * first_buffer;
     const double second_buffer = 0.9 * first_buffer + 1.0 + 0.01 * first;
     EXPECT_NEAR(second[0], first - 0.1 * second_buffer, K_DOUBLE_TOLERANCE);
+}
+
+/** @brief Tests that every slot moves by its own gradient when one kernel moves several. */
+TEST_F(Small_SGD, EverySlotOfASharedKernelMovesByItsOwnGradient)
+{
+    expect_many_slots_step(backend);
+}
+
+/** @brief Tests that the device moves every slot by its own gradient as the host does. */
+TEST_F(Medium_SGD, EverySlotOfASharedKernelMovesByItsOwnGradient)
+{
+    expect_many_slots_step(backend());
 }

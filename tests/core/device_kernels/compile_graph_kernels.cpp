@@ -45,3 +45,5 @@ static_assert(
 static_assert(
     std::is_function<decltype(SushiAI::DeviceKernels::record_batchnorm_backward_dx)>::value,
     "record_batchnorm_backward_dx must be declared as a host-callable function");
+static_assert(std::is_function<decltype(SushiAI::DeviceKernels::record_blends)>::value,
+              "record_blends must be declared as a host-callable function");

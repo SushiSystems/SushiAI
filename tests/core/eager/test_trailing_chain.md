@@ -11,7 +11,7 @@ the copy target and blends the batch value into the statistic with the weight on
 ## RecordingReportsTheCopiesTheCallersTasksAndTheBlends
 
 A scripted recorder that reports five tasks sits between the copy and the blend. The chain reports
-one task for the copy, the five of the caller and two for the blend, and the caller's recorder
+one task for the copy, the five of the caller and one for the blend, and the caller's recorder
 received one `Record` call.
 
 ## OneReplayCopiesTheGradientAndBlendsTheBatchValue

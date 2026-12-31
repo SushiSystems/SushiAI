@@ -116,7 +116,7 @@ namespace
     };
 } // namespace
 
-/** @brief Tests that the chain reports one task per copy, the caller's tasks and two per blend. */
+/** @brief Tests that the chain reports the copy, the caller's tasks and the blend. */
 TEST_F(Small_TrailingChain, RecordingReportsTheCopiesTheCallersTasksAndTheBlends)
 {
     InMemoryStepRecorder inner(K_INNER_TASKS);
@@ -127,7 +127,7 @@ TEST_F(Small_TrailingChain, RecordingReportsTheCopiesTheCallersTasksAndTheBlends
 
     SA_ASSERT_OK_AND_ASSIGN(const std::size_t recorded, chain->record_into_step(step));
 
-    EXPECT_EQ(recorded, 1u + K_INNER_TASKS + 2u);
+    EXPECT_EQ(recorded, 1u + K_INNER_TASKS + 1u);
     EXPECT_EQ(inner.calls(), std::vector<Call>{Call::Record});
 }
 

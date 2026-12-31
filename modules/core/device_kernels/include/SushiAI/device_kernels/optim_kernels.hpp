@@ -31,6 +31,7 @@
 
 #include <cstddef>
 #include <SushiRuntime/core/operation_id.hpp>
+#include <SushiRuntime/core/span.hpp>
 #include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiAI/device_kernels/export.hpp>
@@ -293,38 +294,40 @@ namespace SushiAI
                                                          const char* task_name,
                                                          SushiRuntime::OperationID op_id);
 
-        /**
-         * @brief Records one fused SGD update task for a parameter without momentum.
-         * @param overflow The step's one-element int64 overflow count, or null; a non-zero
-         *                 count leaves the parameter as it is.
-         * @param clip The step's one-element clip factor, or null.
-         */
-        SA_DEVICE_API void record_sgd_fused_plain(SushiBLAS::TaskRecorder& recorder,
-                                                  SushiBLAS::Tensor& parameter,
-                                                  SushiBLAS::Tensor& gradient,
-                                                  StepScalarView scalars,
-                                                  const SushiBLAS::Tensor* overflow,
-                                                  const SushiBLAS::Tensor* clip,
-                                                  bool decays,
-                                                  const char* task_name,
-                                                  SushiRuntime::OperationID op_id);
+        /** @brief Holds one parameter a fused SGD update moves, with what the update reads. */
+        struct SGDSlot
+        {
+            SushiBLAS::Tensor* parameter = nullptr;      /**< The parameter, moved in place. */
+            const SushiBLAS::Tensor* gradient = nullptr; /**< Its gradient. */
+            SushiBLAS::Tensor* buffer = nullptr;         /**< Its momentum, or null without one. */
+            StepScalarView scalars;                      /**< Laid out as @ref SGDScalar says. */
+            bool decays = false;                         /**< Whether weight decay applies. */
+        };
 
         /**
-         * @brief Records one fused SGD update task for a parameter with a momentum buffer.
+         * @brief Records the fused SGD update of parameters without momentum, several to a task.
          * @param overflow The step's one-element int64 overflow count, or null; a non-zero
-         *                 count leaves the parameter and the buffer as they are.
+         *                 count leaves the parameters as they are.
          * @param clip The step's one-element clip factor, or null.
+         * @return How many tasks were recorded.
          */
-        SA_DEVICE_API void record_sgd_fused_momentum(SushiBLAS::TaskRecorder& recorder,
-                                                     SushiBLAS::Tensor& parameter,
-                                                     SushiBLAS::Tensor& gradient,
-                                                     SushiBLAS::Tensor& buffer,
-                                                     StepScalarView scalars,
-                                                     const SushiBLAS::Tensor* overflow,
-                                                     const SushiBLAS::Tensor* clip,
-                                                     bool decays,
-                                                     const char* task_name,
-                                                     SushiRuntime::OperationID op_id);
+        SA_DEVICE_API std::size_t record_sgd_fused_plain(
+            SushiBLAS::TaskRecorder& recorder, SushiRuntime::span<const SGDSlot> slots,
+            const SushiBLAS::Tensor* overflow, const SushiBLAS::Tensor* clip,
+            const char* task_name, SushiRuntime::OperationID op_id);
+
+        /**
+         * @brief Records the fused SGD update of parameters with momentum, several to a task.
+         * @pre Every slot has a buffer.
+         * @param overflow The step's one-element int64 overflow count, or null; a non-zero
+         *                 count leaves the parameters and the buffers as they are.
+         * @param clip The step's one-element clip factor, or null.
+         * @return How many tasks were recorded.
+         */
+        SA_DEVICE_API std::size_t record_sgd_fused_momentum(
+            SushiBLAS::TaskRecorder& recorder, SushiRuntime::span<const SGDSlot> slots,
+            const SushiBLAS::Tensor* overflow, const SushiBLAS::Tensor* clip,
+            const char* task_name, SushiRuntime::OperationID op_id);
 
         /**
          * @brief Records the task that moves a Muon momentum and writes the direction it gives.
