@@ -14,12 +14,14 @@ sushiai_add_module(NAME training TIER vision
         source/best_shape_head_delta_rule.cpp
         source/detection_run_check.cpp
         source/detection_truth_check.cpp
+        source/device_truth.cpp
         source/dice_objective.cpp
         source/dice_targets.cpp
         source/distribution_expectation_graph.cpp
         source/distribution_focal_loss.cpp
         source/focal_tversky_objective.cpp
         source/box_overlap_graph.cpp
+        source/free_assigner_config.cpp
         source/free_assignment_stage.cpp
         source/free_batch_decoder.cpp
         source/free_bias_init.cpp
@@ -27,6 +29,8 @@ sushiai_add_module(NAME training TIER vision
         source/free_class_loss.cpp
         source/free_class_loss_choice.cpp
         source/free_detection_loss.cpp
+        source/free_device_assignment.cpp
+        source/free_device_stage.cpp
         source/free_loss_gains.cpp
         source/free_model_facts.cpp
         source/free_objective.cpp
@@ -35,6 +39,7 @@ sushiai_add_module(NAME training TIER vision
         source/two_pass_detection_step.cpp
         source/head_delta_loss.cpp
         source/head_delta_rule_choice.cpp
+        source/host_target_assignment.cpp
         source/loss_operands.cpp
         source/multi_scale_section.cpp
         source/pixel_cross_entropy_objective.cpp
@@ -53,6 +58,6 @@ sushiai_add_module(NAME training TIER vision
         source/yolox_objective.cpp
         source/yolox_objective_factory.cpp
     PUBLIC_DEPENDS config data dtype failure graph nn optim shape train vision/detect vision/segment
-    PRIVATE_DEPENDS allocation execution seam profile
+    PRIVATE_DEPENDS allocation device_kernels execution seam profile
     EXTERNAL_PUBLIC SushiRuntime::core
     EXTERNAL_PRIVATE_LINKS ${SA_PROFILER_LINKS})

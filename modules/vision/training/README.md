@@ -29,6 +29,7 @@ It also owns the three objectives of semantic segmentation, `pixel_cross_entropy
 - `graph`, `nn`, `optim` and `failure`, `dtype`, `shape`, `seam`, `execution`, as `train` names
   them.
 - `allocation` (private), for the host copies of `host_copy.hpp`.
+- `device_kernels` (private), for the kernels of `assignment_kernels.hpp`.
 
 ## Public entry points
 
@@ -50,6 +51,8 @@ It also owns the three objectives of semantic segmentation, `pixel_cross_entropy
 | `<SushiAI/vision/training/host_assignment.hpp>` | `HostValue`, `HostAssignment` |
 | `<SushiAI/vision/training/step_losses.hpp>` | `StepTerm`, `StepLosses` |
 | `<SushiAI/vision/training/two_pass_detection_step.hpp>` | `TwoPassDetectionStep` |
+| `<SushiAI/vision/training/target_assignment.hpp>` | `TargetAssignment` |
+| `<SushiAI/vision/training/free_device_assignment.hpp>` | `FreeDeviceAssignment` |
 | `<SushiAI/vision/training/free_host_assignment.hpp>` | `FreeHostAssignment` |
 | `<SushiAI/vision/training/box_overlap_graph.hpp>` | `BoxCorners`, `BoxOverlap`, `split_box_corners`, `emit_box_overlap` |
 | `<SushiAI/vision/training/yolox_model_facts.hpp>` | `YoloxLevelPorts`, `YoloxModelFacts`, `derive_yolox_model_facts` |
@@ -93,10 +96,13 @@ times its weight plus the one-to-one loss times the rest of 1. The weight falls 
 from the start at epoch 0 to the end at the run's last epoch (`one_to_many_weight`), and the two
 weights are leaves the step writes, so the step compiles once. Each copy has its own
 `FreeAssignmentStage`: the one-to-one stage reads the task's `one_to_one` assigner and names its
-leaves `free.one_to_one.<kind>`. `TwoPassDetectionStep` splits the step at the ports: the host
-stage hands them to `FreeHostAssignment`, which runs `FreeAssignmentStage` over the batch's truth
-and writes the loss leaves and the bin values, then the loss graph, its backward and the optimiser
-run. The graph keeps the four terms: `FreeObjective`
+leaves `free.one_to_one.<kind>`. `TwoPassDetectionStep` splits the step at the ports and hands
+their tensors to a `TargetAssignment`, which writes the loss leaves and the bin values; then the
+loss graph, its backward and the optimiser run. `sushiai train` passes `FreeDeviceAssignment`,
+whose kernels read the ports and write the leaves where they are
+([How the kernels assign](#how-the-kernels-assign)). `FreeHostAssignment` runs
+`FreeAssignmentStage` on the host and is the reference its test compares with. The graph keeps the
+four terms: `FreeObjective`
 declares them as metric values (`free.box`, `free.classes`, `free.distribution`, `free.l1`; the last
 two only when `reg_max` and `l1_gain` leave them on), each before its gain and, with a one-to-one
 copy, mixed by the same two weights as the total, and the step returns them and the loss as
@@ -110,6 +116,33 @@ gets no term. The double oracle of the loss, `evaluate_free_detection_loss`, is 
 fresh run, without weights or with `fresh_weights`, starts the head's last biases. The stage and `FreeBatchDecoder`
 return `InvalidDescription` on a NaN or an infinity in a port value or a valid truth box, naming the
 level and index.
+
+### How the kernels assign
+
+`FreeDeviceAssignment` records the kernels of `<SushiAI/device_kernels/assignment_kernels.hpp>`
+once and replays the recording for each batch. The recording has a fixed number of box slots an
+image, 64 at first; a truth with more boxes doubles them until it fits and records again. An empty
+slot has the label `K_NO_BOX`, and every kernel leaves it at once.
+
+| Order | Kernel | Work-items | What it writes |
+| --- | --- | --- | --- |
+| 1 | `record_prediction_decode`, per level | one per anchor | the box in pixels, and the index of the first value that is not finite |
+| 2 | `record_candidate_lists`, per level | one per box slot and slice of 128 anchors | the best `topk` anchors of the slice |
+| 3 | `record_candidate_picks` | one per box slot | the best `topk` of its lists, entered in the rows of their anchors |
+| 4 | `record_contest_settling` | one per anchor | the one owner of the anchor |
+| 5 | `record_owner_metrics`, per level | one per anchor | the metric, and the largest metric and overlap of the owner |
+| 6 | `record_target_scores`, a sum, `record_score_divisor` | one per anchor | the soft class target and the divisor of the loss |
+| 7 | the leaf kernels, per level | one per anchor, value or side | the leaves the loss reads |
+
+Steps 2 to 4 run again with `topk2` over the owned anchors when it differs from `topk`, as in the
+one-to-one copy. A list orders its anchors by metric and then by index, the order of
+`select_top_k`, and an anchor outside the region of its box takes a place with a metric of 0, so
+the kernels pick the anchors `TaskAlignedAssigner` picks. The boxes and overlaps are float32 where
+the host sums the bins in float64.
+
+The anchor points and the safe boxes are written when the assignment is bound, since no batch
+changes them. The bin values and the two branch weights are written again after
+`set_one_to_many_weight`.
 
 The class term of each level comes from a `FreeClassLoss`, which the section's `class_loss`
 chooses; `emit_free_detection_loss` divides the sum of every level's terms by `target_scores_sum`
@@ -296,8 +329,10 @@ takes (`applications/programs`, `run_detection`): it reads a batch, copies its r
 `GroundTruthBatch` with `truth_from_roles`, calls `AnchorTrainingStep::run` or
 `TwoPassDetectionStep::run`, and applies the schedule, the checkpoints and the validation around
 them. The steps add the `copy.input`, `device.run`, `host.readback`, `host.assign` and
-`host.loss` profile zones for their host stage; `FreeAssignmentStage::assign` and
-`YoloxHostAssignment::assign` are `host.assign`.
+`host.loss` profile zones; `FreeAssignmentStage::assign`, `YoloxHostAssignment::assign` and
+`FreeDeviceAssignment::assign` are `host.assign`. The last of them holds the copy of the truth, the
+wait for its kernels and the read of what they found, and copies no port, so a step over it has no
+`host.readback`.
 The module names `profile` privately.
 
 `make` takes the batches one update reads. At 1 every `run` updates; above 1 the step compiles

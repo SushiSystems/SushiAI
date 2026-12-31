@@ -46,6 +46,7 @@
 #include <SushiAI/vision/detect/level_rows.hpp>
 #include <SushiAI/vision/training/detection_truth_check.hpp>
 
+#include "free_assigner_config.hpp"
 #include "logistic.hpp"
 
 namespace SushiAI::Vision::Training
@@ -168,7 +169,6 @@ namespace SushiAI::Vision::Training
                    "an anchor-free stage needs a reg_max and a class count of at least 1; got "
                    "{} and {}", facts.reg_max, facts.classes);
 
-        std::vector<float> strides;
         std::int64_t anchors = 0;
         for (const FreeLevelFacts& level : facts.levels)
         {
@@ -176,27 +176,16 @@ namespace SushiAI::Vision::Training
                        StatusCode::InvalidDescription,
                        "an anchor-free level needs positive extents and stride; got {} by {} "
                        "at stride {}", level.height, level.width, level.stride);
-            strides.push_back(static_cast<float>(level.stride));
             anchors += level.height * level.width;
         }
 
-        const bool one_to_one = branch == FreeBranch::OneToOne;
-        const SushiRuntime::span<const float> level_strides(strides.data(), strides.size());
-        const Detect::Free::AssignerConfig& settings =
-            one_to_one ? task.one_to_one : task.one_to_many;
-        Detect::Free::AssignerConfig config =
-            one_to_one ? Detect::Free::one_to_one_assigner_config(facts.classes, level_strides)
-                       : Detect::Free::one_to_many_assigner_config(facts.classes, level_strides);
-        config.topk = settings.topk;
-        config.topk2 = settings.topk2;
-        config.alpha = settings.alpha;
-        config.beta = settings.beta;
+        const Detect::Free::AssignerConfig config = free_assigner_config(facts, task, branch);
         SA_FAIL_IF(config.topk < 1 || config.topk2 < 1 || anchors < config.topk ||
                        anchors < config.topk2,
                    StatusCode::InvalidDescription,
                    "the {} topk {} and topk2 {} must lie in 1..{}, the anchor count",
-                   one_to_one ? "one-to-one" : "one-to-many", config.topk, config.topk2,
-                   anchors);
+                   branch == FreeBranch::OneToOne ? "one-to-one" : "one-to-many", config.topk,
+                   config.topk2, anchors);
 
         SA_TRY_ASSIGN(Detect::Free::TaskAlignedAssigner assigner,
                       Detect::Free::TaskAlignedAssigner::make(config));

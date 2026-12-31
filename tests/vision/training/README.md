@@ -672,6 +672,7 @@ The files below have a page beside them that says what each case pins.
 | `compile_host_assignment.cpp` | [`compile_host_assignment.md`](compile_host_assignment.md) |
 | `compile_yolox_loss_terms.cpp` | [`compile_yolox_loss_terms.md`](compile_yolox_loss_terms.md) |
 | `test_box_overlap_graph.cpp` | [`test_box_overlap_graph.md`](test_box_overlap_graph.md) |
+| `test_free_device_assignment.cpp` | [`test_free_device_assignment.md`](test_free_device_assignment.md) |
 | `test_free_host_assignment.cpp` | [`test_free_host_assignment.md`](test_free_host_assignment.md) |
 | `test_step_losses.cpp` | [`test_step_losses.md`](test_step_losses.md) |
 | `test_yolox_loss_settings.cpp` | [`test_yolox_loss_settings.md`](test_yolox_loss_settings.md) |

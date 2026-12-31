@@ -14,6 +14,8 @@ sushiai_add_module(
         source/adamw_kernels.cpp
         source/adopt_kernels.cpp
         source/agreement_mask_kernels.cpp
+        source/assignment_leaf_kernels.cpp
+        source/assignment_ranking_kernels.cpp
         source/batch_norm_folds.cpp
         source/batch_norm_kernels.cpp
         source/blend_kernels.cpp
@@ -44,6 +46,8 @@ sushiai_add_module(
         source/adamw_kernels.cpp
         source/adopt_kernels.cpp
         source/agreement_mask_kernels.cpp
+        source/assignment_leaf_kernels.cpp
+        source/assignment_ranking_kernels.cpp
         source/batch_norm_folds.cpp
         source/batch_norm_kernels.cpp
         source/blend_kernels.cpp

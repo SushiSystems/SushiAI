@@ -147,6 +147,26 @@ refuses that task, has no objectness term and assigns by task alignment.
 cells and decoding, SimOTA and the YOLOX loss, with the paper each rule comes from and who may read
 what while writing them. No interface changes.
 
+### Phase 12
+
+The host stage of an anchor-free step copies every port to the host and every leaf back, about
+180 MB for YOLOv8n at batch 16 and 640 pixels, and ranks the anchors in between. The assignment
+runs in kernels instead, where the ports already are.
+
+- **One interface above both.** `TwoPassDetectionStep` drives a `TargetAssignment`: the ports, the
+  leaves, `check`, `bind` to the tensors of the step, and `assign`. Where the assignment runs is the
+  adapter's matter. A `HostAssignment` reaches it through a private adapter that holds the two
+  copies, so `YoloxHostAssignment` is unchanged.
+- **Kernels.** `device_kernels` holds them, since they are a detection head's own arithmetic. They
+  choose the anchors `TaskAlignedAssigner` chooses, ties included, and one recording serves every
+  batch.
+- **The host classes stay.** `FreeHostAssignment` is the reference the kernels are tested against.
+- **The loss in one node a level.** The box, distribution and class terms of a level were some sixty
+  nodes, each with a tensor as large as the ports. `K_FREE_BOX_LOSS` folds the anchors of a level once
+  into the box and the distribution sum, and `K_LOGISTIC_LOSS` folds the class logits. Each has one
+  gradient node. The graph keeps the weights and the normaliser, so the three published terms are the
+  sums they were.
+
 ### Set aside
 
 | Feature | Why it is not planned |
@@ -168,6 +188,7 @@ what while writing them. No interface changes.
 | 9 | WeightedBoxFusion in vision/detect and the detection and classification evaluators over flipped and scaled views. Done when: fusing one view returns its boxes unchanged and fusing a view with its flip equals the host reference | verified |
 | 10 | YOLOX training: a `yolox` objective with SimOTA assignment, on a two-pass step shared with the anchor-free unit. Done when: its loss terms and port gradients equal a YOLOX reference dump on a fixed input, anchor-free runs report the losses they reported before, and a small YOLOX model file halves its loss on one batch | verified |
 | 11 | The shape-ratio assignment and loss of YOLOv5 and the five YOLOX units written anew from the rules of [TRAINING_RULES.md](TRAINING_RULES.md), by an author who has read neither Ultralytics, YOLOX nor the units they replace. Done when: the central difference of the loss equals the delta, the YOLOX terms and gradients equal the reference dump of phase 10, and the comparison of the page leaves no run to write again | verified |
+| 12 | The anchor-free assignment in kernels, behind a `TargetAssignment` the two-pass step drives. Done when: its leaves equal those of `FreeHostAssignment` on the device, and the host stages of a YOLOv8n step at batch 16 and 640 pixels take under 77 ms | verified |
 
 ## Open questions
 

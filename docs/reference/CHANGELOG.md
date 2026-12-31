@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- 2027-01-01 — training: Added `FreeDeviceAssignment`, which gives the anchors of an anchor-free head their boxes in kernels; `sushiai train` uses it (`free_device_assignment.hpp`).
+- 2027-01-01 — training: Added `TargetAssignment`, which `TwoPassDetectionStep` drives on the host or the device (`target_assignment.hpp`).
+- 2027-01-01 — device_kernels: Added the kernels of the task-aligned assignment, from the decode of the ports to the leaves of the loss (`assignment_kernels.hpp`).
 - 2027-01-01 — training: Changed the box, distribution and class terms of an anchor-free level to one node each, `K_FREE_BOX_LOSS` and `K_LOGISTIC_LOSS` (`free_detection_loss.cpp`).
 - 2027-01-01 — graph: Added `GraphBuilder::logistic_loss` and `free_box_loss` with their gradients, and the table that lowers them (`lowering/detection_loss.hpp`).
 - 2027-01-01 — device_kernels: Changed `record_sgd_fused_plain` and `record_sgd_fused_momentum` to take a span of `SGDSlot`, a breaking change; one task moves up to 16 tensors (`optim_kernels.hpp`).

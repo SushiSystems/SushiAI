@@ -269,9 +269,11 @@
 #include <SushiAI/vision/training/free_model_facts.hpp>
 #include <SushiAI/vision/training/free_objective.hpp>
 #include <SushiAI/vision/training/free_objective_factory.hpp>
+#include <SushiAI/vision/training/free_device_assignment.hpp>
 #include <SushiAI/vision/training/free_host_assignment.hpp>
 #include <SushiAI/vision/training/host_assignment.hpp>
 #include <SushiAI/vision/training/step_losses.hpp>
+#include <SushiAI/vision/training/target_assignment.hpp>
 #include <SushiAI/vision/training/two_pass_detection_step.hpp>
 #include <SushiAI/vision/training/head_delta_rule.hpp>
 #include <SushiAI/vision/training/head_delta_rule_choice.hpp>

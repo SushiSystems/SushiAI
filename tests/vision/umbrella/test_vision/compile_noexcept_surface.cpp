@@ -181,6 +181,7 @@
 #include <SushiAI/vision/training/free_objective.hpp>
 #include <SushiAI/vision/training/free_objective_factory.hpp>
 #include <SushiAI/vision/training/free_host_assignment.hpp>
+#include <SushiAI/vision/training/free_device_assignment.hpp>
 #include <SushiAI/vision/training/head_delta_loss.hpp>
 #include <SushiAI/vision/training/head_delta_rule_choice.hpp>
 #include <SushiAI/vision/training/pixel_cross_entropy_objective.hpp>
@@ -2156,6 +2157,27 @@ namespace SushiAI::Vision::Training
     static_assert(
         noexcept(std::declval<const FreeHostAssignment&>().one_to_many_weight()),
         "one_to_many_weight is noexcept");
+    static_assert(
+        noexcept(std::declval<FreeDeviceAssignment&>().make(
+                std::declval<const FreeObjective&>())),
+        "make is noexcept");
+    static_assert(
+        noexcept(std::declval<const FreeDeviceAssignment&>().objective()),
+        "objective is noexcept");
+    static_assert(noexcept(std::declval<FreeDeviceAssignment&>().set_one_to_many_weight(
+                      std::declval<float>())),
+        "set_one_to_many_weight is noexcept");
+    static_assert(
+        noexcept(std::declval<const FreeDeviceAssignment&>().one_to_many_weight()),
+        "one_to_many_weight is noexcept");
+    static_assert(
+        noexcept(std::declval<TwoPassDetectionStep&>().make(std::declval<ExecutionBackend&>(),
+                std::declval<TargetAssignment&>(), std::declval<Optim::GradientReduction>(),
+                std::declval<const Train::TrainingGraph&>(), std::declval<Graph::TensorPool&>(),
+                std::declval<Optim::Optimizer&>(),
+                std::declval<std::vector<Train::BufferUpdateSlot>>(),
+                std::declval<Train::BatchStepOptions>())),
+        "make is noexcept");
     static_assert(
         noexcept(std::declval<TwoPassDetectionStep&>().make(std::declval<ExecutionBackend&>(),
                 std::declval<HostAssignment&>(), std::declval<Optim::GradientReduction>(),

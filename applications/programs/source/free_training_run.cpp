@@ -46,7 +46,7 @@
 #include <SushiAI/vision/detect/free/head_contract.hpp>
 #include <SushiAI/vision/training/free_bias_init.hpp>
 #include <SushiAI/vision/training/free_branch_weights.hpp>
-#include <SushiAI/vision/training/free_host_assignment.hpp>
+#include <SushiAI/vision/training/free_device_assignment.hpp>
 #include <SushiAI/vision/training/free_loss_terms.hpp>
 #include <SushiAI/vision/training/free_objective.hpp>
 #include <SushiAI/vision/training/free_objective_factory.hpp>
@@ -67,11 +67,11 @@ namespace SushiAI
             class FreeFamily final : public StagedFamily
             {
                 public:
-                    /** @brief Drives @p step over @p host, both of which the family owns. */
-                    FreeFamily(std::unique_ptr<Vision::Training::FreeHostAssignment> host,
+                    /** @brief Drives @p step over @p targets, both of which the family owns. */
+                    FreeFamily(std::unique_ptr<Vision::Training::FreeDeviceAssignment> targets,
                                std::unique_ptr<Vision::Training::TwoPassDetectionStep> step) noexcept
                         : StagedFamily(*step, "ports"),
-                          host_(std::move(host)),
+                          targets_(std::move(targets)),
                           step_(std::move(step))
                     {
 
@@ -80,7 +80,7 @@ namespace SushiAI
                     /** @brief Returns the batch and the classes of the objective. */
                     [[nodiscard]] Vision::Training::DetectionRunSubject subject() const override
                     {
-                        const Vision::Training::FreeObjective& objective = host_->objective();
+                        const Vision::Training::FreeObjective& objective = targets_->objective();
 
                         Vision::Training::DetectionRunSubject subject;
                         subject.run_name = "An anchor-free run";
@@ -95,8 +95,8 @@ namespace SushiAI
                     void enter_epoch(std::int64_t epoch_index,
                                      std::int64_t horizon) noexcept override
                     {
-                        host_->set_one_to_many_weight(Vision::Training::one_to_many_weight(
-                            host_->objective().branch_weights(), epoch_index, horizon));
+                        targets_->set_one_to_many_weight(Vision::Training::one_to_many_weight(
+                            targets_->objective().branch_weights(), epoch_index, horizon));
                     }
 
                     /** @brief Trains on @p batch and keeps its terms for the progress line. */
@@ -125,7 +125,7 @@ namespace SushiAI
 
                 private:
                     /// @brief Assigns the truth of the step; declared first, so it outlives it.
-                    std::unique_ptr<Vision::Training::FreeHostAssignment> host_;
+                    std::unique_ptr<Vision::Training::FreeDeviceAssignment> targets_;
 
                     /// @brief The step the family drives.
                     std::unique_ptr<Vision::Training::TwoPassDetectionStep> step_;
@@ -169,7 +169,7 @@ namespace SushiAI
             /**
              * @brief Returns the family of a step of @p objective over @p graph.
              * @param update The update the step sums into; null compiles its own.
-             * @return The family, or what FreeHostAssignment::make() or
+             * @return The family, or what FreeDeviceAssignment::make() or
              *         TwoPassDetectionStep::make() refuses.
              */
             [[nodiscard]] Result<std::unique_ptr<DetectionFamily>> make_free_family(
@@ -177,17 +177,17 @@ namespace SushiAI
                 const Vision::Training::FreeObjective& objective, DetectionGraph graph,
                 const std::shared_ptr<Train::UpdatePlan>& update)
             {
-                SA_TRY_ASSIGN(std::unique_ptr<Vision::Training::FreeHostAssignment> host,
-                              Vision::Training::FreeHostAssignment::make(objective));
+                SA_TRY_ASSIGN(std::unique_ptr<Vision::Training::FreeDeviceAssignment> targets,
+                              Vision::Training::FreeDeviceAssignment::make(objective));
                 SA_TRY_ASSIGN(
                     std::unique_ptr<Vision::Training::TwoPassDetectionStep> step,
                     Vision::Training::TwoPassDetectionStep::make(
-                        backend, *host, Vision::Training::K_FREE_GRADIENT_REDUCTION, graph.built,
-                        graph.pool, run.optimizer, std::move(graph.updates),
+                        backend, *targets, Vision::Training::K_FREE_GRADIENT_REDUCTION,
+                        graph.built, graph.pool, run.optimizer, std::move(graph.updates),
                         detection_step_options(run, update)));
 
                 return std::unique_ptr<DetectionFamily>(
-                    std::make_unique<FreeFamily>(std::move(host), std::move(step)));
+                    std::make_unique<FreeFamily>(std::move(targets), std::move(step)));
             }
 
         } // namespace

@@ -38,6 +38,7 @@ sushiai_add_test_program(OWNER vision/training
         test_free_class_loss.cpp
         test_free_class_loss_choice.cpp
         test_free_detection_loss.cpp
+        test_free_device_assignment.cpp
         test_free_host_assignment.cpp
         ../../support/free_detection_loss_host.cpp
         ../../support/test_free_detection_loss_host.cpp

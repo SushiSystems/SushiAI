@@ -9,6 +9,8 @@ once per build instead of once per executable.
 - `<SushiAI/device_kernels/export.hpp>`: `SA_DEVICE_API` symbol visibility macro.
 - `<SushiAI/device_kernels/graph_kernels.hpp>`: stateless device-kernel launchers invoked by
   `core/graph` for its lowering rows and for `BufferUpdateRecorder`.
+- `<SushiAI/device_kernels/assignment_kernels.hpp>`: stateless device-kernel launchers invoked by
+  `vision/training`, which give each anchor of a detection head its ground-truth box.
 - `<SushiAI/device_kernels/detection_loss_kernels.hpp>`: stateless device-kernel launchers invoked
   by `core/graph`, which sum the terms of an anchor-free detection loss and write their gradients.
 - `<SushiAI/device_kernels/optim_kernels.hpp>`: stateless device-kernel launchers invoked by
@@ -38,6 +40,11 @@ once per build instead of once per executable.
   tensors `FreeBoxOperands` names; `record_logistic_loss` and `record_logistic_loss_backward`
 - `SushiAI::DeviceKernels::record_blends`, over `BlendSlot`: running statistics moved towards those
   of a batch
+- `SushiAI::DeviceKernels::record_prediction_decode`, `record_candidate_lists`,
+  `record_candidate_picks`, `record_contest_settling`, `record_owner_metrics`,
+  `record_target_scores`, `record_score_divisor`, `record_class_leaf`, `record_image_weight_leaf`,
+  `record_box_leaves`, `record_distance_leaves`, `record_distribution_leaf`: the assignment of an
+  anchor-free head, over the tensors `AssignmentState` names
 - `SushiAI::DeviceKernels::record_adamw_fused_slot`, `record_gradient_clip_scale`,
   `record_global_overflow_reduce`, `record_sgd_fused_plain` and `record_sgd_fused_momentum` over
   `SGDSlot`

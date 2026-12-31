@@ -23,7 +23,7 @@
 
 /**
  * @file two_pass_detection_step.hpp
- * @brief Declares TwoPassDetectionStep, a training step the host assigns targets in the middle of.
+ * @brief Declares TwoPassDetectionStep, a training step that assigns its targets in the middle.
  * @author Mustafa Garip
  * @see modules/vision/training/README.md
  */
@@ -53,13 +53,14 @@
 #include <SushiAI/vision/training/detection_step.hpp>
 #include <SushiAI/vision/training/host_assignment.hpp>
 #include <SushiAI/vision/training/step_losses.hpp>
+#include <SushiAI/vision/training/target_assignment.hpp>
 
 namespace SushiAI::Vision::Training
 {
     /**
-     * @brief Owns a training step that stops after the ports of the head, so the host assigns
-     *        the targets from the forward pass the step differentiates, then runs the rest.
-     * @pre The backend, the pool, the optimizer and the host assignment outlive the step.
+     * @brief Owns a training step that stops after the ports of the head, assigns the targets
+     *        from the forward pass the step differentiates, then runs the rest.
+     * @pre The backend, the pool, the optimizer and the assignment outlive the step.
      * @see docs/design/VISION/README.md, "Phase 10".
      */
     class TwoPassDetectionStep final : public DetectionStep
@@ -67,11 +68,26 @@ namespace SushiAI::Vision::Training
         public:
             /**
              * @brief Compiles the step over @p built, bound into @p training_pool.
-             * @param host Names the ports and the leaves and assigns the truth.
+             * @param targets Names the ports and the leaves and assigns the truth.
              * @param reduction What an update makes of the batches, as the loss means it.
              * @param options Its step.host_stage and reduction are replaced by those above.
              * @return InvalidDescription for a port or a leaf with no value or tensor;
              *         Incompatible for one not float32 or of another size; or a compile failure.
+             */
+            [[nodiscard]] static Result<std::unique_ptr<TwoPassDetectionStep>> make(
+                ExecutionBackend& backend, TargetAssignment& targets,
+                Optim::GradientReduction reduction, const Train::TrainingGraph& built,
+                Graph::TensorPool& training_pool, Optim::Optimizer& optimizer,
+                std::vector<Train::BufferUpdateSlot> updates,
+                Train::BatchStepOptions options = {}) noexcept;
+
+            /**
+             * @brief Compiles the step as the form above does, over a host assignment whose
+             *        ports and leaves the step copies to the host and back.
+             * @param host Names the ports and the leaves and assigns the truth.
+             * @param reduction What an update makes of the batches, as the loss means it.
+             * @param options Its step.host_stage and reduction are replaced by those above.
+             * @return The failures of the form above.
              */
             [[nodiscard]] static Result<std::unique_ptr<TwoPassDetectionStep>> make(
                 ExecutionBackend& backend, HostAssignment& host,
@@ -127,27 +143,30 @@ namespace SushiAI::Vision::Training
             [[nodiscard]] Optim::Optimizer& optimizer() noexcept;
 
         private:
-            /** @brief Takes the parts make() built; the tensor lists are filled by make(). */
-            TwoPassDetectionStep(ExecutionBackend& backend, HostAssignment& host,
+            /** @brief Takes the parts make() built; the tensors are found by make(). */
+            TwoPassDetectionStep(ExecutionBackend& backend, TargetAssignment& targets,
                                  Graph::TensorPool& pool, SushiBLAS::Tensor& input,
                                  Optim::Optimizer& optimizer) noexcept;
 
             /**
-             * @brief Names every port and leaf of the host assignment in the graph.
+             * @brief Names every port and leaf of the assignment in the graph.
              * @return The stage; InvalidDescription for a name the graph does not hold.
              */
             [[nodiscard]] Result<Train::HostStage> describe_host_stage(
                 const Train::TrainingGraph& built);
 
             /**
-             * @brief Resolves the tensors of the ports, the leaves, the loss and its terms.
+             * @brief Finds the tensors of the ports and the leaves and binds the assignment.
              * @return InvalidDescription for a value with no tensor; Incompatible for a tensor
              *         that is not float32 or does not hold its described count.
              */
-            [[nodiscard]] Status resolve_tensors(const Train::TrainingGraph& built);
+            [[nodiscard]] Status bind_targets(const Train::TrainingGraph& built);
 
-            /** @brief Reads the ports, assigns @p truth and writes every leaf. */
-            [[nodiscard]] Status feed_leaves(const Detect::GroundTruthBatch& truth);
+            /**
+             * @brief Finds the tensors of the loss and its terms.
+             * @return The failures bind_targets() returns, for the same causes.
+             */
+            [[nodiscard]] Status find_losses(const Train::TrainingGraph& built);
 
             /**
              * @brief Copies to the host the loss and the terms the last replay left.
@@ -159,7 +178,10 @@ namespace SushiAI::Vision::Training
             ExecutionBackend* backend_;
 
             /// @brief Names the ports and the leaves and assigns the truth; not owned.
-            HostAssignment* host_;
+            TargetAssignment* targets_;
+
+            /// @brief Holds the assignment that runs a HostAssignment; null for any other.
+            std::unique_ptr<TargetAssignment> hosted_;
 
             /// @brief Holds the tensor of every value of the training graph; not owned.
             Graph::TensorPool* pool_;
@@ -173,25 +195,10 @@ namespace SushiAI::Vision::Training
             /// @brief Points at the input leaf of the training graph, which its pool owns.
             SushiBLAS::Tensor* input_;
 
-            /// @brief Holds the ids of the host's ports, in their order.
+            /// @brief Holds the ids of the ports of the assignment, in their order.
             std::vector<Graph::ValueID> port_ids_;
 
-            /// @brief Points at the tensor of each of the host's ports.
-            std::vector<const SushiBLAS::Tensor*> ports_;
-
-            /// @brief Points at the tensor of each of the host's leaves.
-            std::vector<SushiBLAS::Tensor*> leaves_;
-
-            /// @brief Holds the values of each port, copied to the host.
-            std::vector<std::vector<float>> port_values_;
-
-            /// @brief Views port_values_ as the host assignment reads them.
-            std::vector<SushiRuntime::span<const float>> port_views_;
-
-            /// @brief Holds the values of the leaf feed_leaves() writes next, on the host.
-            std::vector<float> staged_;
-
-            /// @brief Points at the `[1]` loss of the training graph; set by resolve_tensors().
+            /// @brief Points at the `[1]` loss of the training graph; set by find_losses().
             const SushiBLAS::Tensor* loss_ = nullptr;
 
             /// @brief Names each published metric value and points at its `[1]` tensor.
