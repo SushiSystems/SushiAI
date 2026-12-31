@@ -46,6 +46,9 @@ namespace SushiAI::Vision::Training
                        "the best_shape assignment decodes sides as exponentials; head '{}' "
                        "states another 'size'",
                        head.output);
+            const Status delta = Detect::Anchor::check_box_delta(head.options, head.training);
+            SA_FAIL_IF(!delta.is_ok(), delta.code(), "head '{}': {}", head.output,
+                       delta.message());
         }
 
         return Status();

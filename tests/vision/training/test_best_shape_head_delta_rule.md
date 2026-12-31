@@ -12,6 +12,10 @@ Tests `BestShapeHeadDeltaRule`. The heads decode exponential sides.
 
 With the second head changed to squared sigmoid sides, `check` fails with `InvalidDescription`; the message holds "exponentials" and "head 'head.1'".
 
+### CheckRefusesASquaredErrorHeadOfTheActivatedCoding
+
+With the second head changed to the activated coding and the squared-error box loss, `check` fails with `InvalidDescription`; the message holds "head 'head.1'" and "'squared_error'".
+
 ### ComputeWritesTheDeltaOfTheHead
 
 Rows: head 0 and head 1. The delta, assigned rows, assigned classes and assignment count of the head equal those of `compute_head_delta` run on that head alone.

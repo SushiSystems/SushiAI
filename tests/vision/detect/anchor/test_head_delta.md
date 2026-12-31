@@ -216,3 +216,13 @@ and its class delta is exactly 0.
 ### AnImageWeightScalesTheValuesOfItsImage
 
 `weigh_head_delta` with weights 2 and 0.5 over the four values of two images gives 2, 4, 1.5, 2.
+
+## APairWithADeltaIsAccepted
+
+Suite `Small_DetectAnchorBoxDeltaCheck`. Rows: squared error under the logit coding, complete IoU
+under the logit and under the activated coding. `check_box_delta` succeeds for each.
+
+## SquaredErrorUnderTheActivatedCodingIsRefusedByName
+
+`check_box_delta` fails with `InvalidDescription`; the message holds "'squared_error'" and
+"'activated'".

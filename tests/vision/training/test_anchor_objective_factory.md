@@ -6,7 +6,8 @@ Suites: `Small_AnchorObjectiveFactory` and `Small_AnchorObjectiveFactoryOutputs`
 Tests `build_anchor_objective` and `make_anchor_objective` of `anchor_objective_factory.hpp`. The
 context is a model of an 8 by 6 pixel input with a batch of 2 that publishes `head.0` (`[2, 4, 3,
 14]`), `stem` (`[2, 4, 3, 8]`) and `head.1` (`[2, 2, 1, 14]`), and a task of two classes and
-two heads of two anchors each. No case needs a device.
+two heads of two anchors each. No case needs a device. The cases that build an objective state the
+box loss `complete_iou`, since the default one has no delta for `head.1`, whose coding is activated.
 
 ### TheDefaultAssignmentPicksTheDarknetRule
 
@@ -34,8 +35,13 @@ of 1.5.
 ### TheSectionSetsTheTrainingOptionsOfEveryHead
 
 A section with `box_weight` 0.5 sets it on both heads. The object weight and the box loss stay
-what an empty section gives: the case builds that objective too and compares the two, so no default
-is spelled in the test.
+what a section of the box loss alone gives: the case builds that objective too and compares the two,
+so no default is spelled in the test.
+
+### ABoxLossWithoutADeltaUnderTheCodingOfAHeadIsRefused
+
+An empty section keeps the default box loss, `squared_error`, which has no delta for the activated
+sizes of `head.1`. It fails with `InvalidDescription` naming the head, the loss and the coding.
 
 ### DataThatStatesNoClassCountIsAccepted and ADataClassCountOtherThanTheTasksIsRefused
 

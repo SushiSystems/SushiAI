@@ -87,6 +87,12 @@ namespace
         return require_value(Config::parse_json(text, "<test>"));
     }
 
+    /** @brief Returns an objective section whose box loss has a delta under either coding. */
+    Config::Value overlap_section()
+    {
+        return section_from(R"({"box_loss": "complete_iou"})");
+    }
+
     /** @brief Returns the context of an [8, 8, 3] model that publishes both heads and a stem. */
     ObjectiveContext make_context()
     {
@@ -127,7 +133,7 @@ namespace
 TEST(Small_AnchorObjectiveFactory, TheDefaultAssignmentPicksTheDarknetRule)
 {
     SA_ASSERT_OK_AND_ASSIGN(const AnchorObjective objective,
-                            build_anchor_objective(make_context(), section_from("{}")));
+                            build_anchor_objective(make_context(), overlap_section()));
 
     EXPECT_NE(dynamic_cast<const Vision::Training::BestShapeHeadDeltaRule*>(&objective.rule()),
               nullptr);
@@ -184,7 +190,7 @@ TEST(Small_AnchorObjectiveFactory, TheShapeRatioAssignmentRefusesAnActivatedHead
 TEST(Small_AnchorObjectiveFactory, TheNetworkSizeIsTheInputsHeightAndWidth)
 {
     SA_ASSERT_OK_AND_ASSIGN(const AnchorObjective objective,
-                            build_anchor_objective(make_context(), section_from("{}")));
+                            build_anchor_objective(make_context(), overlap_section()));
 
     EXPECT_EQ(objective.network().height, 8);
     EXPECT_EQ(objective.network().width, 6);
@@ -195,7 +201,7 @@ TEST(Small_AnchorObjectiveFactory, TheNetworkSizeIsTheInputsHeightAndWidth)
 TEST(Small_AnchorObjectiveFactory, EachHeadTakesItsExtentsFromItsPublishedOutput)
 {
     SA_ASSERT_OK_AND_ASSIGN(const AnchorObjective objective,
-                            build_anchor_objective(make_context(), section_from("{}")));
+                            build_anchor_objective(make_context(), overlap_section()));
     ASSERT_EQ(objective.heads().size(), 2u);
 
     const AnchorHead& fine = objective.heads()[0];
@@ -214,7 +220,7 @@ TEST(Small_AnchorObjectiveFactory, EachHeadTakesItsExtentsFromItsPublishedOutput
 TEST(Small_AnchorObjectiveFactory, EachHeadTakesItsCodingAndScaleFromTheTask)
 {
     SA_ASSERT_OK_AND_ASSIGN(const AnchorObjective objective,
-                            build_anchor_objective(make_context(), section_from("{}")));
+                            build_anchor_objective(make_context(), overlap_section()));
     ASSERT_EQ(objective.heads().size(), 2u);
 
     const AnchorHead& fine = objective.heads()[0];
@@ -229,13 +235,14 @@ TEST(Small_AnchorObjectiveFactory, EachHeadTakesItsCodingAndScaleFromTheTask)
 /** @brief Tests that the section's options reach every head, defaults for keys left out. */
 TEST(Small_AnchorObjectiveFactory, TheSectionSetsTheTrainingOptionsOfEveryHead)
 {
-    // The objective of an empty section holds the defaults the keys left out must keep.
+    // The objective of a section that states the box loss alone holds the other defaults.
     SA_ASSERT_OK_AND_ASSIGN(const AnchorObjective baseline,
-                            build_anchor_objective(make_context(), section_from("{}")));
+                            build_anchor_objective(make_context(), overlap_section()));
     SA_ASSERT_OK_AND_ASSIGN(
         const AnchorObjective objective,
         build_anchor_objective(make_context(),
-                               section_from(R"({"type": "anchor", "box_weight": 0.5})")));
+                               section_from(R"({"type": "anchor", "box_loss": "complete_iou",
+                                                "box_weight": 0.5})")));
     ASSERT_EQ(objective.heads().size(), 2u);
 
     EXPECT_EQ(objective.heads()[0].training.box_weight, 0.5);
@@ -248,13 +255,21 @@ TEST(Small_AnchorObjectiveFactory, TheSectionSetsTheTrainingOptionsOfEveryHead)
     EXPECT_EQ(objective.heads()[1].training.box_loss, baseline.heads()[1].training.box_loss);
 }
 
+/** @brief Tests that the default box loss, which activated sizes have no delta for, is refused. */
+TEST(Small_AnchorObjectiveFactory, ABoxLossWithoutADeltaUnderTheCodingOfAHeadIsRefused)
+{
+    SA_EXPECT_FAILURE(build_anchor_objective(make_context(), section_from("{}")),
+                      StatusCode::InvalidDescription, "'head.1'", "'squared_error'",
+                      "'activated'");
+}
+
 /** @brief Tests that data which states no class count is accepted. */
 TEST(Small_AnchorObjectiveFactory, DataThatStatesNoClassCountIsAccepted)
 {
     ObjectiveContext given = make_context();
     given.classes = 0;
 
-    SA_EXPECT_OK(build_anchor_objective(given, section_from("{}")));
+    SA_EXPECT_OK(build_anchor_objective(given, overlap_section()));
 }
 
 /** @brief Tests that data of another class count than the task's is refused. */
@@ -330,7 +345,7 @@ TEST(Small_AnchorObjectiveFactory, TheRegistryFormReturnsTheObjective)
 {
     SA_ASSERT_OK_AND_ASSIGN(
         const std::unique_ptr<Train::Objective> objective,
-        make_anchor_objective(make_context(), section_from("{}"), "the objective block"));
+        make_anchor_objective(make_context(), overlap_section(), "the objective block"));
     ASSERT_NE(objective, nullptr);
 
     EXPECT_EQ(objective->name(), "anchor_delta");

@@ -42,6 +42,8 @@
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/vision/detect/iou_gradient.hpp>
 
+#include "choice_names.hpp"
+
 namespace SushiAI
 {
     namespace Vision::Detect::Anchor
@@ -50,25 +52,14 @@ namespace SushiAI
         {
             using Config::Kind;
             using Config::Value;
+            using Detail::ChoiceName;
+            using Detail::K_BOX_LOSS_NAMES;
 
             /** @brief Names the section in a diagnostic; every refusal starts with it. */
             constexpr std::string_view K_SECTION = "objective";
 
             /** @brief Names the key that states which objective the section describes. */
             constexpr std::string_view K_TYPE_KEY = "type";
-
-            /** @brief Pairs one enumerator with the string a section states for it. */
-            template<typename Enumerator>
-            struct ChoiceName
-            {
-                Enumerator value;      /**< The enumerator. */
-                std::string_view name; /**< Its string in the section. */
-            };
-
-            /** @brief Lists every box loss; the reader and the writer both look it up. */
-            constexpr ChoiceName<BoxLoss> K_BOX_LOSS_NAMES[] = {
-                {BoxLoss::SquaredError, "squared_error"},
-                {BoxLoss::CompleteIoU, "complete_iou"}};
 
             /** @brief Lists every box gradient; the reader and the writer both look it up. */
             constexpr ChoiceName<BoxGradient> K_BOX_GRADIENT_NAMES[] = {

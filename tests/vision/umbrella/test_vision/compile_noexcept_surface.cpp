@@ -866,6 +866,10 @@ namespace SushiAI::Vision::Detect::Anchor
 namespace SushiAI::Vision::Detect::Anchor
 {
     static_assert(
+        noexcept(check_box_delta(std::declval<const HeadOptions&>(),
+                std::declval<const HeadTrainingOptions&>())),
+        "check_box_delta is noexcept");
+    static_assert(
         noexcept(compute_head_delta(std::declval<SushiRuntime::span<const float>>(),
                 std::declval<const HeadShape&>(), std::declval<const HeadOptions&>(),
                 std::declval<const AnchorLayout&>(), std::declval<std::int64_t>(),

@@ -7,7 +7,7 @@ Two programs under `source/` and one configuration folder per example.
 | `source/example.cpp` | A teaching file: one training run, read top to bottom |
 | `source/demo_mlp.cpp` | The program behind `sa demo mlp` |
 | [`heavy_mlp/`](heavy_mlp/README.md) | Three JSON files for `sushiai train` and `sushiai inference`: a deep MLP on the rings dataset |
-| [`yolov7_tiny/`](yolov7_tiny/README.md) | A training file for a detector over a YOLO-layout folder; it waits on `sushiai import darknet` for its model and weights |
+| [`yolov7_tiny/`](yolov7_tiny/README.md) | A training file for a detector over a YOLO-layout folder; its model and weights come from `sa import darknet` |
 | [`yolov4_tiny/`](yolov4_tiny/README.md) | A training and an evaluation file for a YOLOv4-tiny model that `sa import darknet` writes |
 | [`yolov3_tiny/`](yolov3_tiny/README.md) | A training file and an evaluation file for YOLOv3-tiny over coco128; the model and weights come from `sa import darknet` into `build/yolov3_tiny` |
 | [`yolox_x/`](yolox_x/README.md) | YOLOX-X with one class, ByteTrack's MOT17 detector: a model file and a name map for `sa import weights`, and inference on one frame |

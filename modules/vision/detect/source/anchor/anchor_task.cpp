@@ -42,6 +42,8 @@
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/vision/detect/suppression_section.hpp>
 
+#include "choice_names.hpp"
+
 namespace SushiAI
 {
     namespace Vision::Detect::Anchor
@@ -50,6 +52,8 @@ namespace SushiAI
         {
             using Config::Kind;
             using Config::Value;
+            using Detail::ChoiceName;
+            using Detail::K_CODING_NAMES;
 
             /** @brief Names the section in a diagnostic; every refusal starts with it. */
             constexpr std::string_view K_TASK = "task";
@@ -62,27 +66,10 @@ namespace SushiAI
             constexpr std::string_view K_HEAD_KEYS[] = {"output", "anchors", "coding",
                                                       "scale_xy", "size"};
 
-            /** @brief Pairs one head coding with the string a task section states for it. */
-            struct CodingName
-            {
-                HeadCoding value;      /**< The enumerator. */
-                std::string_view name; /**< Its string under "coding". */
-            };
-
-            /** @brief Pairs one size form with the string a task section states for it. */
-            struct SizeName
-            {
-                SizeForm value;        /**< The enumerator. */
-                std::string_view name; /**< Its string under "size". */
-            };
-
-            /** @brief Lists every head coding; the reader and the writer both look it up. */
-            constexpr CodingName K_CODING_NAMES[] = {{HeadCoding::Logit, "logit"},
-                                                     {HeadCoding::Activated, "activated"}};
-
             /** @brief Lists every size form; the reader and the writer both look it up. */
-            constexpr SizeName K_SIZE_NAMES[] = {{SizeForm::Exponential, "exponential"},
-                                                 {SizeForm::SquaredSigmoid, "squared_sigmoid"}};
+            constexpr ChoiceName<SizeForm> K_SIZE_NAMES[] = {
+                {SizeForm::Exponential, "exponential"},
+                {SizeForm::SquaredSigmoid, "squared_sigmoid"}};
 
             /** @brief Returns the row of @p table for the enumerator @p value, or null. */
             template<typename Row, std::size_t N, typename Enumerator>
@@ -196,7 +183,7 @@ namespace SushiAI
 
                 SA_TRY_ASSIGN(const Value* const coding, reader.find_of("coding", Kind::String));
                 SA_TRY_ASSIGN(const std::string& stated, coding->as_string(where));
-                const CodingName* const row = find_by_name(K_CODING_NAMES, stated);
+                const ChoiceName<HeadCoding>* const row = find_by_name(K_CODING_NAMES, stated);
                 SA_FAIL_IF(row == nullptr, StatusCode::InvalidDescription,
                            "{} is '{}'; it is one of {}", member_of(where, "coding"), stated,
                            list_names(K_CODING_NAMES));
@@ -209,7 +196,7 @@ namespace SushiAI
                 {
                     SA_TRY_ASSIGN(const Value* const size, reader.find_of("size", Kind::String));
                     SA_TRY_ASSIGN(const std::string& form, size->as_string(where));
-                    const SizeName* const named = find_by_name(K_SIZE_NAMES, form);
+                    const ChoiceName<SizeForm>* const named = find_by_name(K_SIZE_NAMES, form);
                     SA_FAIL_IF(named == nullptr, StatusCode::InvalidDescription,
                                "{} is '{}'; it is one of {}", member_of(where, "size"), form,
                                list_names(K_SIZE_NAMES));
@@ -327,7 +314,8 @@ namespace SushiAI
             Result<Value> head_value(const AnchorTaskHead& head,
                                      const std::vector<std::int64_t>& mask, std::size_t index)
             {
-                const CodingName* const coding = find_by_value(K_CODING_NAMES, head.options.coding);
+                const ChoiceName<HeadCoding>* const coding =
+                    find_by_value(K_CODING_NAMES, head.options.coding);
                 SA_FAIL_IF(coding == nullptr, StatusCode::InvalidDescription,
                            "{} holds the value {}, which is no head coding; the codings are {}",
                            member_of(entry_of(member_of(K_TASK, "heads"), index), "coding"),
@@ -347,7 +335,8 @@ namespace SushiAI
                 values.push_back(Config::float32_value(head.options.scale_xy));
                 if (head.options.size != SizeForm::Exponential)
                 {
-                    const SizeName* const size = find_by_value(K_SIZE_NAMES, head.options.size);
+                    const ChoiceName<SizeForm>* const size =
+                        find_by_value(K_SIZE_NAMES, head.options.size);
                     SA_FAIL_IF(size == nullptr, StatusCode::InvalidDescription,
                                "{} holds the value {}, which is no size form; the forms are {}",
                                member_of(entry_of(member_of(K_TASK, "heads"), index), "size"),

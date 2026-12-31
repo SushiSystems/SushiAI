@@ -58,12 +58,19 @@ namespace SushiAI
         };
 
         /**
+         * @brief Checks that the box loss of @p training has a delta under a head's coding.
+         * @return Success, or InvalidDescription naming the loss and the coding.
+         */
+        [[nodiscard]] Status check_box_delta(const HeadOptions& options,
+                                             const HeadTrainingOptions& training) noexcept;
+
+        /**
          * @brief Computes the delta of a head's `[B, H, W, A * (5 + C)]` output against truths.
          * @param network Size the truth's pixel corners are divided by; both sides positive.
          * @param result Receives the delta and the assignment; a failure leaves it untouched.
          * @return Success, or the failure of validate_head_truth on @p truth.
-         * @pre validate_head and validate_head_training succeed; @p head holds its shape; the
-         *      box loss has a delta under the head's coding. Breaking one of these is fatal.
+         * @pre validate_head, validate_head_training and check_box_delta succeed; @p head holds
+         *      its shape. Breaking one of these is fatal.
          */
         [[nodiscard]] Status compute_head_delta(
             SushiRuntime::span<const float> head, const HeadShape& shape,

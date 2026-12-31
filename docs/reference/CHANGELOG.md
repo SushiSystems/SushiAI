@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 2027-01-01 — detect: Added `check_box_delta`; an anchor objective of `squared_error` over an activated head is refused before a run starts (`head_delta.hpp`).
+- 2027-01-01 — examples: Fixed the yolov7-tiny example, whose box loss had no delta for its heads, so that its first step stopped the process (`train.json`).
 - 2026-12-31 — cli: Changed the default SYCL toolchain from `intel-llvm` to `sushisycl`, which `sa setup` installs; `sa toolchain intel-llvm` keeps the former one (`CLI_GUIDE.md`).
 - 2026-12-31 — cli: Changed the name of a build tree from `default-<type>` to `<toolchain>-<type>` and its flags, such as `sushisycl-release-asan`; a tree with the old name is used on (`build_trees.py`).
 - 2026-12-31 — cli: Fixed `sa setup` on Linux leaving out `libgmock-dev`, without which the tests do not compile (`sushistack.deps.toml`).

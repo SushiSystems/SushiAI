@@ -40,6 +40,7 @@
 #include <SushiAI/vision/detect/box_format.hpp>
 
 #include "box_delta.hpp"
+#include "choice_names.hpp"
 #include "slot_decode.hpp"
 #include "truth_box.hpp"
 
@@ -569,8 +570,9 @@ namespace SushiAI
                         static_cast<int>(training.objectness_target));
             plan.add_box_delta = find_box_delta(training.box_loss, options.coding);
             SA_FATAL_IF(plan.add_box_delta == nullptr,
-                        "compute_head_delta has no box delta for box loss {} under coding {}",
-                        static_cast<int>(training.box_loss), static_cast<int>(options.coding));
+                        "compute_head_delta has no box delta for box loss '{}' under coding '{}'",
+                        Detail::choice_name(Detail::K_BOX_LOSS_NAMES, training.box_loss),
+                        Detail::choice_name(Detail::K_CODING_NAMES, options.coding));
 
             const std::size_t images = static_cast<std::size_t>(shape.batch);
             const std::size_t image_slots = plan.height * plan.width * plan.slots;
@@ -607,6 +609,17 @@ namespace SushiAI
                 if (training.thresholds.match_threshold < 1.0f)
                     share_box_deltas(plan, sink.delta);
             }
+            return Status();
+        }
+
+        Status check_box_delta(const HeadOptions& options,
+                               const HeadTrainingOptions& training) noexcept
+        {
+            SA_FAIL_IF(find_box_delta(training.box_loss, options.coding) == nullptr,
+                       StatusCode::InvalidDescription,
+                       "the box loss '{}' has no delta under the head coding '{}'",
+                       Detail::choice_name(Detail::K_BOX_LOSS_NAMES, training.box_loss),
+                       Detail::choice_name(Detail::K_CODING_NAMES, options.coding));
             return Status();
         }
 

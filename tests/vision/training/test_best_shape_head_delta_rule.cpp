@@ -88,6 +88,17 @@ TEST(Small_BestShapeHeadDeltaRule, CheckRefusesAHeadOfSquaredSigmoidSides)
                       StatusCode::InvalidDescription, "exponentials", "head 'head.1'");
 }
 
+/** @brief Tests that a head whose box loss has no delta is refused before a step is built. */
+TEST(Small_BestShapeHeadDeltaRule, CheckRefusesASquaredErrorHeadOfTheActivatedCoding)
+{
+    RuleBatch fixture(SizeForm::Exponential);
+    fixture.heads()[1].options.coding = Vision::Detect::Anchor::HeadCoding::Activated;
+    fixture.heads()[1].training.box_loss = Vision::Detect::Anchor::BoxLoss::SquaredError;
+
+    SA_EXPECT_FAILURE(BestShapeHeadDeltaRule().check(fixture.layout(), fixture.head_span()),
+                      StatusCode::InvalidDescription, "head 'head.1'", "'squared_error'");
+}
+
 /** @brief Tests that the rule gives a head the delta compute_head_delta gives it alone. */
 TEST_P(Small_BestShapeHeadDeltaRuleLevel, ComputeWritesTheDeltaOfTheHead)
 {

@@ -64,7 +64,7 @@ with `-ffp-contract=off`, so no multiply and add is fused.
 | `anchor/head_decode.hpp` | `decode_head` |
 | `anchor/head_training_options.hpp` | `BoxLoss`, `ObjectnessTarget`, `HeadTrainingOptions`, `validate_head_training` |
 | `anchor/head_truth.hpp` | `validate_head_truth` |
-| `anchor/head_delta.hpp` | `HeadDelta`, `compute_head_delta` |
+| `anchor/head_delta.hpp` | `HeadDelta`, `check_box_delta`, `compute_head_delta` |
 | `anchor/head_cost.hpp` | `HeadCost`, `measure_head_cost` |
 | `anchor/anchor_clustering.hpp` | `ClusteringOptions`, `AnchorClustering`, `cluster_anchors` |
 | `anchor/anchor_count.hpp` | `CountOptions`, `CountTrial`, `AnchorCountChoice`, `choose_anchor_count` |
@@ -386,8 +386,9 @@ no effect under `SquaredError`.
 
 A `CompleteIoU` component that is not finite adds 0, and with `max_delta` above 0 each is
 clipped to `[-max_delta, max_delta]`. No row exists for `SquaredError` under `Activated`,
-because the SPEC states no target for it, and `compute_head_delta` stops the process on that
-pair. Under `Activated` the delta is at the output of the logistic layer before the head; the
+because the SPEC states no target for it. `check_box_delta` returns `InvalidDescription` for that
+pair, and the `best_shape` rule asks it before a run starts; `compute_head_delta` stops the
+process on the pair. Under `Activated` the delta is at the output of the logistic layer before the head; the
 slope of that logistic belongs to that layer's backward pass.
 
 The options hold no class weight. REPORT section 17 has Darknet's `cls_normalizer` act only

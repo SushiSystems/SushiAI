@@ -57,7 +57,9 @@ namespace
     using SushiAI::Test::status_is_ok;
     using SushiAI::Vision::Detect::Anchor::AnchorLayout;
     using SushiAI::Vision::Detect::Anchor::BoxLoss;
+    using SushiAI::Vision::Detect::Anchor::check_box_delta;
     using SushiAI::Vision::Detect::Anchor::compute_head_delta;
+    using SushiAI::Vision::Detect::Anchor::HeadCoding;
     using SushiAI::Vision::Detect::Anchor::HeadDelta;
     using SushiAI::Vision::Detect::Anchor::weigh_head_delta;
     using SushiAI::Vision::Detect::Anchor::HeadOptions;
@@ -905,7 +907,6 @@ TEST(Small_DetectAnchorDelta, APaddingRowAssignsNothing)
 
 namespace
 {
-    using SushiAI::Vision::Detect::Anchor::HeadCoding;
     using SushiAI::Vision::Detect::Anchor::ObjectnessTarget;
 
     /**
@@ -1429,4 +1430,47 @@ TEST(Small_DetectAnchorDelta, AnImageWeightScalesTheValuesOfItsImage)
     weigh_head_delta(delta, SushiRuntime::span<const float>(weights.data(), weights.size()));
 
     EXPECT_EQ(delta.delta, (std::vector<float>{2.0f, 4.0f, 1.5f, 2.0f}));
+}
+
+namespace
+{
+    /** @brief Holds a box loss and a coding that have a delta. */
+    struct WrittenDelta
+    {
+        BoxLoss loss;      /**< The loss. */
+        HeadCoding coding; /**< The coding. */
+    };
+
+    /** @brief Provides each pair of a box loss and a coding that has a delta. */
+    class Small_DetectAnchorBoxDeltaCheck : public ::testing::TestWithParam<WrittenDelta>
+    {
+
+    };
+} // namespace
+
+TEST_P(Small_DetectAnchorBoxDeltaCheck, APairWithADeltaIsAccepted)
+{
+    HeadOptions options;
+    options.coding = GetParam().coding;
+    HeadTrainingOptions training;
+    training.box_loss = GetParam().loss;
+
+    SA_EXPECT_OK(check_box_delta(options, training));
+}
+
+INSTANTIATE_TEST_SUITE_P(Pairs, Small_DetectAnchorBoxDeltaCheck,
+                         ::testing::Values(
+                             WrittenDelta{BoxLoss::SquaredError, HeadCoding::Logit},
+                             WrittenDelta{BoxLoss::CompleteIoU, HeadCoding::Logit},
+                             WrittenDelta{BoxLoss::CompleteIoU, HeadCoding::Activated}));
+
+TEST(Small_DetectAnchorDelta, SquaredErrorUnderTheActivatedCodingIsRefusedByName)
+{
+    HeadOptions options;
+    options.coding = HeadCoding::Activated;
+    HeadTrainingOptions training;
+    training.box_loss = BoxLoss::SquaredError;
+
+    SA_EXPECT_FAILURE(check_box_delta(options, training), SushiAI::StatusCode::InvalidDescription,
+                      "'squared_error'", "'activated'");
 }

@@ -1,13 +1,39 @@
 {
-  "sushiai_train": 1,
-  "model": "model.json",
-  "weights": "weights.sushi",
-  "objective": { "type": "anchor" },
-  "data":      { "reader": "yolo_txt", "task": "detection", "root": "../../../datasets/coco128",
-                 "split": "train", "batch_size": 8, "input": [416, 416],
-                 "max_objects": 128, "classes": 80 },
-  "optimizer": { "type": "sgd", "momentum": 0.9, "weight_decay": 0.0005 },
-  "schedule":  { "type": "step", "base_rate": 0.001, "warmup_iterations": 100 },
-  "epochs": 10,
-  "checkpoint": "yolov7_tiny.sushi"
+    "sushiai_train": 4,
+    "model": "../../../build/yolov7_tiny/model.json",
+    "weights": "../../../build/yolov7_tiny/weights.sushi",
+    "checkpoint": "../../../build/yolov7_tiny/trained.sushi",
+    "data": {
+        "reader": "yolo_txt",
+        "task": "detection",
+        "root": "../../../datasets/coco128",
+        "split": "train2017",
+        "batch_size": 8,
+        "input": [416, 416],
+        "max_objects": 128,
+        "classes": 80
+    },
+    "objective": {
+        "type": "anchor",
+        "match_threshold": 0.20000000298023224,
+        "ignore_threshold": 0.699999988079071,
+        "box_loss": "complete_iou",
+        "box_gradient": "darknet_compatible",
+        "objectness_target": "best_iou",
+        "box_weight": 0.05000000074505806,
+        "object_weight": 1.0,
+        "max_delta": 2.0,
+        "class_gate": 0.25
+    },
+    "optimizer": {
+        "type": "sgd",
+        "momentum": 0.9,
+        "weight_decay": 5e-04
+    },
+    "schedule": {
+        "type": "step",
+        "base_rate": 0.001,
+        "warmup_iterations": 100
+    },
+    "epochs": 10
 }
