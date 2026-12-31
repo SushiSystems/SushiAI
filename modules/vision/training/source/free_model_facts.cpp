@@ -68,21 +68,19 @@ namespace SushiAI::Vision::Training
 
                 }
 
-                /** @brief Reports whether the model publishes level 0 of @p copy. */
-                [[nodiscard]] bool publishes(std::string_view copy) const
+                /** @brief Reports whether the model publishes @p level of @p copy. */
+                [[nodiscard]] bool publishes(std::string_view copy, std::size_t level) const
                 {
                     return Train::find_output_shape(
-                               outputs_, detect_port_name(copy, 0, K_DETECT_BOXES))
+                               outputs_, detect_port_name(copy, level, K_DETECT_BOXES))
                            != nullptr;
                 }
 
-                /** @brief Reports whether the one-to-many copy publishes @p level. */
+                /** @brief Reports whether a copy publishes @p level. */
                 [[nodiscard]] bool has_level(std::size_t level) const
                 {
-                    return Train::find_output_shape(
-                               outputs_,
-                               detect_port_name(K_DETECT_ONE_TO_MANY, level, K_DETECT_BOXES))
-                           != nullptr;
+                    return publishes(K_DETECT_ONE_TO_MANY, level)
+                        || publishes(K_DETECT_ONE_TO_ONE, level);
                 }
 
                 /** @brief Reads level @p level of @p copy into @p ports and @p level_facts. */
@@ -200,18 +198,22 @@ namespace SushiAI::Vision::Training
                    input_sample.to_string());
 
         FactsBuilder builder(input_sample, outputs);
-        SA_FAIL_IF(!builder.publishes(K_DETECT_ONE_TO_MANY), StatusCode::InvalidDescription,
+        SA_FAIL_IF(!builder.has_level(0), StatusCode::InvalidDescription,
                    "the model does not publish the output '{}'; an anchor-free model publishes "
                    "the detect row's ports under their own names",
                    detect_port_name(K_DETECT_ONE_TO_MANY, 0, K_DETECT_BOXES));
 
         FreeModelFacts& facts = builder.facts();
-        facts.has_one_to_one = builder.publishes(K_DETECT_ONE_TO_ONE);
+        facts.has_one_to_many = builder.publishes(K_DETECT_ONE_TO_MANY, 0);
+        facts.has_one_to_one = builder.publishes(K_DETECT_ONE_TO_ONE, 0);
         for (std::size_t level = 0; builder.has_level(level); ++level)
         {
             FreeLevelFacts level_facts;
-            SA_TRY(builder.read_copy(K_DETECT_ONE_TO_MANY, level, level_facts,
-                                     level_facts.one_to_many));
+            if (facts.has_one_to_many)
+            {
+                SA_TRY(builder.read_copy(K_DETECT_ONE_TO_MANY, level, level_facts,
+                                         level_facts.one_to_many));
+            }
             if (facts.has_one_to_one)
             {
                 SA_TRY(builder.read_copy(K_DETECT_ONE_TO_ONE, level, level_facts,

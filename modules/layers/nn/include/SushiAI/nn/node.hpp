@@ -80,7 +80,8 @@ namespace SushiAI
                 virtual ~Node() = default;
 
                 /**
-                 * @brief Traces the node and appends one id per entry of ports(), in order.
+                 * @brief Traces the node and appends one id per entry of ports(), in order;
+                 *        Graph::K_NO_VALUE stands for a result the trace omits.
                  * @param inputs The values read; input_count() of them.
                  * @param outputs Grows by ports().size() on success and stays as it was on
                  *                a failure this node reports.

@@ -108,6 +108,15 @@ INSTANTIATE_TEST_SUITE_P(
         ScanRow{"ANegativeInfinityIsNamed", {-K_INF, 1.0f}, 0}),
     scan_name);
 
+/** @brief Tests that a bad value behind thousands of good ones is found where it lies. */
+TEST(Small_DetectFloatOrder, FirstNonFiniteFindsAValueFarIntoTheScan)
+{
+    std::vector<float> values(3000, 0.0f);
+    values[2500] = K_NAN;
+
+    EXPECT_EQ(first_non_finite(values), 2500);
+}
+
 /** @brief Tests that the first bad value wins when several follow it. */
 TEST(Small_DetectFloatOrder, FirstNonFiniteNamesTheFirstOfSeveral)
 {

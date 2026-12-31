@@ -64,6 +64,7 @@ namespace SushiAI
                 Train::GraphOptions options;
                 options.dtype = DType::Float32;
                 options.resized_input = true;
+                options.omit_training_results = true;
                 SA_TRY_ASSIGN(std::unique_ptr<Detail::StepImageRunner> runner,
                               Detail::StepImageRunner::trace(model.backend, model.graph, batch,
                                                              options));

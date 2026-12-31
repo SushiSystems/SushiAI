@@ -209,7 +209,8 @@ copies, roles and branches, the index of a branch's last convolution and the bia
 the anchor-free head contract of `vision/detect` (`free/head_contract.hpp`), which the head and
 the training code both read. A training
 trace passes each feature through `stop_gradient` before the one-to-one copy; an evaluation trace
-does not. `make_detect_node` reads `classes`, the three options and the two norm keys.
+does not. In a trace that omits training results a head with both copies traces the one-to-one copy
+alone and gives no value for the ports of the other. `make_detect_node` reads `classes`, the three options and the two norm keys.
 
 ### segment_head.hpp
 

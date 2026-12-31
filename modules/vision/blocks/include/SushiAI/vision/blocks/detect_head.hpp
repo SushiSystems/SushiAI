@@ -165,12 +165,12 @@ namespace SushiAI
                     const DetectOptions& options = DetectOptions()) noexcept;
 
                 /**
-                 * @brief Traces both copies and appends one id per port, in the order of ports().
+                 * @brief Traces the copies and appends one id per port, in the order of ports().
                  *
-                 * A training trace passes each feature through STOP_GRADIENT before the
-                 * one-to-one copy; an evaluation trace does not.
-                 * @return InvalidDescription unless @p inputs holds one value per level, each
-                 *         of the width the node was built over; @p outputs is unchanged then.
+                 * The one-to-one copy reads the features through STOP_GRADIENT in a training
+                 * trace, and stands alone in one that omits training results.
+                 * @return InvalidDescription unless @p inputs holds one value per level of the
+                 *         width the node was built over; @p outputs is unchanged then.
                  */
                 [[nodiscard]] Status forward(const NN::Trace& trace, NN::ValueSpan inputs,
                                              std::vector<Graph::ValueID>& outputs) override;

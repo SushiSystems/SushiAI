@@ -108,6 +108,16 @@ Small. A confidence of 1.5 is refused as `InvalidDescription`, naming `[0, 1]` a
 
 Small. Scores at or below the threshold give an empty row array.
 
+## SuppressesLabelledRowsWithinTheirImage
+
+Small. Rows that carry one class each, for three images. The first holds one box twice, so 0.8 falls to
+0.9, and a row at the threshold, which is dropped. The second holds no row and gives an empty array. The
+third keeps its box under class 4.
+
+## RejectsLabelledRowsThatDoNotFillTheirCounts
+
+Small. A count of 2 with one score is refused as `InvalidDescription`, naming `2 rows`.
+
 ## SuppressesEachImageFromItsOwnRows
 
 Two images of two boxes: image 0 holds one box twice, so 0.8 falls to 0.9; image 1 holds two

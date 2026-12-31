@@ -107,7 +107,10 @@ namespace SushiAI
             /** @brief The built model, for a report that traces another form; may be null. */
             NN::ModelGraph* built_model = nullptr;
 
-            /** @brief The loaded state every form of the model reads; may be null. */
+            /**
+             * @brief The loaded state; may be null. Its batch normalisations are folded into
+             *        their convolutions unless @ref views holds a value.
+             */
             const NN::ModelState* state = nullptr;
 
             /** @brief The thresholds the evaluation file states; a report keeps its own default. */

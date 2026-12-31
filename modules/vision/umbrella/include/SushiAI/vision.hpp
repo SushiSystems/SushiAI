@@ -103,6 +103,7 @@
 #include <SushiAI/vision/detect/detections_topk.hpp>
 #include <SushiAI/vision/detect/ground_truth.hpp>
 #include <SushiAI/vision/detect/iou.hpp>
+#include <SushiAI/vision/detect/labelled_boxes.hpp>
 #include <SushiAI/vision/detect/level_rows.hpp>
 #include <SushiAI/vision/detect/prediction_shape.hpp>
 #include <SushiAI/vision/detect/free/target_leaves.hpp>

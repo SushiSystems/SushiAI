@@ -1024,6 +1024,11 @@ namespace SushiAI::Vision::Detect
                 std::declval<const PredictionShape&>(), std::declval<const NMSConfig&>(),
                 std::declval<std::vector<std::vector<float>>&>())),
         "select_nms_detections is noexcept");
+    static_assert(
+        noexcept(select_nms_detections(std::declval<const LabelledBoxes&>(),
+                std::declval<const NMSConfig&>(),
+                std::declval<std::vector<std::vector<float>>&>())),
+        "select_nms_detections of labelled boxes is noexcept");
 } // namespace SushiAI::Vision::Detect
 
 namespace SushiAI::Vision::Detect
@@ -1038,6 +1043,14 @@ namespace SushiAI::Vision::Detect
                 std::declval<const PredictionShape&>(), std::declval<std::int64_t>(),
                 std::declval<SushiRuntime::span<float>>())),
         "select_top_detections is noexcept");
+    static_assert(
+        noexcept(select_top_detections(std::declval<const LabelledBoxes&>(),
+                std::declval<std::int64_t>(),
+                std::declval<std::vector<std::vector<float>>&>())),
+        "select_top_detections of labelled boxes is noexcept");
+    static_assert(
+        noexcept(check_labelled_boxes(std::declval<const LabelledBoxes&>())),
+        "check_labelled_boxes is noexcept");
     static_assert(
         noexcept(keep_confident_detections(std::declval<SushiRuntime::span<const float>>(),
                 std::declval<std::int64_t>(), std::declval<float>(),
@@ -2015,6 +2028,11 @@ namespace SushiAI::Vision::Training
                 std::declval<SushiRuntime::span<float>>(), std::declval<SushiRuntime::span<float>>(
                 ))),
         "decode is noexcept");
+    static_assert(
+        noexcept(std::declval<FreeBatchDecoder&>().decode_rows(
+                std::declval<SushiRuntime::span<const FreeLevelLogits>>(), std::declval<float>(),
+                std::declval<Detect::LabelMode>(), std::declval<Detect::LabelledBoxes&>())),
+        "decode_rows is noexcept");
 } // namespace SushiAI::Vision::Training
 
 namespace SushiAI::Vision::Training

@@ -49,6 +49,7 @@ with `-ffp-contract=off`, so no multiply and add is fused.
 | `free/target_leaves.hpp` | `TargetLeafInputs`, `TargetLeaves`, `build_target_leaves`, `K_SAFE_BOX` |
 | `detection_row.hpp` | The six columns of a detection, `K_MAX_DETECTIONS`, `K_VALIDATION_CONFIDENCE` |
 | `prediction_shape.hpp` | `PredictionShape` |
+| `labelled_boxes.hpp` | `LabelledBoxes`, `check_labelled_boxes` |
 | `detections_topk.hpp` | `count_top_detections`, `select_top_detections`, `keep_confident_detections` |
 | `suppression_criterion.hpp` | `K_DEFAULT_DISTANCE_EXPONENT`, `SuppressionCriterion`, `measure_suppression` |
 | `detections_nms.hpp` | `LabelMode`, `ClassMode`, `NMSConfig`, `suppress_overlaps`, `select_nms_detections` |
@@ -262,6 +263,14 @@ neither depends on the other.
 ## prediction_shape.hpp
 
 [`include/SushiAI/vision/detect/prediction_shape.md`](include/SushiAI/vision/detect/prediction_shape.md) describes it.
+
+## labelled_boxes.hpp
+
+`LabelledBoxes` holds boxes that already carry one class and its probability: a count of rows for
+each image, then the centre-size boxes, the scores and the classes of every image in order. A decoder
+that knows the classes that pass writes it in place of a `[B, A, C]` table, and
+`select_nms_detections` and `select_top_detections` each take it. `check_labelled_boxes` refuses a
+negative count and arrays the counts do not give.
 
 ## detections_topk.hpp
 

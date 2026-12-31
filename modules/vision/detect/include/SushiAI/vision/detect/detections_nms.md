@@ -49,3 +49,8 @@ one `[n, 6]` array per image. Each image goes through four steps:
 
 `InvalidDescription` comes back for an extent that is not positive, arrays that do not hold the
 extents, a threshold outside `[0, 1]` and a limit below 1.
+
+The second form takes `LabelledBoxes`: rows that already carry one class and its probability, with a
+count for each image. Step 1 then only drops the scores at or below the threshold, and the label mode
+is not read. An image may have no row. A decoder that finds the best class of an anchor itself, such
+as `FreeBatchDecoder::decode_rows()`, has no table of every class to pass on.

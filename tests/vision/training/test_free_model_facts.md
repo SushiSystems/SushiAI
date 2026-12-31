@@ -28,6 +28,11 @@ Rows: levels 0, 1 and 2. The level names `one2many.level<i>.boxes` and `.scores`
 A head with `reg_max` 16 and no end-to-end copy gives `reg_max` 16, no one-to-one copy, three
 levels, and empty one-to-one port names.
 
+### TheOneToOneCopyAloneGivesTheLevels
+
+The second half of the ports, which an inference trace of an end-to-end head publishes, gives three
+levels with their strides, no one-to-many copy, and empty one-to-many port names.
+
 ### RefusesALevelThatDoesNotDivideTheInput
 
 An input of 60 by 60 fails with `InvalidDescription` naming `'one2many.level0.boxes'`, "8 by 8" and

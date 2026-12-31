@@ -354,6 +354,42 @@ TEST(Small_DetectPostprocess, AnImageBelowTheThresholdYieldsNoRows)
     EXPECT_TRUE(detections.empty());
 }
 
+/** @brief Tests that rows of one class each are suppressed within their image, empty ones too. */
+TEST(Small_DetectPostprocess, SuppressesLabelledRowsWithinTheirImage)
+{
+    // Image 0 holds one box twice and a row at the threshold, image 1 nothing, image 2 one box.
+    SushiAI::Vision::Detect::LabelledBoxes rows;
+    rows.counts = {3, 0, 1};
+    rows.boxes = {5.0f,  5.0f,  10.0f, 10.0f, 5.0f,  5.0f,  10.0f, 10.0f,
+                  45.0f, 45.0f, 10.0f, 10.0f, 25.0f, 25.0f, 10.0f, 10.0f};
+    rows.scores = {0.8f, 0.9f, 0.25f, 0.6f};
+    rows.classes = {2, 2, 1, 4};
+    std::vector<std::vector<float>> detections;
+    SA_EXPECT_OK(SushiAI::Vision::Detect::select_nms_detections(
+        rows, make_nms_config(0.25f, 0.5f, LabelMode::BestClass, ClassMode::ClassAware),
+        detections));
+
+    ASSERT_EQ(detections.size(), 3u);
+    EXPECT_EQ(detections[0], (std::vector<float>{0.0f, 0.0f, 10.0f, 10.0f, 0.9f, 2.0f}));
+    EXPECT_TRUE(detections[1].empty());
+    EXPECT_EQ(detections[2], (std::vector<float>{20.0f, 20.0f, 30.0f, 30.0f, 0.6f, 4.0f}));
+}
+
+/** @brief Tests that labelled rows whose arrays differ from their counts are refused. */
+TEST(Small_DetectPostprocess, RejectsLabelledRowsThatDoNotFillTheirCounts)
+{
+    SushiAI::Vision::Detect::LabelledBoxes rows;
+    rows.counts = {2};
+    rows.boxes = std::vector<float>(8, 1.0f);
+    rows.scores = {0.5f};
+    rows.classes = {0, 0};
+    std::vector<std::vector<float>> detections;
+
+    SA_EXPECT_FAILURE(SushiAI::Vision::Detect::select_nms_detections(
+                          rows, SushiAI::Vision::Detect::NMSConfig{}, detections),
+                      SushiAI::StatusCode::InvalidDescription, "2 rows");
+}
+
 /** @brief Tests that each image of a batch is suppressed from its own boxes and scores. */
 TEST(Medium_DetectPostprocess, SuppressesEachImageFromItsOwnRows)
 {

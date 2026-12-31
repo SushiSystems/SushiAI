@@ -30,9 +30,11 @@
 
 #pragma once
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 
 #include <SushiRuntime/core/span.hpp>
 
@@ -45,10 +47,20 @@ namespace SushiAI
          */
         inline std::int64_t first_non_finite(SushiRuntime::span<const float> values) noexcept
         {
-            for (std::size_t at = 0; at < values.size(); ++at)
+            constexpr std::size_t K_BLOCK = 1024;
+            for (std::size_t first = 0; first < values.size(); first += K_BLOCK)
             {
-                if (!std::isfinite(values[at]))
-                    return static_cast<std::int64_t>(at);
+                // A block is searched only once it is known to hold one, so the scan vectorises.
+                const std::size_t last = std::min(first + K_BLOCK, values.size());
+                unsigned found = 0;
+                for (std::size_t at = first; at < last; ++at)
+                    found |= std::fabs(values[at]) <= std::numeric_limits<float>::max() ? 0u : 1u;
+
+                for (std::size_t at = first; found != 0 && at < last; ++at)
+                {
+                    if (!std::isfinite(values[at]))
+                        return static_cast<std::int64_t>(at);
+                }
             }
             return -1;
         }

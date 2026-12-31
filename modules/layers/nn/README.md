@@ -184,6 +184,11 @@ of them.
 it declares: it checks the rank and the last extent and no port shape. A layer built for one
 size still refuses in its own words.
 
+`omit_training_results()` asks a node to leave out the results only training reads when it gives
+others for inference, as the one-to-many copy of a detection head beside its one-to-one copy. The node
+appends `Graph::K_NO_VALUE` for each port it leaves out. `ModelGraph` does not publish those ports,
+and it refuses a row that reads one.
+
 `Trace::training` takes a seed as an optional third argument; `seed()` returns it, and 0 for
 every other trace. `claim_random_site()` returns 0, 1, 2 and so on in call order, so a layer
 that draws at each run of the step can tell its site from the others of the trace.
@@ -649,7 +654,8 @@ Source: CV section 2, decisions 2 and 9.
 ### node.hpp
 
 `Node` is one node of a model graph: several values in, several values out. `forward` traces
-the node and appends one id per entry of `ports()`. `input_count()` is how many values it
+the node and appends one id per entry of `ports()`, or `Graph::K_NO_VALUE` for a port the trace
+omits. `input_count()` is how many values it
 reads, and `walk_state` hands its state to a visitor. A `Port` is a name and a per-sample
 shape, and a node with one result names its port `K_SINGLE_PORT_NAME`, "output". A
 `NodeFactory` builds one node from the per-sample shapes of a row's sources, the row's

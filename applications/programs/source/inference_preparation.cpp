@@ -36,6 +36,7 @@
 #include <SushiAI/config/data_adapt.hpp>
 #include <SushiAI/config/value.hpp>
 #include <SushiAI/io/checkpoint.hpp>
+#include <SushiAI/nn/norm_fold.hpp>
 #include <SushiAI/profile/profile.hpp>
 #include <SushiAI/shape/shape.hpp>
 
@@ -90,6 +91,9 @@ namespace SushiAI
             // The model file states the element type of the input leaf; int32 reads indices.
             Train::GraphOptions graph_options;
             graph_options.dtype = model_spec.input_dtype;
+            // Each view of `--tta` traces the model again and reads the state unfolded.
+            graph_options.fold_batch_norms = !request.views.has_value();
+            graph_options.omit_training_results = true;
             SA_TRY_ASSIGN(Train::TracedStep traced,
                           Train::build_evaluation_graph(*made->graph_, batch_shape, graph_options));
             made->traced_.emplace(std::move(traced));
@@ -117,6 +121,8 @@ namespace SushiAI
 
             if (request.hooks.check_state)
                 SA_TRY(request.hooks.check_state(*made->graph_, *made->state_));
+
+            SA_TRY(NN::apply_norm_folds(*made->state_, made->traced_->folds.folds()));
 
             SA_TRY_ASSIGN(made->step_, Train::EvaluationStep::make(backend, *made->traced_,
                                                                    *made->state_, made->pool_));

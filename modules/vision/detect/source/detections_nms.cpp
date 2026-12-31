@@ -194,15 +194,15 @@ namespace SushiAI
                 found = std::move(reduced);
             }
 
-            /** @brief Returns `[n, 4]` corner boxes of @p found, every one shifted by its class. */
-            [[nodiscard]] std::vector<float> shifted_corners(const ImageView& image,
+            /** @brief Returns `[n, 4]` corners of @p found among @p boxes, shifted by class. */
+            [[nodiscard]] std::vector<float> shifted_corners(const float* boxes,
                                                              const Candidates& found, float offset)
             {
                 std::vector<float> corners(found.anchors.size() * K_BOX_VALUES);
                 for (std::size_t row = 0; row < found.anchors.size(); ++row)
                 {
                     float* const corner = corners.data() + row * K_BOX_VALUES;
-                    xywh_to_xyxy({image.boxes + found.anchors[row] * K_BOX_VALUES, K_BOX_VALUES},
+                    xywh_to_xyxy({boxes + found.anchors[row] * K_BOX_VALUES, K_BOX_VALUES},
                                  {corner, K_BOX_VALUES});
 
                     const float shift = static_cast<float>(found.classes[row]) * offset;
@@ -212,17 +212,16 @@ namespace SushiAI
                 return corners;
             }
 
-            /** @brief Returns the `[n, 6]` detections of one image. */
-            [[nodiscard]] std::vector<float> detect_image(const ImageView& image,
-                                                          const NMSConfig& config,
-                                                          Candidates& found)
+            /** @brief Returns the `[n, 6]` detections of the candidates @p found in one image. */
+            [[nodiscard]] std::vector<float> detect_candidates(const float* boxes,
+                                                               const NMSConfig& config,
+                                                               Candidates& found)
             {
-                collect(image, config, found);
                 keep_best(found, config.max_candidates);
 
                 const bool is_aware = config.class_mode == ClassMode::ClassAware;
                 const std::vector<float> corners =
-                    shifted_corners(image, found, is_aware ? config.class_offset : 0.0f);
+                    shifted_corners(boxes, found, is_aware ? config.class_offset : 0.0f);
                 std::vector<std::int64_t> kept;
                 keep_allowed(corners, found.scores,
                              {config.iou_threshold, config.criterion, config.distance_exponent},
@@ -233,7 +232,7 @@ namespace SushiAI
                 {
                     const std::size_t from = static_cast<std::size_t>(kept[at]);
                     float* const row = rows.data() + at * K_DETECTION_VALUES;
-                    xywh_to_xyxy({image.boxes + found.anchors[from] * K_BOX_VALUES, K_BOX_VALUES},
+                    xywh_to_xyxy({boxes + found.anchors[from] * K_BOX_VALUES, K_BOX_VALUES},
                                  {row, K_BOX_VALUES});
                     row[K_DETECTION_SCORE] = found.scores[from];
                     row[K_DETECTION_CLASS] = static_cast<float>(found.classes[from]);
@@ -320,7 +319,33 @@ namespace SushiAI
                 const ImageView view{boxes.data() + image * box_values,
                                      scores.data() + image * score_values, shape.anchors,
                                      shape.num_classes};
-                detections[image] = detect_image(view, config, found);
+                collect(view, config, found);
+                detections[image] = detect_candidates(view.boxes, config, found);
+            }
+            return Status();
+        }
+
+        Status select_nms_detections(const LabelledBoxes& rows, const NMSConfig& config,
+                                     std::vector<std::vector<float>>& detections) noexcept
+        {
+            SA_TRY(check_labelled_boxes(rows));
+            SA_TRY(check_config(config));
+
+            detections.resize(rows.counts.size());
+            Candidates found;
+            std::size_t first = 0;
+            for (std::size_t image = 0; image < detections.size(); ++image)
+            {
+                found.clear();
+                for (std::int64_t row = 0; row < rows.counts[image]; ++row)
+                {
+                    const std::size_t at = first + static_cast<std::size_t>(row);
+                    found.offer(row, rows.classes[at], rows.scores[at],
+                                config.confidence_threshold);
+                }
+                detections[image] =
+                    detect_candidates(rows.boxes.data() + first * K_BOX_VALUES, config, found);
+                first += static_cast<std::size_t>(rows.counts[image]);
             }
             return Status();
         }

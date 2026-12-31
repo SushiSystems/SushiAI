@@ -34,6 +34,14 @@ A training trace holds STOP_GRADIENT nodes whose inputs are the three features, 
 
 An evaluation trace holds no STOP_GRADIENT and no BATCHNORM2D node, and appends twelve values.
 
+## ATraceThatOmitsTrainingResultsHoldsTheOneToOneCopyAlone
+
+Of the twelve values, the first six are `Graph::K_NO_VALUE` and the last six have the shapes of a whole evaluation trace. The two copies hold the same convolutions, so the reduced graph has half the MATMUL nodes of the whole one.
+
+## AHeadOfOneCopyOmitsNothing
+
+A head without `end2end` has nothing else for inference to read, so both of its ports get a value in such a trace.
+
 ## TheFirstLevelSetsTheBranchWidths
 
 A head over one [4, 4, 128] level and 3 classes has 68 state records after a trace. The walk holds `cv2.0.0.conv.weight` of [32, 3, 3, 128], `cv2.0.2.weight` of [4, 1, 1, 32], `cv3.0.0.1.conv.weight` of [128, 1, 1, 128] and `cv3.0.2.weight` of [3, 1, 1, 128], found by name. Port 1 has the shape [4, 4, 3].

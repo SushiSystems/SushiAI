@@ -389,6 +389,15 @@ namespace SushiAI
                 [[nodiscard]] bool accepts_resized_input() const noexcept;
 
                 /**
+                 * @brief Asks a node to leave out the results only training reads when it gives
+                 *        others for inference; it appends Graph::K_NO_VALUE for each.
+                 */
+                void omit_training_results() noexcept;
+
+                /** @brief Reports whether omit_training_results() was called. */
+                [[nodiscard]] bool omits_training_results() const noexcept;
+
+                /**
                  * @brief Names the leaves a graph builder declared for the extra inputs of the
                  *        model, which extra_input() reads.
                  * @param leaves Must outlive the trace.
@@ -462,6 +471,9 @@ namespace SushiAI
 
                 /** @brief Records accept_resized_input(). */
                 bool accepts_resized_input_ = false;
+
+                /** @brief Records omit_training_results(). */
+                bool omits_training_results_ = false;
 
                 /** @brief Points at the leaves of the extra inputs; null until they are named. */
                 const InputLeafList* inputs_ = nullptr;

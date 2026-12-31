@@ -335,7 +335,13 @@ namespace SushiAI
             {
                 read.clear();
                 for (const NodeRef source : entry.sources)
+                {
                     read.push_back(value_of(source));
+                    SA_FAIL_IF(read.back() == Graph::K_NO_VALUE, StatusCode::InvalidDescription,
+                               "node '{}' reads a result only training computes, which this "
+                               "trace leaves out",
+                               entry.name);
+                }
 
                 const Status traced = ((*entry.node).*form)(
                     trace, ValueSpan(read.data(), read.size()), values);
@@ -349,6 +355,9 @@ namespace SushiAI
                 for (std::size_t index = 0; index < ports.size(); ++index)
                 {
                     const Graph::ValueID id = values[entry.first_value + index];
+                    if (id == Graph::K_NO_VALUE && trace.omits_training_results())
+                        continue;
+
                     SA_FATAL_IF(id >= graph.value_count(),
                                 "node '{}' returned value {} for port '{}'; the traced graph "
                                 "holds {} values",
@@ -365,7 +374,11 @@ namespace SushiAI
 
             ModelOutputs published;
             for (const Output& output : outputs_)
-                SA_TRY(published.add(output.first, value_of(output.second)));
+            {
+                const Graph::ValueID id = value_of(output.second);
+                if (id != Graph::K_NO_VALUE)
+                    SA_TRY(published.add(output.first, id));
+            }
 
             return published;
         }

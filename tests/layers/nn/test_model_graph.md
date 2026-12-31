@@ -143,6 +143,16 @@ A [2, 16, 12, 3] input of a model declared over [8, 8, 3] fails with `InvalidDes
 both shapes. Under `accept_resized_input` it publishes [2, 8, 6, 4], and a 4-channel input is
 still refused.
 
+## AnOmittedResultIsNotPublished
+
+`TwoPortNode` gives no value for "low" in a trace on which `omit_training_results` was called. The
+model publishes both ports, and the trace returns "high" alone.
+
+## ANodeThatReadsAnOmittedResultIsRefused
+
+A ReLU named "after" reads "low" in the same trace. The trace fails with `InvalidDescription` naming
+the node, before the ReLU is asked for anything.
+
 ## TraceRefusesAnExtraInputTheTraceHasNoLeafFor
 
 A trace with no `provide_inputs`, and one whose list holds `lengths` only, each fail with

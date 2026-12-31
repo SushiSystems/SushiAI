@@ -28,6 +28,10 @@ A section of the type "anchor" fails with `InvalidDescription`.
 
 A context without a task fails with `InvalidDescription` naming "'task'".
 
+### AModelWithoutTheOneToManyCopyIsRefused
+
+A context whose outputs are the one-to-one ports of one level fails with `InvalidDescription` naming the "one-to-many copy", which the loss reads.
+
 ### ADataClassCountOtherThanThePortsIsRefused
 
 A context that states 5 classes against score ports of 2 fails with `Incompatible`; the message holds "5 classes" and "hold 2".

@@ -96,6 +96,10 @@ namespace SushiAI::Vision::Training
                       read_free_class_loss(attributes));
         SA_TRY_ASSIGN(FreeModelFacts facts,
                       derive_free_model_facts(given.input_sample, given.outputs));
+        SA_FAIL_IF(!facts.has_one_to_many, StatusCode::InvalidDescription,
+                   "the model does not publish the one-to-many copy of its head, which an '{}' "
+                   "objective trains",
+                   K_FREE_OBJECTIVE_TYPE);
 
         SA_FAIL_IF(given.classes != 0 && given.classes != facts.classes,
                    StatusCode::Incompatible,

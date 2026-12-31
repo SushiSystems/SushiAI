@@ -354,14 +354,14 @@ The headers sit in `modules/layers/train/include/SushiAI/train/`.
 
 ## Where a dataset meets a step
 
-`GraphOptions::dtype` names the element type of the input leaf of a step.
-`GraphOptions::seed` seeds the random sites of a Training trace, which are the `dropout` and
-`droppath` rows and the dropout of an adapter; `build_training_graph` and `build_probe_graph` pass it to `NN::Trace::training`, and
-it is 0 when the caller states none.
-`GraphOptions::resized_input` makes the training, probe, evaluation and calibration graphs trace a
-batch of another height and width than the model declares, which multi-scale training does.
+`GraphOptions::dtype` names the element type of a step's input leaf. `GraphOptions::seed`, 0 unless
+the caller states it, seeds the random sites of a Training trace: the `dropout` and `droppath` rows
+and the dropout of an adapter. `build_training_graph` and `build_probe_graph` pass it on.
+`GraphOptions::resized_input` lets a batch have another height and width than the model declares.
 `GraphOptions::fold_batch_norms` makes `build_evaluation_graph` fold batch normalisations into
 their convolutions, inside a block and between two rows of a model alike; the pairs are `TracedStep::folds`, for `NN::apply_norm_folds`.
+`GraphOptions::omit_training_results` makes it leave out the results only training reads, as
+`Trace::omit_training_results()` asks, once a dropped whole trace has declared their parameters.
 `describe_input_leaf(graph.value(input))` returns the leaf's extents past the batch axis
 and that type as a `Data::InputDescription`, and `match_input(required, dataset)` compares it
 with `Data::describe_input(dataset)`. A difference is `Incompatible` and names the dataset

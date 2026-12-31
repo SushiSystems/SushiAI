@@ -36,12 +36,13 @@
 
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/vision/detect/detections_nms.hpp>
 #include <SushiAI/vision/detect/free/anchors.hpp>
 #include <SushiAI/vision/training/free_model_facts.hpp>
 
 namespace SushiAI::Vision::Training
 {
-    /** @brief Holds the one-to-many outputs of one level, as the step publishes them. */
+    /** @brief Holds the outputs of one level of one copy, as the step publishes them. */
     struct FreeLevelLogits
     {
         SushiRuntime::span<const float> boxes;  /**< `[B, H, W, 4 * reg_max]` bin logits. */
@@ -80,12 +81,36 @@ namespace SushiAI::Vision::Training
                                         SushiRuntime::span<float> boxes,
                                         SushiRuntime::span<float> scores) noexcept;
 
+            /**
+             * @brief Writes a row for each anchor and class whose probability exceeds @p floor.
+             * @param levels One entry per level of the facts, finest first.
+             * @param labels BestClass lets in the largest logit of an anchor, the first of equals.
+             * @param rows Receives the boxes, anchors in the order decode() writes them.
+             * @return The failures of decode().
+             */
+            [[nodiscard]] Status decode_rows(SushiRuntime::span<const FreeLevelLogits> levels,
+                                             float floor, Detect::LabelMode labels,
+                                             Detect::LabelledBoxes& rows) noexcept;
+
         private:
             /** @brief Stores the extents of checked @p facts for batches of @p batch images. */
             FreeBatchDecoder(const FreeModelFacts& facts, std::int64_t batch);
 
             /** @brief Builds the anchors and sizes the working arrays. */
             [[nodiscard]] Status prepare_anchors();
+
+            /** @brief Returns InvalidDescription unless level @p k is finite and of its extents. */
+            [[nodiscard]] Status check_level(std::size_t k, const FreeLevelLogits& level) const;
+
+            /** @brief Returns the bin logits of one anchor, 4 * reg_max. */
+            [[nodiscard]] std::size_t bins_per_anchor() const noexcept;
+
+            /** @brief Appends @p anchor under @p label, its box from the bin logits @p sides. */
+            void append_row(std::size_t anchor, const float* sides, std::int64_t label,
+                            float score, Detect::LabelledBoxes& rows);
+
+            /** @brief Writes the boxes of the appended rows. */
+            [[nodiscard]] Status decode_row_boxes(std::vector<float>& boxes);
 
             /** @brief Bins per box side. */
             std::int64_t reg_max_ = 0;
@@ -113,5 +138,17 @@ namespace SushiAI::Vision::Training
 
             /** @brief `[B, A, 4]` expected distances in grid units. */
             std::vector<float> distances_;
+
+            /** @brief `[N, 4 * reg_max]` bin logits of the rows decode_rows() keeps. */
+            std::vector<float> row_bins_;
+
+            /** @brief `[N, 4]` expected distances of those rows in grid units. */
+            std::vector<float> row_distances_;
+
+            /** @brief `[N, 2]` cell centres of those rows. */
+            std::vector<float> row_points_;
+
+            /** @brief `[N]` strides of those rows. */
+            std::vector<float> row_strides_;
     };
 } // namespace SushiAI::Vision::Training

@@ -70,6 +70,15 @@ is the second half of the earlier combined refusal case.
 Fixture case. At the validation confidence 0.001 no reference row is kept, as the manifest's
 `validation.row_count.one2one` says, and at a threshold of 0 all 300 are, equal to the reference.
 
+## SelectsTheBestLabelledRowsOfEachImage
+
+Small. Three images of 3, 0 and 1 labelled rows under a limit of 2. The first keeps 0.75 and then the
+earlier of the two rows at 0.5, the second keeps nothing, and centre-size boxes come out as corners.
+
+## TheTopKOfLabelledRowsRefusesALimitBelowOne
+
+Small. A limit of 0 is refused as `InvalidDescription`, naming the `positive limit`.
+
 ## CountingRefusesALimitBelowOne
 
 Small. A limit of 0 is refused as `InvalidDescription`, naming the positive extents and

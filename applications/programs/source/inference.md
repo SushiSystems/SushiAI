@@ -109,13 +109,17 @@ training file.
 A floor above the score threshold, stated or implied by the defaults, is refused.
 
 The `anchor_free_detection` row reads the section with `read_free_task` and takes the levels,
-strides, reg_max, class count and one-to-many port names from `derive_free_model_facts` over
-the shapes the step publishes; the section states none of them. `FreeBatchDecoder` turns the
-ports of a batch into centre-size boxes in input pixels and the sigmoid of each class logit.
-`select_nms_detections` keeps the best class of each anchor, class-aware, at the section's
+strides, reg_max, class count and port names from `derive_free_model_facts` over
+the shapes the step publishes; the section states none of them. `FreeBatchDecoder::decode_rows`
+turns every anchor whose best class passes the confidence floor into a centre-size box in input
+pixels under that class. `select_nms_detections` suppresses them, class-aware, at the section's
 `suppression_threshold`, and the printout keeps the rows above its `score_threshold`. The
-printing and the mean average precision are those of the `anchor_detection` row. The one-to-one
-ports are not read.
+printing and the mean average precision are those of the `anchor_detection` row.
+
+An end-to-end head, such as that of yolo26, runs its one-to-one copy alone: the graph is traced with
+`GraphOptions::omit_training_results`, so the one-to-many copy costs nothing. Every class of an anchor
+that passes the floor gives a row, `select_top_detections` keeps the best 300 of an image, and the
+`suppression_threshold` is not read.
 
 One image file as the third argument works as for the other detection rows; the class count
 then comes from the `classes` of the `detect` row. The anchor-free row prints boxes in pixels of

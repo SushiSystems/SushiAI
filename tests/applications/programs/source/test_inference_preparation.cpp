@@ -105,6 +105,75 @@ namespace
         return Train::attach_adapters(model, plan);
     }
 
+    /** @brief Copies the values of every entry of @p state, in order, into @p values. */
+    Status read_state_into(NN::ModelState& state, std::vector<double>& values)
+    {
+        for (const NN::StateEntry& entry : state.entries())
+        {
+            SA_TRY_ASSIGN(const SushiBLAS::Tensor* const tensor, state.tensor(entry.state));
+            const std::vector<double> read = SaTest::read_tensor(*tensor);
+            values.insert(values.end(), read.begin(), read.end());
+        }
+
+        return Status();
+    }
+
+    /** @brief Returns the fixture files with a model that lists a normalisation of its own. */
+    FixtureFiles read_normalised_files()
+    {
+        FixtureFiles files = read_fixture_files();
+        const Config::Value root = SaTest::require_value(Config::parse_json(R"({
+            "format_version": 2,
+            "input": { "shape": [16, 16, 3] },
+            "layers": [
+                { "type": "conv2d", "filters": 8, "kernel": 3, "stride": 2, "padding": 1,
+                  "use_bias": false },
+                { "type": "batchnorm2d", "bn_epsilon": 0.5 },
+                { "type": "conv2d", "filters": 14, "kernel": 1, "stride": 1, "padding": 0,
+                  "use_bias": true }
+            ],
+            "outputs": [ { "node": 2, "port": "output", "name": "head.0" } ],
+            "task": {
+                "type": "anchor_detection",
+                "classes": 2,
+                "anchors": [[0.25, 0.25], [0.5, 0.5]],
+                "heads": [
+                    { "output": "head.0", "anchors": [0, 1], "coding": "logit", "scale_xy": 1.0 }
+                ],
+                "suppression": { "criterion": "iou" }
+            }
+        })", "<test>"));
+        files.model = SaTest::require_value(Config::parse_model(root, "<test>"));
+        return files;
+    }
+
+    /** @brief Holds the values a state was drawn with and the ones the report reads. */
+    struct StateValues
+    {
+        std::vector<double> drawn; /**< The values before the build folded anything. */
+        std::vector<double> held;  /**< The values once the build is finished. */
+    };
+
+    /** @brief Builds @p request over a drawn state and reads the state twice into @p values. */
+    void read_state_twice(const Apps::Registries& registries, ExecutionBackend& backend,
+                          Apps::InferenceRequest& request, StateValues& values)
+    {
+        NN::ModelState* built = nullptr;
+        request.hooks.fill_state = [](ExecutionBackend& filled, NN::ModelState& state)
+        {
+            return NN::initialize(filled, state);
+        };
+        request.hooks.check_state = [&](NN::ModelGraph&, NN::ModelState& state)
+        {
+            built = &state;
+            return read_state_into(state, values.drawn);
+        };
+        const auto build = Apps::prepare_inference(registries, backend, request);
+        ASSERT_TRUE(build.has_value()) << build.status().message();
+        ASSERT_NE(built, nullptr);
+        SA_EXPECT_OK(read_state_into(*built, values.held));
+    }
+
     /** @brief Returns a hook that copies the values of every adapter entry into @p values. */
     std::function<Status(NN::ModelGraph&, NN::ModelState&)> read_adapters_into(
         std::vector<double>& values)
@@ -206,4 +275,31 @@ TEST_F(Medium_InferencePreparation, TheWrapHookServesTheDatasetItReturns)
     ASSERT_TRUE(build.has_value()) << build.status().message();
     EXPECT_TRUE(Data::find_target(build.value()->prepared().dataset.targets(), Data::K_ROLE_FIT)
                 == nullptr);
+}
+
+/** @brief Tests that the report runs over a state its normalisations are folded into. */
+TEST_F(Medium_InferencePreparation, AReportWithoutViewsReadsAFoldedState)
+{
+    const FixtureFiles files = read_normalised_files();
+    Apps::InferenceRequest request{files.model_path, files.weights_path, files.model, files.data};
+    StateValues values;
+
+    read_state_twice(files.registries, backend(), request, values);
+
+    EXPECT_FALSE(values.drawn.empty());
+    EXPECT_NE(values.held, values.drawn);
+}
+
+/** @brief Tests that a request with views keeps the state each view's own graph reads. */
+TEST_F(Medium_InferencePreparation, AReportWithViewsReadsTheStateAsItWasLoaded)
+{
+    const FixtureFiles files = read_normalised_files();
+    Apps::InferenceRequest request{files.model_path, files.weights_path, files.model, files.data};
+    request.views = Apps::AugmentedViews{{1.0f}};
+    StateValues values;
+
+    read_state_twice(files.registries, backend(), request, values);
+
+    EXPECT_FALSE(values.drawn.empty());
+    EXPECT_EQ(values.held, values.drawn);
 }

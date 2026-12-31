@@ -41,7 +41,12 @@
 
 namespace SushiAI::Vision::Inference
 {
-    /** @brief Decodes Ultralytics-style anchor-free heads (YOLOv8, YOLO11, YOLO26). */
+    /**
+     * @brief Decodes Ultralytics-style anchor-free heads (YOLOv8, YOLO11, YOLO26).
+     *
+     * A head that publishes a one-to-one copy is read from that copy, whose best rows are the
+     * detections; the rows of any other head are suppressed.
+     */
     class FreeDetectionDecoder final : public DetectionDecoder
     {
         public:
@@ -57,7 +62,10 @@ namespace SushiAI::Vision::Inference
                                       const Train::EvaluationStep& step, std::int64_t batch_size,
                                       HostReadback& readback) noexcept override;
 
-            /** @brief Decodes bound levels and runs NMS honouring @p options. */
+            /**
+             * @brief Decodes the bound levels, then suppresses the rows or, of a one-to-one copy,
+             *        keeps the best ones, which reads no suppression threshold and class mode.
+             */
             [[nodiscard]] Status decode_raw(
                 const DetectOptions& options,
                 std::vector<std::vector<float>>& detections) noexcept override;

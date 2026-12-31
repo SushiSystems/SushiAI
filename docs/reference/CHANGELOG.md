@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 2027-01-01 — inference: Changed a report to run the one-to-one copy of an end-to-end head alone and to keep its best rows, with no suppression (`free_detection_decoder.hpp`).
+- 2027-01-01 — detect: Added `LabelledBoxes` and the overloads of `select_nms_detections` and `select_top_detections` that take it (`labelled_boxes.hpp`).
+- 2027-01-01 — training: Added `FreeBatchDecoder::decode_rows`, which decodes the anchors whose best class passes the floor (`free_batch_decoder.hpp`).
+- 2027-01-01 — nn: Added `Trace::omit_training_results()`, which lets a node give `K_NO_VALUE` for a result only training reads (`trace.hpp`, `node.hpp`).
+- 2027-01-01 — train: Added `GraphOptions::omit_training_results` to the evaluation graph; the state still holds every parameter (`steps.hpp`).
 - 2027-01-01 — training: Added `FreeDeviceAssignment`, which gives the anchors of an anchor-free head their boxes in kernels; `sushiai train` uses it (`free_device_assignment.hpp`).
 - 2027-01-01 — training: Added `TargetAssignment`, which `TwoPassDetectionStep` drives on the host or the device (`target_assignment.hpp`).
 - 2027-01-01 — device_kernels: Added the kernels of the task-aligned assignment, from the decode of the ports to the leaves of the loss (`assignment_kernels.hpp`).

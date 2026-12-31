@@ -354,6 +354,15 @@ namespace SushiAI
         {
             Train::GraphOptions options;
             options.dtype = input_dtype_;
+            options.omit_training_results = true;
+
+            return Train::build_evaluation_graph(model_, batch_shape, options);
+        }
+
+        Result<Train::TracedStep> TrainingSetup::trace_teacher(const Shape& batch_shape)
+        {
+            Train::GraphOptions options;
+            options.dtype = input_dtype_;
 
             return Train::build_evaluation_graph(model_, batch_shape, options);
         }

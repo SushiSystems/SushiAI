@@ -115,6 +115,7 @@ namespace SushiAI::Vision::Inference
         Train::GraphOptions graph_options;
         graph_options.dtype = model_spec.input_dtype;
         graph_options.fold_batch_norms = true;
+        graph_options.omit_training_results = true;
         SA_TRY_ASSIGN(impl->runner, Detail::StepImageRunner::trace(backend, *impl->graph,
                                                                    batch_shape, graph_options));
 

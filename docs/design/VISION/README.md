@@ -166,6 +166,15 @@ runs in kernels instead, where the ports already are.
   into the box and the distribution sum, and `K_LOGISTIC_LOSS` folds the class logits. Each has one
   gradient node. The graph keeps the weights and the normaliser, so the three published terms are the
   sums they were.
+- **Decoding what the floor lets through.** A report took the distribution mean of 8400 anchors and
+  the sigmoid of 80 classes at each, and suppression then dropped most of them.
+  `FreeBatchDecoder::decode_rows` compares the raw logits with the logit of the floor first and decodes
+  the anchors that pass. Suppression reads them as `LabelledBoxes`, one class a row.
+- **An end-to-end head infers from one copy.** The one-to-many copy of yolo26 exists to train the
+  features, yet a report ran both copies, read the one-to-many one and suppressed its rows. An
+  inference trace now asks nodes to leave out what only training reads, and the decoder takes the
+  best rows of the one-to-one copy, as ultralytics does. The ports of the row stay declared, so a model
+  file and its training trace are what they were.
 
 ### Set aside
 

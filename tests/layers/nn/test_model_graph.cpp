@@ -95,7 +95,10 @@ namespace
 
             }
 
-            /** @brief Appends the ReLU, then the GELU, of the one input. */
+            /**
+             * @brief Appends the ReLU, then the GELU, of the one input; no value stands for the
+             *        ReLU in a trace that omits training results.
+             */
             [[nodiscard]] Status forward(const Trace& trace, NN::ValueSpan inputs,
                                          std::vector<Graph::ValueID>& outputs) override
             {
@@ -103,7 +106,8 @@ namespace
 
                 SA_TRY_ASSIGN(const Graph::ValueID rectified, trace.builder().relu(inputs[0]));
                 SA_TRY_ASSIGN(const Graph::ValueID smoothed, trace.builder().gelu(inputs[0]));
-                outputs.push_back(rectified);
+                outputs.push_back(trace.omits_training_results() ? Graph::K_NO_VALUE
+                                                                 : rectified);
                 outputs.push_back(smoothed);
                 return Status();
             }
@@ -297,6 +301,49 @@ TEST(Small_ModelGraph, AResizedInputIsTracedOnlyWhenTheTraceAcceptsIt)
     SA_ASSERT_OK_AND_ASSIGN(const Graph::ValueID features, outputs.at("features"));
 
     EXPECT_EQ(graph.value(features).shape, (Shape{2, 8, 6, 4}));
+}
+
+/** @brief Tests that a result the trace omits is not among the outputs of the model. */
+TEST(Small_ModelGraph, AnOmittedResultIsNotPublished)
+{
+    ModelGraph model(Shape{6});
+    const NodeRef input = model.input();
+    SA_ASSERT_OK_AND_ASSIGN(
+        const NodeRef pair,
+        model.add("pair", std::make_unique<TwoPortNode>(Shape{6}),
+                  SushiRuntime::span<const NodeRef>(&input, 1)));
+    SA_EXPECT_OK(model.output_ports(pair));
+    Graph::Graph graph;
+    const Graph::GraphBuilder builder(graph);
+    Trace trace = Trace::evaluation(builder);
+    trace.omit_training_results();
+
+    SA_ASSERT_OK_AND_ASSIGN(const NN::ModelOutputs outputs,
+                            model.trace(trace, builder.input(Shape{2, 6}, "x")));
+
+    ASSERT_EQ(outputs.all().size(), 1u);
+    EXPECT_EQ(outputs.all()[0].first, "high");
+}
+
+/** @brief Tests that a node that reads an omitted result is refused by its name. */
+TEST(Small_ModelGraph, ANodeThatReadsAnOmittedResultIsRefused)
+{
+    ModelGraph model(Shape{6});
+    const NodeRef input = model.input();
+    SA_ASSERT_OK_AND_ASSIGN(
+        const NodeRef pair,
+        model.add("pair", std::make_unique<TwoPortNode>(Shape{6}),
+                  SushiRuntime::span<const NodeRef>(&input, 1)));
+    SA_ASSERT_OK_AND_ASSIGN(const NodeRef low, model.port(pair, "low"));
+    SA_ASSERT_OK_AND_ASSIGN(const NodeRef after, model.add("after", NN::ReLU{}, low));
+    SA_EXPECT_OK(model.output("output", after));
+    Graph::Graph graph;
+    const Graph::GraphBuilder builder(graph);
+    Trace trace = Trace::evaluation(builder);
+    trace.omit_training_results();
+
+    SA_EXPECT_FAILURE(model.trace(trace, builder.input(Shape{2, 6}, "x")),
+                      StatusCode::InvalidDescription, "node 'after'", "only training");
 }
 
 /** @brief Tests that trace returns every published output by name, in the order published. */

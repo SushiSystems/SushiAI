@@ -40,27 +40,20 @@
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/train/objective_context.hpp>
 #include <SushiAI/vision/detect/detections_nms.hpp>
-#include <SushiAI/vision/detect/prediction_shape.hpp>
+#include <SushiAI/vision/detect/detections_topk.hpp>
+#include <SushiAI/vision/detect/labelled_boxes.hpp>
 #include <SushiAI/vision/training/free_batch_decoder.hpp>
 #include <SushiAI/vision/training/free_model_facts.hpp>
 
 namespace SushiAI::Vision::Inference
 {
-    namespace
-    {
-        /** @brief Entries of one decoded centre-size box: cx, cy, w, h. */
-        constexpr std::size_t K_BOX_ENTRIES = 4;
-    } // namespace
-
     /** @brief Holds the bound anchor-free facts, level spans and reusable decode buffers. */
     struct FreeDetectionDecoder::Impl
     {
         Training::FreeModelFacts facts{};
         std::vector<Training::FreeLevelLogits> levels;
         std::optional<Training::FreeBatchDecoder> decoder;
-        std::int64_t batch_size = 0;
-        std::vector<float> boxes;
-        std::vector<float> scores;
+        Detect::LabelledBoxes rows;
     };
 
     FreeDetectionDecoder::FreeDetectionDecoder() : impl_(std::make_unique<Impl>())
@@ -102,11 +95,11 @@ namespace SushiAI::Vision::Inference
         bound_levels.reserve(facts.levels.size());
         for (const Training::FreeLevelFacts& level : facts.levels)
         {
+            const Training::FreeLevelPorts& ports =
+                facts.has_one_to_one ? level.one_to_one : level.one_to_many;
             Training::FreeLevelLogits bound;
-            SA_TRY_ASSIGN(const SushiBLAS::Tensor* const box_tensor,
-                          step.output(level.one_to_many.boxes));
-            SA_TRY_ASSIGN(const SushiBLAS::Tensor* const score_tensor,
-                          step.output(level.one_to_many.scores));
+            SA_TRY_ASSIGN(const SushiBLAS::Tensor* const box_tensor, step.output(ports.boxes));
+            SA_TRY_ASSIGN(const SushiBLAS::Tensor* const score_tensor, step.output(ports.scores));
             SA_TRY_ASSIGN(bound.boxes, readback.bind(*box_tensor));
             SA_TRY_ASSIGN(bound.scores, readback.bind(*score_tensor));
             bound_levels.push_back(bound);
@@ -128,12 +121,7 @@ namespace SushiAI::Vision::Inference
             task_ = parsed;
             impl_->facts = std::move(facts);
             impl_->levels = std::move(bound_levels);
-            impl_->batch_size = batch_size;
-            const auto anchors = static_cast<std::size_t>(batch_decoder.anchors());
-            const auto images = static_cast<std::size_t>(batch_size);
             impl_->decoder.emplace(std::move(batch_decoder));
-            impl_->boxes.resize(images * anchors * K_BOX_ENTRIES);
-            impl_->scores.resize(images * anchors * static_cast<std::size_t>(impl_->facts.classes));
             return Status();
         });
     }
@@ -149,39 +137,45 @@ namespace SushiAI::Vision::Inference
         const float suppression_threshold =
             options.suppression_threshold.value_or(default_suppression_threshold());
         const float confidence_floor = options.confidence_floor.value_or(score_threshold);
+        const std::int64_t max_detections =
+            options.max_detections > 0 ? options.max_detections : Detect::K_MAX_DETECTIONS;
+        const bool is_one_to_one = impl_->facts.has_one_to_one;
 
         {
             SA_ZONE("eval", "decode");
-            SA_TRY(impl_->decoder->decode(
+            SA_TRY(impl_->decoder->decode_rows(
                 SushiRuntime::span<const Training::FreeLevelLogits>(impl_->levels.data(),
                                                                     impl_->levels.size()),
-                SushiRuntime::span<float>(impl_->boxes.data(), impl_->boxes.size()),
-                SushiRuntime::span<float>(impl_->scores.data(), impl_->scores.size())));
+                confidence_floor,
+                is_one_to_one ? Detect::LabelMode::MultiLabel : Detect::LabelMode::BestClass,
+                impl_->rows));
+        }
+
+        if (is_one_to_one)
+        {
+            SA_ZONE("eval", "topk");
+            return Detect::select_top_detections(impl_->rows, max_detections, detections);
         }
 
         Detect::NMSConfig config;
         config.confidence_threshold = confidence_floor;
         config.iou_threshold = suppression_threshold;
-        config.label_mode = Detect::LabelMode::BestClass;
         config.class_mode = options.class_mode.value_or(Detect::ClassMode::ClassAware);
-        config.max_detections =
-            options.max_detections > 0 ? options.max_detections : Detect::K_MAX_DETECTIONS;
+        config.max_detections = max_detections;
         config.criterion = task_.criterion;
         config.distance_exponent = task_.distance_exponent;
 
         SA_ZONE("eval", "nms");
-        return Detect::select_nms_detections(
-            impl_->boxes, impl_->scores,
-            Detect::PredictionShape{impl_->batch_size, impl_->decoder->anchors(),
-                                    impl_->facts.classes},
-            config, detections);
+        return Detect::select_nms_detections(impl_->rows, config, detections);
     }
 
     std::string FreeDetectionDecoder::summary() const
     {
-        return SushiLog::format_text("{} levels, {} classes, reg_max {}",
+        return SushiLog::format_text("{} levels, {} classes, reg_max {}, {}",
                                      impl_->facts.levels.size(), impl_->facts.classes,
-                                     impl_->facts.reg_max);
+                                     impl_->facts.reg_max,
+                                     impl_->facts.has_one_to_one ? "one-to-one, no suppression"
+                                                                 : "one-to-many, suppressed");
     }
 
     std::unique_ptr<DetectionDecoder> make_free_detection_decoder()

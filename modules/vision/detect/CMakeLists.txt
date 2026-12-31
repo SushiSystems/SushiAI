@@ -48,6 +48,7 @@ sushiai_add_module(NAME detect TIER vision
         source/ground_truth.cpp
         source/iou.cpp
         source/iou_gradient.cpp
+        source/labelled_boxes.cpp
         source/level_rows.cpp
         source/suppression_criterion.cpp
         source/suppression_section.cpp

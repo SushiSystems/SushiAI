@@ -345,6 +345,16 @@ namespace SushiAI
             return accepts_resized_input_;
         }
 
+        void Trace::omit_training_results() noexcept
+        {
+            omits_training_results_ = true;
+        }
+
+        bool Trace::omits_training_results() const noexcept
+        {
+            return omits_training_results_;
+        }
+
         void Trace::provide_inputs(const InputLeafList& leaves) noexcept
         {
             inputs_ = &leaves;

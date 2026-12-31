@@ -44,6 +44,7 @@
 #include <support/test_names.hpp>
 
 using namespace SushiAI;
+using Vision::Detect::LabelMode;
 using Vision::Training::FreeBatchDecoder;
 using Vision::Training::FreeLevelLogits;
 using Vision::Training::FreeModelFacts;
@@ -110,6 +111,14 @@ namespace
             EXPECT_NEAR(scores[at], K_EXPECTED_SCORES[at], K_TOLERANCE) << "score " << at;
     }
 
+    /** @brief Returns the levels of one image whose reg_max of 1 makes each output a distance. */
+    std::array<FreeLevelLogits, 2> single_bin_levels()
+    {
+        static const std::vector<float> level0 = {0.5f, 0.5f, 0.5f, 0.5f, 1.0f, 0.0f, 1.0f, 0.0f};
+        static const std::vector<float> level1 = {0.5f, 0.5f, 1.5f, 1.5f};
+        return {FreeLevelLogits{level0, K_LEVEL0_SCORES}, FreeLevelLogits{level1, K_LEVEL1_SCORES}};
+    }
+
     /** @brief Returns the box logits of the single cell of level 1 with a dominant bin 2. */
     std::vector<float> dominant_bin_two_logits()
     {
@@ -172,6 +181,68 @@ TEST(Small_FreeBatchDecoder, TakesTheExpectationOfFourBins)
                                                        12.0f, 4.0f, 24.0f, 24.0f,
                                                        8.0f,  8.0f, 64.0f, 64.0f};
     expect_decode(4, level0, level1, expected);
+}
+
+/** @brief Tests that only anchors whose best class passes the floor become rows of it. */
+TEST(Small_FreeBatchDecoder, DecodeRowsKeepsAnchorsAboveTheFloor)
+{
+    // The best classes are 0.75, 0.75 and 0.5: a floor of 0.5 drops the anchor of level 1.
+    Vision::Detect::LabelledBoxes rows;
+    SA_ASSERT_OK_AND_ASSIGN(FreeBatchDecoder decoder, FreeBatchDecoder::make(make_facts(1), 1));
+    SA_EXPECT_OK(decoder.decode_rows(single_bin_levels(), 0.5f, LabelMode::BestClass, rows));
+
+    EXPECT_EQ(rows.counts, (std::vector<std::int64_t>{2}));
+    EXPECT_EQ(rows.classes, (std::vector<std::int64_t>{1, 0}));
+    EXPECT_EQ(rows.boxes, (std::vector<float>{4.0f, 4.0f, 8.0f, 8.0f, 12.0f, 4.0f, 16.0f, 0.0f}));
+}
+
+/** @brief Tests that the rows of two images follow each other and are counted apart. */
+TEST(Small_FreeBatchDecoder, DecodeRowsCountsTheRowsOfEachImage)
+{
+    // Image 0 passes at level 0 cell 1 and level 1; image 1 passes at level 0 cell 0 alone.
+    const std::vector<float> level0_scores = {-9.0f, -9.0f, 3.0f, 2.0f, 1.0f, 4.0f, -9.0f, -9.0f};
+    const std::vector<float> level1_scores = {5.0f, 5.0f, -9.0f, -9.0f};
+    const std::vector<float> level0(2 * 8, 0.5f);
+    const std::vector<float> level1(2 * 4, 0.5f);
+    SA_ASSERT_OK_AND_ASSIGN(FreeBatchDecoder decoder, FreeBatchDecoder::make(make_facts(1), 2));
+    const std::array<FreeLevelLogits, 2> levels = {FreeLevelLogits{level0, level0_scores},
+                                                   FreeLevelLogits{level1, level1_scores}};
+    Vision::Detect::LabelledBoxes rows;
+    SA_EXPECT_OK(decoder.decode_rows(levels, 0.5f, LabelMode::BestClass, rows));
+
+    EXPECT_EQ(rows.counts, (std::vector<std::int64_t>{2, 1}));
+    EXPECT_EQ(rows.classes, (std::vector<std::int64_t>{0, 0, 1}));
+}
+
+/** @brief Tests that an anchor gives a row of its box for each class above the floor. */
+TEST(Small_FreeBatchDecoder, DecodeRowsGivesARowForEachPassingClass)
+{
+    // Above 0.3 lie both classes of each cell of level 0 and the second class of level 1.
+    Vision::Detect::LabelledBoxes rows;
+    SA_ASSERT_OK_AND_ASSIGN(FreeBatchDecoder decoder, FreeBatchDecoder::make(make_facts(1), 1));
+    SA_EXPECT_OK(decoder.decode_rows(single_bin_levels(), 0.3f, LabelMode::MultiLabel, rows));
+
+    EXPECT_EQ(rows.counts, (std::vector<std::int64_t>{5}));
+    EXPECT_EQ(rows.classes, (std::vector<std::int64_t>{0, 1, 0, 1, 1}));
+    EXPECT_EQ(rows.boxes,
+              (std::vector<float>{4.0f,  4.0f, 8.0f,  8.0f, 4.0f,  4.0f,  8.0f,
+                                  8.0f,  12.0f, 4.0f, 16.0f, 0.0f, 12.0f, 4.0f,
+                                  16.0f, 0.0f, 16.0f, 16.0f, 32.0f, 32.0f}));
+}
+
+/** @brief Tests that a floor no anchor passes leaves no row. */
+TEST(Small_FreeBatchDecoder, DecodeRowsOfNoAnchorAboveTheFloorIsEmpty)
+{
+    const std::vector<float> level0(8, 0.5f);
+    const std::vector<float> level1(4, 0.5f);
+    SA_ASSERT_OK_AND_ASSIGN(FreeBatchDecoder decoder, FreeBatchDecoder::make(make_facts(1), 1));
+    const std::array<FreeLevelLogits, 2> levels = {FreeLevelLogits{level0, K_LEVEL0_SCORES},
+                                                   FreeLevelLogits{level1, K_LEVEL1_SCORES}};
+    Vision::Detect::LabelledBoxes rows;
+    SA_EXPECT_OK(decoder.decode_rows(levels, 0.9f, LabelMode::BestClass, rows));
+
+    EXPECT_EQ(rows.counts, (std::vector<std::int64_t>{0}));
+    EXPECT_TRUE(rows.boxes.empty());
 }
 
 /** @brief Tests that make refuses a batch below 1, naming it. */

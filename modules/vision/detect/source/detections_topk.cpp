@@ -165,6 +165,39 @@ namespace SushiAI
             return Status();
         }
 
+        Status select_top_detections(const LabelledBoxes& rows, std::int64_t max_detections,
+                                     std::vector<std::vector<float>>& detections) noexcept
+        {
+            SA_FAIL_IF(max_detections < 1, StatusCode::InvalidDescription,
+                       "the top-k of labelled boxes takes a positive limit; got {}",
+                       max_detections);
+            SA_TRY(check_labelled_boxes(rows));
+
+            detections.resize(rows.counts.size());
+            std::vector<std::int64_t> best;
+            std::size_t first = 0;
+            for (std::size_t image = 0; image < detections.size(); ++image)
+            {
+                const std::size_t count = static_cast<std::size_t>(rows.counts[image]);
+                select_top_k({rows.scores.data() + first, count},
+                             std::min(rows.counts[image], max_detections), best);
+
+                detections[image].resize(best.size() * K_DETECTION_VALUES);
+                float* row = detections[image].data();
+                for (const std::int64_t place : best)
+                {
+                    const std::size_t from = first + static_cast<std::size_t>(place);
+                    xywh_to_xyxy({rows.boxes.data() + from * K_BOX_VALUES, K_BOX_VALUES},
+                                 {row, K_BOX_VALUES});
+                    row[K_DETECTION_SCORE] = rows.scores[from];
+                    row[K_DETECTION_CLASS] = static_cast<float>(rows.classes[from]);
+                    row += K_DETECTION_VALUES;
+                }
+                first += count;
+            }
+            return Status();
+        }
+
         Status keep_confident_detections(SushiRuntime::span<const float> detections,
                                          std::int64_t batch, float confidence_threshold,
                                          std::vector<std::vector<float>>& kept) noexcept

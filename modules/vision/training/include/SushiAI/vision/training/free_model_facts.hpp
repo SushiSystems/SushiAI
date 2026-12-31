@@ -52,7 +52,7 @@ namespace SushiAI::Vision::Training
         std::int64_t height = 0;     /**< Positions along H. */
         std::int64_t width = 0;      /**< Positions along W. */
         std::int64_t stride = 0;     /**< Input pixels per position, equal along H and W. */
-        FreeLevelPorts one_to_many;  /**< Ports of the one-to-many copy. */
+        FreeLevelPorts one_to_many;  /**< Ports of the one-to-many copy; empty without it. */
         FreeLevelPorts one_to_one;   /**< Ports of the one-to-one copy; empty without it. */
     };
 
@@ -61,6 +61,7 @@ namespace SushiAI::Vision::Training
     {
         std::int64_t reg_max = 0;           /**< Distribution bins per box side. */
         std::int64_t classes = 0;           /**< Class logits per position. */
+        bool has_one_to_many = false;       /**< Whether the one-to-many copy is published. */
         bool has_one_to_one = false;        /**< Whether the one-to-one copy is published. */
         std::vector<FreeLevelFacts> levels; /**< One entry per level, finest first. */
     };

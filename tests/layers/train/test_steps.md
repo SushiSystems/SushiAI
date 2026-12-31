@@ -131,6 +131,17 @@ A `Sequential` of a `Conv2d` and a `BatchNorm2d` traces two layers that know not
 as an imported Darknet model does. With `fold_batch_norms` the step lists one fold, over the
 filters of the first layer and the shift of the second.
 
+## AnEvaluationGraphOmitsTrainingResultsOnlyWhenAsked
+
+A layer adds a second shift where its trace keeps what only training reads. The default graph holds a
+leaf of that shift, and a graph with `omit_training_results` holds a leaf of the first shift alone.
+
+## TheStateHoldsTheParametersOfAnOmittedResult
+
+The weight file of an end-to-end detector holds both copies of its head, and a load refuses a tensor
+the state has no entry for. After one graph with `omit_training_results` the layer above lists both
+shifts.
+
 ## AGraphPublishesTheOneOutputOfTheLayer and AGraphFeedsTheModelInputAloneAndCarriesNothing
 
 Rows: probe, evaluation and carrying, over a `BatchNorm2d(3)`: one output; no fed leaf and no

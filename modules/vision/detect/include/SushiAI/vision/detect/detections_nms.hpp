@@ -37,6 +37,7 @@
 
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/vision/detect/detection_row.hpp>
+#include <SushiAI/vision/detect/labelled_boxes.hpp>
 #include <SushiAI/vision/detect/prediction_shape.hpp>
 #include <SushiAI/vision/detect/suppression_criterion.hpp>
 
@@ -120,6 +121,17 @@ namespace SushiAI
         [[nodiscard]] Status select_nms_detections(
             SushiRuntime::span<const float> boxes, SushiRuntime::span<const float> scores,
             const PredictionShape& shape, const NMSConfig& config,
+            std::vector<std::vector<float>>& detections) noexcept;
+
+        /**
+         * @brief Writes each image's detections after thresholding and suppressing @p rows, whose
+         *        classes are given, so the label mode of @p config is not read.
+         * @param detections Receives one `[n, 6]` array per image, highest score first.
+         * @return InvalidDescription for counts or arrays that do not match, a threshold outside
+         *         [0, 1] or a limit below 1.
+         */
+        [[nodiscard]] Status select_nms_detections(
+            const LabelledBoxes& rows, const NMSConfig& config,
             std::vector<std::vector<float>>& detections) noexcept;
 
     } // namespace Vision::Detect

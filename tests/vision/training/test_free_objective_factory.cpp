@@ -139,6 +139,18 @@ TEST(Small_FreeObjectiveFactory, AModelWithoutATaskIsRefused)
                       StatusCode::InvalidDescription, "'task'");
 }
 
+/** @brief Tests that a model that publishes the one-to-one copy alone is refused. */
+TEST(Small_FreeObjectiveFactory, AModelWithoutTheOneToManyCopyIsRefused)
+{
+    Train::ObjectiveContext given = make_context();
+    given.outputs = {Train::OutputShape{"one2one.level0.boxes", port_shape(0, true)},
+                     Train::OutputShape{"one2one.level0.scores", port_shape(0, false)}};
+
+    SA_EXPECT_FAILURE(Vision::Training::build_free_objective(
+                          given, section_from(R"({"type": "anchor_free"})")),
+                      StatusCode::InvalidDescription, "one-to-many copy");
+}
+
 /** @brief Tests that a data class count the score ports do not hold is refused by both counts. */
 TEST(Small_FreeObjectiveFactory, ADataClassCountOtherThanThePortsIsRefused)
 {

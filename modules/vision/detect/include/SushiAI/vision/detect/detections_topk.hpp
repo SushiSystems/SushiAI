@@ -38,6 +38,7 @@
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/vision/detect/detection_row.hpp>
+#include <SushiAI/vision/detect/labelled_boxes.hpp>
 #include <SushiAI/vision/detect/prediction_shape.hpp>
 
 namespace SushiAI
@@ -65,6 +66,18 @@ namespace SushiAI
                                                    const PredictionShape& shape,
                                                    std::int64_t max_detections,
                                                    SushiRuntime::span<float> detections) noexcept;
+
+        /**
+         * @brief Writes the highest-scoring rows of each image as detections, best first.
+         * @param rows Any number of rows per image; equal scores keep their order here.
+         * @param max_detections Limit on rows per image; validation passes K_MAX_DETECTIONS.
+         * @param detections Receives one `[n, 6]` array per image.
+         * @return InvalidDescription for a limit below 1, or for @p rows whose counts do not
+         *         give its arrays.
+         */
+        [[nodiscard]] Status select_top_detections(
+            const LabelledBoxes& rows, std::int64_t max_detections,
+            std::vector<std::vector<float>>& detections) noexcept;
 
         /**
          * @brief Writes each image's rows of @p detections whose score exceeds the threshold.

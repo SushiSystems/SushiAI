@@ -18,6 +18,11 @@ rows, highest first. One anchor can supply several rows. Equal scores keep the l
 the lower class. An array that does not hold the size the shape and the limit give returns
 `InvalidDescription`.
 
+The second form takes `LabelledBoxes`, a row for each anchor and class a decoder let through. It keeps
+the best `max_detections` rows of each image and writes them as corners, one array per image. Given
+every pair above a floor, it finds the rows the first form followed by the filter at that floor finds:
+a pair among the `k` best belongs to one of the `k` anchors that lead.
+
 ## keep_confident_detections
 
 Keeps each image's rows whose score exceeds the threshold, in their order; an equal score is

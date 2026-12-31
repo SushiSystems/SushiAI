@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 #include <gtest/gtest.h>
@@ -575,6 +576,78 @@ TEST(Small_Steps, AnEvaluationGraphFoldsAConvolutionAndANormListedApart)
     SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor* const shift, state.tensor(fold.shift));
     EXPECT_EQ(weight->num_elements, K_CHANNELS * K_CHANNELS);
     EXPECT_EQ(shift->num_elements, K_CHANNELS);
+}
+
+namespace
+{
+    /** @brief Shifts its input, and once more where its trace keeps what only training reads. */
+    struct TwoCopyLayer
+    {
+        NN::Parameter kept{};     /**< The shift every trace adds. */
+        NN::Parameter training{}; /**< The shift a trace that omits training results leaves out. */
+
+        /** @brief Lists both shifts. */
+        static constexpr auto fields()
+        {
+            return std::tuple{NN::field("kept", &TwoCopyLayer::kept),
+                              NN::field("training", &TwoCopyLayer::training)};
+        }
+
+        /** @brief Adds the shifts of this trace to @p x. */
+        Graph::ValueID forward(const NN::Trace& trace, Graph::ValueID x)
+        {
+            const Graph::ValueID shifted =
+                trace.value_or_fail(shift(trace.builder(), x, kept, "kept"), x);
+            if (trace.omits_training_results())
+                return shifted;
+
+            return trace.value_or_fail(shift(trace.builder(), shifted, training, "training"), x);
+        }
+
+        /** @brief Adds @p parameter, one value a channel, to @p x. */
+        static Graph::Traced shift(const Graph::GraphBuilder& builder, Graph::ValueID x,
+                                   NN::Parameter& parameter, std::string_view name)
+        {
+            SA_TRY_ASSIGN(const Graph::ValueID bias,
+                          parameter.declare(builder, Shape{K_CHANNELS}, NN::ParameterRole::Bias, 0,
+                                            0, name));
+            return builder.bias_add(x, bias);
+        }
+    };
+} // namespace
+
+/** @brief Tests that an evaluation graph asks for the training results unless told otherwise. */
+TEST(Small_Steps, AnEvaluationGraphOmitsTrainingResultsOnlyWhenAsked)
+{
+    TwoCopyLayer model;
+    Train::GraphOptions options;
+    options.omit_training_results = true;
+
+    SA_ASSERT_OK_AND_ASSIGN(const Train::TracedStep whole,
+                            Train::build_evaluation_graph(model, Shape{K_BATCH, K_CHANNELS}));
+    SA_ASSERT_OK_AND_ASSIGN(
+        const Train::TracedStep omitting,
+        Train::build_evaluation_graph(model, Shape{K_BATCH, K_CHANNELS}, options));
+
+    EXPECT_NE(model.training.id_in(whole.graph), Graph::K_NO_VALUE);
+    EXPECT_NE(model.kept.id_in(omitting.graph), Graph::K_NO_VALUE);
+    EXPECT_EQ(model.training.id_in(omitting.graph), Graph::K_NO_VALUE);
+}
+
+/** @brief Tests that a graph without a result still leaves its parameters in the state. */
+TEST(Small_Steps, TheStateHoldsTheParametersOfAnOmittedResult)
+{
+    TwoCopyLayer model;
+    Train::GraphOptions options;
+    options.omit_training_results = true;
+    SA_EXPECT_OK(Train::build_evaluation_graph(model, Shape{K_BATCH, K_CHANNELS}, options));
+
+    SA_ASSERT_OK_AND_ASSIGN(const std::vector<NN::StateEntry> entries,
+                            NN::list_state_entries(model));
+
+    ASSERT_EQ(entries.size(), 2u);
+    EXPECT_EQ(entries[0].name, "kept");
+    EXPECT_EQ(entries[1].name, "training");
 }
 
 /** @brief Tests that a probe, an evaluation and a carrying graph publish one output. */

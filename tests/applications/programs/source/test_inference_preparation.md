@@ -23,3 +23,13 @@ loads that file holds the same adapter values as one that `NN::initialize` drew.
 
 A request whose wrap hook hides the `fit` role builds a `PreparedInference` whose dataset lists no
 `fit` target.
+
+## AReportWithoutViewsReadsAFoldedState
+
+The model lists a convolution, a batch normalisation of epsilon 0.5 and a head. The build folds the
+normalisation into the convolution, which scales every filter by 1 / sqrt(1.5). The case compares the state the report reads with the drawn values and expects a change.
+
+## AReportWithViewsReadsTheStateAsItWasLoaded
+
+Each view of `--tta` traces the model again and normalises over the same state. A folded state
+would be normalised twice, so a request with views leaves every value as it was drawn.

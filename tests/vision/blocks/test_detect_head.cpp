@@ -763,6 +763,51 @@ TEST(Small_BlockDetectHead, AnEvaluationTraceEmitsNoStopGradient)
     EXPECT_EQ(outputs.size(), 4 * K_LEVELS);
 }
 
+/** @brief Tests that a trace that omits training results holds the one-to-one copy alone. */
+TEST(Small_BlockDetectHead, ATraceThatOmitsTrainingResultsHoldsTheOneToOneCopyAlone)
+{
+    const std::unique_ptr<DetectHead> head = make_row23();
+    ASSERT_NE(head, nullptr);
+    FeatureGraph whole;
+    std::vector<Graph::ValueID> both;
+    SA_EXPECT_OK(head->forward(Trace::evaluation(whole.builder), whole.inputs(), both));
+    FeatureGraph reduced;
+    Trace trace = Trace::evaluation(reduced.builder);
+    trace.omit_training_results();
+    std::vector<Graph::ValueID> outputs;
+    SA_EXPECT_OK(head->forward(trace, reduced.inputs(), outputs));
+
+    const auto copy = static_cast<std::ptrdiff_t>(2 * K_LEVELS);
+    ASSERT_EQ(outputs.size(), 4 * K_LEVELS);
+    EXPECT_EQ(std::vector<Graph::ValueID>(outputs.begin(), outputs.begin() + copy),
+              std::vector<Graph::ValueID>(2 * K_LEVELS, Graph::K_NO_VALUE));
+    EXPECT_EQ(shapes_of(reduced.graph, {outputs.begin() + copy, outputs.end()}),
+              shapes_of(whole.graph, {both.begin() + copy, both.end()}));
+    EXPECT_EQ(2 * count_nodes(reduced.graph, Ops::K_MATMUL.id),
+              count_nodes(whole.graph, Ops::K_MATMUL.id));
+}
+
+/** @brief Tests that a head of one copy keeps it in a trace that omits training results. */
+TEST(Small_BlockDetectHead, AHeadOfOneCopyOmitsNothing)
+{
+    const std::vector<Shape> levels = {Shape{4, 4, 16}};
+    SA_ASSERT_OK_AND_ASSIGN(
+        const std::unique_ptr<DetectHead> head,
+        DetectHead::create(NN::ShapeSpan(levels.data(), levels.size()), 3, NN::NormOptions{},
+                           single_copy_options()));
+    Graph::Graph graph;
+    const Graph::GraphBuilder builder(graph);
+    const Graph::ValueID feature = builder.input(Shape{2, 4, 4, 16}, "feature");
+    Trace trace = Trace::evaluation(builder);
+    trace.omit_training_results();
+    std::vector<Graph::ValueID> outputs;
+    SA_EXPECT_OK(head->forward(trace, NN::ValueSpan(&feature, 1), outputs));
+
+    ASSERT_EQ(outputs.size(), 2u);
+    EXPECT_NE(outputs[0], Graph::K_NO_VALUE);
+    EXPECT_NE(outputs[1], Graph::K_NO_VALUE);
+}
+
 /**
  * @brief Tests the widths over a first level of 128 channels and 3 classes: a box branch of
  *        128 / 4 = 32 and a class branch of max(128, 3) = 128, read by state name.

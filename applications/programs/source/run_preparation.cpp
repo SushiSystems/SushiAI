@@ -241,7 +241,7 @@ namespace SushiAI
             SA_TRY_ASSIGN(const Shape shape,
                           Train::batch_shape(setup_->given().batch,
                                              setup_->given().input_sample));
-            SA_TRY_ASSIGN(Train::TracedStep traced, setup_->trace_inference(shape));
+            SA_TRY_ASSIGN(Train::TracedStep traced, setup_->trace_teacher(shape));
             SA_TRY_ASSIGN(student_teacher_,
                           StudentTeacher::bind(backend, std::move(traced), setup_->state(),
                                                spec.teacher->roles, *average_, *averaged));

@@ -150,9 +150,25 @@ TEST(Small_TrainingFreeModelFacts, ASingleCopyHeadGivesItsRegMax)
     SA_ASSERT_OK_AND_ASSIGN(const FreeModelFacts facts, derive_free_model_facts(K_INPUT, outputs));
 
     EXPECT_EQ(facts.reg_max, 16);
+    EXPECT_TRUE(facts.has_one_to_many);
     EXPECT_FALSE(facts.has_one_to_one);
     ASSERT_EQ(facts.levels.size(), 3u);
     EXPECT_TRUE(facts.levels[0].one_to_one.boxes.empty());
+}
+
+/** @brief Tests that the one-to-one copy alone gives the levels and is named as the only one. */
+TEST(Small_TrainingFreeModelFacts, TheOneToOneCopyAloneGivesTheLevels)
+{
+    const std::vector<Train::OutputShape> both = published_ports(DetectOptions());
+    const std::vector<Train::OutputShape> outputs(
+        both.begin() + static_cast<std::ptrdiff_t>(both.size() / 2), both.end());
+    SA_ASSERT_OK_AND_ASSIGN(const FreeModelFacts facts, derive_free_model_facts(K_INPUT, outputs));
+
+    EXPECT_FALSE(facts.has_one_to_many);
+    EXPECT_TRUE(facts.has_one_to_one);
+    ASSERT_EQ(facts.levels.size(), 3u);
+    EXPECT_EQ(facts.levels[2].stride, 32);
+    EXPECT_TRUE(facts.levels[2].one_to_many.boxes.empty());
 }
 
 /** @brief Tests that a level that does not divide the input is refused, naming its port. */

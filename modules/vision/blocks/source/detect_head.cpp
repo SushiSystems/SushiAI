@@ -331,7 +331,12 @@ namespace SushiAI
                                 const NN::Trace& trace, NN::ValueSpan inputs,
                                 std::vector<Graph::ValueID>& results)
             {
-                trace_copy(branches.cv2, branches.cv3, trace, inputs, results);
+                // One box port and one score port stand for each level of the omitted copy.
+                if (end2end && trace.omits_training_results())
+                    results.insert(results.end(), 2 * inputs.size(), Graph::K_NO_VALUE);
+                else
+                    trace_copy(branches.cv2, branches.cv3, trace, inputs, results);
+
                 if (!end2end)
                     return;
 

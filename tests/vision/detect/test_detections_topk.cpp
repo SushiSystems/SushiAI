@@ -296,6 +296,36 @@ TEST_F(Medium_DetectPostprocessReference, TheConfidenceFilterKeepsTheRowsTheRefe
     EXPECT_TRUE(equal_reference(positive[0], reference));
 }
 
+/** @brief Tests that the best labelled rows of each image are written as corners, best first. */
+TEST(Small_DetectPostprocess, SelectsTheBestLabelledRowsOfEachImage)
+{
+    // Image 0 has three rows for a limit of two, with two scores tied; image 1 has none.
+    SushiAI::Vision::Detect::LabelledBoxes rows;
+    rows.counts = {3, 0, 1};
+    rows.boxes = {5.0f,  5.0f,  10.0f, 10.0f, 25.0f, 25.0f, 10.0f, 10.0f,
+                  45.0f, 45.0f, 10.0f, 10.0f, 65.0f, 65.0f, 10.0f, 10.0f};
+    rows.scores = {0.5f, 0.75f, 0.5f, 0.25f};
+    rows.classes = {2, 7, 1, 4};
+    std::vector<std::vector<float>> detections;
+    SA_EXPECT_OK(SushiAI::Vision::Detect::select_top_detections(rows, 2, detections));
+
+    ASSERT_EQ(detections.size(), 3u);
+    EXPECT_EQ(detections[0], (std::vector<float>{20.0f, 20.0f, 30.0f, 30.0f, 0.75f, 7.0f,
+                                                 0.0f, 0.0f, 10.0f, 10.0f, 0.5f, 2.0f}));
+    EXPECT_TRUE(detections[1].empty());
+    EXPECT_EQ(detections[2], (std::vector<float>{60.0f, 60.0f, 70.0f, 70.0f, 0.25f, 4.0f}));
+}
+
+/** @brief Tests that the top-k of labelled rows refuses a limit below 1. */
+TEST(Small_DetectPostprocess, TheTopKOfLabelledRowsRefusesALimitBelowOne)
+{
+    std::vector<std::vector<float>> detections;
+
+    SA_EXPECT_FAILURE(SushiAI::Vision::Detect::select_top_detections(
+                          SushiAI::Vision::Detect::LabelledBoxes{}, 0, detections),
+                      StatusCode::InvalidDescription, "positive limit", "got 0");
+}
+
 /** @brief Tests that a limit below 1 is refused with the extents it was given. */
 TEST(Small_DetectPostprocess, CountingRefusesALimitBelowOne)
 {

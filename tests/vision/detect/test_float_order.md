@@ -22,6 +22,10 @@ there is none.
 
 For 0, infinity, NaN and negative infinity the index is 1.
 
+## FirstNonFiniteFindsAValueFarIntoTheScan
+
+3000 zeros with a NaN at 2500: the index is 2500, whatever blocks the scan reads.
+
 ## AnswersAsTheRowStates
 
 One promise over fourteen rows of `ranks_above`:

@@ -93,6 +93,13 @@ namespace SushiAI
             bool fold_batch_norms = false;
 
             /**
+             * @brief Whether an evaluation trace leaves out the results only training reads, such
+             *        as the one-to-many copy of a detection head that has a one-to-one copy. The
+             *        parameters behind them are declared all the same, for a state to hold.
+             */
+            bool omit_training_results = false;
+
+            /**
              * @brief Whether a training trace runs a wholly frozen batch normalisation over its
              *        running statistics and leaves them unchanged.
              */
@@ -448,6 +455,49 @@ namespace SushiAI
         namespace Detail
         {
             /**
+             * @brief Adds the inputs and the Evaluation trace of @p model to an empty @p step.
+             * @return Success, or the failure of an input or of the model.
+             */
+            template<typename M>
+            [[nodiscard]] Status trace_evaluation(M& model, const Shape& batch_shape,
+                                                  const GraphOptions& options, TracedStep& step)
+            {
+                const Graph::GraphBuilder builder(step.graph);
+
+                SA_TRY_ASSIGN(step.input,
+                              declare_input(builder, batch_shape, options.dtype));
+                SA_TRY(declare_extra_inputs(builder, batch_shape.dim(0), extra_inputs_of(model),
+                                            step.extra_inputs));
+
+                NN::Trace trace = NN::Trace::evaluation(builder);
+                trace.collect_tables(step.tables);
+                trace.provide_inputs(step.extra_inputs);
+                if (options.resized_input)
+                    trace.accept_resized_input();
+                if (options.fold_batch_norms)
+                    trace.collect(step.folds);
+                if (options.omit_training_results)
+                    trace.omit_training_results();
+
+                SA_TRY_ASSIGN(step.outputs, trace_outputs(model, trace, step.input));
+                return Status();
+            }
+
+            /**
+             * @brief Declares every parameter and buffer of @p model with a whole trace whose
+             *        graph is dropped.
+             * @return What trace_evaluation() returns.
+             */
+            template<typename M>
+            [[nodiscard]] Status declare_whole_model(M& model, const Shape& batch_shape,
+                                                     GraphOptions options)
+            {
+                options.omit_training_results = false;
+                TracedStep whole;
+                return trace_evaluation(model, batch_shape, options, whole);
+            }
+
+            /**
              * @brief Traces @p model in Evaluation mode and adds the metric values of
              *        @p objective, when one is given.
              * @return The forward graph after the cast pass and the fusion pass.
@@ -457,29 +507,17 @@ namespace SushiAI
                                                               const Objective* objective,
                                                               GraphOptions options)
             {
-                TracedStep step;
-                const Graph::GraphBuilder builder(step.graph);
-
-                SA_TRY_ASSIGN(step.input,
-                              declare_input(builder, batch_shape, options.dtype));
-                SA_TRY(declare_extra_inputs(builder, batch_shape.dim(0), extra_inputs_of(model),
-                                            step.extra_inputs));
-
+                if (options.omit_training_results)
                 {
-                    NN::Trace trace = NN::Trace::evaluation(builder);
-                    trace.collect_tables(step.tables);
-                    trace.provide_inputs(step.extra_inputs);
-                    if (options.resized_input)
-                        trace.accept_resized_input();
-                    if (options.fold_batch_norms)
-                        trace.collect(step.folds);
-
-                    SA_TRY_ASSIGN(step.outputs, trace_outputs(model, trace, step.input));
+                    SA_TRY(declare_whole_model(model, batch_shape, options));
                 }
+
+                TracedStep step;
+                SA_TRY(trace_evaluation(model, batch_shape, options, step));
 
                 if (objective != nullptr)
                 {
-                    SA_TRY(add_metric_values(step, builder, *objective));
+                    SA_TRY(add_metric_values(step, Graph::GraphBuilder(step.graph), *objective));
                 }
 
                 SA_TRY(finish_traced_step(step, options));
