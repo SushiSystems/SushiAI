@@ -9,7 +9,8 @@
 # into SushiAI's readiness picture.
 #
 # Three ports beyond that, declared below: the config layer's JSON parser and
-# the two image decoders of modules/vision/codecs.
+# the two image decoders of modules/vision/codecs. The [gtest] entry adds one
+# package to the shared entry of that name.
 #
 # It is declared HERE rather than in a vcpkg.json manifest, and that is a
 # decision rather than an omission. A manifest beside the top-level
@@ -71,3 +72,9 @@ description   = "PNG decoder, with zlib beneath it. Read by modules/vision/codec
 required      = true
 linux_apt     = ["libpng-dev"]
 windows_vcpkg = ["libpng"]
+
+[gtest]
+description   = "GoogleTest with GoogleMock, whose matchers the tests use. Ubuntu packs GoogleMock apart, so its package is named here; vcpkg's port holds both."
+required      = true
+linux_apt     = ["libgmock-dev"]
+windows_vcpkg = ["gtest"]

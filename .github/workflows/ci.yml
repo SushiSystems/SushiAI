@@ -360,8 +360,8 @@ jobs:
           path: ~/.sushisystems
           key: ${{ steps.toolchain.outputs.cache-primary-key }}
       # A processor's kernels are host code on SushiSYCL, so a Debug build would run them unoptimised.
-      - name: sa build --type release
-        run: sa build --type release
+      - name: sa build --type release --keep-going
+        run: sa build --type release --keep-going
       # A GPU the configure leaves out is a warning there, and an error here.
       - name: grep -e -fsycl-targets=nvidia_gpu_sm_86 build/*/build.ninja
         shell: bash
