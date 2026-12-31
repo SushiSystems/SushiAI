@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 from typer.main import get_command
 from typer.testing import CliRunner
+from sushicore.provision.config import K_DEFAULT_TOOLCHAIN
 
 from recorded_tools import doxygen_ready, recorded_tools, write_executable, write_path_program
 from sushiai import cli
@@ -248,7 +249,8 @@ def test_profile_without_sp_says_to_install_it():
 def _three_trees(root: Path) -> dict[str, Path]:
     """Makes the Debug, Release and ASan trees of *root*, by folder name."""
     trees = {name: root / "build" / name
-             for name in ("default-debug", "default-release", "asan-debug")}
+             for name in (f"{K_DEFAULT_TOOLCHAIN}-debug", f"{K_DEFAULT_TOOLCHAIN}-release",
+                          f"{K_DEFAULT_TOOLCHAIN}-debug-asan")}
     for tree in trees.values():
         tree.mkdir(parents=True)
     return trees
@@ -272,24 +274,24 @@ def test_clean_without_yes_says_what_it_would_remove_and_removes_none(project_ro
 
 @pytest.mark.medium
 def test_clean_with_a_type_and_yes_removes_the_plain_tree_of_that_type_only(project_root):
-    """`sa clean --type debug --yes` removes build/default-debug and the other two stay."""
+    """`sa clean --type debug --yes` removes the plain Debug tree and the other two stay."""
     trees = _three_trees(project_root)
 
     assert _clean(project_root, "--type", "debug", "--yes").exit_code == 0
 
     assert [name for name, tree in trees.items() if tree.exists()] == [
-        "default-release", "asan-debug"]
+        f"{K_DEFAULT_TOOLCHAIN}-release", f"{K_DEFAULT_TOOLCHAIN}-debug-asan"]
 
 
 @pytest.mark.medium
 def test_clean_with_a_sanitizer_and_yes_removes_the_trees_of_that_sanitizer(project_root):
-    """`sa clean --sanitize address-undefined --yes` removes build/asan-debug only."""
+    """`sa clean --sanitize address-undefined --yes` removes the ASan tree only."""
     trees = _three_trees(project_root)
 
     assert _clean(project_root, "--sanitize", "address-undefined", "--yes").exit_code == 0
 
     assert [name for name, tree in trees.items() if tree.exists()] == [
-        "default-debug", "default-release"]
+        f"{K_DEFAULT_TOOLCHAIN}-debug", f"{K_DEFAULT_TOOLCHAIN}-release"]
 
 
 @pytest.mark.medium

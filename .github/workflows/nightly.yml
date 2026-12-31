@@ -19,6 +19,9 @@ env:
   SUSHIBLAS_REF: v0.7.2
   SUSHILOG_REF: v0.5.3
   SUSHIPROFILER_REF: v0.5.2
+  SA_SYCL_TOOLCHAIN: intel-llvm
+  SB_SYCL_TOOLCHAIN: intel-llvm
+  SR_SYCL_TOOLCHAIN: intel-llvm
   SA_CXX: icpx
 
 jobs:

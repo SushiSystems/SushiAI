@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from sushicore.errors import ConfigError
+from sushicore.provision.config import K_DEFAULT_TOOLCHAIN
 from typer.testing import CliRunner
 
 from sushiai import cli
@@ -28,7 +29,7 @@ def recorded() -> Recorded:
 @pytest.fixture
 def tree(project_root: Path) -> Path:
     """Returns a project root that holds the default build tree and a file beside it."""
-    (project_root / "build" / "default-debug").mkdir(parents=True)
+    (project_root / "build" / f"{K_DEFAULT_TOOLCHAIN}-debug").mkdir(parents=True)
     (project_root / "build" / "CMakeCache.txt").write_text("", encoding="utf-8")
     return project_root
 
@@ -45,7 +46,7 @@ def test_build_rejects_a_malformed_define_before_it_touches_the_tree(recorded, t
 @pytest.mark.medium
 def test_build_refuses_a_tree_of_another_generator_and_keeps_it(recorded, tree):
     """`sa build` never removes a tree: another generator stops it, naming `sa clean`."""
-    default = tree / "build" / "default-debug"
+    default = tree / "build" / f"{K_DEFAULT_TOOLCHAIN}-debug"
     (default / "CMakeCache.txt").write_text("CMAKE_GENERATOR:INTERNAL=Another Generator\n",
                                             encoding="utf-8")
     (default / "object.o").write_text("", encoding="utf-8")
@@ -62,7 +63,7 @@ def test_build_refuses_a_tree_of_another_generator_and_keeps_it(recorded, tree):
 @pytest.mark.parametrize(("flags", "keeps_going"), [((), False), (("--keep-going",), True)])
 def test_build_goes_on_after_an_error_only_when_asked(project_root, flags, keeps_going):
     """`sa build --keep-going` hands the wish to the compile, and a plain build does not."""
-    tree = project_root / "build" / "default-debug"
+    tree = project_root / "build" / f"{K_DEFAULT_TOOLCHAIN}-debug"
     tree.mkdir(parents=True)
     (tree / "CMakeCache.txt").write_text("CMAKE_GENERATOR:INTERNAL=Ninja\n", encoding="utf-8")
     recorded = recorded_tools(offline_config())

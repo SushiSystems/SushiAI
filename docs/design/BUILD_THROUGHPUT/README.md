@@ -11,10 +11,10 @@ units across `modules/core/graph` and `modules/core/optim`, plus 2 test units), 
 dominated every build. Existing `.ninja_log` recordings (summing latest recorded durations per edge
 rather than a single clean wall run) show:
 
-- **`build/default-debug` (140.8 CPU-min total):** 12 SYCL device links take 3,697.4 s (61.6
+- **The Debug tree (140.8 CPU-min total):** 12 SYCL device links take 3,697.4 s (61.6
   CPU-min, 44% of the build; mean 308.1 s, max 392.8 s in `tests/sushiai_core_tests.exe`), while
   all 10 device compiles take only 3.3 CPU-min combined.
-- **`build/default-release` (447.0 CPU-min total):** 13 SYCL device links take 14,588.8 s (243.1
+- **The Release tree (447.0 CPU-min total):** 13 SYCL device links take 14,588.8 s (243.1
   CPU-min, 54% of the build; mean 1,122.2 s, max 2,561.0 s in `tests/sushiai_language_tests.exe`).
 - **`build/pkg-6d92f0255d30` (55.0 CPU-min total):** 2 device links take 619.2 s (`sushiai_import.exe`
   = 410.9 s).
@@ -31,7 +31,7 @@ target.
 
 Four secondary costs compound host build times: `CMakeLists.txt` still requires CMake 3.20 and
 duplicates toolchain, ABI pinning, debug-info and SYCL policy modules instead of
-`include(SushiBuild)`; `build/default-debug/CMakeCache.txt` points `build_gate.py` at an installed
+`include(SushiBuild)`; the Debug tree's `CMakeCache.txt` points `build_gate.py` at an installed
 `site-packages` copy instead of the workspace `sushicore`; every executable runs a `POST_BUILD`
 `vcpkg z-applocal` hook; and 1,275 host compiles (715 host test units = 44.7 CPU-min Debug, 98.4
 CPU-min Release) run with zero PCH, zero unity test batching and no `ccache`.

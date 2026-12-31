@@ -66,7 +66,7 @@ def run_app(tools: Toolbox, target: str, title: str, app_args: Sequence[str],
 
 
 def is_built(tools: Toolbox, target: str) -> bool:
-    """Returns whether the executable *target* exists in the default tree of the chosen toolchain."""
+    """Returns whether the executable *target* exists in the plain Debug tree of the chosen toolchain."""
     try:
         root = find_project_root()
     except ProjectRootNotFoundError:

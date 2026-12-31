@@ -16,6 +16,7 @@ from sushicore.build_admission import BuildStoppedError
 from sushicore.build_purpose import Purpose
 from sushicore.errors import ConfigError
 from sushicore.proc_memory import RecordedCommand, RecordingRunner
+from sushicore.provision.config import K_DEFAULT_TOOLCHAIN
 
 from recorded_tools import (
     OfflinePackages, Recorded, offline_config, recorded_tools, write_executable)
@@ -129,10 +130,10 @@ def test_a_build_for_any_machine_asks_the_same_of_the_libraries_with_kernels():
 
 @pytest.mark.medium
 @pytest.mark.parametrize(("asked", "setting", "tree", "state"), [
-    (None, "", "default-release", "OFF"),
-    (Purpose.ANY_MACHINE, "", "any-machine-release", "ON"),
-    (None, "any-machine", "any-machine-release", "ON"),
-    (Purpose.THIS_MACHINE, "any-machine", "default-release", "OFF"),
+    (None, "", f"{K_DEFAULT_TOOLCHAIN}-release", "OFF"),
+    (Purpose.ANY_MACHINE, "", f"{K_DEFAULT_TOOLCHAIN}-release-any-machine", "ON"),
+    (None, "any-machine", f"{K_DEFAULT_TOOLCHAIN}-release-any-machine", "ON"),
+    (Purpose.THIS_MACHINE, "any-machine", f"{K_DEFAULT_TOOLCHAIN}-release", "OFF"),
 ])
 def test_a_build_configures_the_tree_of_its_purpose(parts, asked, setting, tree, state):
     """The option outranks the setting, and the tree, the CMake variable and the packages follow."""
@@ -229,7 +230,7 @@ def test_a_default_tree_cached_as_distributed_is_refused(parts):
     _configured_tree(root)
     (_tree(root) / "CMakeCache.txt").write_text("SA_ENABLE_DISTRIBUTED:BOOL=ON\n")
 
-    with pytest.raises(ConfigError, match="sa clean --type release --toolchain intel-llvm --yes"):
+    with pytest.raises(ConfigError, match=f"sa clean --type release --toolchain {K_DEFAULT_TOOLCHAIN} --yes"):
         build(recorded.tools, K_RELEASE)
 
     assert cfg.asked == []
@@ -462,5 +463,5 @@ def test_a_sanitizer_build_configures_its_own_tree(parts):
     assert build(recorded.tools, BuildRequest(choice)) == 0
 
     arguments = _configures(recorded)[0].argv
-    assert arguments[arguments.index("-B") + 1] == str(root / "build" / "asan-debug")
+    assert arguments[arguments.index("-B") + 1] == str(root / "build" / f"{K_DEFAULT_TOOLCHAIN}-debug-asan")
     assert "-DSA_SANITIZE=address,undefined" in arguments

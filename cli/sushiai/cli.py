@@ -28,7 +28,6 @@ from sushicore.provision.package_command import register_package_command
 from sushicore.provision.toolchains.registry import DEFAULT_REGISTRY
 from sushicore.root_options import register_root_options
 from sushicore.toolchain_chooser import ToolchainChooser
-from sushicore.toolchain_tree import toolchain_base
 from sushicore.typer_help import help_group
 
 try:
@@ -122,9 +121,9 @@ def _print_error(message: str) -> None:
 @app.command(
     "build",
     rich_help_panel=K_PROJECT,
-    epilog="sa build  # Build the debug configuration, in build/default-debug\n"
-           "sa build --type release  # Its own tree, build/default-release\n"
-           "sa build --sanitize address-undefined  # build/asan-debug\n"
+    epilog="sa build  # Build the debug configuration, in build/<toolchain>-debug\n"
+           "sa build --type release  # Its own tree, build/<toolchain>-release\n"
+           "sa build --sanitize address-undefined  # build/<toolchain>-debug-asan\n"
            "sa build --report  # Measure time and memory per kind of edge\n"
            "sa build --keep-going  # Show the errors of independent sources in one run\n"
            "sa build --distributed  # Also build the distributed layer and sushiai_worker\n"
@@ -136,7 +135,7 @@ def build(
     type: BuildType = typer.Option(
         K_DEFAULT_TYPE, "--type", "-t", case_sensitive=False,
         help="Build type: release | debug | relwithdebinfo. Each type has its own tree, "
-             "build/<name>-<type>."),
+             "build/<toolchain>-<type>."),
     define: Optional[list[str]] = typer.Option(
         None, "--define", "-D", metavar="VAR=VALUE",
         help="Pass a CMake cache variable through to configure. Repeatable. "
@@ -144,7 +143,7 @@ def build(
     sanitize: Optional[Sanitizer] = typer.Option(
         None, "--sanitize", case_sensitive=False,
         help="Sanitizers for host code: none | address-undefined | thread. "
-             "A set builds in a tree of its own, build/asan-<type> or build/tsan-<type>."),
+             "A set builds in a tree of its own, whose name ends in asan or tsan."),
     sycl_targets: Optional[str] = typer.Option(
         None, "--sycl-targets", metavar="LIST",
         help="Ahead-of-time device targets, e.g. \"spir64;nvidia_gpu_sm_86\". They go to the "
@@ -153,7 +152,7 @@ def build(
     distributed: bool = typer.Option(
         False, "--distributed/--no-distributed",
         help="Build the distributed layer of the stack, modules/core/distribution and "
-             "sushiai_worker, in a tree of its own: build/distributed-<type>."),
+             "sushiai_worker, in a tree of its own: build/<toolchain>-<type>-distributed."),
     runs_on: Optional[Purpose] = runs_on_option("build"),
     report: bool = typer.Option(
         False, "--report",
@@ -166,7 +165,7 @@ def build(
     keep_going: bool = typer.Option(False, "--keep-going", help=K_KEEP_GOING_HELP),
     build_dir: Optional[str] = typer.Option(
         None, "--build-dir", metavar="PATH",
-        help="Build in this tree, below the checkout, instead of build/<name>-<type>."),
+        help="Build in this tree, below the checkout, instead of build/<toolchain>-<type>."),
     lean: bool = typer.Option(
         False, "--lean",
         help="Build what a consumer package ships: the libraries, sushiai_import and the "
@@ -189,7 +188,7 @@ def build(
     rich_help_panel=K_PROJECT,
     epilog="sa test  # Run the small and medium tests\n"
            "sa test --label small\n"
-           "sa test --type release  # Test build/default-release\n"
+           "sa test --type release  # Test the Release tree\n"
            "sa test --filter 'Small_Version.*' --repeat 5  # Hunt a flaky test",
 )
 def test(
@@ -241,7 +240,7 @@ def test(
     rich_help_panel=K_PROJECT,
     epilog="sa run  # Run the configured default target\n"
            "sa run sushiai_example\n"
-           "sa run --type release sushiai_example  # Run from build/default-release\n"
+           "sa run --type release sushiai_example  # Run from the Release tree\n"
            "sa run --pick  # Pick an example from a list\n"
            "sa run --pick --all  # Pick from every program, tests and benchmarks included\n"
            "sa run sushiai_core_tests -- --gtest_filter=Small_Version.*  # Pass the rest on",
@@ -280,10 +279,7 @@ def run(
 
 register_clean_command(
     app, lambda ctx: clean_svc.clean_target(_toolbox()), program="sa", panel=K_PROJECT,
-    variants=build_trees.K_TREE_VARIANTS,
-    names={None: build_trees.K_DEFAULT_TREE,
-           **{sanitizer.value: name for sanitizer, name in build_trees.K_SANITIZER_TREES.items()}},
-    build_types=[build_type.value for build_type in BuildType],
+    catalog=build_trees.K_TREE_CATALOG,
     toolchains=ToolchainTrees(DEFAULT_REGISTRY.names(), lambda target: target.toolchain))
 
 register_toolchain_command(
@@ -610,7 +606,7 @@ _provision = ModuleProvision(
 register_provision_commands(app, _provision)
 register_package_command(
     app, replace(_provision, panel=K_PROJECT),
-    tree_name=lambda cfg: toolchain_base(build_trees.K_DEFAULT_TREE, cfg.toolchain))
+    compiler=lambda cfg: cfg.toolchain)
 
 
 def main() -> None:

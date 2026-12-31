@@ -44,6 +44,10 @@ env:
   SUSHIPROFILER_REF: v0.5.2
   CCACHE_DIR: ${{ github.workspace }}/.ccache
   CCACHE_MAXSIZE: 2G
+  # Every job names its SYCL toolchain: DPC++ here, SushiSYCL in the job of its own.
+  SA_SYCL_TOOLCHAIN: intel-llvm
+  SB_SYCL_TOOLCHAIN: intel-llvm
+  SR_SYCL_TOOLCHAIN: intel-llvm
   # The runners have no graphics card, so the processor is the one device of every job.
   SUSHI_DEVICES: cpu
   CMAKE_C_COMPILER_LAUNCHER: ccache

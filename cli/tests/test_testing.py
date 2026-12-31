@@ -14,6 +14,7 @@ import pytest
 from sushicore.cmake_driver import CMakeDriver
 from sushicore.console_memory import RecordingConsole
 from sushicore.proc_memory import RecordingRunner
+from sushicore.provision.config import K_DEFAULT_TOOLCHAIN
 
 from sushiai.services import testing
 from sushiai.services.build_trees import TreeChoice
@@ -32,7 +33,7 @@ def recorded() -> Recorded:
 @pytest.fixture
 def tree(project_root: Path) -> Path:
     """Returns a project root that holds the default build tree and a file beside it."""
-    (project_root / "build" / "default-debug").mkdir(parents=True)
+    (project_root / "build" / f"{K_DEFAULT_TOOLCHAIN}-debug").mkdir(parents=True)
     (project_root / "build" / "CMakeCache.txt").write_text("", encoding="utf-8")
     return project_root
 
@@ -84,9 +85,9 @@ def test_a_suite_reaches_ctest_as_the_labels_of_the_shared_command(suite, includ
 
 @pytest.mark.medium
 @pytest.mark.parametrize(("sanitizer", "tree_name", "judged"), [
-    (None, "default-debug", True),
-    (Sanitizer.address_undefined, "asan-debug", False),
-    (Sanitizer.thread, "tsan-debug", False),
+    (None, f"{K_DEFAULT_TOOLCHAIN}-debug", True),
+    (Sanitizer.address_undefined, f"{K_DEFAULT_TOOLCHAIN}-debug-asan", False),
+    (Sanitizer.thread, f"{K_DEFAULT_TOOLCHAIN}-debug-tsan", False),
 ])
 def test_only_an_unsanitized_tree_is_judged_by_the_time_limits(sanitizer, tree_name, judged,
                                                                recorded, project_root,
@@ -132,7 +133,7 @@ class _FailingShardRunner(RecordingRunner):
 @pytest.mark.medium
 def test_a_failed_shard_reruns_by_gtest_filter_on_its_program_and_not_by_ctest_over_the_shard(tree):
     """sa hands the shared command a run_program, so only the failing case of a failed shard reruns."""
-    build = tree / "build" / "default-debug"
+    build = tree / "build" / f"{K_DEFAULT_TOOLCHAIN}-debug"
     shard = "sushiai_tests.small_shard_0of1"
     program = write_executable(build / "bin" / "sushiai_tests")
     (build / "CTestTestfile.cmake").write_text(

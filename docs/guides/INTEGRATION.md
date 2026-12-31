@@ -39,7 +39,7 @@ stay off the device compiler. Everything else, `allocation/allocation.hpp` and
 ```bash
 # In SushiAI's tree
 sa build
-cmake --install build/default-debug --prefix /opt/sushiai
+cmake --install build/sushisycl-debug --prefix /opt/sushiai
 
 # In your project. CMAKE_PREFIX_PATH names SushiAI's prefix and those of
 # SushiBLAS, SushiRuntime, SushiLog and SushiProfiler.

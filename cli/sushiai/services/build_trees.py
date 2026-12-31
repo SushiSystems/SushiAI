@@ -14,7 +14,8 @@ from pathlib import Path
 
 from sushicore.build_purpose import Purpose, PurposeSwitch, choose_purpose
 from sushicore.provision.config import K_DEFAULT_TOOLCHAIN
-from sushicore.toolchain_tree import toolchain_base
+from sushicore.tree_catalog import TreeCatalog
+from sushicore.tree_name import TreeName
 from sushicore.tree_variants import TreeFeature, TreeVariants
 
 from .build_type import K_CMAKE_BUILD_TYPE, K_DEFAULT_TYPE, BuildType
@@ -31,14 +32,16 @@ K_DISTRIBUTED_WORD = "distributed"
 K_TREE_VARIANTS = TreeVariants((TreeFeature(K_DISTRIBUTED_WORD, K_DISTRIBUTED_VARIABLE),
                                 K_PURPOSE_SWITCH.feature))
 
-#: The tree of a build without sanitizers.
-K_DEFAULT_TREE = "default"
-
-#: The tree each sanitizer set builds in; the set is fixed by the tree.
-K_SANITIZER_TREES = {
+#: The word of each sanitizer set in the name of its tree; the set is fixed by the tree.
+K_SANITIZER_WORD = {
     Sanitizer.address_undefined: "asan",
     Sanitizer.thread: "tsan",
 }
+
+#: The kinds of tree `sa build` makes, from which `sa clean` selects.
+K_TREE_CATALOG = TreeCatalog(
+    TreeCatalog.of_build_types([build_type.value for build_type in BuildType]),
+    {sanitizer.value: word for sanitizer, word in K_SANITIZER_WORD.items()}, K_TREE_VARIANTS)
 
 
 @dataclass(frozen=True, slots=True)
@@ -82,12 +85,11 @@ class TreeChoice:
         return K_CMAKE_BUILD_TYPE[self.build_type]
 
     def directory(self, root: Path, requested: str | Path | None = None) -> Path:
-        """Returns the tree under *root*: ``build/<name>-<type>``, or *requested* below *root*."""
+        """Returns the tree under *root*, such as ``build/sushisycl-debug-asan``, or *requested*."""
         if requested is not None:
             return root / requested
-        name = K_SANITIZER_TREES.get(self.sanitizer, K_DEFAULT_TREE)
-        return K_TREE_VARIANTS.directory(
-            root, toolchain_base(name, self.toolchain), self.build_type.value, self.features)
+        word = K_SANITIZER_WORD.get(self.sanitizer, "")
+        return TreeName(self.toolchain, self.cmake_type, word, self.features).directory(root)
 
     def build_command(self) -> str:
         """Returns the `sa build` command line that makes this tree."""

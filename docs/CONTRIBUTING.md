@@ -27,7 +27,7 @@ Install the CLI and let it provision the rest, SushiRuntime and SushiBLAS includ
 ```bash
 pip install -e ./cli      # puts `sa` / `sushiai` on PATH
 sa setup                  # the toolchain and the C++ dependencies
-sa build                 # Debug (default), in build/default-debug
+sa build                 # Debug (default), in build/<toolchain>-debug
 sa test                  # functional suite
 ```
 
@@ -53,8 +53,8 @@ See [`CLI_GUIDE.md`](guides/CLI_GUIDE.md) for the full command reference.
 ## 3. Building and testing your change
 
 ```bash
-sa build                          # Debug, in build/default-debug
-sa build --type release           # Release, in build/default-release
+sa build                          # Debug, in build/<toolchain>-debug
+sa build --type release           # Release, in build/<toolchain>-release
 sa build -D SA_BUILD_TESTS=OFF    # any CMake cache variable, repeatable
 
 sa test --label small             # fast, run this often
@@ -97,7 +97,7 @@ Expectations for a mergeable change:
 
 `.github/workflows/ci.yml` runs the pre-merge stage on every pull request, behind one `gate` job:
 `python -m sushicore.tools check .`, the CLI's own tests, the distributed tree on Linux and the
-default tree on Windows with the small and medium tests, the default tree on SushiSYCL on both
+plain tree on Windows with the small and medium tests, the plain tree on SushiSYCL on both
 systems, and the small tests again under AddressSanitizer and UndefinedBehaviorSanitizer. A push to
 `main` adds ThreadSanitizer. Every job builds against the refs `SUSHIRUNTIME_REF` and `SUSHIBLAS_REF`
 pin. `gh workflow run CI -f repeat=10` runs the CI, and its SushiSYCL jobs run each test ten times, or

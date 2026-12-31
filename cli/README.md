@@ -168,13 +168,13 @@ folders are left out, since the consumer also sees the install prefix and resolv
 
 ## services/build.py
 
-`TreeChoice` of `services/build_trees.py` names the tree of a command: `build/<name>-<type>`, where the
-name is `default`, or `asan` and `tsan` for the two sanitizer sets, so a sanitizer set is fixed by its
-tree. A SYCL toolchain other than intel-llvm adds its own word, as in `sushisycl-debug`; the word comes
-from the settings, so every command works in the tree of the chosen toolchain. `build`, `test`, `run`
+`TreeChoice` of `services/build_trees.py` names the tree of a command: `build/<toolchain>-<type>` and
+the words of its flags, `asan` and `tsan` for the two sanitizer sets, so a sanitizer set is fixed by its
+tree. A tree that an earlier release configured with the old name, `default-debug` or `distributed-release`, is used on.
+The toolchain comes from the settings, so every command works in the tree of the chosen toolchain. `build`, `test`, `run`
 and the package check take one `TreeChoice`, whose `built_with` adds what the settings answer, and
 `BuildRequest` holds a choice beside the other options of `sa build`.
-`--distributed` adds its word to the name, as in `distributed-release`, through sushicore's
+`--distributed` adds its word to the name, as in `sushisycl-release-distributed`, through sushicore's
 `TreeVariants`. `--runs-on any-machine` adds `any-machine` the same way, through sushicore's
 `PurposeSwitch` and the CMake variable `SA_ANY_MACHINE`. `build`, `test`, `run`, `train` and
 `clean` take `--distributed`; a command without it works in
@@ -191,7 +191,7 @@ it gained.
 
 `test` and `run` take the tree from `--type` and `--sanitize`. The commands that forward their
 arguments to a program, `train`, `lr-find`, `inspect`, `audit`, `inference`, `import`, `export`,
-`prune`, `quantize`, `tokenize` and `demo`, read the default tree. `train` alone declares options
+`prune`, `quantize`, `tokenize` and `demo`, read the plain Debug tree. `train` alone declares options
 of its own, `--distributed` and `--runs-on`, and then reads the tree they name.
 `clean` removes the build trees its filters select, and only with `--yes`; the rest of `build/`
 stays.

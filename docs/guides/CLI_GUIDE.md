@@ -8,8 +8,8 @@ so you don't have to retype long compiler flags.
 
 ## Requirements
 
-- A SYCL 2020 compiler: the intel-llvm `clang++ -fsycl` that `sa setup` or SushiStack provisions,
-  unless [`sa toolchain`](#sa-toolchain) chooses another.
+- A SYCL 2020 compiler: SushiSYCL, which `sa setup` or SushiStack provisions, unless
+  [`sa toolchain`](#sa-toolchain) chooses another.
 - CMake 3.29 or newer, and GoogleTest.
 - SushiLog, SushiProfiler, SushiRuntime and SushiBLAS, each as a built package, as
   [ARCHITECTURE.md](../architecture/ARCHITECTURE.md#2-the-sibling-dependency-chain-d3)
@@ -97,20 +97,22 @@ run or a launched program is running stops it and exits 130.
 ## `sa build`
 
 ```bash
-sa build                  # Debug build (the default), in build/default-debug
-sa build --type release   # Release build, in build/default-release
+sa build                  # Debug build (the default), in build/<toolchain>-debug
+sa build --type release   # Release build, in build/<toolchain>-release
 sa build --type relwithdebinfo
 sa build --report         # print the time and memory per kind of edge after the build
 sa build --jobs 4         # compile with four jobs; left out, the build_jobs key, else the hardware threads
 sa build --keep-going     # after an error, go on with every step that does not need it
-sa build --distributed    # also build the distributed layer and sushiai_worker, in build/distributed-debug
+sa build --distributed    # also build the distributed layer and sushiai_worker, in build/<toolchain>-debug-distributed
 sa build --lean           # a consumer package: the libraries, sushiai_import, what they load
-sa build --build-dir build/pkg-x   # build in this tree instead of build/<name>-<type>
-sa build --sanitize address-undefined   # ASan and UBSan on host code, in build/asan-debug; thread for TSan, in build/tsan-debug
+sa build --build-dir build/pkg-x   # build in this tree instead of build/<toolchain>-<type>
+sa build --sanitize address-undefined   # ASan and UBSan on host code, in build/<toolchain>-debug-asan; thread for TSan
 ```
 
 The `--type` (`-t`) option accepts `release`, `debug`, or `relwithdebinfo`. Each type has a tree
-of its own, `build/<name>-<type>`, where `<name>` is `default`, `asan` or `tsan`. A configure
+of its own, `build/<toolchain>-<type>`, with `asan` or `tsan` behind it for a sanitizer set, such as
+`build/sushisycl-debug-asan`. A tree that an earlier release configured
+with the old name, `default-debug` or `distributed-release`, is used on. A configure
 never gives an existing tree another type, so switching types never recompiles a tree; a tree
 configured as another type, or a `-D CMAKE_BUILD_TYPE=...`, stops the build with a message.
 `sa test` and `sa run` take `--type` and `--sanitize` too and read the tree they name. `sa train`,
@@ -122,9 +124,9 @@ reads the distributed one.
 
 `sa build` compiles kernels for the devices of this machine, which is the fastest build to make.
 `sa build --runs-on any-machine` compiles them for every GPU the SYCL toolchain can reach and for each card
-SushiBLAS is tuned for, in a tree of its own, `build/any-machine-<type>`, and takes SushiRuntime and SushiBLAS
+SushiBLAS is tuned for, in a tree of its own, `build/<toolchain>-<type>-any-machine`, and takes SushiRuntime and SushiBLAS
 as packages built the same way. It compiles each kernel once per GPU generation, so it takes
-longer. Only `sa package` needs it, and that command packs `build/any-machine-release` unless told otherwise:
+longer. Only `sa package` needs it, and that command packs `build/<toolchain>-release-any-machine` unless told otherwise:
 
 ```bash
 sa setup --runs-on any-machine   # once: what NVIDIA and AMD cards need, whatever cards are here
@@ -145,7 +147,7 @@ measurements and writes `build_report.json` into the tree.
 
 `--distributed` sets `SA_ENABLE_DISTRIBUTED=ON` for SushiAI and forwards it to SushiRuntime and
 SushiBLAS, which builds `modules/core/distribution` and `sushiai_worker` in a tree of its own,
-`build/distributed-<type>`. Without it, or with `--no-distributed`, `sa build` works in the plain
+`build/<toolchain>-<type>-distributed`. Without it, or with `--no-distributed`, `sa build` works in the plain
 tree, where the layer is off.
 
 `sa build` links SushiLog, SushiProfiler, SushiRuntime and SushiBLAS as built packages. It
@@ -195,7 +197,7 @@ sa test --label large            # a real GPU or a long run
 sa test --label quarantined      # the intermittent tests, each with a backlog entry
 sa test --label all              # every CTest test
 sa test --label package          # the out-of-tree package consumer (no CTest)
-sa test --type release           # the tests of build/default-release
+sa test --type release           # the tests of the Release tree
 sa test --cli                    # the CLI's own pytest tests, small and medium
 ```
 
@@ -307,7 +309,7 @@ Runs a built executable. With no target it runs the configured default
 ```bash
 sa run                                # run the default target
 sa run sushiai_example
-sa run --type release sushiai_example # run from build/default-release
+sa run --type release sushiai_example # run from the Release tree
 sa run --pick                         # pick one of the built examples
 sa run --pick --all                   # pick from every program, tests and benchmarks included
 
@@ -430,7 +432,7 @@ sa toolchain sushisycl    # build with SushiSYCL from here on
 ```
 
 The choice is written to `cli/config.local.toml`; `SA_SYCL_TOOLCHAIN` makes it for one shell. `sa build`
-builds the SushiRuntime and SushiBLAS packages on the same toolchain. A toolchain other than intel-llvm
+builds the SushiRuntime and SushiBLAS packages on the same toolchain. The toolchain
 is part of the tree's name, as in `build/sushisycl-debug`, so a switch empties no tree, and every
 command that reads a tree follows the choice. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/docs/architecture/SYCL_TOOLCHAINS.md)
 says what each toolchain needs and which setting names its files.
@@ -462,8 +464,8 @@ kernels for, so `main`, `use` and `share` are kept and change nothing there yet.
 ```bash
 sa clean                                       # say which trees it would remove, remove none
 sa clean --yes                                 # remove every build tree
-sa clean --type debug --yes                    # remove build/default-debug only
-sa clean --sanitize address-undefined --yes    # remove build/asan-<type>
+sa clean --type debug --yes                    # remove the plain Debug tree only
+sa clean --sanitize address-undefined --yes    # remove the ASan trees
 sa clean --toolchain sushisycl --yes           # remove the trees of one toolchain
 sa docs        # build the Doxygen API reference
 sa docs bundle --release 1.2.3   # pack the documentation bundle

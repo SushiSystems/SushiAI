@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- 2026-12-31 — cli: Changed the default SYCL toolchain from `intel-llvm` to `sushisycl`, which `sa setup` installs; `sa toolchain intel-llvm` keeps the former one (`CLI_GUIDE.md`).
+- 2026-12-31 — cli: Changed the name of a build tree from `default-<type>` to `<toolchain>-<type>` and its flags, such as `sushisycl-release-asan`; a tree with the old name is used on (`build_trees.py`).
 - 2026-12-31 — cli: Fixed `sa setup` on Linux leaving out `libgmock-dev`, without which the tests do not compile (`sushistack.deps.toml`).
 - 2026-12-31 — cli: Fixed `sa setup` on Linux installing `libturbojpeg0-dev`, which lacks the `jpeglib.h` the decoder includes; it installs `libjpeg-dev` (`sushistack.deps.toml`).
 - 2026-12-31 — deps: Changed the pinned SushiBLAS to v0.7.2, which is built on the pinned SushiRuntime v0.13.2 (`sushistack.deps.toml`).
