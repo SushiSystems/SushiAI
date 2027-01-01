@@ -65,23 +65,35 @@ def _training_of(case: Case, variant: str, workspace: Workspace) -> dict:
     return training
 
 
+def _spans_by_period(record: dict) -> list[list[tuple[str, str, int, int]]]:
+    """Returns the (group, name, begin, end) of the spans that end in each period.
+
+    The record files a span under the period it begins in, and a read can begin 2 ns before its own.
+    """
+    sites = [(site["group"], site["name"]) for site in record["sites"]]
+    spans = [
+        (*sites[site], begin, end)
+        for period in record["periods"]
+        for site, begin, end in zip(
+            period["runs"]["site"], period["runs"]["begin_ns"], period["runs"]["end_ns"], strict=True
+        )
+    ]
+    return [
+        [span for span in spans if period["begin_ns"] < span[3] <= period["end_ns"]]
+        for period in record["periods"]
+    ]
+
+
 def _read_samples(record: dict, work: str) -> tuple[tuple[float, ...], tuple[float, ...]]:
     """Returns the milliseconds of each period without the read of the images, and the device part.
 
     An inference sample ends where the decoder begins, when the heads are in host memory, and its
     device part ends with the forward pass. A training sample is the rest of its period.
     """
-    names = [site["name"] for site in record["sites"]]
-    groups = [site["group"] for site in record["sites"]]
     samples, device = [], []
-    for period in record["periods"]:
+    for period, spans in zip(record["periods"], _spans_by_period(record), strict=True):
         if period["warmup"]:
             continue
-        runs = period["runs"]
-        spans = [
-            (groups[site], names[site], begin, end)
-            for site, begin, end in zip(runs["site"], runs["begin_ns"], runs["end_ns"], strict=True)
-        ]
         reads = [(begin, end) for group, _, begin, end in spans if group == "data"]
         if not reads:
             raise PeerRunError("a period of the record holds no read of its batch")
@@ -96,14 +108,15 @@ def _read_samples(record: dict, work: str) -> tuple[tuple[float, ...], tuple[flo
     return tuple(samples), tuple(device)
 
 
-def measure_sushiai_accuracy(case: Case, workspace: Workspace) -> float:
-    """Returns the mAP at IoU 0.5 that SushiAI prints over every image."""
+def measure_sushiai_accuracy(case: Case, variant: str, workspace: Workspace) -> float:
+    """Returns the mAP at IoU 0.5 that SushiAI prints over every image at a precision."""
     data = _data_of(case, workspace) | {"split": "every_image", "batch_size": 16}
     path = workspace.scratch / "run.json"
     path.write_text(json.dumps({"sushiai_data": 1, "data": data}), encoding="utf-8")
     model = workspace.scratch / case.model
     command = ["sa", "run", "sushiai_inference", "--type", "release", "--"]
     command += [str(model / "model.json"), str(model / "weights.sushi"), str(path)]
+    command += ["--precision", variant]
     found = re.search(K_MAP_PATTERN, run_program(command, workspace.repository))
     if found is None:
         raise PeerRunError("SushiAI printed no mean average precision")
@@ -129,6 +142,7 @@ def measure_sushiai(case: Case, variant: str, workspace: Workspace) -> Measureme
         run_file = {"sushiai_data": 1, "data": _data_of(case, workspace)}
         program = ["sushiai_inference", "--type", "release", "--"]
         program += [str(model / "model.json"), str(model / "weights.sushi")]
+        program += ["--precision", variant]
         pattern = K_MAP_PATTERN
     else:
         run_file = _training_of(case, variant, workspace)

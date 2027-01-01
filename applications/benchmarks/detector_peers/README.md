@@ -51,7 +51,8 @@ that text. The imported models and the run files go to `build/peers/`, about 1.1
 
 ## Results format
 
-`results/` holds the output of the published session, unedited. Each file carries `format_version` 1. `timings.csv` has one
+`results/` holds the output of the published session, unedited. Each file carries a `format_version`: 1 in `timings.csv`,
+2 in `accuracy.csv`, whose version 1 had no `variant` column and measured FP32 alone. `timings.csv` has one
 row per process: the median and quartiles of its samples in milliseconds, the median of the device part where the side can
 tell it, a check value (mAP over the timed images, an output value, the last loss or the boxes printed) and the clock after
 the run. A side that fails leaves its times empty and gives the reason in `error`.

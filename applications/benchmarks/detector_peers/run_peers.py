@@ -31,8 +31,7 @@ K_SIDES = {
     "ultralytics": measure_ultralytics,
     "darknet": measure_darknet,
 }
-K_ACCURACY = {
-    "sushiai": measure_sushiai_accuracy,
+K_PEER_ACCURACY = {
     "ultralytics": measure_ultralytics_accuracy,
     "darknet": measure_darknet_accuracy,
 }
@@ -52,6 +51,7 @@ K_COLUMNS = (
     "error",
 )
 K_FORMAT_VERSION = 1
+K_ACCURACY_VERSION = 2
 
 
 def write_image_lists(images: Path, scratch: Path) -> None:
@@ -144,12 +144,17 @@ def write_accuracy(workspace: Workspace, only: str, path: Path) -> None:
     cases = {case.model: case for case in K_CASES if case.work == "inference" and only in case.name}
     with path.open("w", encoding="utf-8", newline="") as stream:
         writer = csv.writer(stream, lineterminator="\n")
-        writer.writerow(("format_version", "model", "size", "side", "map50"))
+        writer.writerow(("format_version", "model", "size", "side", "variant", "map50"))
         for model, case in cases.items():
-            for side in ("sushiai", case.peer):
-                value = K_ACCURACY[side](case, workspace)
-                writer.writerow((K_FORMAT_VERSION, model, case.size, side, f"{value:.4f}"))
-                print(model, side, f"{value:.4f}", flush=True)
+            values = {
+                ("sushiai", variant): measure_sushiai_accuracy(case, variant, workspace)
+                for variant in case.sushiai_variants
+            }
+            values[case.peer, "fp32"] = K_PEER_ACCURACY[case.peer](case, workspace)
+            for (side, variant), value in values.items():
+                row = (K_ACCURACY_VERSION, model, case.size, side, variant, f"{value:.4f}")
+                writer.writerow(row)
+                print(model, side, variant, f"{value:.4f}", flush=True)
 
 
 def main() -> int:

@@ -5,8 +5,8 @@
     "processor": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
     "device": "NVIDIA GeForce RTX 3080 Ti, 621.47",
     "commits": {
-        "sushiai": "67d02ff6",
-        "sushiblas": "f9d35858",
+        "sushiai": "ccee83f1",
+        "sushiblas": "4f2e8f17",
         "sushiruntime": "d90eb166",
         "darknet": "59596d7"
     },

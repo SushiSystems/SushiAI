@@ -31,15 +31,17 @@ every command.
 
 ## Performance
 
-FP32 on an NVIDIA GeForce RTX 3080 Ti, measured on 2027-01-01. Above 1.00x SushiAI is faster.
+An NVIDIA GeForce RTX 3080 Ti, FP32 unless a row says FP16, measured on 2027-01-01. Above 1.00x SushiAI is faster.
 
 | Work | Against | SushiAI | Peer | Ratio |
 | --- | --- | ---: | ---: | ---: |
-| yolov7-tiny training step, batch 16 at 416 | Darknet with cuDNN | 74.67 ms | 109.00 ms | 1.46x |
-| yolo26n, one image at 640 | Ultralytics on PyTorch | 4.22 ms | 6.39 ms | 1.51x |
-| yolov8n training step, batch 16 at 640 | Ultralytics on PyTorch | 71.37 ms | 70.14 ms | 0.98x |
-| YOLOv4, one image at 608 | Darknet with cuDNN | 20.43 ms | 13.12 ms | 0.64x |
-| yolov8n, 16 images at 640 | Ultralytics on PyTorch | 38.92 ms | 22.25 ms | 0.57x |
+| yolov7-tiny training step, batch 16 at 416 | Darknet with cuDNN | 73.52 ms | 108.00 ms | 1.47x |
+| yolo26n, one image at 640 | Ultralytics on PyTorch | 2.96 ms | 6.46 ms | 2.18x |
+| yolov8n training step, batch 16 at 640 | Ultralytics on PyTorch | 68.22 ms | 70.23 ms | 1.03x |
+| YOLOv4, one image at 608, FP16 | Darknet with cuDNN | 7.64 ms | 11.42 ms | 1.49x |
+| YOLOv4, one image at 608 | Darknet with cuDNN | 14.71 ms | 13.13 ms | 0.89x |
+| yolov8n, 16 images at 640 | Ultralytics on PyTorch | 24.51 ms | 22.22 ms | 0.91x |
+| yolov8n, 16 images at 640, FP16 | Ultralytics on PyTorch | 17.79 ms | 15.42 ms | 0.87x |
 
 These numbers need SushiBLAS changes that are not in a release yet. [`docs/reference/BENCHMARKS.md`](docs/reference/BENCHMARKS.md)
 has every case, the method and the known gaps.
