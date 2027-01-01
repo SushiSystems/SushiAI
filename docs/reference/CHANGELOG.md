@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## v0.6.0 — 2027-01-01
+
 - 2027-01-01 — deps: Changed the pinned SushiBLAS to v0.9.0, whose convolution, fp16 products and Mish kernel the detectors run on (`sushistack.deps.toml`).
 - 2027-01-01 — c_api: Added `sushiai_precision_t` and the `precision` of `sushiai_detector_options_t`, so a C program detects in fp16; the ABI version is 2, a breaking change (`vision_c.h`).
 - 2027-01-01 — deps: Changed the pinned SushiRuntime to v0.14.0, the release SushiBLAS v0.9.0 is built on (`sushistack.deps.toml`).
@@ -55,15 +57,3 @@
 - 2026-12-30 — deps: Changed the pinned SushiRuntime to v0.13.1, which lists a GPU before the processor on SushiSYCL and AdaptiveCpp too (`sushistack.deps.toml`).
 - 2026-12-30 — ci: Added a job that builds SushiAI on SushiSYCL, on Linux and Windows, and runs its tests as often as the workflow's input `repeat` says, once by default (`ci.yml`).
 - 2026-12-30 — cli: Changed `sa devices` to name what the chosen toolchain lacks for each GPU, and no toolkit it does not use (`cli.py`).
-
-## v0.5.0 — 2026-12-29
-
-- 2026-12-29 — docs: Fixed pages that said a step re-arms its own state, that the compile count is the demo's last line and that no file names a SYCL type (`LOWERING.md`, `ARCHITECTURE.md`).
-- 2026-12-29 — execution: Changed the default of `StepSubmission` and of the `replay` key to one command graph, after both ways trained the same bytes on an RTX 3080 Ti (`step_submission.hpp`).
-- 2026-12-29 — deps: Raised SushiRuntime to v0.13.0 and SushiBLAS to v0.7.1 (`cli/sushistack.deps.toml`).
-- 2026-12-28 — execution: Added `StepSubmission` and `StepTasks::expect_many_replays()`; a compiled step runs as one command graph of the device when its backend asks for it (`step_submission.hpp`).
-- 2026-12-28 — execution: Added `RuntimeBackend::step_submission()`, a breaking change for a class that implements the port (`runtime_backend.hpp`).
-- 2026-12-28 — eager: Added the replay of `RegionExecutor`'s graph as one command graph, for a backend that asks for it (`region_executor.cpp`).
-- 2026-12-28 — config: Raised the training file to version 8 with the `replay` key, a breaking change; true lets a step run as one command graph, and older files still read (`train_config.hpp`).
-- 2026-12-28 — programs: Changed the programs that train, and the replicas of a cluster run, to follow the `replay` key; the header of a run prints it (`replay_setting.hpp`).
-- 2026-12-28 — examples: Added `--replay on|off` to `sa demo mlp`, whose result says how the last step reached the device (`demo_mlp.cpp`).
