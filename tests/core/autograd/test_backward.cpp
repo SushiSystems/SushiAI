@@ -1861,6 +1861,7 @@ namespace
         {Ops::K_SIGMOID.id,    "Medium_Autograd.SigmoidReadsItsForwardOutput"},
         {Ops::K_TANH.id,       "Medium_Autograd.TanhReadsItsForwardOutput"},
         {Ops::K_LEAKY_RELU.id, "Medium_Autograd.LeakyReLUHasBothOfItsSlopes"},
+        {Ops::K_MISH.id,       "Medium_Autograd.MishReadsItsForwardInput"},
         {Ops::K_SUM_ROWS.id,   "Medium_Autograd.SumRowsBroadcastsItsGradientBack"},
         {Ops::K_ACCUMULATE.id, "Medium_Autograd.AccumulateInTheForwardGraph"},
         {Ops::K_NLL_LOSS.id,   "Medium_Autograd.FusedCrossEntropyAgainstOneHotTargets"},
@@ -1937,7 +1938,7 @@ namespace
     /** @brief Holds the rules that no finite-difference case names; an entry leaves when one does. */
     const std::vector<OpID> K_UNPROVEN = {
         Ops::K_DIV.id, Ops::K_MINIMUM.id, Ops::K_MAXIMUM.id, Ops::K_ABS.id, Ops::K_ATAN.id,
-        Ops::K_SOFTPLUS.id, Ops::K_SELECT.id, Ops::K_SILU.id, Ops::K_MISH.id,
+        Ops::K_SOFTPLUS.id, Ops::K_SELECT.id, Ops::K_SILU.id,
     };
 
     /**

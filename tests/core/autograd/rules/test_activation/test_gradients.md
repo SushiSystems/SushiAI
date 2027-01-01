@@ -3,7 +3,7 @@
 
 Suites: `Medium_Autograd`.
 
-Tests the backward rules of relu, leaky relu, gelu, sigmoid and tanh against central differences in FLOAT64, through the `GradientProbe` of `tests/support/gradient_probe.hpp`. The method is described in [`tests/core/autograd/README.md`](../../README.md).
+Tests the backward rules of relu, leaky relu, gelu, sigmoid, tanh and mish against central differences in FLOAT64, through the `GradientProbe` of `tests/support/gradient_probe.hpp`. The method is described in [`tests/core/autograd/README.md`](../../README.md).
 
 ## ReLUAwayFromItsKink
 
@@ -47,3 +47,9 @@ The gradient of `sigmoid` over a `[4, 3]` variable sampled with a noise scale of
 ## TanhReadsItsForwardOutput
 
 The gradient of `tanh` over a `[4, 3]` variable sampled with a noise scale of 1.5.
+
+## MishReadsItsForwardInput
+
+The point is written out from -3 to 3: Mish has its minimum near -1.19, so the slope is negative up to
+-1.2 and positive from -0.7 on. A rule that read the result in place of the input fails, since two
+inputs give each result below zero.
