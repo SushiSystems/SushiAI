@@ -35,13 +35,13 @@ An NVIDIA GeForce RTX 3080 Ti, FP32 unless a row says FP16, measured on 2027-01-
 
 | Work | Against | SushiAI | Peer | Ratio |
 | --- | --- | ---: | ---: | ---: |
-| yolov7-tiny training step, batch 16 at 416 | Darknet with cuDNN | 73.52 ms | 108.00 ms | 1.47x |
-| yolo26n, one image at 640 | Ultralytics on PyTorch | 2.96 ms | 6.46 ms | 2.18x |
-| yolov8n training step, batch 16 at 640 | Ultralytics on PyTorch | 68.22 ms | 70.23 ms | 1.03x |
-| YOLOv4, one image at 608, FP16 | Darknet with cuDNN | 7.64 ms | 11.42 ms | 1.49x |
-| YOLOv4, one image at 608 | Darknet with cuDNN | 14.71 ms | 13.13 ms | 0.89x |
-| yolov8n, 16 images at 640 | Ultralytics on PyTorch | 24.51 ms | 22.22 ms | 0.91x |
-| yolov8n, 16 images at 640, FP16 | Ultralytics on PyTorch | 17.79 ms | 15.42 ms | 0.87x |
+| yolov7-tiny training step, batch 16 at 416 | Darknet with cuDNN | 73.36 ms | 107.00 ms | 1.46x |
+| yolo26n, one image at 640 | Ultralytics on PyTorch | 2.91 ms | 6.55 ms | 2.25x |
+| yolov8n training step, batch 16 at 640 | Ultralytics on PyTorch | 67.92 ms | 69.75 ms | 1.03x |
+| YOLOv4, one image at 608, FP16 | Darknet with cuDNN | 7.93 ms | 11.35 ms | 1.43x |
+| YOLOv4, one image at 608 | Darknet with cuDNN | 14.93 ms | 13.06 ms | 0.88x |
+| yolov8n, 16 images at 640 | Ultralytics on PyTorch | 22.76 ms | 22.05 ms | 0.97x, equal within the noise |
+| yolov8n, 16 images at 640, FP16 | Ultralytics on PyTorch | 15.53 ms | 15.28 ms | 0.98x |
 
 These numbers need SushiBLAS changes that are not in a release yet. [`docs/reference/BENCHMARKS.md`](docs/reference/BENCHMARKS.md)
 has every case, the method and the known gaps.

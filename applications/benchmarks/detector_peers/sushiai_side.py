@@ -87,8 +87,9 @@ def _spans_by_period(record: dict) -> list[list[tuple[str, str, int, int]]]:
 def _read_samples(record: dict, work: str) -> tuple[tuple[float, ...], tuple[float, ...]]:
     """Returns the milliseconds of each period without the read of the images, and the device part.
 
-    An inference sample ends where the decoder begins, when the heads are in host memory, and its
-    device part ends with the forward pass. A training sample is the rest of its period.
+    An inference sample ends where the decoder begins, when the decoded boxes are in host
+    memory, and its device part ends with the forward pass and the decode on the device. A
+    training sample is the rest of its period.
     """
     samples, device = [], []
     for period, spans in zip(record["periods"], _spans_by_period(record), strict=True):
