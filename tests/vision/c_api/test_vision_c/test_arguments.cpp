@@ -42,6 +42,7 @@ TEST(Small_VisionC, ReportsMatchingAbiVersionAndDefaults)
     EXPECT_LT(options.suppression_threshold, 0.0f);
     EXPECT_EQ(options.class_agnostic_nms, -1);
     EXPECT_EQ(options.max_detections, 0);
+    EXPECT_EQ(options.precision, SUSHIAI_PRECISION_FP32);
 }
 
 TEST(Small_VisionC, RejectsNullArgumentsWithDiagnostics)

@@ -48,7 +48,7 @@
 #endif
 
 /** @brief ABI version exported by sushiai_abi_version(). */
-#define SUSHIAI_VISION_ABI_VERSION 1u
+#define SUSHIAI_VISION_ABI_VERSION 2u
 
 #ifdef __cplusplus
 extern "C"
@@ -82,6 +82,13 @@ extern "C"
         SUSHIAI_DEVICE_CPU = 2   /**< Accept CPU devices only. */
     } sushiai_device_kind_t;
 
+    /** @brief Element type the forward pass of a detector computes in. */
+    typedef enum
+    {
+        SUSHIAI_PRECISION_FP32 = 0, /**< The element type of the model file. */
+        SUSHIAI_PRECISION_FP16 = 1  /**< Half, from a converted copy of the weights. */
+    } sushiai_precision_t;
+
     /** @brief Non-owning view over an 8-bit HWC image frame with arbitrary row stride. */
     typedef struct
     {
@@ -111,6 +118,7 @@ extern "C"
         float suppression_threshold; /**< < 0 keeps model task default. */
         int32_t class_agnostic_nms;  /**< -1 keeps default, 0 class-aware, 1 class-agnostic. */
         int32_t max_detections;      /**< <= 0 keeps library default (300). */
+        int32_t precision;           /**< A sushiai_precision_t value. */
     } sushiai_detector_options_t;
 
     /** @brief Opaque handle owning a SushiRuntime::Runtime and SushiBLAS::Engine. */
@@ -141,7 +149,8 @@ extern "C"
     /**
      * @brief Loads and compiles a detection model on @p runtime.
      * @param runtime Must outlive the returned detector handle.
-     * @param options Optional overrides; NULL uses model task defaults.
+     * @param options Optional overrides; NULL uses model task defaults and
+     *                SUSHIAI_PRECISION_FP32. An unknown precision is refused.
      * @param out_detector Receives the new detector handle on SUSHIAI_VISION_OK.
      */
     SUSHIAI_VISION_C_API sushiai_vision_status_t sushiai_detector_create(

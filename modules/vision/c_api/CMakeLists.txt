@@ -12,8 +12,10 @@ sushiai_add_module(
     SOURCES
         source/vision_c.cpp
     PRIVATE_DEPENDS
+        dtype
         execution
         failure
+        graph
         vision/inference
     PRIVATE_DEFINITIONS
         SUSHIAI_VISION_C_EXPORTS

@@ -375,6 +375,9 @@ a fraction of a pixel. The first layer, which reads the 3 channels of the image,
 is slower there. A GPU with half matrix units, such as an NVIDIA GPU of Turing or newer, runs the
 convolutions on them; [`BENCHMARKS.md`](../reference/BENCHMARKS.md) holds the measured times.
 
+A program behind the C interface asks for the same pass with `SUSHIAI_PRECISION_FP16` in the `precision`
+field of `sushiai_detector_options_t`. SushiTrack's `st infer --precision fp16` does so.
+
 ### Why inference takes its data as an argument
 
 The architecture file carries no data block, because it describes a model. So

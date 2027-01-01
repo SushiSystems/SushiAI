@@ -77,7 +77,7 @@ module and the C library `sushiai_vision_c`.
 | `training` | The detection training whose loss the graph cannot state as one expression: the loss root that hands a host-computed delta to autograd, the anchor objective and its two-pass step, the anchor-free objective and its step, and the pixel cross-entropy, dice and focal Tversky objectives. It holds no epoch loop: the programs drive its steps ([TRAINING_ENGINE](../TRAINING_ENGINE/README.md) phase 15) |
 | `inference` | `ImagePreprocessor`, `HostReadback`, the three detection decoders with their registry, `DetectionSession` and test-time augmentation |
 | `registration` | The functions that fill the node, dataset, objective and task registries with vision rows |
-| `c_api` | The C interface over `DetectionSession`, with no SYCL, SushiBLAS or STL type in its header |
+| `c_api` | The C interface over `DetectionSession`, with no SYCL, SushiBLAS or STL type in its header; its options state the precision, and a change of their size raises `SUSHIAI_VISION_ABI_VERSION` |
 
 `datasets`, `codecs` and `imaging` belong to DATASETS; `importers` and `exporters` belong to
 MODEL_IMPORT.

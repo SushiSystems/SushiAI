@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2027-01-01 — c_api: Added `sushiai_precision_t` and the `precision` of `sushiai_detector_options_t`, so a C program detects in fp16; the ABI version is 2, a breaking change (`vision_c.h`).
 - 2027-01-01 — deps: Changed the pinned SushiRuntime to v0.14.0, the release SushiBLAS v0.9.0 is built on (`sushistack.deps.toml`).
 - 2027-01-01 — inference: Changed the detection decoders to decode boxes and scores on the device; `DetectionDecoder` gains `make_output_stage`, and `bind` reads a step traced with it, a breaking change (`detection_decoder.hpp`).
 - 2027-01-01 — inference: Added `HostReadback::bind_indices`, which copies an INT64 output (`host_readback.hpp`).

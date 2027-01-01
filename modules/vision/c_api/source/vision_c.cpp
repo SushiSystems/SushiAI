@@ -30,10 +30,12 @@
 #include <SushiAI/c_api/vision_c.h>
 
 #include <algorithm>
+#include <cstdint>
 #include <cstring>
 #include <exception>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -43,9 +45,12 @@
 #include <SushiRuntime/api/runtime/runtime.hpp>
 #include <SushiRuntime/api/runtime/runtime_config.hpp>
 
+#include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/execution/execution.hpp>
 #include <SushiAI/execution/runtime_execution_backend.hpp>
+#include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/graph/inference_precision.hpp>
 #include <SushiAI/vision/inference/detection_session.hpp>
 
 struct sushiai_runtime_s
@@ -152,6 +157,22 @@ namespace
             options.max_detections = raw->max_detections;
         return options;
     }
+
+    /** @brief Returns the policy @p precision names, nothing for fp32, or InvalidDescription. */
+    SushiAI::Result<std::optional<SushiAI::Graph::InferencePrecisionPolicy>> make_precision_policy(
+        std::int32_t precision)
+    {
+        SA_FAIL_IF(precision != SUSHIAI_PRECISION_FP32 && precision != SUSHIAI_PRECISION_FP16,
+                   SushiAI::StatusCode::InvalidDescription,
+                   "unknown sushiai_precision_t value {}", precision);
+        std::optional<SushiAI::Graph::InferencePrecisionPolicy> policy;
+        if (precision == SUSHIAI_PRECISION_FP16)
+        {
+            SA_TRY_ASSIGN(policy, SushiAI::Graph::InferencePrecisionPolicy::make(
+                                      SushiAI::DType::Half));
+        }
+        return std::move(policy);
+    }
 } // namespace
 
 extern "C"
@@ -173,6 +194,7 @@ extern "C"
         options.suppression_threshold = -1.0f;
         options.class_agnostic_nms = -1;
         options.max_detections = 0;
+        options.precision = SUSHIAI_PRECISION_FP32;
         return options;
     }
 
@@ -233,9 +255,15 @@ extern "C"
 
         try
         {
+            const auto policy = make_precision_policy(
+                options != nullptr ? options->precision : std::int32_t{SUSHIAI_PRECISION_FP32});
+            if (!policy.has_value())
+                return fail(SUSHIAI_VISION_INVALID_ARGUMENT, policy.status().message());
+
             auto session = SushiAI::Vision::Inference::DetectionSession::create(
                 *runtime->backend, std::filesystem::path(model_json_path),
-                std::filesystem::path(weights_sushi_path));
+                std::filesystem::path(weights_sushi_path),
+                policy.value().has_value() ? &*policy.value() : nullptr);
             if (!session.has_value())
                 return map_status(session.status());
 
