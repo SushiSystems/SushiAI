@@ -40,14 +40,17 @@ sushiai_add_module(NAME exporters TIER vision
         source/export_walk.cpp
         source/onnx_export.cpp
         source/onnx_export_progress.cpp
+        source/onnx_norm_fold.cpp
         source/onnx_row_add.cpp
         source/onnx_row_batchnorm2d.cpp
         source/onnx_row_concat.cpp
         source/onnx_row_conv2d.cpp
         source/onnx_row_div.cpp
         source/onnx_row_flatten.cpp
+        source/onnx_row_leaky_relu.cpp
         source/onnx_row_linear.cpp
         source/onnx_row_maxpool2d.cpp
+        source/onnx_row_mish.cpp
         source/onnx_row_mul.cpp
         source/onnx_row_relu.cpp
         source/onnx_row_sigmoid.cpp

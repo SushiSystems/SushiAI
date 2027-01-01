@@ -29,7 +29,7 @@ the same format reads back, and its tests prove it by a round trip through that 
 
 | Header | Declares |
 | --- | --- |
-| `<SushiAI/vision/exporters/onnx_export.hpp>` | `K_ONNX_EXPORT_FORMAT`, `export_onnx_graph`, `describe_onnx_losses`, `export_onnx_files` |
+| `<SushiAI/vision/exporters/onnx_export.hpp>` | `K_ONNX_EXPORT_FORMAT`, `export_onnx_graph`, `describe_onnx_losses`, `export_onnx_files`; `K_ONNX_PRIMITIVE_EXPORT_FORMAT`, `export_onnx_primitive_graph`, `export_onnx_primitive_files` |
 | `<SushiAI/vision/exporters/caffe_export.hpp>` | `K_CAFFE_EXPORT_FORMAT`, `export_caffe_net`, `describe_caffe_losses`, `export_caffe_files` |
 | `<SushiAI/vision/exporters/darknet_export.hpp>` | `K_DARKNET_EXPORT_FORMAT`, `export_darknet_files` |
 
@@ -60,7 +60,8 @@ returns the graph before it is written. The graph imports opset 13 (IR version 7
 `input`, float32 `[batch, C, H, W]` with `batch` symbolic, from the model's `[H, W, C]`; an input of
 another rank is refused, and so is a model with no weights. Each weight is an initializer named
 `<row>.<field>`. A row's value is named after the first output that publishes it, else
-`<row>.output`; a second name for one row is an `Identity` node.
+`<row>.output`; a second name for one row is an `Identity` node. Each output states its shape, batch first
+and channels ahead of the rows, which the ONNX checker asks for.
 
 The table is `source/onnx_row_table.cpp`, and each row type is its own file,
 `source/onnx_row_<type>.cpp`; a new row type is a new file and a new row.
@@ -71,6 +72,8 @@ The table is `source/onnx_row_table.cpp`, and each row type is its own file,
 | `batchnorm2d` | `BatchNormalization` with `epsilon` from `bn_epsilon` and the four vectors | The row states `bn_momentum` |
 | `relu`, `sigmoid` | `Relu`, `Sigmoid` | Never |
 | `silu` | `Sigmoid` and the `Mul` of it with its input, which the importer fuses back into one row | Never |
+| `mish` | `Softplus`, `Tanh` and the `Mul` of it with the input, which the importer fuses back into one row | Never |
+| `leaky_relu` | `LeakyRelu` with `alpha` from `slope` | Never |
 | `add`, `sub`, `mul`, `div` | `Add`, `Sub`, `Mul`, `Div` in operand order | The operands differ in shape; a `mul` of a `sigmoid` row read by it alone and that row's input, which the importer reads back as `silu` |
 | `softmax` | `Softmax` with `axis` moved to the channel-first order | Never |
 | `transpose` | `Transpose` with `perm` moved to the channel-first order, the batch axis first | The value is not an image, or the permutation moves no axis |
@@ -81,7 +84,7 @@ The table is `source/onnx_row_table.cpp`, and each row type is its own file,
 | `slice_channels` | `Slice` on axis 1, with `starts`, `ends` and `axes` as initializers | Never |
 | `linear` | `Gemm` with `transB` 1, the weight and the bias as initializers | The input is not a vector |
 
-Every other row type is refused: among them `leaky_relu`, `mish`, `gelu`, `tanh`, `avgpool2d`,
+Every other row type is refused: among them `gelu`, `tanh`, `avgpool2d`,
 `global_avgpool`, `maximum`, `dropout`, `unflatten`, `embedding`, `layernorm`, the vision blocks
 and every language row.
 
@@ -89,6 +92,28 @@ Round-trip text equality holds only for rows in the importer's canonical form: a
 key, such as `"groups": 1` or a softmax `"axis": -1`, comes back without the key. A `maxpool2d`
 with a trailing padding also comes back as `leading_padding` and `end_padding`, and `bn_epsilon`
 as a float32 value.
+
+### The primitive form
+
+`export_onnx_primitive_files` is the row of the format name `onnx_primitive`. Its file is for a
+runtime or a compiler with few operators, such as an edge accelerator. It computes the same model
+from the same weights as `onnx`, and differs in three places:
+
+| Part of the model | Written as |
+| --- | --- |
+| `mish` | `s = Sigmoid(x)`, `p = s * (2 - s)`, `y = x * (p / (2 - p))`: `Sigmoid`, `Sub`, `Mul`, `Sub`, `Div`, `Mul` |
+| `leaky_relu` | `Relu(x) - Relu(-slope * x)`: two `Relu`, a `Mul` and a `Sub` |
+| `batchnorm2d` behind a `conv2d` that nothing else reads | Folded into the filters and the bias of the `Conv` (`source/onnx_norm_fold.cpp`); any other stays a `BatchNormalization` |
+
+The form of `mish` is an identity: with `s = sigmoid(x)`, `tanh(softplus(x))` is
+`(1 - (1 - s)^2) / (1 + (1 - s)^2)`. Every intermediate but the last lies in `[0, 2]`, so nothing
+overflows in half and an 8-bit quantiser sees fixed ranges. YOLOv4 needs the operators `Conv`,
+`Sigmoid`, `Relu`, `Add`, `Sub`, `Mul`, `Div`, `Concat`, `MaxPool` and `Resize`.
+
+The table of its writers is `K_PRIMITIVE_ROWS` in `source/onnx_row_table.cpp`; a type with no
+entry there is written as `onnx` writes it. The importer reads the activations back as the single
+rows `mish` and `leaky_relu`, which the engine runs in one kernel. The folded normalisations do
+not come back, so a model that will be trained further is exported with `onnx`.
 
 ## The Caffe exporter
 

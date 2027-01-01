@@ -37,7 +37,11 @@ sushiai_add_module(NAME importers TIER vision
         source/darknet_training.cpp
         source/darknet_weights.cpp
         source/onnx_fusion.cpp
+        source/onnx_fusion_leaky_relu.cpp
+        source/onnx_fusion_mish.cpp
+        source/onnx_fusion_silu.cpp
         source/onnx_import.cpp
+        source/onnx_node_reader.cpp
         source/onnx_op_add.cpp
         source/onnx_op_batch_normalization.cpp
         source/onnx_op_concat.cpp
@@ -47,6 +51,7 @@ sushiai_add_module(NAME importers TIER vision
         source/onnx_op_flatten.cpp
         source/onnx_op_gemm.cpp
         source/onnx_op_identity.cpp
+        source/onnx_op_leaky_relu.cpp
         source/onnx_op_mat_mul.cpp
         source/onnx_op_max_pool.cpp
         source/onnx_op_mul.cpp

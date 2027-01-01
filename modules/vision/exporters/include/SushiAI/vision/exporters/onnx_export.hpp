@@ -45,6 +45,9 @@ namespace SushiAI
         /** @brief Holds the format name `sushiai export` gives the ONNX exporter. */
         inline constexpr std::string_view K_ONNX_EXPORT_FORMAT = "onnx";
 
+        /** @brief Holds the format name of the ONNX exporter for runtimes of few operators. */
+        inline constexpr std::string_view K_ONNX_PRIMITIVE_EXPORT_FORMAT = "onnx_primitive";
+
         /**
          * @brief Returns the graph of @p model: input `input` [batch, C, H, W], one node or two
          *        per row, the weights as initializers `<row>.<field>`.
@@ -52,6 +55,15 @@ namespace SushiAI
          *         model's inputs, input type, input rank or missing weights.
          */
         [[nodiscard]] Result<Interchange::OnnxGraph> export_onnx_graph(
+            const IO::ImportedModel& model) noexcept;
+
+        /**
+         * @brief Returns the graph of @p model with each normalisation folded into the
+         *        convolution it alone reads, and "mish" and "leaky_relu" as Sigmoid, Relu, Mul,
+         *        Sub and Div.
+         * @return What export_onnx_graph returns; the importer reads the same activations back.
+         */
+        [[nodiscard]] Result<Interchange::OnnxGraph> export_onnx_primitive_graph(
             const IO::ImportedModel& model) noexcept;
 
         /** @brief Returns one note for each value of @p model the ONNX file does not hold. */
@@ -64,5 +76,12 @@ namespace SushiAI
          */
         [[nodiscard]] Result<IO::ExportedModel> export_onnx_files(const IO::ImportedModel& model,
                                                                   std::string_view stem) noexcept;
+
+        /**
+         * @brief Writes @p model as the file `<stem>.onnx`, the exporter row of `onnx_primitive`.
+         * @return What export_onnx_primitive_graph and write_onnx_graph return, and the notes.
+         */
+        [[nodiscard]] Result<IO::ExportedModel> export_onnx_primitive_files(
+            const IO::ImportedModel& model, std::string_view stem) noexcept;
     } // namespace Vision::Exporters
 } // namespace SushiAI

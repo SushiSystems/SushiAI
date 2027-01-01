@@ -21,7 +21,8 @@ with `reader` and no `type` is given. `register_objectives` adds six rows to a
 `Importers::import_ultralytics_files`, the `onnx` row, whose function is
 `Importers::import_onnx_files`, and the `caffe` row, whose function is
 `Importers::import_caffe_files`, to an `IO::ImporterRegistry`. `register_exporters` adds the
-`onnx` row, whose function is `Exporters::export_onnx_files`, the `caffe` row, whose
+`onnx` row, whose function is `Exporters::export_onnx_files`, the `onnx_primitive` row, whose
+function is `Exporters::export_onnx_primitive_files`, the `caffe` row, whose
 function is `Exporters::export_caffe_files`, and the `darknet` row, whose function is
 `Exporters::export_darknet_files`, to an `IO::ExporterRegistry`. Each
 returns a `Status`:

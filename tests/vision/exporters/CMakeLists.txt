@@ -10,6 +10,7 @@ sushiai_add_test_program(OWNER vision/exporters
         test_caffe_export.cpp
         test_darknet_export.cpp
         test_onnx_export.cpp
+        test_onnx_primitive_export.cpp
     DEPENDS
         engine_fixture
         failure_expectations

@@ -52,14 +52,6 @@ namespace SushiAI
         /** @brief Holds the units of the ONNX translation that no caller names. */
         namespace Detail
         {
-            /** @brief Names what the fusion plan makes of a node. */
-            enum class OnnxNodeRole : std::uint8_t
-            {
-                Plain, /**< The operator is translated as its own row. */
-                Gate,  /**< A Sigmoid whose Mul becomes a silu row; it writes no row. */
-                Silu,  /**< The Mul of a Sigmoid and the value the Sigmoid reads; one silu row. */
-            };
-
             /** @brief Holds a computed tensor: the row that writes it and its shape. */
             struct OnnxValue
             {
@@ -108,12 +100,6 @@ namespace SushiAI
 
                 /** @brief Holds the weights, named by the row that owns them. */
                 std::vector<IO::ImportedTensor> weights;
-
-                /** @brief Holds the role the fusion plan gave the node being translated. */
-                OnnxNodeRole role = OnnxNodeRole::Plain;
-
-                /** @brief Holds, for a Silu node, the name of the tensor its Sigmoid reads. */
-                std::string gate_source;
             };
 
             /** @brief Holds the window of a convolution or a pooling along both image axes. */

@@ -1,6 +1,6 @@
 # Export
 
-Detail page for [MODEL_IMPORT](README.md) phases 10 to 13. The rulings of 2026-11-24 are recorded
+Detail page for [MODEL_IMPORT](README.md) phases 10 to 14. The rulings of 2026-11-24 are recorded
 in section 9 of `docs/agent/2026_11_24_MODEL_EXPORT/SPEC.md`.
 
 `sushiai import` turns another framework's files into `model.json`, `weights.sushi` and
@@ -48,6 +48,15 @@ section 9.
 | Values a format cannot state | A note each, and the export goes on |
 | The outside-reader script | Run by hand, not in CI |
 
+Ruled on 2027-01-01, for phase 14:
+
+| Subject | Ruling |
+| --- | --- |
+| The edge form of a model | A format name of its own, `onnx_primitive`, beside `onnx`, so the door and its interface stay |
+| Mish in it | The identity `x p / (2 - p)`, `p = s (2 - s)`, `s = sigmoid(x)`: the same function and the same weights, where a ReLU in its place would be another model |
+| Normalisations in it | Folded into their convolutions; the file is for running |
+| What SushiAI runs | The single `mish` and `leaky_relu` rows; the importer fuses the primitive nodes back into them |
+
 ## Where the code goes
 
 | Part | Module |
@@ -69,3 +78,4 @@ A weight export tells a kernel from another rank-4 record by `NN::StateLayout` (
 | 11 | The ONNX exporter | `silu_resize.onnx` imported, exported and imported again to the same model text and tensors |
 | 12 | The Caffe exporter | The LeNet fixture through the same round trip |
 | 13 | The Darknet exporter | A `.cfg` and `.weights` written by the test through the same round trip |
+| 14 | `mish` and `leaky_relu` in `onnx`, and the format `onnx_primitive` | The primitive nodes evaluated against the closed form, and YOLOv4 exported, imported back and compared in mAP |

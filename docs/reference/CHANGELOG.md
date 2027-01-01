@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 2027-01-01 — exporters: Added the format `onnx_primitive`, which writes Mish and the leaky ReLU in Sigmoid, Relu and arithmetic and folds the normalisations, for edge runtimes (`onnx_export.hpp`).
+- 2027-01-01 — exporters: Fixed the outputs of an exported ONNX file, which stated no shape, so that the ONNX checker refused the file (`onnx_export.cpp`).
+- 2027-01-01 — exporters: Added `mish` and `leaky_relu` to the ONNX exporter, so YOLOv4 exports to ONNX (`onnx_row_table.cpp`).
+- 2027-01-01 — importers: Added `LeakyRelu` and the fusion of the nodes of a Mish or a leaky ReLU into one row (`onnx_fusion.hpp`).
 - 2027-01-01 — programs: Added `--precision <fp32 | fp16>` to `sushiai inference`; `fp16` runs the forward pass from a half copy of the weights (`inference.cpp`).
 - 2027-01-01 — graph: Added `InferencePrecisionPolicy`, which narrows a whole forward pass, and `narrow_parameters`, which takes the casts of the weights out of it (`inference_precision.hpp`, `parameter_narrowing.hpp`).
 - 2027-01-01 — graph: Added `PrecisionQuery::channel_factor`; a convolution whose channels do not divide by 8 keeps its type under `fp16`, where half is slower (`precision.hpp`).

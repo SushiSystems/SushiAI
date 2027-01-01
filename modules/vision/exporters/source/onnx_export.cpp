@@ -29,6 +29,7 @@
 
 #include <SushiAI/vision/exporters/onnx_export.hpp>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -45,6 +46,7 @@
 #include <SushiAI/io/imported_model.hpp>
 #include "export_walk.hpp"
 #include "onnx_export_progress.hpp"
+#include "onnx_norm_fold.hpp"
 #include "onnx_row_table.hpp"
 
 namespace SushiAI
@@ -135,16 +137,17 @@ namespace SushiAI
             }
 
             /**
-             * @brief Writes every row it can, collecting the refusals in @p refusals.
+             * @brief Writes every row @p find has a writer of, collecting the refusals in
+             *        @p refusals.
              * @return A failure other than Unsupported at once; else success.
              */
-            Status write_rows(Detail::OnnxExportProgress& progress,
+            Status write_rows(Detail::OnnxExportProgress& progress, Detail::OnnxRowLookup find,
                               std::vector<std::string>& refusals)
             {
                 const std::vector<Config::LayerSpec>& layers = progress.model->model.layers;
                 const Detail::RowStep write_row = [&](std::size_t row) -> Status
                 {
-                    const Detail::OnnxRowEntry* entry = Detail::find_onnx_row(layers[row].type);
+                    const Detail::OnnxRowEntry* entry = find(layers[row].type);
                     SA_FAIL_IF(entry == nullptr, StatusCode::Unsupported,
                                "the ONNX importer has no row of this type");
                     Detail::OnnxRowCall call;
@@ -170,6 +173,25 @@ namespace SushiAI
                     return entry->write(call, progress);
                 };
                 return Detail::write_rows(layers, write_row, Detail::RowStep(), refusals);
+            }
+
+            /** @brief Describes the float32 batch @p name of samples of @p value's shape. */
+            Interchange::OnnxValueInfo describe_batch(const std::string& name,
+                                                      const Detail::OnnxRowValue& value)
+            {
+                Interchange::OnnxValueInfo info;
+                info.name = name;
+                info.element_type = Interchange::OnnxDataType::Float;
+                info.has_shape = true;
+                info.dimensions.push_back(Interchange::OnnxDimension{-1, std::string(K_BATCH_NAME)});
+
+                // An image [H, W, C] is [C, H, W] in the file; any other sample keeps its order.
+                std::vector<std::int64_t> extents = value.shape;
+                if (extents.size() == K_INPUT_RANK)
+                    std::rotate(extents.begin(), extents.end() - 1, extents.end());
+                for (const std::int64_t extent : extents)
+                    info.dimensions.push_back(Interchange::OnnxDimension{extent, {}});
+                return info;
             }
 
             /** @brief Adds the graph outputs; an extra name of one row is an Identity node. */
@@ -200,43 +222,62 @@ namespace SushiAI
                         alias.outputs = {output.name};
                         progress.graph.nodes.push_back(std::move(alias));
                     }
-                    Interchange::OnnxValueInfo info;
-                    info.name = output.name;
-                    info.element_type = Interchange::OnnxDataType::Float;
-                    progress.graph.outputs.push_back(std::move(info));
+                    progress.graph.outputs.push_back(
+                        describe_batch(output.name, *progress.values[row]));
                 }
             }
 
             /** @brief Adds the graph input [batch, C, H, W] and the model fields. */
             void write_header(Detail::OnnxExportProgress& progress)
             {
-                const std::vector<std::int64_t>& shape = progress.input.shape;
-                Interchange::OnnxValueInfo input;
-                input.name = std::string(K_INPUT_NAME);
-                input.element_type = Interchange::OnnxDataType::Float;
-                input.has_shape = true;
-                input.dimensions = {Interchange::OnnxDimension{-1, std::string(K_BATCH_NAME)},
-                                    Interchange::OnnxDimension{shape[2], {}},
-                                    Interchange::OnnxDimension{shape[0], {}},
-                                    Interchange::OnnxDimension{shape[1], {}}};
-                progress.graph.inputs.push_back(std::move(input));
+                progress.graph.inputs.push_back(
+                    describe_batch(std::string(K_INPUT_NAME), progress.input));
                 progress.graph.name = "sushiai";
                 progress.graph.ir_version = K_IR_VERSION;
                 progress.graph.producer_name = "SushiAI";
                 progress.graph.opsets.push_back(Interchange::OnnxOpset{"", K_OPSET});
             }
+
+            /** @brief Returns the graph of @p model over the writers @p find gives. */
+            Result<Interchange::OnnxGraph> build_graph(const IO::ImportedModel& model,
+                                                       Detail::OnnxRowLookup find)
+            {
+                SA_TRY(check_model(model));
+                Detail::OnnxExportProgress progress = start_progress(model);
+                write_header(progress);
+                std::vector<std::string> refusals;
+                SA_TRY(write_rows(progress, find, refusals));
+                write_outputs(progress, refusals);
+                SA_TRY(Detail::check_refusals(refusals, "ONNX"));
+                return std::move(progress.graph);
+            }
+
+            /** @brief Returns @p graph as the file `<stem>.onnx` with the notes of @p model. */
+            Result<IO::ExportedModel> write_file(const Interchange::OnnxGraph& graph,
+                                                 const IO::ImportedModel& model,
+                                                 std::string_view stem)
+            {
+                SA_TRY_ASSIGN(std::vector<std::byte> bytes, Interchange::write_onnx_graph(graph));
+                IO::ExportedModel exported;
+                exported.files.push_back(
+                    IO::ExportedFile{std::string(stem) + ".onnx", std::move(bytes)});
+                exported.notes = describe_onnx_losses(model);
+                return exported;
+            }
         } // namespace
 
         Result<Interchange::OnnxGraph> export_onnx_graph(const IO::ImportedModel& model) noexcept
         {
-            SA_TRY(check_model(model));
-            Detail::OnnxExportProgress progress = start_progress(model);
-            write_header(progress);
-            std::vector<std::string> refusals;
-            SA_TRY(write_rows(progress, refusals));
-            write_outputs(progress, refusals);
-            SA_TRY(Detail::check_refusals(refusals, "ONNX"));
-            return std::move(progress.graph);
+            return build_graph(model, &Detail::find_onnx_row);
+        }
+
+        Result<Interchange::OnnxGraph> export_onnx_primitive_graph(
+            const IO::ImportedModel& model) noexcept
+        {
+            SA_TRY_ASSIGN(Interchange::OnnxGraph graph,
+                          build_graph(model, &Detail::find_onnx_primitive_row));
+            SA_TRY(Detail::fold_onnx_normalisations(graph));
+            return graph;
         }
 
         std::vector<std::string> describe_onnx_losses(const IO::ImportedModel& model) noexcept
@@ -262,11 +303,16 @@ namespace SushiAI
                                                     std::string_view stem) noexcept
         {
             SA_TRY_ASSIGN(const Interchange::OnnxGraph graph, export_onnx_graph(model));
-            SA_TRY_ASSIGN(std::vector<std::byte> bytes, Interchange::write_onnx_graph(graph));
-            IO::ExportedModel exported;
-            exported.files.push_back(
-                IO::ExportedFile{std::string(stem) + ".onnx", std::move(bytes)});
-            exported.notes = describe_onnx_losses(model);
+            return write_file(graph, model, stem);
+        }
+
+        Result<IO::ExportedModel> export_onnx_primitive_files(const IO::ImportedModel& model,
+                                                              std::string_view stem) noexcept
+        {
+            SA_TRY_ASSIGN(const Interchange::OnnxGraph graph, export_onnx_primitive_graph(model));
+            SA_TRY_ASSIGN(IO::ExportedModel exported, write_file(graph, model, stem));
+            exported.notes.emplace_back("the normalisations are folded into the convolutions, so "
+                                        "the file runs the model and cannot train it further");
             return exported;
         }
     } // namespace Vision::Exporters

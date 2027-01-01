@@ -71,7 +71,11 @@ namespace SushiAI
             [[nodiscard]] Status translate_onnx_relu(const Interchange::OnnxNode& node,
                                                      OnnxProgress& progress);
 
-            /** @brief Translates Sigmoid into a sigmoid row, or into nothing as a silu's gate. */
+            /** @brief Translates LeakyRelu into a leaky_relu row of its slope. */
+            [[nodiscard]] Status translate_onnx_leaky_relu(const Interchange::OnnxNode& node,
+                                                           OnnxProgress& progress);
+
+            /** @brief Translates Sigmoid into a sigmoid row. */
             [[nodiscard]] Status translate_onnx_sigmoid(const Interchange::OnnxNode& node,
                                                         OnnxProgress& progress);
 

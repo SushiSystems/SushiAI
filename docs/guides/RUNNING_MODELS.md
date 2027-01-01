@@ -537,7 +537,7 @@ sushiai export weights torch model.json weights.sushi --output model.pth
 
 | Argument | Meaning |
 | --- | --- |
-| `<format>` | The exporter to write with: `onnx` writes `<stem>.onnx`, `caffe` writes `<stem>.prototxt` and, with weights, `<stem>.caffemodel`, and `darknet` writes `<stem>.cfg` and, with weights, `<stem>.weights`. A format with no exporter is refused with the formats that have one |
+| `<format>` | The exporter to write with: `onnx` writes `<stem>.onnx`, `onnx_primitive` writes the same file in few operators, `caffe` writes `<stem>.prototxt` and, with weights, `<stem>.caffemodel`, and `darknet` writes `<stem>.cfg` and, with weights, `<stem>.weights`. A format with no exporter is refused with the formats that have one |
 | `<model.json>` | The model file |
 | `<weights.sushi>` | Optional. The model-state records of the file become the weights; a run state in it is not read |
 | `--output`, `-o` | The directory that receives the files; it is created when absent |
@@ -551,6 +551,19 @@ names each such row by index and type. A value no file of the format holds, such
 section in ONNX and Caffe or the training file of a format without a recipe, becomes a note,
 and the export goes on. The command prints the format, the inputs, the files written and the
 notes, and creates no engine.
+
+### `sushiai export onnx_primitive`: a model for an edge runtime
+
+```bash
+sushiai export onnx_primitive yolov4.json yolov4.sushi --output exported --name yolov4_edge
+```
+
+An edge accelerator often has no operator for Mish or a leaky ReLU, and some refuse a batch
+normalisation. This format writes both activations in `Sigmoid`, `Relu`, `Mul`, `Sub` and `Div`
+and folds each normalisation into its convolution. The weights mean the same and the outputs
+agree up to rounding; the model is not retrained or quantised. Keep `model.json` and the `.sushi`
+file for running and training with SushiAI, which computes Mish in one kernel. Imported back, the
+file gives the same single `mish` and `leaky_relu` rows, without the normalisations.
 
 ### `sushiai export weights`: a weight file for PyTorch
 

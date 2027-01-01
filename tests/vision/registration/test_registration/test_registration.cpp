@@ -928,14 +928,14 @@ TEST(Small_VisionRegistration, RegisterImportersTwiceRefusesDarknetAsRegistered)
                       "'darknet'", "already registered");
 }
 
-/** @brief Tests that the vision domain adds three exporter rows: onnx, caffe, darknet. */
-TEST(Small_VisionRegistration, RegisterExportersAddsTheThreeExporterRows)
+/** @brief Tests that the vision domain adds its four exporter rows. */
+TEST(Small_VisionRegistration, RegisterExportersAddsTheFourExporterRows)
 {
     IO::ExporterRegistry registry;
     SA_EXPECT_OK(Vision::register_exporters(registry));
 
-    ASSERT_EQ(registry.rows().size(), 3u);
-    for (const char* const format : {"onnx", "caffe", "darknet"})
+    ASSERT_EQ(registry.rows().size(), 4u);
+    for (const char* const format : {"onnx", "onnx_primitive", "caffe", "darknet"})
     {
         const IO::ExporterEntry* const row = registry.find(format);
         ASSERT_NE(row, nullptr) << format;

@@ -212,6 +212,24 @@ TEST(Small_OnnxExport, TheFixtureIsRefusedForItsPublishedFlatten)
                       "row 6 'flatten'", "the model publishes it");
 }
 
+/** @brief Tests that an output states [batch, C, H, W], which the ONNX checker asks for. */
+TEST(Small_OnnxExport, AnOutputStatesItsChannelFirstShape)
+{
+    SA_ASSERT_OK_AND_ASSIGN(const IO::ImportedModel model, make_model(R"({"format_version": 2,
+        "input": {"shape": [4, 6, 3]}, "layers": [{"type": "conv2d", "filters": 5, "kernel": 1,
+        "stride": 1, "padding": 0, "use_bias": false}],
+        "outputs": [{"node": 0, "port": "output", "name": "y"}]})", {{"0.weight", {5, 1, 1, 3}}}));
+    SA_ASSERT_OK_AND_ASSIGN(const Interchange::OnnxGraph graph,
+                            Vision::Exporters::export_onnx_graph(model));
+
+    ASSERT_EQ(graph.outputs.size(), 1u);
+    ASSERT_TRUE(graph.outputs[0].has_shape);
+    ASSERT_EQ(graph.outputs[0].dimensions.size(), 4u);
+    EXPECT_EQ(graph.outputs[0].dimensions[1].value, 5);
+    EXPECT_EQ(graph.outputs[0].dimensions[2].value, 4);
+    EXPECT_EQ(graph.outputs[0].dimensions[3].value, 6);
+}
+
 /** @brief Tests that a conv2d with a stride, a padding and a trailing padding comes back. */
 TEST(Small_OnnxExport, AConvolutionComesBack)
 {
@@ -255,11 +273,17 @@ TEST(Small_OnnxExport, ABatchNormalisationComesBack)
 /** @brief Tests that each row of one operand and no key comes back. */
 TEST(Small_OnnxExport, EachPointwiseRowComesBack)
 {
-    for (const std::string type : {"relu", "sigmoid", "silu"})
+    for (const std::string type : {"relu", "sigmoid", "silu", "mish"})
     {
         SCOPED_TRACE(type);
         expect_rows_round_trip("[4, 4, 3]", R"({"type": ")" + type + R"("})", 1);
     }
+}
+
+/** @brief Tests that a leaky_relu comes back with its slope. */
+TEST(Small_OnnxExport, ALeakyReluComesBackWithItsSlope)
+{
+    expect_rows_round_trip("[4, 4, 3]", R"({"type": "leaky_relu", "slope": 0.125})", 1);
 }
 
 /** @brief Tests that add, sub, mul and div of two values of one shape come back. */
@@ -331,7 +355,7 @@ TEST(Small_OnnxExport, AFlattenAndItsLinearComeBack)
 TEST(Small_OnnxExport, EveryRefusedRowTypeIsNamed)
 {
     const char* const refused[] = {
-        "leaky_relu", "mish",  "gelu",   "tanh",    "avgpool2d",      "global_avgpool",
+        "gelu",       "tanh",  "avgpool2d", "global_avgpool",
         "maximum",    "dropout", "unflatten", "embedding", "layernorm", "conv",
         "bottleneck", "c3",    "c3k",    "c3k2",    "c2f",            "sppf",
         "c2psa",      "focus", "detect", "decoupled_head", "segment_head"};

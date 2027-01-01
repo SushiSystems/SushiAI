@@ -42,11 +42,6 @@ namespace SushiAI
             {
                 SA_TRY(check_operand_count(node, 1, 1));
                 SA_TRY(check_output_count(node, 1));
-
-                // The Mul that reads this gate becomes the silu row, which holds the sigmoid.
-                if (progress.role == OnnxNodeRole::Gate)
-                    return Status();
-
                 SA_TRY_ASSIGN(const OnnxValue* input, find_operand_value(progress, node, 0));
                 const std::int64_t row = append_pointwise_row(progress, "sigmoid", *input);
                 define_value(progress, node.outputs[0], row, input->dimensions,

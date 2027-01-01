@@ -250,12 +250,20 @@ its operator in the table of `source/onnx_operator_table.cpp`. Each operator is 
 `source/onnx_op_<name>.cpp`, and a new operator is a new file and a new row. Every output of the
 graph is published under its own name.
 
+An activation spelled in several nodes becomes one row, so an imported model runs the same kernel
+as a native one. `onnx_fusion.cpp` looks for each before translation and asks one matcher per
+activation, `onnx_fusion_<row>.cpp`; a new one is a new file and a new entry of `K_MATCHERS`. A
+matcher answers only when no other node reads a value inside the activation.
+
 | Operator | Becomes |
 | --- | --- |
 | `Conv` | `conv2d`; the weight moves from `[out, in / group, kh, kw]` to `[out, kh, kw, in / group]`, or from `[C, 1, kh, kw]` to `[kh, kw, C]` when `group` equals both channel counts (a depthwise row, which takes no trailing pad); `group` above 1 is the key `groups`; pads below or right beyond the pads above or left become `trailing_padding` |
 | `BatchNormalization` | `batchnorm2d` with `bn_epsilon`; its four vectors are the row's `weight`, `bias`, `running_mean` and `running_var`; inference only |
 | `Relu`, `Sigmoid` | `relu`, `sigmoid` |
-| `Sigmoid` read only by a `Mul` of itself and its own input | One `silu` row; `onnx_fusion.cpp` finds the pair before translation, so no `sigmoid` row is written |
+| `Sigmoid` read only by a `Mul` of itself and its own input | One `silu` row, so no `sigmoid` row is written |
+| `LeakyRelu` | `leaky_relu` with `slope` from `alpha`, which must lie between 0 and 1 |
+| `Softplus`, `Tanh` and the `Mul` of it with the input | One `mish` row; `Softplus` or `Tanh` elsewhere has no row |
+| The `mish` and the `leaky_relu` of the exporter's primitive form | One `mish` row, one `leaky_relu` row |
 | `Add`, `Sub`, `Div`, `Mul` | `add`, `sub`, `div`, `mul` of two computed values of equal extents; `Sub` and `Div` read them in operand order, and a `Mul` that is the pair of a `Sigmoid` and its own input is the `silu` row above instead |
 | `Softmax` | `softmax`; the `axis` moves to the channel-last order and is stated only when it is not the last axis of a sample; the batch axis is `Unsupported` |
 | `Transpose` | `transpose` of an image that keeps the batch axis first; `perm` moves to the channel-last order, and a `perm` that moves no axis writes no row |

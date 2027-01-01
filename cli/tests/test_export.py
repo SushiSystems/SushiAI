@@ -145,7 +145,7 @@ def test_export_refuses_to_replace_a_file_without_force(darknet_model: Path, tmp
 
 @_needs_build
 def test_an_unknown_format_lists_the_formats_the_build_has(darknet_model: Path, tmp_path: Path):
-    """The C++ diagnostic reaches the caller and names the three exporters."""
+    """The C++ diagnostic reaches the caller and names the exporters."""
     completed = _run("export", "tflite", str(darknet_model / "model.json"),
                      "--output", str(tmp_path / "none"))
 

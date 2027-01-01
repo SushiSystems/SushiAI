@@ -31,6 +31,7 @@
 
 #include <iterator>
 #include <string_view>
+#include <SushiRuntime/core/span.hpp>
 
 namespace SushiAI
 {
@@ -47,6 +48,8 @@ namespace SushiAI
                     {"relu", &write_onnx_relu},
                     {"sigmoid", &write_onnx_sigmoid},
                     {"silu", &write_onnx_silu},
+                    {"mish", &write_onnx_mish},
+                    {"leaky_relu", &write_onnx_leaky_relu},
                     {"add", &write_onnx_add},
                     {"sub", &write_onnx_sub},
                     {"mul", &write_onnx_mul},
@@ -60,16 +63,40 @@ namespace SushiAI
                     {"slice_channels", &write_onnx_slice_channels},
                     {"linear", &write_onnx_linear},
                 };
+
+                /** @brief Lists the row types the primitive form writes in another way. */
+                constexpr OnnxRowEntry K_PRIMITIVE_ROWS[] = {
+                    {"mish", &write_onnx_primitive_mish},
+                    {"leaky_relu", &write_onnx_primitive_leaky_relu},
+                };
+
+                /** @brief Returns the entry of @p type in @p rows, or null. */
+                const OnnxRowEntry* find_entry(SushiRuntime::span<const OnnxRowEntry> rows,
+                                               std::string_view type) noexcept
+                {
+                    for (const OnnxRowEntry& entry : rows)
+                    {
+                        if (entry.type == type)
+                            return &entry;
+                    }
+                    return nullptr;
+                }
             } // namespace
 
             const OnnxRowEntry* find_onnx_row(std::string_view type) noexcept
             {
-                for (const OnnxRowEntry& entry : K_ONNX_ROWS)
-                {
-                    if (entry.type == type)
-                        return &entry;
-                }
-                return nullptr;
+                return find_entry(SushiRuntime::span<const OnnxRowEntry>(
+                                      K_ONNX_ROWS, std::size(K_ONNX_ROWS)),
+                                  type);
+            }
+
+            const OnnxRowEntry* find_onnx_primitive_row(std::string_view type) noexcept
+            {
+                const OnnxRowEntry* const primitive =
+                    find_entry(SushiRuntime::span<const OnnxRowEntry>(
+                                   K_PRIMITIVE_ROWS, std::size(K_PRIMITIVE_ROWS)),
+                               type);
+                return primitive != nullptr ? primitive : find_onnx_row(type);
             }
         } // namespace Detail
     } // namespace Vision::Exporters

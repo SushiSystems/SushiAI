@@ -141,6 +141,8 @@ namespace SushiAI::Vision
     {
         SA_TRY(registry.add(IO::ExporterEntry{Exporters::K_ONNX_EXPORT_FORMAT,
                                               &Exporters::export_onnx_files}));
+        SA_TRY(registry.add(IO::ExporterEntry{Exporters::K_ONNX_PRIMITIVE_EXPORT_FORMAT,
+                                              &Exporters::export_onnx_primitive_files}));
         SA_TRY(registry.add(IO::ExporterEntry{Exporters::K_CAFFE_EXPORT_FORMAT,
                                               &Exporters::export_caffe_files}));
         SA_TRY(registry.add(IO::ExporterEntry{Exporters::K_DARKNET_EXPORT_FORMAT,

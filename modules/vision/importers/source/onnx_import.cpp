@@ -144,6 +144,29 @@ namespace SushiAI
                 return node.domain.empty() || node.domain == "ai.onnx";
             }
 
+            /** @brief Translates the last node of an activation into the one row of @p fusion. */
+            Status translate_fusion(const Interchange::OnnxNode& node,
+                                    const Detail::OnnxFusion& fusion,
+                                    Detail::OnnxProgress& progress)
+            {
+                SA_TRY(Detail::check_output_count(node, 1));
+                SA_TRY_ASSIGN(const Detail::OnnxValue* const source,
+                              Detail::find_value(progress, node, fusion.source));
+                std::vector<std::string> keys;
+                std::vector<Config::Value> values;
+                if (fusion.slope.has_value())
+                {
+                    keys.emplace_back("slope");
+                    values.push_back(Config::Value::real(*fusion.slope));
+                }
+                const std::int64_t row =
+                    Detail::append_row(progress, fusion.row_type, std::move(keys),
+                                       std::move(values), {source->row});
+                Detail::define_value(progress, node.outputs[0], row, source->dimensions,
+                                     source->flattened_from);
+                return Status();
+            }
+
             /**
              * @brief Translates every node, collecting the ones no row can say.
              * @return A failure other than Unsupported at once; otherwise success, with the
@@ -156,8 +179,19 @@ namespace SushiAI
                 for (std::size_t at = 0; at < folded.nodes.size(); ++at)
                 {
                     const Interchange::OnnxNode& node = folded.nodes[at];
-                    progress.role = plan.roles[at];
-                    progress.gate_source = plan.gate_sources[at];
+                    if (plan.absorbed[at])
+                        continue;
+                    if (plan.fusions[at].has_value())
+                    {
+                        // An activation of a refused value is undefined too.
+                        if (refusals.poisoned.count(plan.fusions[at]->source) != 0)
+                        {
+                            refusals.poisoned.insert(node.outputs.begin(), node.outputs.end());
+                            continue;
+                        }
+                        SA_TRY(translate_fusion(node, *plan.fusions[at], progress));
+                        continue;
+                    }
 
                     const Detail::OnnxOperatorRow* row = Detail::find_onnx_operator(node.op_type);
                     if (!is_default_domain(node) || row == nullptr)
@@ -264,7 +298,7 @@ namespace SushiAI
             progress.folded = &folded;
             Detail::define_value(progress, input.name, Config::K_MODEL_INPUT,
                                  {input.channels, input.height, input.width});
-            const Detail::OnnxNodePlan plan = Detail::plan_onnx_nodes(folded.nodes, graph.outputs);
+            const Detail::OnnxNodePlan plan = Detail::plan_onnx_nodes(folded.nodes, graph);
 
             Refusals refusals;
             SA_TRY(SA_ANNOTATE(translate_nodes(folded, plan, progress, refusals), "{}", origin));

@@ -23,17 +23,13 @@
 
 /**
  * @file onnx_fusion.cpp
- * @brief Defines the plan that finds the SiLU pairs of an ONNX graph.
+ * @brief Implements the plan that reads an activation spelled in several nodes as one row.
  * @author Mustafa Garip
  */
 
 #include "onnx_fusion.hpp"
 
-#include <cstddef>
-#include <string>
-#include <unordered_map>
-#include <vector>
-#include <SushiAI/interchange/onnx_graph.hpp>
+#include <utility>
 
 namespace SushiAI
 {
@@ -43,67 +39,31 @@ namespace SushiAI
         {
             namespace
             {
-                /** @brief Names the operator of the gate of a SiLU. */
-                constexpr const char* K_GATE_OPERATOR = "Sigmoid";
-
-                /** @brief Names the operator that multiplies the gate. */
-                constexpr const char* K_PRODUCT_OPERATOR = "Mul";
-
-                /** @brief Counts how many nodes and graph outputs read each tensor name. */
-                std::unordered_map<std::string, std::size_t> count_readers(
-                    const std::vector<Interchange::OnnxNode>& nodes,
-                    const std::vector<Interchange::OnnxValueInfo>& outputs)
-                {
-                    std::unordered_map<std::string, std::size_t> readers;
-                    for (const Interchange::OnnxNode& node : nodes)
-                    {
-                        for (const std::string& name : node.inputs)
-                            ++readers[name];
-                    }
-                    for (const Interchange::OnnxValueInfo& output : outputs)
-                        ++readers[output.name];
-                    return readers;
-                }
-
-                /** @brief Returns whether @p product multiplies @p gate by @p source. */
-                bool multiplies(const Interchange::OnnxNode& product, const std::string& gate,
-                                const std::string& source) noexcept
-                {
-                    return product.op_type == K_PRODUCT_OPERATOR && product.inputs.size() == 2 &&
-                           ((product.inputs[0] == source && product.inputs[1] == gate) ||
-                            (product.inputs[0] == gate && product.inputs[1] == source));
-                }
+                /** @brief Lists the activations the plan looks for. */
+                constexpr OnnxFusionMatcher K_MATCHERS[] = {
+                    &match_onnx_silu,
+                    &match_onnx_mish,
+                    &match_onnx_leaky_relu,
+                };
             } // namespace
 
             OnnxNodePlan plan_onnx_nodes(const std::vector<Interchange::OnnxNode>& nodes,
-                                         const std::vector<Interchange::OnnxValueInfo>& outputs)
+                                         const Interchange::OnnxGraph& graph)
             {
                 OnnxNodePlan plan;
-                plan.roles.assign(nodes.size(), OnnxNodeRole::Plain);
-                plan.gate_sources.assign(nodes.size(), std::string());
-                const std::unordered_map<std::string, std::size_t> readers =
-                    count_readers(nodes, outputs);
-
-                for (std::size_t gate = 0; gate < nodes.size(); ++gate)
+                plan.fusions.resize(nodes.size());
+                plan.absorbed.assign(nodes.size(), false);
+                const OnnxNodeReader reader(nodes, graph);
+                for (std::size_t at = 0; at < nodes.size(); ++at)
                 {
-                    const Interchange::OnnxNode& sigmoid = nodes[gate];
-                    if (sigmoid.op_type != K_GATE_OPERATOR || sigmoid.inputs.size() != 1 ||
-                        sigmoid.outputs.size() != 1)
-                        continue;
-                    const std::string& source = sigmoid.inputs[0];
-                    const std::string& gated = sigmoid.outputs[0];
-                    const auto read = readers.find(gated);
-                    if (read == readers.end() || read->second != 1 || source == gated)
-                        continue;
-
-                    for (std::size_t at = gate + 1; at < nodes.size(); ++at)
+                    for (const OnnxFusionMatcher match : K_MATCHERS)
                     {
-                        if (plan.roles[at] != OnnxNodeRole::Plain ||
-                            !multiplies(nodes[at], gated, source))
+                        std::optional<OnnxFusion> found = match(reader, at);
+                        if (!found.has_value())
                             continue;
-                        plan.roles[gate] = OnnxNodeRole::Gate;
-                        plan.roles[at] = OnnxNodeRole::Silu;
-                        plan.gate_sources[at] = source;
+                        for (const std::size_t node : found->absorbed)
+                            plan.absorbed[node] = true;
+                        plan.fusions[at] = std::move(found);
                         break;
                     }
                 }

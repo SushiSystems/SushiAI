@@ -29,7 +29,6 @@
 
 #include "onnx_operator_table.hpp"
 
-#include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 
 namespace SushiAI
@@ -40,17 +39,7 @@ namespace SushiAI
         {
             Status translate_onnx_mul(const Interchange::OnnxNode& node, OnnxProgress& progress)
             {
-                if (progress.role != OnnxNodeRole::Silu)
-                    return translate_binary_row(node, progress, "mul");
-
-                SA_TRY(check_operand_count(node, 2, 2));
-                SA_TRY(check_output_count(node, 1));
-                SA_TRY_ASSIGN(const OnnxValue* source,
-                              find_value(progress, node, progress.gate_source));
-                const std::int64_t row = append_pointwise_row(progress, "silu", *source);
-                define_value(progress, node.outputs[0], row, source->dimensions,
-                             source->flattened_from);
-                return Status();
+                return translate_binary_row(node, progress, "mul");
             }
         } // namespace Detail
     } // namespace Vision::Importers

@@ -262,9 +262,10 @@ a parity suite compares them, as the Darknet suites do. No YOLOX source enters t
 | 11 | The ONNX exporter. Done when: every exported model imports back to the same outputs | verified |
 | 12 | The Caffe exporter. Done when: every exported model imports back to the same outputs | verified |
 | 13 | The Darknet exporter. Done when: every exported model imports back to the same outputs | verified |
+| 14 | The ONNX form of few operators, `onnx_primitive`, for edge runtimes. Done when: YOLOv4 written in it imports back to the single Mish rows and the same mAP | verified |
 
 [ULTRALYTICS.md](ULTRALYTICS.md) holds the design of the `.pt` part of phase 9 and the readers of
-phase 5 it pulled forward. [EXPORT.md](EXPORT.md) holds the export design of phases 10 to 13.
+phase 5 it pulled forward. [EXPORT.md](EXPORT.md) holds the export design of phases 10 to 14.
 
 Phase 4 stays open until the parity suites read the imported files. The proofs of phases 6
 and 7 are Large tests that skip without their data (`SA_YOLOX_DATA_DIR`,

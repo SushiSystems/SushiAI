@@ -44,6 +44,7 @@ namespace SushiAI
                     {"Conv", &translate_onnx_conv},
                     {"BatchNormalization", &translate_onnx_batch_normalization},
                     {"Relu", &translate_onnx_relu},
+                    {"LeakyRelu", &translate_onnx_leaky_relu},
                     {"Sigmoid", &translate_onnx_sigmoid},
                     {"Mul", &translate_onnx_mul},
                     {"Add", &translate_onnx_add},

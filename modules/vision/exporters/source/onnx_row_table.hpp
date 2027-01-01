@@ -55,8 +55,18 @@ namespace SushiAI
                 OnnxRowWriter write;   /**< What writes a row of the type. */
             };
 
+            /** @brief Finds the entry of a row type, or null when ONNX refuses the type. */
+            using OnnxRowLookup = const OnnxRowEntry* (*)(std::string_view type) noexcept;
+
             /** @brief Returns the entry of row type @p type, or null when ONNX refuses it. */
             [[nodiscard]] const OnnxRowEntry* find_onnx_row(std::string_view type) noexcept;
+
+            /**
+             * @brief Returns the entry that writes @p type without an operator a small runtime
+             *        may lack, else what find_onnx_row() returns.
+             */
+            [[nodiscard]] const OnnxRowEntry* find_onnx_primitive_row(
+                std::string_view type) noexcept;
 
             /** @brief Writes a "conv2d" row as Conv. */
             [[nodiscard]] Status write_onnx_conv2d(const OnnxRowCall& call,
@@ -77,6 +87,22 @@ namespace SushiAI
             /** @brief Writes a "silu" row as a Sigmoid and the Mul of it with its input. */
             [[nodiscard]] Status write_onnx_silu(const OnnxRowCall& call,
                                                  OnnxExportProgress& progress);
+
+            /** @brief Writes a "mish" row as Softplus, Tanh and the Mul of it with its input. */
+            [[nodiscard]] Status write_onnx_mish(const OnnxRowCall& call,
+                                                 OnnxExportProgress& progress);
+
+            /** @brief Writes a "mish" row as one Sigmoid and five nodes of arithmetic. */
+            [[nodiscard]] Status write_onnx_primitive_mish(const OnnxRowCall& call,
+                                                           OnnxExportProgress& progress);
+
+            /** @brief Writes a "leaky_relu" row as LeakyRelu. */
+            [[nodiscard]] Status write_onnx_leaky_relu(const OnnxRowCall& call,
+                                                       OnnxExportProgress& progress);
+
+            /** @brief Writes a "leaky_relu" row as the difference of two Relu nodes. */
+            [[nodiscard]] Status write_onnx_primitive_leaky_relu(const OnnxRowCall& call,
+                                                                 OnnxExportProgress& progress);
 
             /** @brief Writes an "add" row as Add. */
             [[nodiscard]] Status write_onnx_add(const OnnxRowCall& call,
