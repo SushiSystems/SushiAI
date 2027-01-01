@@ -428,7 +428,7 @@ Two deliberate choices:
 
 ```bash
 sa toolchain              # list the SYCL toolchains and show the active one
-sa toolchain sushisycl    # build with SushiSYCL from here on
+sa toolchain intel-llvm   # build with DPC++ in place of SushiSYCL, the default
 ```
 
 The choice is written to `cli/config.local.toml`; `SA_SYCL_TOOLCHAIN` makes it for one shell. `sa build`
@@ -530,12 +530,12 @@ Provisions what `cli/sushistack.deps.toml` lists, and what the fragments of
 SushiRuntime and SushiBLAS list, into the shared root, `~/.sushisystems` (or
 `SUSHISYSTEMS_HOME`). It then writes the tool paths it found to
 `cli/config.local.toml` and prints the doctor report. Before that it fetches each pinned Sushi
-library that no directory or sibling checkout provides. After `sa toolchain sushisycl` it installs
-SushiSYCL, the `clang++` it compiles through and, for an NVIDIA GPU, NVIDIA's `ptxas`,
-libdevice and `cuda.h`.
+library that no directory or sibling checkout provides. Of the SYCL toolchains it installs the one
+`sa toolchain` chose. That is SushiSYCL by default, with the `clang++` it compiles through and, for
+an NVIDIA GPU, NVIDIA's `ptxas`, libdevice and `cuda.h`.
 
 - `--dry-run` reports what is missing and what would be written, and changes nothing.
-- `--yes` skips the confirmation prompt before the intel/llvm download.
+- `--yes` skips the confirmation prompt before the LLVM download AdaptiveCpp needs on Windows.
 - `--accept-licences` accepts the licences it would ask for, such as NVIDIA's, for a run nobody watches.
 - `--toolchain <name>` also installs that toolchain. Repeatable.
 

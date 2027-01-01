@@ -16,9 +16,9 @@ sa test
 `pip` installs `sa`, the command you'll use for everything here, along with `sushicore` from PyPI
 at the version `cli/pyproject.toml` pins.
 
-`sa setup` is the big step. It downloads the intel/llvm SYCL compiler and the libraries SushiAI is
-built on (SushiRuntime, SushiBLAS, SushiLog and SushiProfiler), at the versions pinned in
-`cli/sushistack.deps.toml`. To see what it found on your machine, run `sa config`.
+`sa setup` is the big step. It downloads SushiSYCL, the SYCL compiler a build uses unless you choose
+another with `sa toolchain`, and the libraries SushiAI is built on (SushiRuntime, SushiBLAS, SushiLog
+and SushiProfiler), at the versions pinned in `cli/sushistack.deps.toml`. To see what it found on your machine, run `sa config`.
 
 Working on SushiRuntime or SushiBLAS at the same time? Keep your checkout next to this one, or
 point `SUSHIRUNTIME_DIR` or `SUSHIBLAS_DIR` at it, and SushiAI builds against yours.
