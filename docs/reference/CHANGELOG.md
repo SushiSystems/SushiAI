@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2027-01-01 — deps: Changed the pinned SushiRuntime to v0.14.0, the release SushiBLAS v0.9.0 is built on (`sushistack.deps.toml`).
 - 2027-01-01 — inference: Changed the detection decoders to decode boxes and scores on the device; `DetectionDecoder` gains `make_output_stage`, and `bind` reads a step traced with it, a breaking change (`detection_decoder.hpp`).
 - 2027-01-01 — inference: Added `HostReadback::bind_indices`, which copies an INT64 output (`host_readback.hpp`).
 - 2027-01-01 — train: Added `OutputStage` and `GraphOptions::output_stage`, which let an evaluation graph publish what it computes from the outputs of its model (`output_stage.hpp`).
