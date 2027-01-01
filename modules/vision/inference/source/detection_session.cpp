@@ -59,7 +59,7 @@ namespace SushiAI::Vision::Inference
         std::optional<NN::ModelState> state;
         std::unique_ptr<Detail::StepImageRunner> runner;
         std::optional<ImagePreprocessor> preprocessor;
-        HostReadback readback;
+        std::optional<HostReadback> readback;
         std::unique_ptr<DetectionDecoder> decoder;
         std::vector<std::vector<float>> raw_detections;
     };
@@ -74,7 +74,8 @@ namespace SushiAI::Vision::Inference
 
     Result<std::unique_ptr<DetectionSession>> DetectionSession::create(
         ExecutionBackend& backend, const std::filesystem::path& model_path,
-        const std::filesystem::path& weights_path) noexcept
+        const std::filesystem::path& weights_path,
+        const Graph::PrecisionPolicy* precision) noexcept
     {
         SA_TRY_ASSIGN(const Config::ModelSpec model_spec, Config::load_model(model_path));
 
@@ -85,13 +86,14 @@ namespace SushiAI::Vision::Inference
         DetectionDecoderRegistry decoders;
         SA_TRY(register_detection_decoders(decoders));
 
-        return create(backend, nodes, decoders, model_spec, weights_path);
+        return create(backend, nodes, decoders, model_spec, weights_path, precision);
     }
 
     Result<std::unique_ptr<DetectionSession>> DetectionSession::create(
         ExecutionBackend& backend, const NN::NodeRegistry& nodes,
         const DetectionDecoderRegistry& decoders, const Config::ModelSpec& model_spec,
-        const std::filesystem::path& weights_path) noexcept
+        const std::filesystem::path& weights_path,
+        const Graph::PrecisionPolicy* precision) noexcept
     {
         SA_FAIL_IF(model_spec.task.is_null(), StatusCode::InvalidDescription,
                    "detection model must declare a task section");
@@ -116,6 +118,8 @@ namespace SushiAI::Vision::Inference
         graph_options.dtype = model_spec.input_dtype;
         graph_options.fold_batch_norms = true;
         graph_options.omit_training_results = true;
+        graph_options.precision = precision;
+        graph_options.narrow_parameters = precision != nullptr;
         SA_TRY_ASSIGN(impl->runner, Detail::StepImageRunner::trace(backend, *impl->graph,
                                                                    batch_shape, graph_options));
 
@@ -130,11 +134,12 @@ namespace SushiAI::Vision::Inference
         SA_TRY(impl->runner->apply_folds(*impl->state));
         SA_TRY(impl->runner->compile(*impl->state));
 
+        impl->readback.emplace(backend);
         const std::vector<NN::ModelOutputs::Entry>& published = impl->runner->outputs();
         SA_TRY(decoder->bind(model_spec,
                              SushiRuntime::span<const NN::ModelOutputs::Entry>(published.data(),
                                                                                published.size()),
-                             impl->runner->step(), 1, impl->readback));
+                             impl->runner->step(), 1, *impl->readback));
 
         impl->preprocessor.emplace(std::move(preprocessor));
         impl->decoder = std::move(decoder);
@@ -159,7 +164,7 @@ namespace SushiAI::Vision::Inference
 
         {
             SA_ZONE("copy", "output");
-            SA_TRY(impl_->readback.refresh());
+            SA_TRY(impl_->readback->refresh());
         }
 
         SA_TRY(impl_->decoder->decode_raw(options, impl_->raw_detections));

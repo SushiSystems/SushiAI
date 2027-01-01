@@ -44,6 +44,11 @@
 #include <SushiAI/vision/inference/detection_decoder_registry.hpp>
 #include <SushiAI/vision/inference/frame_view.hpp>
 
+namespace SushiAI::Graph
+{
+    class PrecisionPolicy;
+}
+
 namespace SushiAI::Vision::Inference
 {
     /**
@@ -57,19 +62,23 @@ namespace SushiAI::Vision::Inference
              * @brief Loads @p model_path and @p weights_path using the default core + vision node
              *        and decoder registries, and compiles the batch-1 evaluation step once.
              * @param backend Must outlive the returned session.
+             * @param precision Read during the call; null computes in the model file's type.
              */
             [[nodiscard]] static Result<std::unique_ptr<DetectionSession>> create(
                 ExecutionBackend& backend, const std::filesystem::path& model_path,
-                const std::filesystem::path& weights_path) noexcept;
+                const std::filesystem::path& weights_path,
+                const Graph::PrecisionPolicy* precision = nullptr) noexcept;
 
             /**
              * @brief Builds a detection session from caller-supplied registries and a parsed spec.
              * @param backend Must outlive the returned session.
+             * @param precision Read during the call; null computes in the model file's type.
              */
             [[nodiscard]] static Result<std::unique_ptr<DetectionSession>> create(
                 ExecutionBackend& backend, const NN::NodeRegistry& nodes,
                 const DetectionDecoderRegistry& decoders, const Config::ModelSpec& model_spec,
-                const std::filesystem::path& weights_path) noexcept;
+                const std::filesystem::path& weights_path,
+                const Graph::PrecisionPolicy* precision = nullptr) noexcept;
 
             /** @brief Deleted: a compiled session is not copied. */
             DetectionSession(const DetectionSession&) = delete;

@@ -47,6 +47,11 @@
 
 namespace SushiAI
 {
+    namespace Graph
+    {
+        class PrecisionPolicy;
+    }
+
     namespace Vision::Inference
     {
         /** @brief Names what a view of a model is traced and run from; each outlives the view. */
@@ -57,6 +62,9 @@ namespace SushiAI
             const NN::ModelState& state;   /**< The loaded weights every view reads. */
             const Config::ModelSpec& spec; /**< The model file; its input is float32. */
             std::int64_t batch = 1;        /**< Images of one run. */
+
+            /** @brief The policy of the forward pass, read by the call; null keeps float32. */
+            const Graph::PrecisionPolicy* precision = nullptr;
         };
 
         /**

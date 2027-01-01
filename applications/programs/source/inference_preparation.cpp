@@ -94,6 +94,8 @@ namespace SushiAI
             // Each view of `--tta` traces the model again and reads the state unfolded.
             graph_options.fold_batch_norms = !request.views.has_value();
             graph_options.omit_training_results = true;
+            graph_options.precision = request.precision;
+            graph_options.narrow_parameters = request.precision != nullptr;
             SA_TRY_ASSIGN(Train::TracedStep traced,
                           Train::build_evaluation_graph(*made->graph_, batch_shape, graph_options));
             made->traced_.emplace(std::move(traced));
@@ -131,7 +133,7 @@ namespace SushiAI
             made->prepared_.emplace(PreparedInference{
                 request.model_path, request.weights_path, model_spec, made->graph_->size(),
                 *made->dataset_, *made->step_, published, backend, &*made->graph_,
-                &*made->state_, request.detection, request.comparison, request.views,
+                &*made->state_, request.detection, request.comparison, request.views, request.precision,
             });
             return std::move(made);
         }

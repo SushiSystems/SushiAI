@@ -76,7 +76,7 @@ namespace SushiAI
             [[nodiscard]] Inference::ViewModel view_model(PreparedInference& run) noexcept
             {
                 return Inference::ViewModel{run.backend, *run.built_model, *run.state, run.model,
-                                            run.dataset.batch_size()};
+                                            run.dataset.batch_size(), run.precision};
             }
 
             /** @brief Returns the view size of @p run at @p scale. */

@@ -27,20 +27,73 @@
  * @author Mustafa Garip
  */
 
+#include <vector>
 #include <gtest/gtest.h>
 
+#include <SushiBLAS/tensor/tensor.hpp>
+#include <SushiRuntime/core/span.hpp>
+
+#include <SushiAI/allocation/allocation.hpp>
+#include <SushiAI/dtype/dtype.hpp>
+#include <SushiAI/engine_fixture/engine_test.hpp>
+#include <SushiAI/failure_expectations/status_expectations.hpp>
+#include <SushiAI/shape/shape.hpp>
+#include <SushiAI/tensor_values/tensor_values.hpp>
 #include <SushiAI/vision/inference/host_readback.hpp>
 
 namespace SushiAI::Vision::Inference
 {
     namespace
     {
-        TEST(Small_VisionHostReadback, DefaultConstructedRefreshesAndClearsCleanly)
+        /** @brief Provides the device the outputs live on. */
+        class Medium_VisionHostReadback : public SushiAI::Test::EngineTest
         {
-            HostReadback readback;
-            EXPECT_TRUE(readback.refresh().is_ok());
-            readback.clear();
-            EXPECT_TRUE(readback.refresh().is_ok());
-        }
+
+        };
     } // namespace
+
+    /** @brief Tests that a read-back without outputs refreshes and clears. */
+    TEST(Small_VisionHostReadback, DefaultConstructedRefreshesAndClearsCleanly)
+    {
+        HostReadback readback;
+        SA_EXPECT_OK(readback.refresh());
+        readback.clear();
+        SA_EXPECT_OK(readback.refresh());
+    }
+
+    /** @brief Tests that each refresh writes the present values of every output to its view. */
+    TEST_F(Medium_VisionHostReadback, ARefreshThroughTheBackendCopiesEveryOutput)
+    {
+        SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor first,
+                                allocate_tensor(*engine, Shape{2, 2}));
+        SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor second, allocate_tensor(*engine, Shape{3}));
+        HostReadback readback(backend());
+        SA_ASSERT_OK_AND_ASSIGN(const SushiRuntime::span<const float> first_values,
+                                readback.bind(first));
+        SA_ASSERT_OK_AND_ASSIGN(const SushiRuntime::span<const float> second_values,
+                                readback.bind(second));
+
+        SushiAI::Test::write_tensor(first, std::vector<double>{1.0, 2.0, 3.0, 4.0});
+        SushiAI::Test::write_tensor(second, std::vector<double>{5.0, 6.0, 7.0});
+        SA_EXPECT_OK(readback.refresh());
+
+        EXPECT_EQ(std::vector<float>(first_values.begin(), first_values.end()),
+                  (std::vector<float>{1.0f, 2.0f, 3.0f, 4.0f}));
+        EXPECT_EQ(std::vector<float>(second_values.begin(), second_values.end()),
+                  (std::vector<float>{5.0f, 6.0f, 7.0f}));
+
+        SushiAI::Test::write_tensor(second, std::vector<double>{-5.0, -6.0, -7.0});
+        SA_EXPECT_OK(readback.refresh());
+        EXPECT_EQ(second_values[2], -7.0f);
+    }
+
+    /** @brief Tests that an output of another element type is refused. */
+    TEST_F(Medium_VisionHostReadback, AHalfOutputIsRefused)
+    {
+        SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor output,
+                                allocate_tensor(*engine, Shape{2}, DType::Half));
+        HostReadback readback(backend());
+
+        SA_EXPECT_FAILURE(readback.bind(output), StatusCode::InvalidDescription, "float32");
+    }
 } // namespace SushiAI::Vision::Inference

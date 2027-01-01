@@ -26,4 +26,5 @@ sushiai_add_test_program(OWNER vision/inference
     DEPENDS
         failure_expectations
         engine_fixture
+        tensor_values
         scratch_files)

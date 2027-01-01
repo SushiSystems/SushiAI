@@ -32,18 +32,47 @@
 #include <cstddef>
 #include <utility>
 
+#include <SushiBLAS/blas/blas.hpp>
+#include <SushiBLAS/engine/task_recorder.hpp>
+
+#include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/allocation/host_copy.hpp>
+#include <SushiAI/dtype/dtype.hpp>
+#include <SushiAI/execution/execution.hpp>
 #include <SushiAI/seam/seam.hpp>
 
 namespace SushiAI::Vision::Inference
 {
+    HostReadback::HostReadback(ExecutionBackend& backend) noexcept : backend_(&backend)
+    {
+
+    }
+
     Result<SushiRuntime::span<const float>> HostReadback::bind(
         const SushiBLAS::Tensor& tensor) noexcept
     {
+        SushiBLAS::Tensor pinned;
+        if (backend_ != nullptr)
+        {
+            SA_FAIL_IF(tensor.dtype != DType::Float32, StatusCode::InvalidDescription,
+                       "a read-back holds float32 outputs; got {}", dtype_name(tensor.dtype));
+            SA_TRY_ASSIGN(pinned,
+                          allocate_like(backend_->engine(), tensor, TensorAccess::Host));
+        }
+
         return Detail::guard_value(Detail::SeamPhase::Allocate, [&]()
         {
             auto entry = std::make_unique<Entry>();
             entry->tensor = &tensor;
+            if (backend_ != nullptr)
+            {
+                entry->pinned = std::move(pinned);
+                const SushiRuntime::span<const float> mapped(
+                    entry->pinned.data_as<float>(), static_cast<std::size_t>(tensor.num_elements));
+                entries_.push_back(std::move(entry));
+                return mapped;
+            }
+
             entry->values.resize(static_cast<std::size_t>(tensor.num_elements));
             const SushiRuntime::span<const float> view(entry->values.data(), entry->values.size());
             entries_.push_back(std::move(entry));
@@ -53,6 +82,19 @@ namespace SushiAI::Vision::Inference
 
     Status HostReadback::refresh() const noexcept
     {
+        if (backend_ != nullptr)
+        {
+            return Detail::record_and_run(
+                *backend_, [this](SushiBLAS::TaskRecorder& recorder) -> Status
+                {
+                    SushiBLAS::BLASOps blas(recorder);
+                    for (const std::unique_ptr<Entry>& entry : entries_)
+                        blas.copy(*entry->tensor, entry->pinned);
+
+                    return Status();
+                });
+        }
+
         for (const std::unique_ptr<Entry>& entry : entries_)
         {
             SA_TRY(read_elements(*entry->tensor, 0,

@@ -9,7 +9,8 @@ test-time augmentation.
 - `FrameView` and `PixelFormat` (`Rgb8`, `Bgr8`) for strided 8-bit frame buffers.
 - `ImagePreprocessor` (`resize`, `letterbox`, `darknet_letterbox`, colour-order swap and LUT
   normalisation).
-- `HostReadback` for binding device output tensors once and copying them into reusable host buffers.
+- `HostReadback` for binding device output tensors once and copying them into host buffers:
+  pinned memory in one recording when it is given a backend, pageable memory without one.
 - `Detection`, `DetectOptions`, `DetectionDecoder`, `DetectionDecoderRegistry`, and the three
   built-in decoders (`AnchorDetectionDecoder`, `FreeDetectionDecoder`, `YoloxDetectionDecoder`).
 - `DetectionSession`, which builds and compiles the forward graph once and runs per-frame detection

@@ -64,7 +64,7 @@ namespace SushiAI
                 const Shape& input = run.model.input_shape;
                 SA_TRY(check_input_rank(run, input, model_kind));
 
-                Vision::Inference::HostReadback readback;
+                Vision::Inference::HostReadback readback(run.backend);
                 const std::unique_ptr<Vision::Inference::DetectionDecoder> decoder = make();
                 SA_TRY(decoder->bind(
                     run.model,

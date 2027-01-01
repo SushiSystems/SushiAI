@@ -57,13 +57,14 @@ namespace SushiAI
                                   Comparison comparison,
                                   const std::optional<std::filesystem::path>& calibrated,
                                   const InferenceHooks& hooks,
-                                  const std::optional<AugmentedViews>& views)
+                                  const std::optional<AugmentedViews>& views,
+                                  const Graph::PrecisionPolicy* precision)
         {
             SA_TRY_ASSIGN(const Registries registries, compose_registries());
 
             const InferenceRequest request{
                 model_path, checkpoint_path, model_spec, data_spec, detection, comparison, hooks,
-                views,
+                views, precision,
             };
             SA_TRY_ASSIGN(const std::unique_ptr<InferenceBuild> build,
                           prepare_inference(registries, backend, request));

@@ -38,12 +38,26 @@
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 
+namespace SushiAI
+{
+    class ExecutionBackend;
+}
+
 namespace SushiAI::Vision::Inference
 {
     /** @brief Holds a host copy of each float32 output it binds; refresh() copies them. */
     class HostReadback final
     {
         public:
+            /** @brief Copies each output on its own into pageable memory. */
+            HostReadback() noexcept = default;
+
+            /**
+             * @brief Copies every output in one recording into memory the device writes itself.
+             * @param backend Records the copies and allocates the memory; it outlives this object.
+             */
+            explicit HostReadback(ExecutionBackend& backend) noexcept;
+
             /**
              * @brief Binds @p tensor, which must outlive this object.
              * @return A view of its host copy, stable across subsequent bind() calls and for this
@@ -66,8 +80,12 @@ namespace SushiAI::Vision::Inference
             struct Entry
             {
                 const SushiBLAS::Tensor* tensor = nullptr; /**< The output; not owned. */
-                mutable std::vector<float> values;         /**< Its host copy. */
+                mutable std::vector<float> values;         /**< Its copy without a backend. */
+                mutable SushiBLAS::Tensor pinned;          /**< Its copy with a backend. */
             };
+
+            /// @brief Records the copies; null copies each output on its own.
+            ExecutionBackend* backend_ = nullptr;
 
             /// @brief Holds the bound outputs in bind order; heap entries keep spans stable.
             std::vector<std::unique_ptr<Entry>> entries_;

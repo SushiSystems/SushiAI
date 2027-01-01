@@ -40,6 +40,7 @@
 #include <SushiAI/execution/execution_backend.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/graph/precision.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/nn/model_graph.hpp>
 #include <SushiAI/nn/model_state.hpp>
@@ -105,6 +106,9 @@ namespace SushiAI
 
             /** @brief The views of `--tta`; nothing runs the input as it is. */
             std::optional<AugmentedViews> views = {};
+
+            /** @brief The policy of `--precision`; null computes in the model file's type. */
+            const Graph::PrecisionPolicy* precision = nullptr;
         };
 
         /**

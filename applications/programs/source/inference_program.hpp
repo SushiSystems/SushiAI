@@ -48,6 +48,7 @@ namespace SushiAI
          * @param detection Thresholds; @p comparison scores truth; @p views are `--tta`.
          * @param calibrated Where a classifier writes its weights with a fitted temperature.
          * @param hooks The changes to the build, such as the rounding of a quantised run.
+         * @param precision The policy of `--precision`; null keeps the model file's type.
          * @return Success, or the first failure.
          */
         [[nodiscard]] Status run_inference_file(const std::filesystem::path& model_path,
@@ -61,6 +62,7 @@ namespace SushiAI
                                                     calibrated = std::nullopt,
                                                 const InferenceHooks& hooks = {},
                                                 const std::optional<AugmentedViews>& views =
-                                                    std::nullopt);
+                                                    std::nullopt,
+                                                const Graph::PrecisionPolicy* precision = nullptr);
     } // namespace Apps
 } // namespace SushiAI

@@ -14,7 +14,7 @@ the schema.
 | File | Command |
 | --- | --- |
 | `train.cpp` | `sushiai train <train.json> [--profile <profile.json>]` |
-| `inference.cpp` | `sushiai inference <model.json> <model.sushi> <eval.json or image> [--profile <profile.json>] [--calibrate <out.sushi>] [--training <train.json>] [--tta <scales>] [--product-precision <name>]` |
+| `inference.cpp` | `sushiai inference <model.json> <model.sushi> <eval.json or image> [--profile <profile.json>] [--calibrate <out.sushi>] [--training <train.json>] [--tta <scales>] [--precision <fp32\|fp16>] [--product-precision <name>]` |
 | `import.cpp` | `sushiai import <format> <files...> --output <directory> [--task <task.json>] [--force]` and `sushiai import weights <model.json> <weights-file> --map <map.json> --output <file.sushi> [--force]` |
 | `export.cpp` | `sushiai export <format> <model.json> [<weights.sushi>] --output <directory> [--training <train.json>] [--name <stem>] [--force]` and `sushiai export weights <safetensors\|torch> <model.json> <weights.sushi> --output <file> [--map <map.json>] [--force]` |
 | `average.cpp` | `sushiai average <checkpoint.sushi>... --output <file.sushi> [--force]` |
@@ -326,6 +326,10 @@ factors; the sums stay float32. It changes the trained bytes, so a file has to a
 `lr-find` and each replica of a cluster run set their engine from the key, and the header of
 `sushiai train` prints it on its `Products` line. `quantize` and `prune` keep every bit. `inference` takes
 the same names behind `--product-precision` and does not follow the key.
+
+`sushiai inference --precision fp16` traces the forward pass under `Graph::InferencePrecisionPolicy`. The
+weight file is read into a FLOAT32 state, the step computes from a HALF copy of it, and the outputs are
+FLOAT32. `--tta` compiles its views the same way.
 
 ### Precision, fusion and rematerialisation
 

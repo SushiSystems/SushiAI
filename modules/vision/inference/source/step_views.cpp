@@ -65,6 +65,8 @@ namespace SushiAI
                 options.dtype = DType::Float32;
                 options.resized_input = true;
                 options.omit_training_results = true;
+                options.precision = model.precision;
+                options.narrow_parameters = model.precision != nullptr;
                 SA_TRY_ASSIGN(std::unique_ptr<Detail::StepImageRunner> runner,
                               Detail::StepImageRunner::trace(model.backend, model.graph, batch,
                                                              options));
@@ -77,12 +79,12 @@ namespace SushiAI
             {
                 public:
                     /** @brief Stores the parts make_step_view_detector() binds. */
-                    StepViewDetector(Imaging::ImageSize size,
+                    StepViewDetector(ExecutionBackend& backend, Imaging::ImageSize size,
                                      std::unique_ptr<Detail::StepImageRunner> runner,
                                      std::unique_ptr<DetectionDecoder> decoder,
                                      const DetectOptions& options) noexcept
-                        : size_(size), runner_(std::move(runner)), decoder_(std::move(decoder)),
-                          options_(options)
+                        : size_(size), runner_(std::move(runner)), readback_(backend),
+                          decoder_(std::move(decoder)), options_(options)
                     {
 
                     }
@@ -139,9 +141,9 @@ namespace SushiAI
             {
                 public:
                     /** @brief Stores the parts make_step_view_scorer() binds. */
-                    StepViewScorer(Imaging::ImageSize size,
+                    StepViewScorer(ExecutionBackend& backend, Imaging::ImageSize size,
                                    std::unique_ptr<Detail::StepImageRunner> runner) noexcept
-                        : size_(size), runner_(std::move(runner))
+                        : size_(size), runner_(std::move(runner)), readback_(backend)
                     {
 
                     }
@@ -223,8 +225,8 @@ namespace SushiAI
                        "a view detector needs a decoder");
             SA_TRY_ASSIGN(std::unique_ptr<Detail::StepImageRunner> runner,
                           make_view_runner(model, size));
-            auto made = std::make_unique<StepViewDetector>(size, std::move(runner),
-                                                           std::move(decoder), options);
+            auto made = std::make_unique<StepViewDetector>(
+                model.backend, size, std::move(runner), std::move(decoder), options);
             SA_TRY(made->bind(model));
             return std::unique_ptr<ViewDetector>(std::move(made));
         }
@@ -235,7 +237,7 @@ namespace SushiAI
         {
             SA_TRY_ASSIGN(std::unique_ptr<Detail::StepImageRunner> runner,
                           make_view_runner(model, size));
-            auto made = std::make_unique<StepViewScorer>(size, std::move(runner));
+            auto made = std::make_unique<StepViewScorer>(model.backend, size, std::move(runner));
             SA_TRY(made->bind(output, model.batch));
             return std::unique_ptr<ViewScorer>(std::move(made));
         }

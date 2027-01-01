@@ -44,6 +44,7 @@
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/data/dataset.hpp>
+#include <SushiAI/graph/precision.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
 #include <SushiAI/train/evaluation_step.hpp>
 
@@ -121,6 +122,9 @@ namespace SushiAI
 
             /** @brief The views of `--tta`; nothing runs the input as it is. */
             std::optional<AugmentedViews> views = {};
+
+            /** @brief The policy of `--precision`, for a report that traces another form. */
+            const Graph::PrecisionPolicy* precision = nullptr;
         };
 
         /**

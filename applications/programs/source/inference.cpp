@@ -39,10 +39,13 @@
 #include <vector>
 #include <SushiAI/config/model_config.hpp>
 #include <SushiAI/config/train_config.hpp>
+#include <SushiAI/config/value.hpp>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/execution/execution.hpp>
 #include <SushiAI/execution/runtime_execution_backend.hpp>
+#include <SushiAI/graph/inference_precision.hpp>
+#include <SushiAI/graph/precision_section.hpp>
 #include <SushiBLAS/engine/engine.hpp>
 #include "image_input.hpp"
 #include "inference_program.hpp"
@@ -64,6 +67,7 @@ namespace
         "Usage: sushiai inference <model.json> <model.sushi> <eval.json | image>\n"
         "                         [--profile <profile.json>] [--calibrate <out.sushi>]\n"
         "                         [--training <train.json>] [--tta <scales>]\n"
+        "                         [--precision <fp32 | fp16>]\n"
         "                         [--product-precision <float32 | tensor_float32>]\n"
         "\n"
         "  model.json   the architecture the checkpoint was trained under\n"
@@ -81,6 +85,8 @@ namespace
         "  --tta        runs each input at every scale of a comma list, such as\n"
         "               0.83,1,1.17, plain and mirrored, and merges the answers;\n"
         "               for a classifier or a detector\n"
+        "  --precision  fp16 computes the forward pass in half precision from a converted\n"
+        "               copy of the weights; fp32 is the default\n"
         "  --product-precision  tensor_float32 lets a device with float32 matrix units\n"
         "               round each factor of a product to 11 bits; float32, the default,\n"
         "               keeps every bit\n"
@@ -99,6 +105,9 @@ namespace
     /** @brief Names the flag that runs augmented views. */
     constexpr std::string_view K_VIEWS_FLAG = "--tta";
 
+    /** @brief Names the flag that states the precision of the forward pass. */
+    constexpr std::string_view K_PRECISION_FLAG = "--precision";
+
     /** @brief Names the flag that says how a float32 product may round its factors. */
     constexpr std::string_view K_PRODUCT_PRECISION_FLAG = "--product-precision";
 
@@ -108,6 +117,7 @@ namespace
         {K_CALIBRATE_FLAG, {}, "path"},
         {K_TRAINING_FLAG, {}, "path"},
         {K_VIEWS_FLAG, {}, "scales"},
+        {K_PRECISION_FLAG, {}, "precision"},
         {K_PRODUCT_PRECISION_FLAG, {}, "product precision"},
     };
 
@@ -115,7 +125,8 @@ namespace
     constexpr std::string_view K_USAGE_LINE =
         "usage: sushiai inference <model.json> <model.sushi> <eval.json> "
         "[--profile <profile.json>] [--calibrate <out.sushi>] [--training <train.json>] "
-        "[--tta <scales>] [--product-precision <float32 | tensor_float32>]";
+        "[--tta <scales>] [--precision <fp32 | fp16>] "
+        "[--product-precision <float32 | tensor_float32>]";
 
     /** @brief Holds the files and flags of one inference command line. */
     struct InferenceCommand
@@ -126,8 +137,11 @@ namespace
         std::optional<std::filesystem::path> training;   /**< The value of --training. */
         std::optional<sa::Apps::AugmentedViews> views;   /**< The value of --tta. */
 
+        /** @brief The policy of --precision; nothing for fp32. */
+        std::optional<sa::Graph::InferencePrecisionPolicy> precision;
+
         /** @brief The value of --product-precision. */
-        sa::Config::ProductPrecision precision = sa::Config::ProductPrecision::Float32;
+        sa::Config::ProductPrecision product_precision = sa::Config::ProductPrecision::Float32;
     };
 
     /** @brief Returns the scales of the comma list @p text, or InvalidDescription. */
@@ -149,6 +163,21 @@ namespace
                 return std::move(views);
             rest.remove_prefix(comma + 1);
         }
+    }
+
+    /** @brief Returns the policy @p text names, nothing for fp32, or InvalidDescription. */
+    [[nodiscard]] sa::Result<std::optional<sa::Graph::InferencePrecisionPolicy>> read_precision(
+        std::string_view text)
+    {
+        SA_TRY_ASSIGN(const sa::Graph::PrecisionSection section,
+                      sa::Graph::read_precision_section(
+                          sa::Config::Value::string(std::string(text))));
+        std::optional<sa::Graph::InferencePrecisionPolicy> policy;
+        if (section.low)
+        {
+            SA_TRY_ASSIGN(policy, sa::Graph::InferencePrecisionPolicy::make(*section.low));
+        }
+        return std::move(policy);
     }
 
     /**
@@ -173,10 +202,15 @@ namespace
             {
                 SA_TRY_ASSIGN(command.views, read_view_scales(word.text));
             }
+            else if (word.flag == K_PRECISION_FLAG)
+            {
+                SA_TRY_ASSIGN(command.precision, read_precision(word.text));
+            }
             else if (word.flag == K_PRODUCT_PRECISION_FLAG)
             {
-                SA_TRY_ASSIGN(command.precision, sa::Config::parse_product_precision(
-                                                     word.text, K_PRODUCT_PRECISION_FLAG));
+                SA_TRY_ASSIGN(command.product_precision,
+                              sa::Config::parse_product_precision(word.text,
+                                                                  K_PRODUCT_PRECISION_FLAG));
             }
             else
                 command.files.emplace_back(word.text);
@@ -186,7 +220,6 @@ namespace
                    K_USAGE_LINE);
         return std::move(command);
     }
-
 
     /** @brief Evaluates the checkpoint the arguments name and prints the report. */
     [[nodiscard]] sa::Status run(int argc, char** argv)
@@ -217,7 +250,7 @@ namespace
 
         SA_TRY_ASSIGN(sr::Runtime runtime, sa::Detail::create_runtime());
         sb::Engine engine(runtime);
-        engine.set_product_precision(command.precision);
+        engine.set_product_precision(command.product_precision);
         sa::RuntimeExecutionBackend backend(runtime, engine);
 
         // The session opens after the engine and closes before it, so both outlive it.
@@ -233,7 +266,8 @@ namespace
                                          data_document.data, backend, data_document.detection,
                                          one_image ? sa::Apps::Comparison::DetectionsOnly
                                                    : sa::Apps::Comparison::WithTruth,
-                                         command.calibrated, hooks, command.views));
+                                         command.calibrated, hooks, command.views,
+                                         command.precision ? &*command.precision : nullptr));
     }
 } // namespace
 

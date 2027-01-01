@@ -110,6 +110,7 @@ namespace SushiAI
                         : ValidationPass(context),
                           dataset_(std::move(dataset)),
                           pool_(context.backend.engine()),
+                          readback_(context.backend),
                           decoder_(std::move(decoder))
                     {
 
