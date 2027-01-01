@@ -101,6 +101,23 @@ TEST_F(Medium_TensorValues, AFloat32TensorHoldsEachValueRoundedToFloat)
 }
 
 /**
+ * @brief Tests that a half tensor reads back each written value rounded to half.
+ *
+ * A half keeps 11 significant bits: 0.1 lies between 0x1.998p-4 and 0x1.99cp-4 and is nearer the
+ * first, and -2.5 is exact.
+ */
+TEST_F(Medium_TensorValues, AHalfTensorHoldsEachValueRoundedToHalf)
+{
+    const std::vector<double> values = {0.1, -2.5};
+    SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor tensor,
+                            allocate_tensor(*engine, Shape{2}, DType::Half));
+
+    SaTest::write_tensor(tensor, span_of(values));
+
+    EXPECT_EQ(SaTest::read_tensor(tensor), (std::vector<double>{0x1.998p-4, -2.5}));
+}
+
+/**
  * @brief Tests that an int64 tensor reads back exactly what was written.
  *
  * 2^40 + 1 is 1099511627777; it needs more than the 24 mantissa bits of a float and fits the 53

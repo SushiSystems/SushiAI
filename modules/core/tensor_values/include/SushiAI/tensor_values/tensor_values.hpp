@@ -33,6 +33,7 @@
 #include <cstdint>
 #include <vector>
 #include <gtest/gtest.h>
+#include <sycl/sycl.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiRuntime/core/span.hpp>
 #include <SushiAI/allocation/host_copy.hpp>
@@ -76,7 +77,7 @@ namespace SushiAI
             return std::vector<double>(read.value().begin(), read.value().end());
         }
 
-        /** @brief Copies host doubles into a FLOAT32, FLOAT64, INT32 or INT64 tensor. */
+        /** @brief Copies host doubles into a HALF, FLOAT32, FLOAT64, INT32 or INT64 tensor. */
         inline void write_tensor(const SushiBLAS::Tensor& tensor,
                                  SushiRuntime::span<const double> values) noexcept
         {
@@ -84,6 +85,8 @@ namespace SushiAI
 
             if (tensor.dtype == DType::Float64)
                 write_converted<double>(tensor, values);
+            else if (tensor.dtype == DType::Half)
+                write_converted<sycl::half>(tensor, values);
             else if (tensor.dtype == DType::Int32)
                 write_converted<std::int32_t>(tensor, values);
             else if (tensor.dtype == DType::Int64)
@@ -92,11 +95,13 @@ namespace SushiAI
                 write_converted<float>(tensor, values);
         }
 
-        /** @brief Copies a FLOAT32, FLOAT64, INT32 or INT64 tensor to the host as doubles. */
+        /** @brief Copies a HALF, FLOAT32, FLOAT64, INT32 or INT64 tensor to the host as doubles. */
         inline std::vector<double> read_tensor(const SushiBLAS::Tensor& tensor) noexcept
         {
             if (tensor.dtype == DType::Float64)
                 return read_converted<double>(tensor);
+            if (tensor.dtype == DType::Half)
+                return read_converted<sycl::half>(tensor);
             if (tensor.dtype == DType::Int32)
                 return read_converted<std::int32_t>(tensor);
             if (tensor.dtype == DType::Int64)

@@ -69,8 +69,8 @@ namespace SushiAI
         })";
 
         /**
-         * @brief Writes K_DETECTOR_MODEL to @p model_path and weights as its initialisers
-         *        leave them to @p weights_path.
+         * @brief Writes K_DETECTOR_MODEL to @p model_path and drawn weights, those of the head
+         *        included, to @p weights_path.
          */
         inline Status write_detector(ExecutionBackend& backend,
                                      const std::filesystem::path& model_path,
@@ -88,7 +88,9 @@ namespace SushiAI
                           Train::build_evaluation_graph(model, batch, Train::GraphOptions{}));
             SA_TRY_ASSIGN(NN::ModelState state,
                           NN::ModelState::create(backend.engine(), model));
-            SA_TRY(NN::initialize(backend, state));
+            NN::InitPolicy policy;
+            policy.zero_final_layer = false;
+            SA_TRY(NN::initialize(backend, state, policy));
             return IO::save_checkpoint(weights_path, state);
         }
     } // namespace Test

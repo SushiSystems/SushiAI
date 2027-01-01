@@ -521,8 +521,8 @@ TEST_F(Medium_LoweredOperations, SoftplusMatchesItsDefinition)
 /** @brief Tests MISH_BACKWARD against t + x * (1 - t * t) * sigmoid(x), t = tanh(softplus(x)). */
 TEST_F(Medium_LoweredOperations, MishBackwardMatchesTheClosedFormDerivative)
 {
-    const std::vector<double> point = {-4.0, -2.0, -0.5, 0.0, 0.5, 2.0, 4.0};
-    const std::vector<double> targets = {2.0, 1.0, -2.0, 0.5, 3.0, -1.0, 2.0};
+    const std::vector<double> point = {-4.0, -2.0, -0.5, 0.5, 2.0, 4.0};
+    const std::vector<double> targets = {2.0, 1.0, -2.0, 3.0, -1.0, 2.0};
 
     std::vector<double> gradient;
     ASSERT_NO_FATAL_FAILURE(

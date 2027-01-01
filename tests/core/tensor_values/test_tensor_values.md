@@ -23,6 +23,10 @@ Four doubles written to a float64 [4] tensor read back equal, 1e-300 included.
 0.1, -2.5 and one third written to a float32 [3] tensor read back as the same three literals
 widened to double, compared exactly.
 
+## AHalfTensorHoldsEachValueRoundedToHalf
+
+0.1 and -2.5 written to a half [2] tensor read back as `0x1.998p-4` and -2.5, compared exactly.
+
 ## AnInt64TensorRoundTripsExactly
 
 -1, 0 and 2^40 + 1 (1099511627777) written to an int64 [3] tensor read back equal. The last value
