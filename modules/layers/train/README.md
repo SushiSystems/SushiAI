@@ -153,10 +153,8 @@ the epoch loop.
 
 `EarlyStopping` and `CheckpointPolicy` are `Optim::RunStateKeeper`s. Their scalars
 (`early_stopping.best`, `.stale`, `.seen`; `checkpoint_policy.best`, `.kept` and one epoch and
-value per kept file) go into every run checkpoint, so a resumed run counts on from where the saved
-one stood. The monitor feeds the counter before the policy for that reason: the file an epoch
-writes holds the counter's state after that epoch. `SpikeGuard` keeps nothing; a resumed run warms
-it up again.
+value per kept file) go into every run checkpoint, and the monitor feeds the counter before the
+policy, so a resumed run counts on from the epoch that wrote the file. `SpikeGuard` keeps nothing.
 
 A `WatchedMetric` names the value a watcher reads: `loss` or a metric of the objective, in the
 `train` or the `validation` split. `check_watched_metric` refuses, before the run starts, the
@@ -165,9 +163,8 @@ objective does not measure. An epoch that ran no validation gives a watcher of t
 split no observation: the early stopping does not count it, and the checkpoint policy writes
 `last.sushi` and nothing else. `patience` therefore counts validations, not epochs.
 
-The guard has no action to choose. A step-wise optimizer has already applied the update when the
-host reads the loss, so a spike cannot be skipped or rolled back at that point; the guard reports
-it and ends a run that keeps diverging.
+When the host reads the loss, the optimizer has applied the update, so the guard cannot undo a
+spike: it reports it and ends a run that keeps diverging.
 
 `K_METRIC_SINK_REGISTRY` holds the sink types, `jsonl` and `csv`. A new sink is a class behind
 `MetricSink` and one row. A `SinkStart` tells a sink whether it starts a file or goes on behind
@@ -205,9 +202,8 @@ there, and each part keeps its own rate times that factor.
 
 ## Calibration
 
-[`source/calibration.md`](source/calibration.md) says what `train/calibration.hpp` computes:
-the temperature fit, the negative log-likelihood, the Brier score and the expected calibration
-error.
+[`source/calibration.md`](source/calibration.md) says what `train/calibration.hpp` computes: the
+temperature fit, the log-likelihood, the Brier score and the expected calibration error.
 
 ## Depends on
 

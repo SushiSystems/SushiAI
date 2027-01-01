@@ -139,7 +139,7 @@ leaf of that shift, and a graph with `omit_training_results` holds a leaf of the
 ## AnEvaluationGraphPublishesWhatItsOutputStageTraces
 
 The stage sums the rows of the one output and names the result "sums". The step publishes that value,
-of 3 channels, and no longer the output of the model.
+of 3 channels, in place of the output of the model.
 
 ## TheStateHoldsTheParametersOfAnOmittedResult
 

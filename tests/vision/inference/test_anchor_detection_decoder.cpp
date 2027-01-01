@@ -69,11 +69,14 @@ namespace SushiAI::Vision::Inference
                         K_ANCHOR_DEFAULT_SUPPRESSION_THRESHOLD);
     }
 
-    /** @brief Tests that a slot above the floor gives its box under each class above it. */
+    /**
+     * @brief Tests that a slot above the floor gives its box under each class above it.
+     *
+     * Cell (0, 1) of 8 pixels holds anchor 1 of 8 by 8, so its centre is (12, 4); the objectness is
+     * 1/2 and the classes are 3/4 and 1/2.
+     */
     TEST_F(Medium_AnchorDetectionDecoder, ASlotGivesItsBoxUnderEachClassAboveTheFloor)
     {
-        // Cell (0, 1) of 8 pixels, anchor 1 of 8 by 8: centre (12, 4), objectness 1/2, classes
-        // 3/4 and 1/2.
         SA_ASSERT_OK_AND_ASSIGN(const Config::ModelSpec spec,
                                 SushiAI::Test::detector_spec(Shape{16, 16, 3}, K_TASK));
         SushiAI::Test::PortModel model({{"head.0", 2, 2, 14}});

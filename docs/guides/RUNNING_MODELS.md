@@ -11,20 +11,16 @@ sushiai inference  applications/examples/heavy_mlp/model.json \
                    applications/examples/heavy_mlp/eval.json
 ```
 
-`sa` and `sushiai` are the same program (`cli/pyproject.toml` binds both), so these work under
-either name; they are spelled `sushiai` here because that is how the design document names them.
+`sa` and `sushiai` are the same program (`cli/pyproject.toml` binds both).
 
 [`examples/mnist_cnn/`](../../applications/examples/mnist_cnn/README.md) holds a second set of the three
 files, for a convolutional network on MNIST. Its README says where the IDX files go.
 
 ### What the two commands are for
 
-A model's architecture lives in a JSON file rather than in the C++ type system, and these two
-drivers consume it. The point is not convenience: it is that
-`applications/programs/source/train.cpp` contains **no layer, loss, dataset or optimizer type name**
-and therefore never has to be edited as the library grows. Every one of those arrives through a
-constant registry table keyed by a string out of the configuration, so adding a layer type or a
-detection loss is a table row and a factory function in the library.
+They train and run a model whose architecture is a JSON file. `applications/programs/source/train.cpp`
+names no layer, loss, dataset or optimizer type: each comes from a registry table by the string the
+configuration gives.
 
 ### The three documents
 
@@ -59,15 +55,14 @@ detection loss is a table row and a factory function in the library.
 }
 ```
 
-Four things about the schema are worth knowing before you write one, and each
-closes a way of being silently wrong:
+Four rules of the schema keep a mistake from passing silently:
 
 - **Each document leads with a version key.** A format change is then an error
   rather than a misread. The newest training file states version 9, and a file of
   version 1 to 8 still reads. A file that states a key younger than its version is
   refused: `cluster` came with version 2, `deterministic` with 3, `checkpoint_every`
-  with 4, `work_sharing` with 6, `replay` with 8 and `product_precision` with 9, and the tables below mark the keys
-  of version 7. A `device_split` list is refused in every version; `work_sharing`
+  with 4, `work_sharing` with 6, `replay` with 8 and `product_precision` with 9, and the
+  tables below mark the keys of version 7. A `device_split` list is refused in every version; `work_sharing`
   replaces it.
 - **`units` is an output width only.** The input width is chained from
   `input.features`, so a dimension mismatch between adjacent layers is not
@@ -380,19 +375,11 @@ field of `sushiai_detector_options_t`. SushiTrack's `st infer --precision fp16` 
 
 ### Why inference takes its data as an argument
 
-The architecture file carries no data block, because it describes a model. So
-`inference` needs to be told what to run on, and an optional flag that always
-errored when omitted would be a lie about optionality. It traces the forward
-pass only: no loss, no backward pass, no optimizer.
+The architecture file describes a model and carries no data block, so `inference` takes the data to
+run on as its third argument. It traces the forward pass only.
 
-It reports the predicted-class distribution **and** top-1 agreement with the
-labels the dataset supplies. The distribution alone would be useless: on
-class-balanced data a perfect model and a random one both give a uniform
-spread. Reading the labels names no loss and no objective: labels are part of
-the `Data::Dataset` seam, and top-1 agreement is a property of the data and
-the output rather than of what the model was trained to minimise. It is
-reported only when the model's output width matches the dataset's class count,
-because otherwise the two are not comparable and a number would be fiction.
+It reports the distribution of the predicted classes and, when the output width of the model is the
+class count of the dataset, the top-1 agreement with the labels.
 
 ### Profiling a run
 
@@ -400,10 +387,8 @@ Both commands take `--profile <profile.json>`, which records the run with SushiP
 
 ### Exit codes and output
 
-Both exit `0` on success and non-zero on any configuration or runtime error,
-printing the library's own diagnostic, which names the file, the key and what
-was found. Both print a `compiles: 1` line; two CTest cases pin it, the same
-way `sa demo mlp`'s is pinned.
+Both exit `0` on success and non-zero on a configuration or runtime error, whose message names the
+file, the key and what was found. Both print a `compiles: 1` line.
 
 ## `sushiai import`: a model of another framework
 

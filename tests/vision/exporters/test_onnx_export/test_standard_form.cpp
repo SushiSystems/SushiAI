@@ -1,5 +1,5 @@
 /**************************************************************************/
-/* test_onnx_export.cpp                                                   */
+/* test_standard_form.cpp                                                 */
 /**************************************************************************/
 /*                          This file is part of:                         */
 /*                                 SushiAI                                */
@@ -22,7 +22,7 @@
 /**************************************************************************/
 
 /**
- * @file test_onnx_export.cpp
+ * @file test_standard_form.cpp
  * @brief Tests the ONNX exporter: the fixed point, one model per row and the refusals, and
  *        that the Caffe fixture and its exported copy give the same output.
  * @author Mustafa Garip

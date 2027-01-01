@@ -91,10 +91,7 @@ namespace SushiAI
 
             /**
              * @brief Resolves target computation data type for a node under policy.
-             * @param graph The graph that holds the node.
-             * @param node The graph node to inspect.
-             * @param declared Table of declared value data types.
-             * @param policy Active precision policy.
+             * @param declared The declared type of each value of the graph.
              * @return The type, or InvalidDescription for a non-float conversion.
              * @pre @p node writes at least one value; a node without one stops the process.
              */

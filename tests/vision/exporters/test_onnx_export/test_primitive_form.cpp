@@ -1,5 +1,5 @@
 /**************************************************************************/
-/* test_onnx_primitive_export.cpp                                         */
+/* test_primitive_form.cpp                                                */
 /**************************************************************************/
 /*                          This file is part of:                         */
 /*                                 SushiAI                                */
@@ -22,7 +22,7 @@
 /**************************************************************************/
 
 /**
- * @file test_onnx_primitive_export.cpp
+ * @file test_primitive_form.cpp
  * @brief Tests the ONNX form for runtimes of few operators.
  * @author Mustafa Garip
  */

@@ -30,7 +30,6 @@ sushiai_add_module(NAME inference TIER vision
         execution
         failure
         nn
-        shape
         train
         vision/detect
         vision/imaging
@@ -41,6 +40,7 @@ sushiai_add_module(NAME inference TIER vision
         io
         profile
         seam
+        shape
         vision/registration
         vision/training
     EXTERNAL_PUBLIC
