@@ -1,0 +1,15 @@
+format_version,model,size,side,map50
+1,yolov8n,640,sushiai,0.5877
+1,yolov8n,640,ultralytics,0.6043
+1,yolo11n,640,sushiai,0.6680
+1,yolo11n,640,ultralytics,0.6742
+1,yolo26n,640,sushiai,0.6363
+1,yolo26n,640,ultralytics,0.6431
+1,yolov3-tiny,416,sushiai,0.2695
+1,yolov3-tiny,416,darknet,0.2378
+1,yolov4-tiny,416,sushiai,0.5064
+1,yolov4-tiny,416,darknet,0.4604
+1,yolov7-tiny,416,sushiai,0.5865
+1,yolov7-tiny,416,darknet,0.5208
+1,yolov4,608,sushiai,0.7807
+1,yolov4,608,darknet,0.6924

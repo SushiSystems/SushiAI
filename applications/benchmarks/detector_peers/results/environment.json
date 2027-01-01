@@ -1,0 +1,20 @@
+{
+    "format_version": 1,
+    "date": "2027-01-01",
+    "system": "Windows-10-10.0.19044-SP0",
+    "processor": "AMD64 Family 25 Model 97 Stepping 2, AuthenticAMD",
+    "device": "NVIDIA GeForce RTX 3080 Ti, 621.47",
+    "commits": {
+        "sushiai": "67d02ff6",
+        "sushiblas": "f9d35858",
+        "sushiruntime": "d90eb166",
+        "darknet": "59596d7"
+    },
+    "ultralytics": {
+        "torch": "2.14.1+cu126",
+        "cudnn": 91002,
+        "ultralytics": "8.4.174"
+    },
+    "warmup": 3,
+    "samples": 15
+}

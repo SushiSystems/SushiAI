@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- 2027-01-01 — benchmarks: Added `detector_peers`, which times SushiAI beside Ultralytics and Darknet, and the page of its results (`run_peers.py`, `BENCHMARKS.md`).
 - 2027-01-01 — config: Raised the training file to version 9 with the `product_precision` key, a breaking change; older files still read (`train_config.hpp`).
 - 2027-01-01 — programs: Added `--product-precision` to `sushiai inference`; `tensor_float32` lets a device round each float32 factor to 11 bits (`inference.cpp`).
 - 2027-01-01 — execution: Changed a recording to plan only kernels a command graph can hold, however it is submitted, so both ways give the same bytes (`runtime_execution_backend.cpp`).

@@ -29,6 +29,21 @@ a checkout you already have. [`docs/getting_started/INSTALL.md`](docs/getting_st
 has the prerequisites for both, and [`docs/guides/CLI_GUIDE.md`](docs/guides/CLI_GUIDE.md) lists
 every command.
 
+## Performance
+
+FP32 on an NVIDIA GeForce RTX 3080 Ti, measured on 2027-01-01. Above 1.00x SushiAI is faster.
+
+| Work | Against | SushiAI | Peer | Ratio |
+| --- | --- | ---: | ---: | ---: |
+| yolov7-tiny training step, batch 16 at 416 | Darknet with cuDNN | 74.67 ms | 109.00 ms | 1.46x |
+| yolo26n, one image at 640 | Ultralytics on PyTorch | 4.22 ms | 6.39 ms | 1.51x |
+| yolov8n training step, batch 16 at 640 | Ultralytics on PyTorch | 71.37 ms | 70.14 ms | 0.98x |
+| YOLOv4, one image at 608 | Darknet with cuDNN | 20.43 ms | 13.12 ms | 0.64x |
+| yolov8n, 16 images at 640 | Ultralytics on PyTorch | 38.92 ms | 22.25 ms | 0.57x |
+
+These numbers need SushiBLAS changes that are not in a release yet. [`docs/reference/BENCHMARKS.md`](docs/reference/BENCHMARKS.md)
+has every case, the method and the known gaps.
+
 ## Documentation
 
 [`docs/README.md`](docs/README.md) indexes the manual. The

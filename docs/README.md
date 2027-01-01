@@ -28,6 +28,7 @@ the manual.
 | [Model file](guides/MODEL_FILE.md) | The JSON model description, version 2, and the upgrade from version 1 |
 | [FAQ](guides/FAQ.md) | The questions a newcomer asks, each answered from this manual |
 | [API reference](reference/API_REFERENCE.md) | The main page of the generated Doxygen site |
+| [Benchmarks](reference/BENCHMARKS.md) | SushiAI beside Ultralytics and Darknet: times, method and known gaps |
 | [Glossary](reference/GLOSSARY.md) | The words these documents use |
 | [Known issues](backlog/README.md) | Defects that are recorded and not yet fixed |
 | [Changelog](reference/CHANGELOG.md) | What changed, by release |
@@ -39,7 +40,7 @@ the manual.
 | [Contributing](CONTRIBUTING.md) | How a change is built, tested, documented and committed |
 | [Documentation style guide](DOCUMENTATION_STYLE_GUIDE.md) | Where a document goes and how it is written |
 
-READMEs beside the code: [`tools/README.md`](../tools/README.md) for the checkers, and
+READMEs beside the code: [`applications/benchmarks/README.md`](../applications/benchmarks/README.md) for the benchmarks, [`tools/README.md`](../tools/README.md) for the checkers and
 [`applications/examples/README.md`](../applications/examples/README.md) for the examples.
 
 Agent work folders are under `agent/`. Finished material is under `archive/` and is not edited.
