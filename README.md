@@ -43,7 +43,7 @@ An NVIDIA GeForce RTX 3080 Ti, FP32 unless a row says FP16, measured on 2027-01-
 | yolov8n, 16 images at 640 | Ultralytics on PyTorch | 22.76 ms | 22.05 ms | 0.97x, equal within the noise |
 | yolov8n, 16 images at 640, FP16 | Ultralytics on PyTorch | 15.53 ms | 15.28 ms | 0.98x |
 
-These numbers need SushiBLAS changes that are not in a release yet. [`docs/reference/BENCHMARKS.md`](docs/reference/BENCHMARKS.md)
+The numbers were taken on the SushiBLAS commits that led to v0.9.0. [`docs/reference/BENCHMARKS.md`](docs/reference/BENCHMARKS.md)
 has every case, the method and the known gaps.
 
 ## Documentation

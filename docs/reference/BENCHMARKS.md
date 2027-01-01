@@ -37,7 +37,7 @@ set up both peers and gives the command. Every number here comes from
 | Ultralytics | 8.4.174 on PyTorch 2.14.1+cu126 and cuDNN 9.10.2 |
 | Darknet | AlexeyAB's repository at 59596d7, CUDA 12.6 for `sm_86`, cuDNN 9.10.2, MSVC 14.44, release build |
 
-SushiBLAS 4f2e8f17 is not in a release yet: SushiAI's pinned v0.7.2 gives other numbers.
+SushiBLAS v0.9.0 holds 4f2e8f17, and SushiAI pins that release. The numbers were not taken again on it.
 
 ## Method
 

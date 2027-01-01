@@ -16,7 +16,7 @@ env:
   # Every pip install of every job reads the sushicore version this file pins.
   PIP_CONSTRAINT: ${{ github.workspace }}/.github/constraints.txt
   SUSHIRUNTIME_REF: v0.14.0
-  SUSHIBLAS_REF: v0.7.2
+  SUSHIBLAS_REF: v0.9.0
   SUSHILOG_REF: v0.5.3
   SUSHIPROFILER_REF: v0.5.2
   SA_SYCL_TOOLCHAIN: intel-llvm
