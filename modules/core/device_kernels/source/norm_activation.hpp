@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <SushiBLAS/arithmetic/mish.hpp>
 #include <SushiBLAS/arithmetic/safe_math.hpp>
 #include <SushiBLAS/geometry/convolution_activation.hpp>
 
@@ -102,6 +103,27 @@ namespace SushiAI
             }
         };
 
+        /** @brief Computes `x * tanh(ln(1 + exp(x)))`. */
+        struct MishActivation
+        {
+            /** @brief Tells that slope() reads its argument. */
+            static constexpr bool K_READS_INPUT = true;
+
+            /** @brief Returns the Mish of @p x. */
+            template<typename T>
+            [[nodiscard]] T value(T x) const noexcept
+            {
+                return SushiBLAS::Math::mish(x);
+            }
+
+            /** @brief Returns the derivative at @p x. */
+            template<typename T>
+            [[nodiscard]] T slope(T x) const noexcept
+            {
+                return SushiBLAS::Math::mish_slope(x);
+            }
+        };
+
         /** @brief Calls @p arm with the type above that computes @p activation. */
         template<typename Arm>
         void with_activation(const SushiBLAS::Spatial::ConvolutionActivation& activation,
@@ -115,6 +137,8 @@ namespace SushiAI
                     return arm(LeakyReLUActivation{activation.slope});
                 case SushiBLAS::Spatial::ActivationKind::SiLU:
                     return arm(SiLUActivation{});
+                case SushiBLAS::Spatial::ActivationKind::Mish:
+                    return arm(MishActivation{});
             }
         }
     } // namespace DeviceKernels

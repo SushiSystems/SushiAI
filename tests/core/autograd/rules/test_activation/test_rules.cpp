@@ -45,12 +45,12 @@ namespace
     /** @brief Holds the operations the table lists, in table order. */
     const Ops::OpName K_EXPECTED[] = {
         Ops::K_RELU, Ops::K_GELU, Ops::K_SIGMOID, Ops::K_TANH,
-        Ops::K_LEAKY_RELU, Ops::K_SILU, Ops::K_SOFTPLUS,
+        Ops::K_LEAKY_RELU, Ops::K_SILU, Ops::K_MISH, Ops::K_SOFTPLUS,
     };
 } // namespace
 
-/** @brief Tests that the table lists the seven activations, each declared differentiable. */
-TEST(Small_ActivationRules, TheTableListsTheSevenActivations)
+/** @brief Tests that the table lists the eight activations, each declared differentiable. */
+TEST(Small_ActivationRules, TheTableListsTheEightActivations)
 {
     ASSERT_EQ(K_ACTIVATION_RULES.size(), sizeof(K_EXPECTED) / sizeof(K_EXPECTED[0]));
     for (std::size_t i = 0; i < K_ACTIVATION_RULES.size(); ++i)

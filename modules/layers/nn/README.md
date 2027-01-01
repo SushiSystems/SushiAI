@@ -154,7 +154,9 @@ it, so a listing and a state agree in names, shapes, dtypes and order. `from_ent
 of entries, in order, and refuses a repeated name or identity with `InvalidDescription`.
 `tensor()` returns an entry's tensor by name or by identity. `attach` binds the storage of every
 state leaf of a graph to a `TensorPool`, so the pool and the state read the same numbers; a leaf
-with no entry, or one whose shape or dtype differs, gives `Incompatible`. The state is move-only.
+with no entry, or one whose shape or dtype differs, gives `Incompatible`. `converted_for(backend, graph)`
+returns a second state of the entries the graph has leaves for, each converted on the device to the type
+of its leaf; a HALF evaluation step computes from one. The state is move-only.
 
 ## Tracing
 
@@ -299,8 +301,7 @@ Source: CV section 3, with the name `leaky_relu` from CV section 2, decision 9.
 ### mish.hpp
 
 `Mish` applies x * tanh(softplus(x)), elementwise, over an input of any rank. It has no
-parameter. `forward` emits SOFTPLUS, TANH and MUL, and the result has the shape and the layout
-of the input.
+parameter. `forward` emits MISH, and the result has the shape and the layout of the input.
 
 Source: `docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md`, section 2.1.
 

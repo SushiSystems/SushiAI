@@ -35,6 +35,8 @@
 #include <vector>
 #include <SushiAI/shape/shape.hpp>
 
+#include "mish_value.hpp"
+
 namespace SushiAI
 {
     namespace Graph
@@ -214,6 +216,14 @@ namespace SushiAI
                 return Status();
             }
 
+            Status host_batchnorm2d_mish(const HostNodeContext& context) noexcept
+            {
+                SA_TRY(host_batchnorm2d(context));
+                for (double& y : context.output(0))
+                    y = mish_value(y);
+                return Status();
+            }
+
             Status host_batchnorm2d_leaky_relu(const HostNodeContext& context) noexcept
             {
                 SA_TRY(host_batchnorm2d(context));
@@ -233,6 +243,12 @@ namespace SushiAI
             {
                 return write_norm_gradients(
                     context, {context.input(4), context.input(5), &context.input(3)}, silu_slope);
+            }
+
+            Status host_batchnorm2d_mish_backward(const HostNodeContext& context) noexcept
+            {
+                return write_norm_gradients(
+                    context, {context.input(4), context.input(5), &context.input(3)}, mish_slope);
             }
 
             Status host_batchnorm2d_leaky_relu_backward(const HostNodeContext& context) noexcept

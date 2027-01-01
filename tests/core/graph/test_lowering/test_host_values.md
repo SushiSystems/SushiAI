@@ -60,6 +60,11 @@ SILU writes x * sigmoid(x) for each element.
 
 SOFTPLUS writes log(1 + exp(x)) for each element.
 
+## MishBackwardMatchesTheClosedFormDerivative
+
+MISH_BACKWARD matches t + x (1 - t^2) sigmoid(x) with t = tanh(log(1 + exp(x))), at points on both
+sides of zero. The forward is held to its definition by `tests/layers/nn/test_mish.cpp`.
+
 ## SiLUBackwardMatchesTheClosedFormDerivative
 
 SILU_BACKWARD, reached through `Autograd::differentiate` on a FLOAT64 graph, matches the closed-form

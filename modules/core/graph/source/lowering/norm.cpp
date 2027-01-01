@@ -218,6 +218,14 @@ namespace SushiAI
                 {SushiBLAS::Spatial::ActivationKind::SiLU, 0.0f});
         }
 
+        Status lower_batchnorm2d_mish(const LoweringContext& context) noexcept
+        {
+            return record_batchnorm2d(
+                context,
+                {"sushiai.batchnorm2d_mish.statistics", "sushiai.batchnorm2d_mish.apply"},
+                {SushiBLAS::Spatial::ActivationKind::Mish, 0.0f});
+        }
+
         Status lower_batchnorm2d_leaky_relu(const LoweringContext& context) noexcept
         {
             return record_batchnorm2d(context,
@@ -240,6 +248,14 @@ namespace SushiAI
                                              {"sushiai.batchnorm2d_silu_backward.sums",
                                               "sushiai.batchnorm2d_silu_backward.dx"},
                                              {SushiBLAS::Spatial::ActivationKind::SiLU, 0.0f});
+        }
+
+        Status lower_batchnorm2d_mish_backward(const LoweringContext& context) noexcept
+        {
+            return record_activated_backward(context,
+                                             {"sushiai.batchnorm2d_mish_backward.sums",
+                                              "sushiai.batchnorm2d_mish_backward.dx"},
+                                             {SushiBLAS::Spatial::ActivationKind::Mish, 0.0f});
         }
 
         Status lower_batchnorm2d_leaky_relu_backward(const LoweringContext& context) noexcept

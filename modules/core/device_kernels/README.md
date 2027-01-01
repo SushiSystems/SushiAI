@@ -83,7 +83,7 @@ a constant of that derivative, as Zheng et al. (2020) take it.
 variance and its inverse deviation. Two sums of a channel, of its values and of their squares, are kept
 as pairs of floats (`source/twin_sum.hpp`), so a mean far above the deviation leaves the variance its
 digits: on values of 1024 plus or minus 1/4 the variance is exact to 4 roundoffs in FLOAT32.
-`record_batchnorm_apply` then writes the normalised image, through a SiLU or a leaky ReLU when
+`record_batchnorm_apply` then writes the normalised image, through a SiLU, a Mish or a leaky ReLU when
 `BatchNormTerms::activation` names one.
 
 The gradient takes two kernels as well: `record_batchnorm_gradient_sums` folds the gradients of the

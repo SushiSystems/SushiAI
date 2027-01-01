@@ -103,6 +103,11 @@ namespace SushiAI
             return record_convolution(context, {SushiBLAS::Spatial::ActivationKind::SiLU, 0.0f});
         }
 
+        Status lower_convolution_mish(const LoweringContext& context) noexcept
+        {
+            return record_convolution(context, {SushiBLAS::Spatial::ActivationKind::Mish, 0.0f});
+        }
+
         Status lower_convolution_leaky_relu(const LoweringContext& context) noexcept
         {
             const float slope = static_cast<float>(context.node().attributes.get(8));

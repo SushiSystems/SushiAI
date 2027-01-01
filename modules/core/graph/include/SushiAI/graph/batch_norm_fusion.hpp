@@ -38,7 +38,7 @@ namespace SushiAI
     namespace Graph
     {
         /**
-         * @brief Rewrites each BATCHNORM2D whose image only a SiLU or a leaky ReLU reads into one
+         * @brief Rewrites each BATCHNORM2D whose image only a SiLU, a Mish or a leaky ReLU reads into one
          *        node that writes the activated image, and its gradient and the activation's into
          *        one node.
          * @param observed The values something outside the graph reads; they stay written.

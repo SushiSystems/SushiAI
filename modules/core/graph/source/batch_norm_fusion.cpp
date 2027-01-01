@@ -59,6 +59,8 @@ namespace SushiAI
             constexpr ActivationFusion K_ACTIVATIONS[] = {
                 {Ops::K_SILU.id, Ops::K_SILU_BACKWARD.id, Ops::K_BATCHNORM2D_SILU.id,
                  Ops::K_BATCHNORM2D_SILU_BACKWARD.id, false},
+                {Ops::K_MISH.id, Ops::K_MISH_BACKWARD.id, Ops::K_BATCHNORM2D_MISH.id,
+                 Ops::K_BATCHNORM2D_MISH_BACKWARD.id, false},
                 {Ops::K_LEAKY_RELU.id, Ops::K_LEAKY_RELU_BACKWARD.id,
                  Ops::K_BATCHNORM2D_LEAKY_RELU.id, Ops::K_BATCHNORM2D_LEAKY_RELU_BACKWARD.id,
                  true},

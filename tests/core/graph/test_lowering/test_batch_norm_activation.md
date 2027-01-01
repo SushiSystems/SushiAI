@@ -1,6 +1,6 @@
 # tests/core/graph/test_lowering/test_batch_norm_activation.cpp
 
-Suites: `Small_BatchNormActivation`, `Medium_BatchNormActivation`, each with one row for a SiLU and
+Suites: `Small_BatchNormActivation`, `Medium_BatchNormActivation`, each with one row for a SiLU, one for a Mish and
 one for a leaky ReLU of slope 0.125.
 
 Each case traces BATCHNORM2D, the activation and both gradients over a [2, 40, 40, 20] image, fuses

@@ -51,6 +51,9 @@ namespace SushiAI
         /** @brief Records the SiLU of one operand. */
         [[nodiscard]] Status lower_silu(const LoweringContext& context) noexcept;
 
+        /** @brief Records the Mish of one operand. */
+        [[nodiscard]] Status lower_mish(const LoweringContext& context) noexcept;
+
         /** @brief Records the softplus of one operand. */
         [[nodiscard]] Status lower_softplus(const LoweringContext& context) noexcept;
 
@@ -72,6 +75,9 @@ namespace SushiAI
         /** @brief Records the SiLU gradient from the upstream gradient and a forward tensor. */
         [[nodiscard]] Status lower_silu_backward(const LoweringContext& context) noexcept;
 
+        /** @brief Records the Mish gradient from the upstream gradient and a forward tensor. */
+        [[nodiscard]] Status lower_mish_backward(const LoweringContext& context) noexcept;
+
         /** @brief Records the softplus gradient from the upstream gradient and a forward tensor. */
         [[nodiscard]] Status lower_softplus_backward(const LoweringContext& context) noexcept;
 
@@ -79,12 +85,13 @@ namespace SushiAI
         [[nodiscard]] Status lower_leaky_relu_backward(const LoweringContext& context) noexcept;
 
         /** @brief Pairs each activation operation with the row that lowers it. */
-        inline constexpr std::array<LoweringEntry, 14> K_ACTIVATION_LOWERINGS = {{
+        inline constexpr std::array<LoweringEntry, 16> K_ACTIVATION_LOWERINGS = {{
             {Ops::K_RELU.id, &lower_relu},
             {Ops::K_GELU.id, &lower_gelu},
             {Ops::K_SIGMOID.id, &lower_sigmoid},
             {Ops::K_TANH.id, &lower_tanh},
             {Ops::K_SILU.id, &lower_silu},
+            {Ops::K_MISH.id, &lower_mish},
             {Ops::K_SOFTPLUS.id, &lower_softplus},
             {Ops::K_LEAKY_RELU.id, &lower_leaky_relu},
             {Ops::K_RELU_BACKWARD.id, &lower_relu_backward},
@@ -92,6 +99,7 @@ namespace SushiAI
             {Ops::K_SIGMOID_BACKWARD.id, &lower_sigmoid_backward},
             {Ops::K_TANH_BACKWARD.id, &lower_tanh_backward},
             {Ops::K_SILU_BACKWARD.id, &lower_silu_backward},
+            {Ops::K_MISH_BACKWARD.id, &lower_mish_backward},
             {Ops::K_SOFTPLUS_BACKWARD.id, &lower_softplus_backward},
             {Ops::K_LEAKY_RELU_BACKWARD.id, &lower_leaky_relu_backward},
         }};

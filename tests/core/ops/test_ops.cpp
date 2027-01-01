@@ -216,6 +216,11 @@ namespace
             std::string_view("sushiai.fused.convolution"),
             std::string_view("sushiai.fused.convolution_silu"),
             std::string_view("sushiai.fused.convolution_leaky_relu"),
+            std::string_view("sushiai.mish"),
+            std::string_view("sushiai.mish_backward"),
+            std::string_view("sushiai.fused.convolution_mish"),
+            std::string_view("sushiai.fused.batchnorm2d_mish"),
+            std::string_view("sushiai.fused.batchnorm2d_mish_backward"),
             std::string_view("sushiai.fused.convolution_backward_input"),
             std::string_view("sushiai.fused.convolution_backward_weight"),
             std::string_view("sushiai.fused.batchnorm2d_silu"),
@@ -246,7 +251,8 @@ namespace
             Ops::K_DIV, Ops::K_MINIMUM, Ops::K_MAXIMUM,
             Ops::K_ABS, Ops::K_ATAN,
             Ops::K_LESS_EQUAL, Ops::K_SELECT,
-            Ops::K_SILU, Ops::K_SILU_BACKWARD,
+            Ops::K_SILU, Ops::K_SILU_BACKWARD, Ops::K_MISH, Ops::K_MISH_BACKWARD,
+            Ops::K_CONVOLUTION_MISH, Ops::K_BATCHNORM2D_MISH, Ops::K_BATCHNORM2D_MISH_BACKWARD,
             Ops::K_SOFTPLUS, Ops::K_SOFTPLUS_BACKWARD,
             Ops::K_SQRT, Ops::K_LOG, Ops::K_POW,
             Ops::K_UPSAMPLE2D_BILINEAR, Ops::K_UPSAMPLE2D_BILINEAR_BACKWARD,
@@ -276,7 +282,7 @@ namespace
     {
         return {Ops::K_LEAF, Ops::K_CAST, Ops::K_DYNAMIC_SCALE, Ops::K_LOG_SOFTMAX,
                 Ops::K_LOG_SOFTMAX_BACKWARD, Ops::K_RELU_BACKWARD, Ops::K_SILU_BACKWARD,
-                Ops::K_SOFTPLUS_BACKWARD, Ops::K_MAXPOOL2D_BACKWARD,
+                Ops::K_MISH_BACKWARD, Ops::K_SOFTPLUS_BACKWARD, Ops::K_MAXPOOL2D_BACKWARD,
                 Ops::K_BATCHNORM2D_BACKWARD, Ops::K_BATCHNORM_UPDATE_STATS,
                 Ops::K_BATCHNORM_FOLD, Ops::K_GEMM_BIAS, Ops::K_EXP_SUB_SCALE,
                 Ops::K_ADAMW_UPDATE};
@@ -454,6 +460,8 @@ INSTANTIATE_TEST_SUITE_P(
                       DifferentiableCase{Ops::K_ATAN, true},
                       DifferentiableCase{Ops::K_SOFTPLUS, true},
                       DifferentiableCase{Ops::K_SELECT, true}, DifferentiableCase{Ops::K_SILU, true},
+                      DifferentiableCase{Ops::K_MISH, true},
+                      DifferentiableCase{Ops::K_MISH_BACKWARD, false},
                       DifferentiableCase{Ops::K_SQRT, true}, DifferentiableCase{Ops::K_LOG, true},
                       DifferentiableCase{Ops::K_POW, true},
                       DifferentiableCase{Ops::K_UPSAMPLE2D_BILINEAR, true},
@@ -522,6 +530,7 @@ TEST_P(Small_OpsInputActivation, AnActivationDifferentiatesAtItsInputAndDoesNotS
 INSTANTIATE_TEST_SUITE_P(
     Rows, Small_OpsInputActivation,
     ::testing::Values(InputActivationCase{Ops::K_SILU, Ops::K_SILU_BACKWARD},
+                      InputActivationCase{Ops::K_MISH, Ops::K_MISH_BACKWARD},
                       InputActivationCase{Ops::K_SOFTPLUS, Ops::K_SOFTPLUS_BACKWARD}),
     [](const ::testing::TestParamInfo<InputActivationCase>& info)
     {

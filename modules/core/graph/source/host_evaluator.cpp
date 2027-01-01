@@ -43,7 +43,7 @@ namespace SushiAI
         namespace
         {
             /** @brief Lists every operation HostEvaluator computes, with its rule. */
-            constexpr std::array<Detail::HostRuleEntry, 63> K_HOST_RULES = {{
+            constexpr std::array<Detail::HostRuleEntry, 67> K_HOST_RULES = {{
                 {Ops::K_ZERO.id, &Detail::host_zero},
                 {Ops::K_CONSTANT.id, &Detail::host_constant},
                 {Ops::K_CAST.id, &Detail::host_cast},
@@ -61,6 +61,7 @@ namespace SushiAI
                 {Ops::K_SELECT.id, &Detail::host_select},
                 {Ops::K_GELU.id, &Detail::host_gelu},
                 {Ops::K_SILU.id, &Detail::host_silu},
+                {Ops::K_MISH.id, &Detail::host_mish},
                 {Ops::K_RELU.id, &Detail::host_relu},
                 {Ops::K_LEAKY_RELU.id, &Detail::host_leaky_relu},
                 {Ops::K_ABS.id, &Detail::host_abs},
@@ -92,9 +93,11 @@ namespace SushiAI
                 {Ops::K_LAYER_NORM.id, &Detail::host_layer_norm},
                 {Ops::K_BATCHNORM2D.id, &Detail::host_batchnorm2d},
                 {Ops::K_BATCHNORM2D_SILU.id, &Detail::host_batchnorm2d_silu},
+                {Ops::K_BATCHNORM2D_MISH.id, &Detail::host_batchnorm2d_mish},
                 {Ops::K_BATCHNORM2D_LEAKY_RELU.id, &Detail::host_batchnorm2d_leaky_relu},
                 {Ops::K_BATCHNORM2D_BACKWARD.id, &Detail::host_batchnorm2d_backward},
                 {Ops::K_BATCHNORM2D_SILU_BACKWARD.id, &Detail::host_batchnorm2d_silu_backward},
+                {Ops::K_BATCHNORM2D_MISH_BACKWARD.id, &Detail::host_batchnorm2d_mish_backward},
                 {Ops::K_BATCHNORM2D_LEAKY_RELU_BACKWARD.id,
                  &Detail::host_batchnorm2d_leaky_relu_backward},
                 {Ops::K_BATCHNORM_FOLD.id, &Detail::host_batchnorm_fold},
@@ -102,6 +105,7 @@ namespace SushiAI
                 {Ops::K_COL2IM.id, &Detail::host_col2im},
                 {Ops::K_CONVOLUTION.id, &Detail::host_convolution},
                 {Ops::K_CONVOLUTION_SILU.id, &Detail::host_convolution_silu},
+                {Ops::K_CONVOLUTION_MISH.id, &Detail::host_convolution_mish},
                 {Ops::K_CONVOLUTION_LEAKY_RELU.id, &Detail::host_convolution_leaky_relu},
                 {Ops::K_CONVOLUTION_BACKWARD_INPUT.id, &Detail::host_convolution_backward_input},
                 {Ops::K_CONVOLUTION_BACKWARD_WEIGHT.id, &Detail::host_convolution_backward_weight},

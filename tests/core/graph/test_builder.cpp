@@ -802,16 +802,18 @@ namespace
     }};
 
     /** @brief Lists every single-operand emitter under test. */
-    const std::array<UnaryEmitter, 4> K_UNARY_EMITTERS = {{
+    const std::array<UnaryEmitter, 5> K_UNARY_EMITTERS = {{
         {"abs",      Ops::K_ABS.id,      &GraphBuilder::abs},
         {"atan",     Ops::K_ATAN.id,     &GraphBuilder::atan},
         {"softplus", Ops::K_SOFTPLUS.id, &GraphBuilder::softplus},
         {"silu",     Ops::K_SILU.id,     &GraphBuilder::silu},
+        {"mish",     Ops::K_MISH.id,     &GraphBuilder::mish},
     }};
 
     /** @brief Lists every activation gradient that reads the forward input. */
-    const std::array<OpID, 2> K_INPUT_READING_GRADIENTS = {{
+    const std::array<OpID, 3> K_INPUT_READING_GRADIENTS = {{
         Ops::K_SILU_BACKWARD.id,
+        Ops::K_MISH_BACKWARD.id,
         Ops::K_SOFTPLUS_BACKWARD.id,
     }};
 

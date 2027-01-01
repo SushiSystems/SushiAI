@@ -80,12 +80,13 @@ namespace
     };
 
     /** @brief Lists the rows of the table in the order the header writes them. */
-    const std::array<ExpectedRow, 5> K_EXPECTED_ROWS = {{
+    const std::array<ExpectedRow, 6> K_EXPECTED_ROWS = {{
         {0, Ops::K_CONVOLUTION.id, &Graph::lower_convolution},
         {1, Ops::K_CONVOLUTION_SILU.id, &Graph::lower_convolution_silu},
-        {2, Ops::K_CONVOLUTION_LEAKY_RELU.id, &Graph::lower_convolution_leaky_relu},
-        {3, Ops::K_CONVOLUTION_BACKWARD_INPUT.id, &Graph::lower_convolution_backward_input},
-        {4, Ops::K_CONVOLUTION_BACKWARD_WEIGHT.id, &Graph::lower_convolution_backward_weight},
+        {2, Ops::K_CONVOLUTION_MISH.id, &Graph::lower_convolution_mish},
+        {3, Ops::K_CONVOLUTION_LEAKY_RELU.id, &Graph::lower_convolution_leaky_relu},
+        {4, Ops::K_CONVOLUTION_BACKWARD_INPUT.id, &Graph::lower_convolution_backward_input},
+        {5, Ops::K_CONVOLUTION_BACKWARD_WEIGHT.id, &Graph::lower_convolution_backward_weight},
     }};
 
     /** @brief Runs once per row the header names for the table. */
@@ -189,6 +190,9 @@ namespace
 
     /** @brief Bounds the SiLU row: an exponential, an add and a division in FLOAT32. */
     constexpr double K_SILU_TOLERANCE = 16.0 * TestSupport::unit_roundoff<float>();
+
+    /** @brief Bounds the Mish row: an exponential, two polynomials and a division in FLOAT32. */
+    constexpr double K_MISH_TOLERANCE = 32.0 * TestSupport::unit_roundoff<float>();
 } // namespace
 
 /** @brief Tests that the table holds one row for each row the header names, and no other. */
@@ -252,6 +256,7 @@ INSTANTIATE_TEST_SUITE_P(
         ConvolutionCase{"Plain", Ops::K_CONVOLUTION.id, 3, 1, 1, false, 0.0, 0.0},
         ConvolutionCase{"Bias", Ops::K_CONVOLUTION.id, 3, 2, 1, true, 0.0, 0.0},
         ConvolutionCase{"SiLU", Ops::K_CONVOLUTION_SILU.id, 3, 1, 1, true, 0.0, K_SILU_TOLERANCE},
+        ConvolutionCase{"Mish", Ops::K_CONVOLUTION_MISH.id, 3, 1, 1, true, 0.0, K_MISH_TOLERANCE},
         ConvolutionCase{"LeakyReLU", Ops::K_CONVOLUTION_LEAKY_RELU.id, 3, 2, 1, true, 0.125, 0.0},
         ConvolutionCase{"OneTap", Ops::K_CONVOLUTION.id, 1, 1, 0, true, 0.0, 0.0}),
     [](const ::testing::TestParamInfo<ConvolutionCase>& info) { return info.param.name; });

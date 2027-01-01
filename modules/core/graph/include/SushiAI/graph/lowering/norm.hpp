@@ -45,11 +45,18 @@ namespace SushiAI
         /** @brief Records a batch normalization whose store applies a SiLU. */
         [[nodiscard]] Status lower_batchnorm2d_silu(const LoweringContext& context) noexcept;
 
+        /** @brief Records a batch normalization whose store applies a Mish. */
+        [[nodiscard]] Status lower_batchnorm2d_mish(const LoweringContext& context) noexcept;
+
         /** @brief Records a batch normalization whose store applies a leaky ReLU. */
         [[nodiscard]] Status lower_batchnorm2d_leaky_relu(const LoweringContext& context) noexcept;
 
         /** @brief Records the gradients of a batch normalization behind a SiLU. */
         [[nodiscard]] Status lower_batchnorm2d_silu_backward(
+            const LoweringContext& context) noexcept;
+
+        /** @brief Records the gradients of a batch normalization behind a Mish. */
+        [[nodiscard]] Status lower_batchnorm2d_mish_backward(
             const LoweringContext& context) noexcept;
 
         /** @brief Records the gradients of a batch normalization behind a leaky ReLU. */
@@ -69,12 +76,14 @@ namespace SushiAI
         [[nodiscard]] Status lower_layer_norm_backward(const LoweringContext& context) noexcept;
 
         /** @brief Pairs each normalization operation with the row that lowers it. */
-        inline constexpr std::array<LoweringEntry, 10> K_NORM_LOWERINGS = {{
+        inline constexpr std::array<LoweringEntry, 12> K_NORM_LOWERINGS = {{
             {Ops::K_BATCHNORM2D.id, &lower_batchnorm2d},
             {Ops::K_BATCHNORM2D_BACKWARD.id, &lower_batchnorm2d_backward},
             {Ops::K_BATCHNORM2D_SILU.id, &lower_batchnorm2d_silu},
+            {Ops::K_BATCHNORM2D_MISH.id, &lower_batchnorm2d_mish},
             {Ops::K_BATCHNORM2D_LEAKY_RELU.id, &lower_batchnorm2d_leaky_relu},
             {Ops::K_BATCHNORM2D_SILU_BACKWARD.id, &lower_batchnorm2d_silu_backward},
+            {Ops::K_BATCHNORM2D_MISH_BACKWARD.id, &lower_batchnorm2d_mish_backward},
             {Ops::K_BATCHNORM2D_LEAKY_RELU_BACKWARD.id, &lower_batchnorm2d_leaky_relu_backward},
             {Ops::K_CHANNEL_AFFINE.id, &lower_channel_affine},
             {Ops::K_BATCHNORM_FOLD.id, &lower_batchnorm_fold},

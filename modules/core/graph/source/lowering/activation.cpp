@@ -115,6 +115,11 @@ namespace SushiAI
             return record_copy_then(context, &SushiBLAS::NonLinearOps::silu);
         }
 
+        Status lower_mish(const LoweringContext& context) noexcept
+        {
+            return record_copy_then(context, &SushiBLAS::NonLinearOps::mish);
+        }
+
         Status lower_softplus(const LoweringContext& context) noexcept
         {
             return record_copy_then(context, &SushiBLAS::NonLinearOps::softplus);
@@ -157,6 +162,11 @@ namespace SushiAI
         Status lower_silu_backward(const LoweringContext& context) noexcept
         {
             return record_backward(context, &SushiBLAS::NonLinearOps::silu_backward);
+        }
+
+        Status lower_mish_backward(const LoweringContext& context) noexcept
+        {
+            return record_backward(context, &SushiBLAS::NonLinearOps::mish_backward);
         }
 
         Status lower_softplus_backward(const LoweringContext& context) noexcept

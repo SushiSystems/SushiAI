@@ -35,6 +35,9 @@
 
 #include "rules.hpp"
 
+
+#include "mish_value.hpp"
+
 namespace SushiAI
 {
     namespace Graph
@@ -132,6 +135,11 @@ namespace SushiAI
             {
                 return convolve(context,
                                 [](double value) { return value / (1.0 + std::exp(-value)); });
+            }
+
+            Status host_convolution_mish(const HostNodeContext& context) noexcept
+            {
+                return convolve(context, mish_value);
             }
 
             Status host_convolution_leaky_relu(const HostNodeContext& context) noexcept

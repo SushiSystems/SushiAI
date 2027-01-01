@@ -488,6 +488,10 @@ TEST(Small_Precision, OnlyTheProductAndWhatAGEMMFoldsIntoItNarrow)
         Ops::K_RELU_BACKWARD.id, Ops::K_SIGMOID_BACKWARD.id, Ops::K_TANH_BACKWARD.id,
         // LEAKY_RELU narrows, as RELU does; see tests/core/autograd/README.md.
         Ops::K_LEAKY_RELU.id, Ops::K_LEAKY_RELU_BACKWARD.id,
+        // A fused convolution is a matrix product over its image, whatever it folded in.
+        Ops::K_CONVOLUTION.id, Ops::K_CONVOLUTION_SILU.id, Ops::K_CONVOLUTION_MISH.id,
+        Ops::K_CONVOLUTION_LEAKY_RELU.id,
+        Ops::K_CONVOLUTION_BACKWARD_INPUT.id, Ops::K_CONVOLUTION_BACKWARD_WEIGHT.id,
     };
 
     for (OpID op : narrows)
@@ -520,8 +524,9 @@ TEST(Small_Precision, OnlyTheProductAndWhatAGEMMFoldsIntoItNarrow)
         Ops::K_CONCAT_CHANNELS.id, Ops::K_SLICE_CHANNELS.id,
         Ops::K_BATCHNORM2D.id, Ops::K_BATCHNORM2D_BACKWARD.id,
         Ops::K_CHANNEL_AFFINE.id, Ops::K_BATCHNORM_UPDATE_STATS.id,
-        // SILU and SOFTPLUS read their input, so neither they nor their gradients narrow.
-        Ops::K_SILU.id, Ops::K_SILU_BACKWARD.id, Ops::K_SOFTPLUS.id, Ops::K_SOFTPLUS_BACKWARD.id,
+        // SILU, MISH and SOFTPLUS read their input, so neither they nor their gradients narrow.
+        Ops::K_SILU.id, Ops::K_SILU_BACKWARD.id, Ops::K_MISH.id, Ops::K_MISH_BACKWARD.id,
+        Ops::K_SOFTPLUS.id, Ops::K_SOFTPLUS_BACKWARD.id,
         Ops::K_DIV.id, Ops::K_MINIMUM.id, Ops::K_MAXIMUM.id, Ops::K_ABS.id, Ops::K_ATAN.id,
         Ops::K_LESS_EQUAL.id, Ops::K_SELECT.id, Ops::K_STOP_GRADIENT.id, Ops::K_CONSTANT.id,
         // BATCHNORM_FOLD takes the square root of a variance plus epsilon, so it stays wide.
@@ -548,10 +553,8 @@ TEST(Small_Precision, OnlyTheProductAndWhatAGEMMFoldsIntoItNarrow)
         Ops::K_ARGMAX_ROWS.id,
         // Fake quantization rounds to a grid of the operand's own type.
         Ops::K_FAKE_QUANTIZE.id, Ops::K_FAKE_QUANTIZE_MASK.id, Ops::K_FAKE_QUANTIZE_STEP.id,
-        // The fused convolutions are written after the casts and compute in FLOAT32 alone.
-        Ops::K_CONVOLUTION.id, Ops::K_CONVOLUTION_SILU.id, Ops::K_CONVOLUTION_LEAKY_RELU.id,
-        Ops::K_CONVOLUTION_BACKWARD_INPUT.id, Ops::K_CONVOLUTION_BACKWARD_WEIGHT.id,
-        // A batch normalisation is fused with its activation after the casts as well.
+        // A batch normalisation is fused with its activation after the casts.
+        Ops::K_BATCHNORM2D_MISH.id, Ops::K_BATCHNORM2D_MISH_BACKWARD.id,
         Ops::K_BATCHNORM2D_SILU.id, Ops::K_BATCHNORM2D_LEAKY_RELU.id,
         Ops::K_BATCHNORM2D_SILU_BACKWARD.id, Ops::K_BATCHNORM2D_LEAKY_RELU_BACKWARD.id,
     };
@@ -1771,6 +1774,7 @@ TEST(Small_Backward, EveryImplementedOperationHasARule)
     EXPECT_TRUE(Autograd::has_backward_rule(Ops::K_SOFTPLUS.id));
     EXPECT_TRUE(Autograd::has_backward_rule(Ops::K_SELECT.id));
     EXPECT_TRUE(Autograd::has_backward_rule(Ops::K_SILU.id));
+    EXPECT_TRUE(Autograd::has_backward_rule(Ops::K_MISH.id));
     EXPECT_TRUE(Autograd::has_backward_rule(Ops::K_SQRT.id));
     EXPECT_TRUE(Autograd::has_backward_rule(Ops::K_LOG.id));
     EXPECT_TRUE(Autograd::has_backward_rule(Ops::K_POW.id));
@@ -1793,6 +1797,7 @@ TEST(Small_Backward, EveryImplementedOperationHasARule)
 
     // An activation gradient has no rule; a second differentiation over it throws.
     EXPECT_FALSE(Autograd::has_backward_rule(Ops::K_SILU_BACKWARD.id));
+    EXPECT_FALSE(Autograd::has_backward_rule(Ops::K_MISH_BACKWARD.id));
     EXPECT_FALSE(Autograd::has_backward_rule(Ops::K_SOFTPLUS_BACKWARD.id));
 
     // Running statistics are a buffer, not a gradient path; see tests/core/autograd/README.md.
@@ -1930,7 +1935,7 @@ namespace
     /** @brief Holds the rules that no finite-difference case names; an entry leaves when one does. */
     const std::vector<OpID> K_UNPROVEN = {
         Ops::K_DIV.id, Ops::K_MINIMUM.id, Ops::K_MAXIMUM.id, Ops::K_ABS.id, Ops::K_ATAN.id,
-        Ops::K_SOFTPLUS.id, Ops::K_SELECT.id, Ops::K_SILU.id,
+        Ops::K_SOFTPLUS.id, Ops::K_SELECT.id, Ops::K_SILU.id, Ops::K_MISH.id,
     };
 
     /**

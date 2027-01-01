@@ -42,6 +42,9 @@ namespace SushiAI
         /** @brief Records a convolution with an optional bias and a SiLU. */
         [[nodiscard]] Status lower_convolution_silu(const LoweringContext& context) noexcept;
 
+        /** @brief Records a convolution with an optional bias and a Mish. */
+        [[nodiscard]] Status lower_convolution_mish(const LoweringContext& context) noexcept;
+
         /** @brief Records a convolution with an optional bias and a leaky ReLU. */
         [[nodiscard]] Status lower_convolution_leaky_relu(const LoweringContext& context) noexcept;
 
@@ -54,9 +57,10 @@ namespace SushiAI
             const LoweringContext& context) noexcept;
 
         /** @brief Pairs each fused convolution with the row that lowers it. */
-        inline constexpr std::array<LoweringEntry, 5> K_CONVOLUTION_LOWERINGS = {{
+        inline constexpr std::array<LoweringEntry, 6> K_CONVOLUTION_LOWERINGS = {{
             {Ops::K_CONVOLUTION.id, &lower_convolution},
             {Ops::K_CONVOLUTION_SILU.id, &lower_convolution_silu},
+            {Ops::K_CONVOLUTION_MISH.id, &lower_convolution_mish},
             {Ops::K_CONVOLUTION_LEAKY_RELU.id, &lower_convolution_leaky_relu},
             {Ops::K_CONVOLUTION_BACKWARD_INPUT.id, &lower_convolution_backward_input},
             {Ops::K_CONVOLUTION_BACKWARD_WEIGHT.id, &lower_convolution_backward_weight},

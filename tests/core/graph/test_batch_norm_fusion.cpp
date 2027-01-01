@@ -62,13 +62,15 @@ namespace
         OpID backward;       /**< Its gradient. */
         OpID fused;          /**< The normalisation with it. */
         OpID fused_backward; /**< The gradient of both. */
-        double slope;        /**< The slope below zero, or 0 for a SiLU. */
+        double slope;        /**< The slope below zero, or 0 for a curve without one. */
     };
 
     /** @brief Lists the activations the pass takes. */
     const std::vector<ActivationCase> K_ACTIVATIONS = {
         {"SiLU", Ops::K_SILU_BACKWARD.id, Ops::K_BATCHNORM2D_SILU.id,
          Ops::K_BATCHNORM2D_SILU_BACKWARD.id, 0.0},
+        {"Mish", Ops::K_MISH_BACKWARD.id, Ops::K_BATCHNORM2D_MISH.id,
+         Ops::K_BATCHNORM2D_MISH_BACKWARD.id, 0.0},
         {"LeakyReLU", Ops::K_LEAKY_RELU_BACKWARD.id, Ops::K_BATCHNORM2D_LEAKY_RELU.id,
          Ops::K_BATCHNORM2D_LEAKY_RELU_BACKWARD.id, K_SLOPE},
     };
@@ -86,6 +88,15 @@ namespace
         Graph::BatchNormGrads gradients{};    /**< What the gradient writes. */
     };
 
+    /** @brief Emits the activation of @p row over @p x. */
+    Graph::Traced activate(const GraphBuilder& builder, ValueID x, const ActivationCase& row)
+    {
+        if (row.backward == Ops::K_LEAKY_RELU_BACKWARD.id)
+            return builder.leaky_relu(x, row.slope);
+
+        return row.backward == Ops::K_SILU_BACKWARD.id ? builder.silu(x) : builder.mish(x);
+    }
+
     /** @brief Emits a normalisation of a [2, 3, 5, 4] image and the activation of @p row. */
     void build_forward(NormGraph& traced, const ActivationCase& row)
     {
@@ -95,9 +106,7 @@ namespace
         traced.beta = builder.parameter(Shape{4}, "beta");
         SA_ASSERT_OK_AND_ASSIGN(
             traced.norm, builder.batchnorm2d(traced.x, traced.gamma, traced.beta, K_EPSILON));
-        SA_ASSERT_OK_AND_ASSIGN(traced.y, row.slope == 0.0
-                                              ? builder.silu(traced.norm.output)
-                                              : builder.leaky_relu(traced.norm.output, row.slope));
+        SA_ASSERT_OK_AND_ASSIGN(traced.y, activate(builder, traced.norm.output, row));
     }
 
     /** @brief Emits the gradients of build_forward() as the backward pass writes them. */

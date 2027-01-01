@@ -82,9 +82,9 @@ it with no activation-specific knowledge in the fusion pass.
 ### AnIdentityCarriesItsDifferentiableFlag
 
 Runs once per identity. `differentiable` is true for K_DIV, K_MINIMUM, K_MAXIMUM, K_ABS, K_ATAN,
-K_SOFTPLUS, K_SELECT, K_SILU, K_SQRT, K_LOG, K_POW, K_UPSAMPLE2D_BILINEAR, K_TAKE_ALONG,
+K_SOFTPLUS, K_SELECT, K_SILU, K_MISH, K_SQRT, K_LOG, K_POW, K_UPSAMPLE2D_BILINEAR, K_TAKE_ALONG,
 K_PUT_ALONG, the four K_BROADCAST_* identities, K_TRANSPOSE and K_SUM_ALONG, and false for K_LESS_EQUAL,
-K_SILU_BACKWARD, K_SOFTPLUS_BACKWARD, K_UPSAMPLE2D_BILINEAR_BACKWARD and K_ARGMAX_ROWS.
+K_SILU_BACKWARD, K_MISH_BACKWARD, K_SOFTPLUS_BACKWARD, K_UPSAMPLE2D_BILINEAR_BACKWARD and K_ARGMAX_ROWS.
 
 ### ABarrierIdentityIsAGradientBarrier
 
@@ -99,7 +99,7 @@ until the test's list of barriers names it.
 ### AGradientPasserIsNotAGradientBarrier
 
 Runs once for each of K_LEAF, K_CAST, K_DYNAMIC_SCALE, K_LOG_SOFTMAX, K_LOG_SOFTMAX_BACKWARD,
-K_RELU_BACKWARD, K_SILU_BACKWARD, K_SOFTPLUS_BACKWARD, K_MAXPOOL2D_BACKWARD,
+K_RELU_BACKWARD, K_SILU_BACKWARD, K_MISH_BACKWARD, K_SOFTPLUS_BACKWARD, K_MAXPOOL2D_BACKWARD,
 K_BATCHNORM2D_BACKWARD, K_BATCHNORM_UPDATE_STATS, K_BATCHNORM_FOLD, K_GEMM_BIAS, K_EXP_SUB_SCALE
 and K_ADAMW_UPDATE. `is_gradient_barrier` is false. These either pass a gradient or throw when one
 reaches them. Marking one as a barrier would turn that throw into a gradient that is dropped
@@ -111,7 +111,7 @@ without a message.
 
 ### AnActivationDifferentiatesAtItsInputAndDoesNotSurviveFusion
 
-Runs once for K_SILU and once for K_SOFTPLUS. The `Ops::K_ACTIVATIONS` row names the forward
+Runs once for K_SILU, once for K_MISH and once for K_SOFTPLUS. The `Ops::K_ACTIVATIONS` row names the forward
 identity's backward one and `GradientSource::Input` as its source, and
 `activation_survives_fusion` is false.
 

@@ -206,6 +206,8 @@ namespace SushiAI
         inline constexpr OpName K_TANH = differentiable_op("sushiai.tanh");
         /** @brief Computes the sigmoid linear unit, x * sigmoid(x). */
         inline constexpr OpName K_SILU = differentiable_op("sushiai.silu");
+        /** @brief Computes Mish, x * tanh(log(1 + exp(x))). */
+        inline constexpr OpName K_MISH = differentiable_op("sushiai.mish");
         /** @brief Computes softplus, log(1 + exp(x)). */
         inline constexpr OpName K_SOFTPLUS = differentiable_op("sushiai.softplus");
 
@@ -220,6 +222,8 @@ namespace SushiAI
         inline constexpr OpName K_TANH_BACKWARD = op("sushiai.tanh_backward");
         /** @brief Computes the gradient of SILU; second operand is the forward input. */
         inline constexpr OpName K_SILU_BACKWARD = op("sushiai.silu_backward");
+        /** @brief Computes the gradient of MISH; second operand is the forward input. */
+        inline constexpr OpName K_MISH_BACKWARD = op("sushiai.mish_backward");
         /** @brief Computes the gradient of SOFTPLUS; second operand is the forward input. */
         inline constexpr OpName K_SOFTPLUS_BACKWARD = op("sushiai.softplus_backward");
 
@@ -441,6 +445,8 @@ namespace SushiAI
         inline constexpr OpName K_CONVOLUTION = op("sushiai.fused.convolution");
         /** @brief A CONVOLUTION with a SiLU folded into its store. */
         inline constexpr OpName K_CONVOLUTION_SILU = op("sushiai.fused.convolution_silu");
+        /** @brief A CONVOLUTION with a Mish folded into its store. */
+        inline constexpr OpName K_CONVOLUTION_MISH = op("sushiai.fused.convolution_mish");
         /** @brief A CONVOLUTION with a leaky ReLU, whose slope is slot 8, folded into its store. */
         inline constexpr OpName K_CONVOLUTION_LEAKY_RELU =
             op("sushiai.fused.convolution_leaky_relu");
@@ -453,12 +459,17 @@ namespace SushiAI
 
         /** @brief A BATCHNORM2D with a SiLU folded into its store. */
         inline constexpr OpName K_BATCHNORM2D_SILU = op("sushiai.fused.batchnorm2d_silu");
+        /** @brief A BATCHNORM2D with a Mish folded into its store. */
+        inline constexpr OpName K_BATCHNORM2D_MISH = op("sushiai.fused.batchnorm2d_mish");
         /** @brief A BATCHNORM2D with a leaky ReLU, whose slope is slot 1, folded into its store. */
         inline constexpr OpName K_BATCHNORM2D_LEAKY_RELU =
             op("sushiai.fused.batchnorm2d_leaky_relu");
         /** @brief Gradient of BATCHNORM2D_SILU, for input, gamma and beta. */
         inline constexpr OpName K_BATCHNORM2D_SILU_BACKWARD =
             op("sushiai.fused.batchnorm2d_silu_backward");
+        /** @brief Gradient of BATCHNORM2D_MISH, for input, gamma and beta. */
+        inline constexpr OpName K_BATCHNORM2D_MISH_BACKWARD =
+            op("sushiai.fused.batchnorm2d_mish_backward");
         /** @brief Gradient of BATCHNORM2D_LEAKY_RELU, for input, gamma and beta. */
         inline constexpr OpName K_BATCHNORM2D_LEAKY_RELU_BACKWARD =
             op("sushiai.fused.batchnorm2d_leaky_relu_backward");
@@ -475,9 +486,9 @@ namespace SushiAI
             K_ADD, K_SUB, K_MUL, K_SCALE, K_DYNAMIC_SCALE, K_EXP, K_ZERO, K_CONSTANT,
             K_DIV, K_MINIMUM, K_MAXIMUM, K_ABS, K_ATAN, K_SQRT, K_LOG, K_POW,
             K_LESS_EQUAL, K_SELECT,
-            K_RELU, K_GELU, K_SIGMOID, K_TANH, K_LEAKY_RELU, K_SILU, K_SOFTPLUS,
+            K_RELU, K_GELU, K_SIGMOID, K_TANH, K_LEAKY_RELU, K_SILU, K_MISH, K_SOFTPLUS,
             K_RELU_BACKWARD, K_GELU_BACKWARD, K_SIGMOID_BACKWARD, K_TANH_BACKWARD,
-            K_LEAKY_RELU_BACKWARD, K_SILU_BACKWARD, K_SOFTPLUS_BACKWARD,
+            K_LEAKY_RELU_BACKWARD, K_SILU_BACKWARD, K_MISH_BACKWARD, K_SOFTPLUS_BACKWARD,
             K_LOG_SOFTMAX, K_LOG_SOFTMAX_BACKWARD, K_NLL_LOSS,
             K_LOGISTIC_LOSS, K_LOGISTIC_LOSS_BACKWARD,
             K_FREE_BOX_LOSS, K_FREE_BOX_LOSS_BACKWARD,
@@ -497,10 +508,11 @@ namespace SushiAI
             K_GRADIENT_ZERO, K_GRADIENT_CLAMP, K_GRADIENT_BLOCK_RMS,
             K_GEMM_BIAS, K_GEMM_BIAS_RELU, K_GEMM_BIAS_SIGMOID, K_GEMM_BIAS_TANH, K_GEMM_BIAS_GELU,
             K_EXP_SUB_SCALE,
-            K_CONVOLUTION, K_CONVOLUTION_SILU, K_CONVOLUTION_LEAKY_RELU,
+            K_CONVOLUTION, K_CONVOLUTION_SILU, K_CONVOLUTION_MISH, K_CONVOLUTION_LEAKY_RELU,
             K_CONVOLUTION_BACKWARD_INPUT, K_CONVOLUTION_BACKWARD_WEIGHT,
-            K_BATCHNORM2D_SILU, K_BATCHNORM2D_LEAKY_RELU,
-            K_BATCHNORM2D_SILU_BACKWARD, K_BATCHNORM2D_LEAKY_RELU_BACKWARD,
+            K_BATCHNORM2D_SILU, K_BATCHNORM2D_MISH, K_BATCHNORM2D_LEAKY_RELU,
+            K_BATCHNORM2D_SILU_BACKWARD, K_BATCHNORM2D_MISH_BACKWARD,
+            K_BATCHNORM2D_LEAKY_RELU_BACKWARD,
             K_RESHAPE, K_TRANSPOSE, K_LAYOUT_CONVERT, K_STOP_GRADIENT,
             K_IM2COL, K_COL2IM,
             K_DEPTHWISE_CONV2D, K_DEPTHWISE_CONV2D_BACKWARD_INPUT,
@@ -619,13 +631,14 @@ namespace SushiAI
         };
 
         /** @brief Every activation this library differentiates, in one table. */
-        inline constexpr std::array<Activation, 7> K_ACTIVATIONS = {{
+        inline constexpr std::array<Activation, 8> K_ACTIVATIONS = {{
             {K_RELU.id,       K_RELU_BACKWARD.id,       GradientSource::Output},
             {K_GELU.id,       K_GELU_BACKWARD.id,       GradientSource::Input},
             {K_SIGMOID.id,    K_SIGMOID_BACKWARD.id,    GradientSource::Output},
             {K_TANH.id,       K_TANH_BACKWARD.id,       GradientSource::Output},
             {K_LEAKY_RELU.id, K_LEAKY_RELU_BACKWARD.id, GradientSource::Output},
             {K_SILU.id,       K_SILU_BACKWARD.id,       GradientSource::Input},
+            {K_MISH.id,       K_MISH_BACKWARD.id,       GradientSource::Input},
             {K_SOFTPLUS.id,   K_SOFTPLUS_BACKWARD.id,   GradientSource::Input},
         }};
 

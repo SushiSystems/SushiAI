@@ -164,6 +164,8 @@ namespace SushiAI
             [[nodiscard]] Status host_gelu(const HostNodeContext& context) noexcept;
             /** @brief Writes x times the logistic function of x for each element. */
             [[nodiscard]] Status host_silu(const HostNodeContext& context) noexcept;
+            /** @brief Writes x times the tanh of the softplus of x for each element. */
+            [[nodiscard]] Status host_mish(const HostNodeContext& context) noexcept;
             /** @brief Writes the operand where it is positive and 0 elsewhere. */
             [[nodiscard]] Status host_relu(const HostNodeContext& context) noexcept;
             /** @brief Writes the operand, times attribute slot 0 where it is not positive. */
@@ -228,6 +230,9 @@ namespace SushiAI
             /** @brief Writes what host_batchnorm2d() writes, with the SiLU of the image. */
             [[nodiscard]] Status host_batchnorm2d_silu(const HostNodeContext& context) noexcept;
 
+            /** @brief Writes what host_batchnorm2d() writes, with the Mish of the image. */
+            [[nodiscard]] Status host_batchnorm2d_mish(const HostNodeContext& context) noexcept;
+
             /** @brief Writes what host_batchnorm2d() writes, with the leaky ReLU of the image. */
             [[nodiscard]] Status host_batchnorm2d_leaky_relu(
                 const HostNodeContext& context) noexcept;
@@ -237,6 +242,10 @@ namespace SushiAI
 
             /** @brief Writes the gradients of a batch normalization behind a SiLU. */
             [[nodiscard]] Status host_batchnorm2d_silu_backward(
+                const HostNodeContext& context) noexcept;
+
+            /** @brief Writes the gradients of a batch normalization behind a Mish. */
+            [[nodiscard]] Status host_batchnorm2d_mish_backward(
                 const HostNodeContext& context) noexcept;
 
             /** @brief Writes the gradients of a batch normalization behind a leaky ReLU. */
@@ -253,6 +262,8 @@ namespace SushiAI
             [[nodiscard]] Status host_convolution(const HostNodeContext& context) noexcept;
             /** @brief Writes the SiLU of a convolution and its bias. */
             [[nodiscard]] Status host_convolution_silu(const HostNodeContext& context) noexcept;
+            /** @brief Writes the Mish of a convolution and its bias. */
+            [[nodiscard]] Status host_convolution_mish(const HostNodeContext& context) noexcept;
             /** @brief Writes the leaky ReLU of a convolution and its bias; slot 8 is the slope. */
             [[nodiscard]] Status host_convolution_leaky_relu(
                 const HostNodeContext& context) noexcept;

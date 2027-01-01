@@ -518,6 +518,27 @@ TEST_F(Medium_LoweredOperations, SoftplusMatchesItsDefinition)
                     K_FLOAT32_TOLERANCE);
 }
 
+/** @brief Tests MISH_BACKWARD against t + x * (1 - t * t) * sigmoid(x), t = tanh(softplus(x)). */
+TEST_F(Medium_LoweredOperations, MishBackwardMatchesTheClosedFormDerivative)
+{
+    const std::vector<double> point = {-4.0, -2.0, -0.5, 0.0, 0.5, 2.0, 4.0};
+    const std::vector<double> targets = {2.0, 1.0, -2.0, 0.5, 3.0, -1.0, 2.0};
+
+    std::vector<double> gradient;
+    ASSERT_NO_FATAL_FAILURE(
+        run_activation_gradient(backend(), &GraphBuilder::mish, point, targets, gradient));
+
+    const std::vector<double> derivative = mapped(point, [](double v)
+    {
+        const double t = std::tanh(std::log1p(std::exp(v)));
+        return t + v * (1.0 - t * t) * host_sigmoid(v);
+    });
+    expect_elements(gradient,
+                    zipped(targets, derivative,
+                           [](double t, double d) { return -t / 2.0 * d; }),
+                    K_FLOAT32_TOLERANCE);
+}
+
 /** @brief Tests SILU_BACKWARD against sigmoid(x) * (1 + x * (1 - sigmoid(x))). */
 TEST_F(Medium_LoweredOperations, SiLUBackwardMatchesTheClosedFormDerivative)
 {

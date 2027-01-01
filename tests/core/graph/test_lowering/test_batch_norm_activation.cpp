@@ -67,6 +67,13 @@ namespace
     /** @brief Holds the slope of the leaky ReLU, exact in binary. */
     constexpr double K_SLOPE = 0.125;
 
+    /** @brief Names what the gradient of an activation reads beside the upstream one. */
+    enum class GradientPoint : std::uint8_t
+    {
+        Input, /**< The operand of the activation. */
+        Output /**< Its result. */
+    };
+
     /** @brief Holds the channels of the image. */
     constexpr std::size_t K_CHANNELS = 20;
 
@@ -109,8 +116,52 @@ namespace
         }
     };
 
-    /** @brief Traces the case in @p dtype and fuses it; @p slope 0 names a SiLU. */
-    void trace_fused(FusedNorm& traced, double slope, DType dtype)
+    /** @brief Describes one activation: how it is traced and its value and derivative. */
+    struct ActivationRow
+    {
+        const char* name;                                             /**< Names the case. */
+        OpID backward;                                                /**< Its gradient. */
+        GradientPoint point;                                          /**< Where that reads. */
+        double parameter;                                             /**< Its one attribute. */
+        Graph::Traced (*emit)(const GraphBuilder& builder, ValueID x); /**< Traces it. */
+        double (*value)(double x);                                    /**< Its value. */
+        double (*slope)(double x);                                    /**< Its derivative. */
+    };
+
+    /** @brief Returns the derivative of x / (1 + exp(-x)). */
+    double silu_slope(double x)
+    {
+        const double grown = 1.0 + std::exp(-x);
+        return 1.0 / grown + x * std::exp(-x) / (grown * grown);
+    }
+
+    /** @brief Returns tanh(log(1 + exp(x))), the factor Mish multiplies x by. */
+    double mish_factor(double x)
+    {
+        return std::tanh(std::log1p(std::exp(x)));
+    }
+
+    /** @brief Lists the activations a normalisation is fused with. */
+    const std::vector<ActivationRow> K_ACTIVATIONS = {
+        {"SiLU", Ops::K_SILU_BACKWARD.id, GradientPoint::Input, 0.0,
+         [](const GraphBuilder& builder, ValueID x) { return builder.silu(x); },
+         [](double x) { return x / (1.0 + std::exp(-x)); }, &silu_slope},
+        {"Mish", Ops::K_MISH_BACKWARD.id, GradientPoint::Input, 0.0,
+         [](const GraphBuilder& builder, ValueID x) { return builder.mish(x); },
+         [](double x) { return x * mish_factor(x); },
+         [](double x)
+         {
+             const double factor = mish_factor(x);
+             return factor + x * (1.0 - factor * factor) / (1.0 + std::exp(-x));
+         }},
+        {"LeakyReLU", Ops::K_LEAKY_RELU_BACKWARD.id, GradientPoint::Output, K_SLOPE,
+         [](const GraphBuilder& builder, ValueID x) { return builder.leaky_relu(x, K_SLOPE); },
+         [](double x) { return x > 0.0 ? x : K_SLOPE * x; },
+         [](double x) { return x > 0.0 ? 1.0 : K_SLOPE; }},
+    };
+
+    /** @brief Traces the case in @p dtype and fuses it. */
+    void trace_fused(FusedNorm& traced, const ActivationRow& row, DType dtype)
     {
         const GraphBuilder builder(traced.graph);
         const Shape channels{static_cast<std::int64_t>(K_CHANNELS)};
@@ -120,20 +171,16 @@ namespace
         traced.dy = builder.input(image_shape(), "dy", dtype);
         SA_ASSERT_OK_AND_ASSIGN(
             traced.norm, builder.batchnorm2d(traced.x, traced.gamma, traced.beta, K_EPSILON));
-        SA_ASSERT_OK_AND_ASSIGN(traced.y, slope == 0.0
-                                              ? builder.silu(traced.norm.output)
-                                              : builder.leaky_relu(traced.norm.output, slope));
+        SA_ASSERT_OK_AND_ASSIGN(traced.y, row.emit(builder, traced.norm.output));
 
         Graph::Attributes attributes;
-        attributes.values[0] = slope;
-        const OpID backward =
-            slope == 0.0 ? Ops::K_SILU_BACKWARD.id : Ops::K_LEAKY_RELU_BACKWARD.id;
+        attributes.values[0] = row.parameter;
+        const ValueID point =
+            row.point == GradientPoint::Input ? traced.norm.output : traced.y;
         SA_ASSERT_OK_AND_ASSIGN(
             traced.gradients,
             builder.batchnorm2d_backward(
-                builder.activation_backward(backward, traced.dy,
-                                            slope == 0.0 ? traced.norm.output : traced.y,
-                                            attributes),
+                builder.activation_backward(row.backward, traced.dy, point, attributes),
                 traced.x, traced.gamma, traced.norm.saved_mean, traced.norm.saved_inv_std));
 
         const std::vector<ValueID> observed = traced.results();
@@ -184,25 +231,8 @@ namespace
         return values;
     }
 
-    /** @brief Returns the activation at @p x; @p slope 0 names a SiLU. */
-    double activate(double x, double slope)
-    {
-        if (slope == 0.0)
-            return x / (1.0 + std::exp(-x));
-        return x > 0.0 ? x : slope * x;
-    }
-
-    /** @brief Returns the derivative of activate() at @p x. */
-    double activation_slope(double x, double slope)
-    {
-        if (slope != 0.0)
-            return x > 0.0 ? 1.0 : slope;
-        const double grown = 1.0 + std::exp(-x);
-        return 1.0 / grown + x * std::exp(-x) / (grown * grown);
-    }
-
     /** @brief Returns results() in double by the definition of the unfused nodes. */
-    std::vector<std::vector<double>> defined_values(double slope)
+    std::vector<std::vector<double>> defined_values(const ActivationRow& row)
     {
         const std::vector<double> x = image_values();
         const std::vector<double> dz = gradient_values();
@@ -233,8 +263,8 @@ namespace
             {
                 const double x_hat = (x[at] - mean) * inverse;
                 const double inner = gamma[c] * x_hat + beta[c];
-                y[at] = activate(inner, slope);
-                dx[at] = dz[at] * activation_slope(inner, slope);
+                y[at] = row.value(inner);
+                dx[at] = dz[at] * row.slope(inner);
                 sum += dx[at];
                 product += dx[at] * x_hat;
             }
@@ -270,10 +300,10 @@ namespace
     }
 
     /** @brief Expects each tensor of @p got within @p tolerance of the largest value of its own. */
-    void expect_defined_values(const std::vector<std::vector<double>>& got, double slope,
-                               double tolerance)
+    void expect_defined_values(const std::vector<std::vector<double>>& got,
+                               const ActivationRow& row, double tolerance)
     {
-        const std::vector<std::vector<double>> expected = defined_values(slope);
+        const std::vector<std::vector<double>> expected = defined_values(row);
         ASSERT_EQ(got.size(), expected.size());
         for (std::size_t result = 0; result < expected.size(); ++result)
         {
@@ -287,23 +317,23 @@ namespace
         }
     }
 
-    /** @brief Runs each activation, by its slope, where no device is needed. */
-    class Small_BatchNormActivation : public ::testing::TestWithParam<double>
+    /** @brief Runs each activation where no device is needed. */
+    class Small_BatchNormActivation : public ::testing::TestWithParam<ActivationRow>
     {
 
     };
 
-    /** @brief Runs each activation, by its slope, on the device. */
+    /** @brief Runs each activation on the device. */
     class Medium_BatchNormActivation : public SaTest::EngineTest,
-                                       public ::testing::WithParamInterface<double>
+                                       public ::testing::WithParamInterface<ActivationRow>
     {
 
     };
 
     /** @brief Names a row by its activation. */
-    std::string activation_name(const ::testing::TestParamInfo<double>& info)
+    std::string activation_name(const ::testing::TestParamInfo<ActivationRow>& info)
     {
-        return info.param == 0.0 ? "SiLU" : "LeakyReLU";
+        return info.param.name;
     }
 } // namespace
 
@@ -340,7 +370,7 @@ TEST_P(Small_BatchNormActivation, TheHostRulesMatchTheDefinition)
     expect_defined_values(got, GetParam(), K_FLOAT64_TOLERANCE);
 }
 
-INSTANTIATE_TEST_SUITE_P(, Small_BatchNormActivation, ::testing::Values(0.0, K_SLOPE),
+INSTANTIATE_TEST_SUITE_P(, Small_BatchNormActivation, ::testing::ValuesIn(K_ACTIVATIONS),
                          activation_name);
 
 /** @brief Tests that the device computes the seven results by their definition. */
@@ -354,5 +384,5 @@ TEST_P(Medium_BatchNormActivation, TheDeviceMatchesTheDefinition)
     expect_defined_values(got, GetParam(), K_FLOAT32_TOLERANCE);
 }
 
-INSTANTIATE_TEST_SUITE_P(, Medium_BatchNormActivation, ::testing::Values(0.0, K_SLOPE),
+INSTANTIATE_TEST_SUITE_P(, Medium_BatchNormActivation, ::testing::ValuesIn(K_ACTIVATIONS),
                          activation_name);

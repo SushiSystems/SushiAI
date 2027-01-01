@@ -25,9 +25,9 @@ permutation in attribute slots 0 to 4; its gradient is the same op with the inve
 `K_LAYER_NORM_APPLY` name the two sub-tasks of the layer-norm row; no node carries them, so they
 are listed in `K_UNLOWERED`. Every identity above is a row of `K_ALL`.
 
-`K_CONVOLUTION`, `K_CONVOLUTION_SILU`, `K_CONVOLUTION_LEAKY_RELU`, `K_CONVOLUTION_BACKWARD_INPUT`,
-`K_CONVOLUTION_BACKWARD_WEIGHT`, `K_BATCHNORM2D_SILU`, `K_BATCHNORM2D_LEAKY_RELU` and the gradients of
-the last two are written by the fusion passes of `core/graph` over a finished graph. No emitter gives
+`K_CONVOLUTION`, `K_CONVOLUTION_SILU`, `K_CONVOLUTION_MISH`, `K_CONVOLUTION_LEAKY_RELU`,
+`K_CONVOLUTION_BACKWARD_INPUT`, `K_CONVOLUTION_BACKWARD_WEIGHT`, `K_BATCHNORM2D_SILU`,
+`K_BATCHNORM2D_MISH`, `K_BATCHNORM2D_LEAKY_RELU` and the gradients of the last three are written by the fusion passes of `core/graph` over a finished graph. No emitter gives
 one and none is differentiable.
 
 ## Operations a step records beside the graph

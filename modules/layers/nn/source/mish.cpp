@@ -38,9 +38,7 @@ namespace SushiAI
         Graph::Traced Mish::forward(const Graph::GraphBuilder& builder,
                                     const Graph::Traced& input) const noexcept
         {
-            SA_TRY_ASSIGN(const Graph::ValueID x, input);
-
-            return builder.mul(x, builder.tanh(builder.softplus(x)));
+            return builder.mish(input);
         }
 
         Result<Shape> Mish::output_shape(const Shape& input) const noexcept

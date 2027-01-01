@@ -35,6 +35,8 @@
 #include <vector>
 #include <SushiAI/dtype/dtype.hpp>
 
+#include "mish_value.hpp"
+
 namespace SushiAI
 {
     namespace Graph
@@ -186,6 +188,11 @@ namespace SushiAI
                 {
                     return v / (1.0 + std::exp(-v));
                 });
+            }
+
+            Status host_mish(const HostNodeContext& context) noexcept
+            {
+                return map_unary(context, mish_value);
             }
 
             Status host_relu(const HostNodeContext& context) noexcept

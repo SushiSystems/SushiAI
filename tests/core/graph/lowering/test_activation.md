@@ -3,8 +3,8 @@
 
 Suites: `Small_ActivationLowerings`, `Small_ActivationRow`, `Medium_ActivationLowerings`.
 
-Tests `K_ACTIVATION_LOWERINGS` and two of its gradient rows. The forward activations and the SiLU
-and softplus gradients are compared with host values in
+Tests `K_ACTIVATION_LOWERINGS` and two of its gradient rows. The forward activations and the SiLU,
+Mish and softplus gradients are compared with host values in
 `tests/core/graph/test_lowering/test_hand_values.cpp` and
 `tests/core/graph/test_lowering/test_host_values.cpp`, so the medium case here covers the two
 gradients that read the forward output instead of the input. Device results are FLOAT32 and are
@@ -12,7 +12,7 @@ compared with a host computation in double within `K_ABSOLUTE_TOLERANCE`, 32 uni
 
 ## TheTableHoldsExactlyTheRowsTheHeaderNames
 
-The table has as many rows as the header names (fourteen).
+The table has as many rows as the header names (sixteen).
 
 ## EachRowPairsItsOperationWithItsLowering
 

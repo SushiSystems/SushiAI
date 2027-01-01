@@ -122,8 +122,8 @@ namespace
     /**
      * @brief Lists the unary rules with their hand-derived values over {1, -2}: exp(v) is e and
      *        0.1353352832366127, the tanh GELU is 0.8411919906082768 and -0.04540230591222494,
-     *        v / (1 + exp(-v)) is 0.7310585786300049 and -0.2384058440442351, max(v, 0) is 1 and
-     *        0, a leaky ReLU of slope 0.25 is 1 and -0.5, |v| is 1 and 2, and log(1 + exp(v)) is
+     *        v / (1 + exp(-v)) is 0.7310585786300049 and -0.2384058440442351, v tanh(log(1 +
+     *        exp(v))) is 0.8650983882673103 and -0.2525014826957088, max(v, 0) is 1 and 0, a leaky ReLU of slope 0.25 is 1 and -0.5, |v| is 1 and 2, and log(1 + exp(v)) is
      *        1.3132616875182228 and 0.1269280110429725.
      */
     std::vector<UnaryRow> unary_rows()
@@ -137,6 +137,8 @@ namespace
              {0.8411919906082768, -0.04540230591222494}},
             {"Silu", [](const GraphBuilder& b, ValueID x) { return b.silu(x); },
              {0.7310585786300049, -0.2384058440442351}},
+            {"Mish", [](const GraphBuilder& b, ValueID x) { return b.mish(x); },
+             {0.8650983882673103, -0.2525014826957088}},
             {"Relu", [](const GraphBuilder& b, ValueID x) { return b.relu(x); }, {1.0, 0.0}},
             {"LeakyRelu", [](const GraphBuilder& b, ValueID x) { return b.leaky_relu(x, 0.25); },
              {1.0, -0.5}},
@@ -361,6 +363,7 @@ INSTANTIATE_TEST_SUITE_P(
                       CoverageRow{"Matmul", Ops::K_MATMUL.id, true},
                       CoverageRow{"LayerNorm", Ops::K_LAYER_NORM.id, true},
                       CoverageRow{"Silu", Ops::K_SILU.id, true},
+                      CoverageRow{"Mish", Ops::K_MISH.id, true},
                       CoverageRow{"Im2col", Ops::K_IM2COL.id, true},
                       CoverageRow{"Col2im", Ops::K_COL2IM.id, true},
                       CoverageRow{"Convolution", Ops::K_CONVOLUTION.id, true},

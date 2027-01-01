@@ -115,21 +115,23 @@ namespace
     };
 
     /** @brief Lists the rows of the activation table in the order the header writes them. */
-    const std::array<ExpectedRow, 14> K_EXPECTED_ROWS = {{
+    const std::array<ExpectedRow, 16> K_EXPECTED_ROWS = {{
         {0, Ops::K_RELU.id, &Graph::lower_relu},
         {1, Ops::K_GELU.id, &Graph::lower_gelu},
         {2, Ops::K_SIGMOID.id, &Graph::lower_sigmoid},
         {3, Ops::K_TANH.id, &Graph::lower_tanh},
         {4, Ops::K_SILU.id, &Graph::lower_silu},
-        {5, Ops::K_SOFTPLUS.id, &Graph::lower_softplus},
-        {6, Ops::K_LEAKY_RELU.id, &Graph::lower_leaky_relu},
-        {7, Ops::K_RELU_BACKWARD.id, &Graph::lower_relu_backward},
-        {8, Ops::K_GELU_BACKWARD.id, &Graph::lower_gelu_backward},
-        {9, Ops::K_SIGMOID_BACKWARD.id, &Graph::lower_sigmoid_backward},
-        {10, Ops::K_TANH_BACKWARD.id, &Graph::lower_tanh_backward},
-        {11, Ops::K_SILU_BACKWARD.id, &Graph::lower_silu_backward},
-        {12, Ops::K_SOFTPLUS_BACKWARD.id, &Graph::lower_softplus_backward},
-        {13, Ops::K_LEAKY_RELU_BACKWARD.id, &Graph::lower_leaky_relu_backward},
+        {5, Ops::K_MISH.id, &Graph::lower_mish},
+        {6, Ops::K_SOFTPLUS.id, &Graph::lower_softplus},
+        {7, Ops::K_LEAKY_RELU.id, &Graph::lower_leaky_relu},
+        {8, Ops::K_RELU_BACKWARD.id, &Graph::lower_relu_backward},
+        {9, Ops::K_GELU_BACKWARD.id, &Graph::lower_gelu_backward},
+        {10, Ops::K_SIGMOID_BACKWARD.id, &Graph::lower_sigmoid_backward},
+        {11, Ops::K_TANH_BACKWARD.id, &Graph::lower_tanh_backward},
+        {12, Ops::K_SILU_BACKWARD.id, &Graph::lower_silu_backward},
+        {13, Ops::K_MISH_BACKWARD.id, &Graph::lower_mish_backward},
+        {14, Ops::K_SOFTPLUS_BACKWARD.id, &Graph::lower_softplus_backward},
+        {15, Ops::K_LEAKY_RELU_BACKWARD.id, &Graph::lower_leaky_relu_backward},
     }};
 } // namespace
 

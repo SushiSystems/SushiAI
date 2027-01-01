@@ -523,6 +523,9 @@ namespace SushiAI
                 /** @brief Emits SILU: elementwise x * sigmoid(x). */
                 [[nodiscard]] Traced silu(const Traced& x) const noexcept;
 
+                /** @brief Emits MISH: elementwise x * tanh(log(1 + exp(x))). */
+                [[nodiscard]] Traced mish(const Traced& x) const noexcept;
+
                 /**
                  * @brief Emits LEAKY_RELU with the given negative slope.
                  * @param slope The negative-side slope; must lie in (0, 1).

@@ -181,8 +181,7 @@ The twenty spatial and CV identities are in `stays` because none of them is a GE
 an activation this policy folds. Each gets the same safe default as everything else nobody has
 special-cased: it stays at the graph's own precision.
 
-K_SILU, K_SILU_BACKWARD, K_SOFTPLUS and K_SOFTPLUS_BACKWARD are in `stays`. K_SILU and K_SOFTPLUS read
-their input, so neither they nor their gradients narrow. K_DIV, K_MINIMUM, K_MAXIMUM, K_ABS, K_ATAN,
+K_SILU, K_MISH, K_SOFTPLUS and their three gradients are in `stays`. The three read their input, so neither they nor their gradients narrow. K_DIV, K_MINIMUM, K_MAXIMUM, K_ABS, K_ATAN,
 K_LESS_EQUAL, K_SELECT, K_STOP_GRADIENT and K_CONSTANT are in `stays` under the same default.
 
 K_SQRT, K_LOG, K_POW, the two bilinear upsample identities, K_TAKE_ALONG, K_PUT_ALONG, the four

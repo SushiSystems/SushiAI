@@ -59,18 +59,20 @@ namespace
     };
 
     /** @brief Lists the rows of the norm table in the order the header writes them. */
-    const std::array<ExpectedRow, 10> K_EXPECTED_ROWS = {{
+    const std::array<ExpectedRow, 12> K_EXPECTED_ROWS = {{
         {0, Ops::K_BATCHNORM2D.id, &Graph::lower_batchnorm2d, nullptr},
         {1, Ops::K_BATCHNORM2D_BACKWARD.id, &Graph::lower_batchnorm2d_backward, nullptr},
         {2, Ops::K_BATCHNORM2D_SILU.id, &Graph::lower_batchnorm2d_silu, nullptr},
-        {3, Ops::K_BATCHNORM2D_LEAKY_RELU.id, &Graph::lower_batchnorm2d_leaky_relu, nullptr},
-        {4, Ops::K_BATCHNORM2D_SILU_BACKWARD.id, &Graph::lower_batchnorm2d_silu_backward, nullptr},
-        {5, Ops::K_BATCHNORM2D_LEAKY_RELU_BACKWARD.id,
+        {3, Ops::K_BATCHNORM2D_MISH.id, &Graph::lower_batchnorm2d_mish, nullptr},
+        {4, Ops::K_BATCHNORM2D_LEAKY_RELU.id, &Graph::lower_batchnorm2d_leaky_relu, nullptr},
+        {5, Ops::K_BATCHNORM2D_SILU_BACKWARD.id, &Graph::lower_batchnorm2d_silu_backward, nullptr},
+        {6, Ops::K_BATCHNORM2D_MISH_BACKWARD.id, &Graph::lower_batchnorm2d_mish_backward, nullptr},
+        {7, Ops::K_BATCHNORM2D_LEAKY_RELU_BACKWARD.id,
          &Graph::lower_batchnorm2d_leaky_relu_backward, nullptr},
-        {6, Ops::K_CHANNEL_AFFINE.id, &Graph::lower_channel_affine, nullptr},
-        {7, Ops::K_BATCHNORM_FOLD.id, &Graph::lower_batchnorm_fold, nullptr},
-        {8, Ops::K_LAYER_NORM.id, &Graph::lower_layer_norm, nullptr},
-        {9, Ops::K_LAYER_NORM_BACKWARD.id, &Graph::lower_layer_norm_backward, nullptr},
+        {8, Ops::K_CHANNEL_AFFINE.id, &Graph::lower_channel_affine, nullptr},
+        {9, Ops::K_BATCHNORM_FOLD.id, &Graph::lower_batchnorm_fold, nullptr},
+        {10, Ops::K_LAYER_NORM.id, &Graph::lower_layer_norm, nullptr},
+        {11, Ops::K_LAYER_NORM_BACKWARD.id, &Graph::lower_layer_norm_backward, nullptr},
     }};
 } // namespace
 

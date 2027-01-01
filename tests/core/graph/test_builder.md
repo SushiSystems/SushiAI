@@ -188,11 +188,12 @@ K_MAXIMUM and K_LESS_EQUAL.
 
 ## K_UNARY_EMITTERS
 
-`K_UNARY_EMITTERS` lists `abs`, `atan`, `softplus` and `silu` with K_ABS, K_ATAN, K_SOFTPLUS and K_SILU.
+`K_UNARY_EMITTERS` lists `abs`, `atan`, `softplus`, `silu` and `mish` with K_ABS, K_ATAN,
+K_SOFTPLUS, K_SILU and K_MISH.
 
 ## K_INPUT_READING_GRADIENTS
 
-`K_INPUT_READING_GRADIENTS` lists K_SILU_BACKWARD and K_SOFTPLUS_BACKWARD, the two activation
+`K_INPUT_READING_GRADIENTS` lists K_SILU_BACKWARD, K_MISH_BACKWARD and K_SOFTPLUS_BACKWARD, the three activation
 gradients that read the forward input.
 
 ## small_nchw_input
@@ -279,7 +280,7 @@ A FLOAT32 branch with a FLOAT64 branch fails with `InvalidDescription` in both o
 
 ## ActivationBackwardEmitsTheInputReadingGradients
 
-Runs once per gradient of `Small_InputReadingGradient`, K_SILU_BACKWARD and
+Runs once per gradient of `Small_InputReadingGradient`, K_SILU_BACKWARD, K_MISH_BACKWARD and
 K_SOFTPLUS_BACKWARD. `activation_backward(gradient, dy, x)` writes one node of that identity
 whose inputs are `dy` then `x`, and the result is described like `dy`.
 

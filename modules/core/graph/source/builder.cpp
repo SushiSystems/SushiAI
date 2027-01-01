@@ -832,6 +832,11 @@ namespace SushiAI
             return unary(Ops::K_SILU.id, x);
         }
 
+        Traced GraphBuilder::mish(const Traced& x) const noexcept
+        {
+            return unary(Ops::K_MISH.id, x);
+        }
+
         Traced GraphBuilder::leaky_relu(const Traced& operand, double slope) const noexcept
         {
             SA_TRY_ASSIGN(const ValueID x, operand);
