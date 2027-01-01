@@ -194,8 +194,8 @@ TEST_F(Medium_Autograd, MishReadsItsForwardInput)
 
     probe.fill_noise(probe.targets(), 191, 1.0);
 
-    const std::vector<double> point = {-3.0, -2.0, -1.5, -1.2, -0.7, -0.2,
-                                       0.0,  0.3,  0.8,  1.4,  2.1,  3.0};
+    std::vector<double> point = {-3.0, -2.0, -1.5, -1.2, -0.7, -0.2,
+                                 0.0,  0.3,  0.8,  1.4,  2.1,  3.0};
 
     expect_gradient_matches(probe, point);
 }
