@@ -59,6 +59,8 @@
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/graph/builder.hpp>
 #include <SushiAI/graph/precision.hpp>
+#include <SushiAI/graph/inference_precision.hpp>
+#include <SushiAI/graph/parameter_narrowing.hpp>
 #include <SushiAI/graph/cast_insertion.hpp>
 #include <SushiAI/graph/fusion.hpp>
 #include <SushiAI/graph/memory_plan.hpp>

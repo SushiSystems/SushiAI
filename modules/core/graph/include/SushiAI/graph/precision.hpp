@@ -29,6 +29,7 @@
 
 #pragma once
 
+#include <cstdint>
 #include <string_view>
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/failure/result.hpp>
@@ -57,6 +58,12 @@ namespace SushiAI
              * thinking about fp32 models.
              */
             DType declared = DType::Float32;
+
+            /**
+             * @brief Divides the channels of every image a convolution over an image reads, the
+             *        greatest such number; 0 for any other operation.
+             */
+            std::int64_t channel_factor = 0;
         };
 
         /**

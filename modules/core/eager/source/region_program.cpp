@@ -112,18 +112,19 @@ namespace SushiAI
             std::vector<Graph::ValueID> shared = boundary.imports;
             shared.insert(shared.end(), boundary.exports.begin(), boundary.exports.end());
 
+            Graph::FusionOptions fusion_options = options.fusion;
+            fusion_options.observed = view_of(shared);
+            // The policy gives a fused convolution one type, which its parts would not share.
+            if (fusion_options.enabled)
+                Graph::fuse_convolutions(program.graph, fusion_options.observed);
+
             Graph::CastOptions cast_options;
             cast_options.policy = options.precision;
             cast_options.observed = view_of(shared);
             SA_TRY_ASSIGN(program.casts, Graph::insert_casts(program.graph, cast_options));
 
-            Graph::FusionOptions fusion_options = options.fusion;
-            fusion_options.observed = view_of(shared);
             if (fusion_options.enabled)
-            {
-                Graph::fuse_convolutions(program.graph, fusion_options.observed);
                 Graph::fuse_batch_norms(program.graph, fusion_options.observed);
-            }
 
             program.fusion = Graph::fuse(program.graph, fusion_options);
 

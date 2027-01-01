@@ -36,9 +36,12 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include <SushiBLAS/elementwise/elementwise.hpp>
+#include <SushiBLAS/engine/task_recorder.hpp>
 #include <SushiAI/allocation/allocation.hpp>
 #include <SushiAI/failure/check.hpp>
 #include <SushiAI/dtype/dtype.hpp>
+#include <SushiAI/execution/execution.hpp>
 #include <SushiAI/seam/seam.hpp>
 
 namespace SushiAI
@@ -139,6 +142,41 @@ namespace SushiAI
             return Status();
         }
 
+        Result<ModelState> ModelState::converted_for(ExecutionBackend& backend,
+                                                     const Graph::Graph& graph) const noexcept
+        {
+            std::vector<std::size_t> positions;
+            SA_TRY(find_entries(graph, positions));
+
+            const std::vector<std::pair<Graph::StateID, Graph::ValueID>>& leaves =
+                graph.state_leaves();
+            SA_TRY_ASSIGN(std::vector<StateEntry> entries,
+                          SushiAI::Detail::guard_value(SushiAI::Detail::SeamPhase::Allocate, [&]()
+            {
+                std::vector<StateEntry> read;
+                read.reserve(positions.size());
+                for (std::size_t i = 0; i < positions.size(); ++i)
+                {
+                    read.push_back(entries_[positions[i]]);
+                    read.back().dtype = graph.value(leaves[i].second).dtype;
+                }
+                return read;
+            }));
+
+            SA_TRY_ASSIGN(ModelState converted,
+                          from_entries(backend.engine(), std::move(entries)));
+            SA_TRY(SushiAI::Detail::record_and_run(
+                backend, [&](SushiBLAS::TaskRecorder& recorder) -> Status
+            {
+                SushiBLAS::ElementwiseOps elementwise(recorder);
+                for (std::size_t i = 0; i < positions.size(); ++i)
+                    elementwise.convert(tensors_[positions[i]], converted.tensors_[i]);
+
+                return Status();
+            }));
+            return std::move(converted);
+        }
+
         SushiRuntime::span<const StateEntry> ModelState::entries() const noexcept
         {
             return SushiRuntime::span<const StateEntry>(entries_.data(), entries_.size());
@@ -196,7 +234,7 @@ namespace SushiAI
             });
         }
 
-        Status ModelState::match_leaves(const Graph::Graph& graph,
+        Status ModelState::find_entries(const Graph::Graph& graph,
                                         std::vector<std::size_t>& positions) const
         {
             return SushiAI::Detail::guard(SushiAI::Detail::SeamPhase::Allocate, [&]() -> Status
@@ -214,8 +252,7 @@ namespace SushiAI
 
                     const StateEntry& entry = entries_[found->second];
                     const Graph::Value& value = graph.value(leaf.second);
-                    SA_FAIL_IF(value.shape != entry.shape || value.dtype != entry.dtype,
-                               StatusCode::Incompatible,
+                    SA_FAIL_IF(value.shape != entry.shape, StatusCode::Incompatible,
                                "State '{}' is {} {} in this state and {} {} in the graph",
                                entry.name, entry.shape.to_string(), dtype_name(entry.dtype),
                                value.shape.to_string(), dtype_name(value.dtype));
@@ -224,6 +261,23 @@ namespace SushiAI
 
                 return Status();
             });
+        }
+
+        Status ModelState::match_leaves(const Graph::Graph& graph,
+                                        std::vector<std::size_t>& positions) const
+        {
+            SA_TRY(find_entries(graph, positions));
+            for (std::size_t i = 0; i < positions.size(); ++i)
+            {
+                const StateEntry& entry = entries_[positions[i]];
+                const Graph::Value& value = graph.value(graph.state_leaves()[i].second);
+                SA_FAIL_IF(value.dtype != entry.dtype, StatusCode::Incompatible,
+                           "State '{}' is {} {} in this state and {} {} in the graph", entry.name,
+                           entry.shape.to_string(), dtype_name(entry.dtype),
+                           value.shape.to_string(), dtype_name(value.dtype));
+            }
+
+            return Status();
         }
 
     } // namespace NN

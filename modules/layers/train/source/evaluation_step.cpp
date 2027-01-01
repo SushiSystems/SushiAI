@@ -31,6 +31,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -195,7 +196,13 @@ namespace SushiAI
             }
 
             SA_TRY(require_kept(pool, traced.carried));
-            SA_TRY(state.attach(traced.graph, pool));
+            std::optional<NN::ModelState> converted;
+            if (traced.narrowed_parameters > 0)
+            {
+                SA_TRY_ASSIGN(converted, state.converted_for(backend, traced.graph));
+            }
+
+            SA_TRY((converted.has_value() ? *converted : state).attach(traced.graph, pool));
             SA_TRY(pool.materialise_leaves(traced.graph));
             SA_TRY(fill_host_tables(traced.tables, pool));
 

@@ -365,6 +365,16 @@ language registration adds `tokens`, `prompt` and `decisions`. `modules/core/dat
 stops with an error that names them when the split's two files are not in
 `directory`.
 
+### Inference in half precision
+
+`sushiai inference <model.json> <model.sushi> <eval.json> --precision fp16` runs the forward pass in half
+precision. The weight file stays as it is: the program converts a copy of the weights once, before the first
+batch. Convolutions, activations and the layers that move elements compute in half; normalisations that were
+not folded, exponentials and row sums keep float32, and so does every output. The boxes of a detector move by
+a fraction of a pixel. The first layer, which reads the 3 channels of the image, stays in float32, because half
+is slower there. A GPU with half matrix units, such as an NVIDIA GPU of Turing or newer, runs the
+convolutions on them; [`BENCHMARKS.md`](../reference/BENCHMARKS.md) holds the measured times.
+
 ### Why inference takes its data as an argument
 
 The architecture file carries no data block, because it describes a model. So

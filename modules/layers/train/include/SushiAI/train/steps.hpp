@@ -77,6 +77,12 @@ namespace SushiAI
             /** @brief Points at the precision policy of the cast pass, or null for uniform. */
             const Graph::PrecisionPolicy* precision = nullptr;
 
+            /**
+             * @brief Whether an evaluation trace gives a parameter that only casts read their
+             *        type; the step then computes from a converted copy of the state.
+             */
+            bool narrow_parameters = false;
+
             /** @brief Asks for the loss-scale leaf; read by build_training_graph() only. */
             bool loss_scaling = false;
 
@@ -150,6 +156,9 @@ namespace SushiAI
 
             /** @brief Lists the normalisations the trace folded, for NN::apply_norm_folds(). */
             NN::NormFoldList folds;
+
+            /** @brief Counts the parameters whose leaf has a narrower type than the state. */
+            std::size_t narrowed_parameters = 0;
         };
 
         /**

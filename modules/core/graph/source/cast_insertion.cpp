@@ -36,6 +36,8 @@
 #include <SushiAI/graph/cast_insertion.hpp>
 #include <SushiAI/failure/check.hpp>
 
+#include "convolution_channels.hpp"
+
 namespace SushiAI
 {
     namespace Graph
@@ -89,13 +91,15 @@ namespace SushiAI
 
             /**
              * @brief Resolves target computation data type for a node under policy.
+             * @param graph The graph that holds the node.
              * @param node The graph node to inspect.
              * @param declared Table of declared value data types.
              * @param policy Active precision policy.
              * @return The type, or InvalidDescription for a non-float conversion.
              * @pre @p node writes at least one value; a node without one stops the process.
              */
-            Result<DType> computed_dtype(const Node& node,
+            Result<DType> computed_dtype(const Graph& graph,
+                                         const Node& node,
                                          const std::vector<DType>& declared,
                                          const PrecisionPolicy& policy)
             {
@@ -108,6 +112,7 @@ namespace SushiAI
                 query.op = node.op;
                 query.declared =
                     precision_carrier(node, [&declared](ValueID value) { return declared[value]; });
+                query.channel_factor = Detail::channel_factor_of(graph, node);
 
                 const PrecisionChoice choice = policy.choose(query);
 
@@ -233,7 +238,7 @@ namespace SushiAI
                     computed[id] = declared[node.outputs.front()];
                     continue;
                 }
-                SA_TRY_ASSIGN(computed[id], computed_dtype(node, declared, policy));
+                SA_TRY_ASSIGN(computed[id], computed_dtype(graph, node, declared, policy));
             }
 
             // Retain declared types for persistent or explicitly observed values.
@@ -380,6 +385,7 @@ namespace SushiAI
                 query.op = node.op;
                 query.declared = precision_carrier(
                     node, [&graph](ValueID value) { return graph.value(value).dtype; });
+                query.channel_factor = Detail::channel_factor_of(graph, node);
 
                 const DType wanted = policy.choose(query).dtype;
 

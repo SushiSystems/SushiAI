@@ -50,7 +50,9 @@ sushiai_add_test_program(OWNER graph
         test_lowering/test_hand_values.cpp
         test_lowering/test_host_values.cpp
         test_memory_plan.cpp
+        test_inference_precision.cpp
         test_node_range.cpp
+        test_parameter_narrowing.cpp
         test_norm_folding.cpp
         test_permuted_copy.cpp
         test_precision.cpp

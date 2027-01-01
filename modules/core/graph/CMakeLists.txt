@@ -13,6 +13,7 @@ sushiai_add_module(NAME graph TIER core
         source/cast_insertion.cpp
         source/compiled_step.cpp
         source/batch_norm_fusion.cpp
+        source/convolution_channels.cpp
         source/convolution_fusion.cpp
         source/dropout_mask.cpp
         source/fake_quant_grid.cpp
@@ -29,6 +30,7 @@ sushiai_add_module(NAME graph TIER core
         source/host_evaluation/shape.cpp
         source/host_evaluation/spatial.cpp
         source/host_evaluator.cpp
+        source/inference_precision.cpp
         source/lowering.cpp
         source/lowering/activation.cpp
         source/lowering/broadcast.cpp
@@ -48,6 +50,7 @@ sushiai_add_module(NAME graph TIER core
         source/lowering/spatial.cpp
         source/memory_plan.cpp
         source/norm_folding.cpp
+        source/parameter_narrowing.cpp
         source/precision.cpp
         source/precision_section.cpp
         source/rematerialise.cpp

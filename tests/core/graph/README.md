@@ -18,6 +18,8 @@ Each test file has a page beside it that says what its cases pin.
 | `test_fusion_section.cpp` | [`test_fusion_section.md`](test_fusion_section.md) |
 | `test_fusion_selector.cpp` | [`test_fusion_selector.md`](test_fusion_selector.md) |
 | `test_host_evaluator.cpp` | [`test_host_evaluator.md`](test_host_evaluator.md) |
+| `test_inference_precision.cpp` | [`test_inference_precision.md`](test_inference_precision.md) |
+| `test_parameter_narrowing.cpp` | [`test_parameter_narrowing.md`](test_parameter_narrowing.md) |
 | `test_ir.cpp` | [`test_ir.md`](test_ir.md) |
 | `test_memory_plan.cpp` | [`test_memory_plan.md`](test_memory_plan.md) |
 | `test_norm_folding.cpp` | [`test_norm_folding.md`](test_norm_folding.md) |

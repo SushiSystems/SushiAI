@@ -28,8 +28,13 @@
  */
 
 #include <SushiAI/graph/precision.hpp>
+
+#include <algorithm>
+#include <iterator>
 #include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
+
+#include "convolution_channels.hpp"
 
 namespace SushiAI
 {
@@ -37,6 +42,31 @@ namespace SushiAI
     {
         namespace
         {
+            /** @brief Lists the convolutions that read their windows from the image. */
+            constexpr OpID K_FUSED_CONVOLUTIONS[] = {
+                Ops::K_CONVOLUTION.id,
+                Ops::K_CONVOLUTION_SILU.id,
+                Ops::K_CONVOLUTION_MISH.id,
+                Ops::K_CONVOLUTION_LEAKY_RELU.id,
+                Ops::K_CONVOLUTION_BACKWARD_INPUT.id,
+                Ops::K_CONVOLUTION_BACKWARD_WEIGHT.id,
+            };
+
+            /** @brief Returns whether @p op is a matrix product, with what it folded in. */
+            [[nodiscard]] bool is_matrix_product(OpID op) noexcept
+            {
+                if (op == Ops::K_MATMUL.id
+                    || op == Ops::K_GEMM_BIAS.id
+                    || op == Ops::K_GEMM_BIAS_RELU.id
+                    || op == Ops::K_GEMM_BIAS_SIGMOID.id
+                    || op == Ops::K_GEMM_BIAS_TANH.id)
+                    return true;
+
+                return std::find(std::begin(K_FUSED_CONVOLUTIONS),
+                                 std::end(K_FUSED_CONVOLUTIONS), op)
+                    != std::end(K_FUSED_CONVOLUTIONS);
+            }
+
             /**
              * @brief Reason string literals preserved for diagnostic reports.
              */
@@ -47,18 +77,16 @@ namespace SushiAI
             constexpr std::string_view K_REASON_EPILOGUE =
                 "a fused GEMM applies this inside the GEMM's kernel, in the GEMM's element "
                 "type, so the unfused spelling has to agree or fusion would change the numbers";
+            constexpr std::string_view K_REASON_CHANNELS =
+                "its channels do not fill the loads of the matrix units, and half is slower "
+                "than the graph's own precision off them";
             constexpr std::string_view K_REASON_ALREADY_NARROW =
                 "already at or below the policy's low type";
         }
 
         bool narrows_under_mixed_precision(OpID op) noexcept
         {
-            // Matrix products and their narrowing epilogue forms compute in lower precision.
-            if (op == Ops::K_MATMUL.id
-                || op == Ops::K_GEMM_BIAS.id
-                || op == Ops::K_GEMM_BIAS_RELU.id
-                || op == Ops::K_GEMM_BIAS_SIGMOID.id
-                || op == Ops::K_GEMM_BIAS_TANH.id)
+            if (is_matrix_product(op))
                 return true;
 
             // Fused bias addition and surviving activations match GEMM precision.
@@ -99,13 +127,11 @@ namespace SushiAI
             if (!is_real_float(query.declared) || dtype_size(query.declared) <= dtype_size(low_))
                 return PrecisionChoice{query.declared, K_REASON_ALREADY_NARROW};
 
-            const bool is_product = query.op == Ops::K_MATMUL.id
-                                 || query.op == Ops::K_GEMM_BIAS.id
-                                 || query.op == Ops::K_GEMM_BIAS_RELU.id
-                                 || query.op == Ops::K_GEMM_BIAS_SIGMOID.id
-                                 || query.op == Ops::K_GEMM_BIAS_TANH.id;
+            if (Detail::loses_matrix_units(query, low_))
+                return PrecisionChoice{query.declared, K_REASON_CHANNELS};
 
-            return PrecisionChoice{low_, is_product ? K_REASON_FLOPS : K_REASON_EPILOGUE};
+            return PrecisionChoice{low_, is_matrix_product(query.op) ? K_REASON_FLOPS
+                                                                     : K_REASON_EPILOGUE};
         }
 
     } // namespace Graph

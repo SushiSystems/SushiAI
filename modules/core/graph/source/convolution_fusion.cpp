@@ -143,7 +143,7 @@ namespace SushiAI
 
                         const bool finishes = fused.node.op != Ops::K_CONVOLUTION.id
                                            || fused.node.inputs.size() > 2;
-                        if ((windows->are_pixels && !finishes) || !is_float32(fused.node))
+                        if ((windows->are_pixels && !finishes) || !has_fused_type(fused.node))
                             return std::nullopt;
 
                         return fused;
@@ -163,7 +163,8 @@ namespace SushiAI
                         fused.node = Node{Ops::K_CONVOLUTION_BACKWARD_WEIGHT.id,
                                           {product.inputs[0], windows->image}, product.outputs,
                                           windows->geometry};
-                        return is_float32(fused.node) ? std::optional<Fused>(fused) : std::nullopt;
+                        return has_fused_type(fused.node) ? std::optional<Fused>(fused)
+                                                          : std::nullopt;
                     }
 
                     /** @brief Returns the gradient of the image: COL2IM of dY times the filters. */
@@ -183,10 +184,11 @@ namespace SushiAI
                         fused.absorbed.push_back(id);
                         fused.node = Node{Ops::K_CONVOLUTION_BACKWARD_INPUT.id, product.inputs,
                                           scatter.outputs, scatter.attributes};
-                        return is_float32(fused.node) ? std::optional<Fused>(fused) : std::nullopt;
+                        return has_fused_type(fused.node) ? std::optional<Fused>(fused)
+                                                          : std::nullopt;
                     }
 
-                    /** @brief Moves @p fused behind the SiLU or leaky ReLU that alone reads it. */
+                    /** @brief Moves @p fused behind the activation that alone reads it. */
                     void absorb_activation(Fused& fused) const
                     {
                         const ValueID image = graph_.node(fused.place).outputs[0];
@@ -198,6 +200,10 @@ namespace SushiAI
                         if (activation.op == Ops::K_SILU.id)
                         {
                             fused.node.op = Ops::K_CONVOLUTION_SILU.id;
+                        }
+                        else if (activation.op == Ops::K_MISH.id)
+                        {
+                            fused.node.op = Ops::K_CONVOLUTION_MISH.id;
                         }
                         else if (activation.op == Ops::K_LEAKY_RELU.id)
                         {
@@ -265,16 +271,18 @@ namespace SushiAI
                             && out[3] == graph_.value(rows).shape[1];
                     }
 
-                    /** @brief Tells whether every operand and result of @p node is FLOAT32. */
-                    [[nodiscard]] bool is_float32(const Node& node) const
+                    /** @brief Tells whether @p node is all HALF or all FLOAT32, the types of a
+                     *         fused convolution. */
+                    [[nodiscard]] bool has_fused_type(const Node& node) const
                     {
+                        const DType dtype = graph_.value(node.outputs[0]).dtype;
                         for (const ValueID in : node.inputs)
                         {
-                            if (graph_.value(in).dtype != DType::Float32)
+                            if (graph_.value(in).dtype != dtype)
                                 return false;
                         }
 
-                        return graph_.value(node.outputs[0]).dtype == DType::Float32;
+                        return dtype == DType::Half || dtype == DType::Float32;
                     }
 
                     /// @brief The graph the products are read from.

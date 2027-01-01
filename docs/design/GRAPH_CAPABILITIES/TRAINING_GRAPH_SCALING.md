@@ -142,16 +142,37 @@ products over the matrix IM2COL wrote. For YOLOv8n at batch 16 and 640 pixels th
 of the arena, and writing them, reading them back and scattering the input gradient took about as long
 as the products.
 
-- **The trace keeps its form.** `fuse_convolutions` runs over the finished graph, after the casts, and
+- **The trace keeps its form.** `fuse_convolutions` runs over the finished graph, before the casts, and
   replaces each product over gathered windows by a node that reads the image. The gradient rules, the
   gradient checks and the host evaluator see the primitive form, which stays the oracle of the pass.
 - **The kernels are SushiBLAS's.** `SpatialOps::convolution` and its two gradients draw their tiles from
   the image through an operand policy of the same tiled product a GEMM runs, so a convolution takes
   every improvement of that product. The bias and the SiLU or the leaky ReLU run on the finished tile.
 - **The pass declines quietly.** A product whose result has a second reader, or is read from outside the
-  graph, keeps its form, and so does any type but FLOAT32.
+  graph, keeps its form, and so does any type but HALF and FLOAT32.
 - **A sum of padded slices is a concatenation.** The gradient of a channel split adds zero-padded
   copies of the slices. `fuse` writes one CONCAT_CHANNELS when the slices fill the channels once each.
+
+### Mish as one node (phase 15)
+
+Mish was traced as SOFTPLUS, TANH and MUL, five device tasks a layer with its gradient, and the chain kept
+the convolution and the batch normalisation before it from fusing. YOLOv4 has 72 such layers; they took 8 of
+the 24 ms of an inference pass on the RTX 3080 Ti. `K_MISH` and `K_MISH_BACKWARD` are one kernel each in
+SushiBLAS, and Mish joins SiLU and the leaky ReLU in the fused convolution and the fused batch normalisation.
+
+### A forward pass in half (phase 16)
+
+- **The type follows the work.** `InferencePrecisionPolicy` narrows the products, the activations and the
+  operations that move or add elements, so a whole backbone runs without a cast. What needs range or digits keeps
+  FLOAT32: exponentials, roots, quotients, row sums, normalisations and GELU.
+- **The weights are converted once.** `narrow_parameters` turns a weight that only casts to HALF read into a HALF
+  leaf, and the step computes from a converted copy of the state. The file and the caller's state keep FLOAT32.
+- **A convolution narrows only onto the matrix units.** They load 8 HALF elements of a channel run at a time.
+  Where the channels do not divide by 8, HALF runs on the SIMT lanes and is slower than FLOAT32: the first layer of
+  YOLOv8n took 5.9 ms against 1.2 on 16 images. `PrecisionQuery::channel_factor` carries the channels to the
+  policy, and the mixed-precision training policy asks the same question.
+- **The outputs leave in one copy.** `HostReadback` records the copies of all outputs into pinned memory. The
+  77 MB of 16 images took 17.7 ms through pageable memory and take about 3.
 
 ### Mixed-precision `gradcheck` (B-205)
 

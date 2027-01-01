@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- 2027-01-01 — programs: Added `--precision <fp32 | fp16>` to `sushiai inference`; `fp16` runs the forward pass from a half copy of the weights (`inference.cpp`).
+- 2027-01-01 — graph: Added `InferencePrecisionPolicy`, which narrows a whole forward pass, and `narrow_parameters`, which takes the casts of the weights out of it (`inference_precision.hpp`, `parameter_narrowing.hpp`).
+- 2027-01-01 — graph: Added `PrecisionQuery::channel_factor`; a convolution whose channels do not divide by 8 keeps its type under `fp16`, where half is slower (`precision.hpp`).
+- 2027-01-01 — train: Added `GraphOptions::narrow_parameters`; `EvaluationStep::make` then computes from a converted copy of the state (`steps.hpp`).
+- 2027-01-01 — nn: Added `ModelState::converted_for`, a copy of a state in the element types of a graph (`model_state.hpp`).
+- 2027-01-01 — inference: Added the `precision` of `DetectionSession::create` and of `ViewModel` (`detection_session.hpp`, `step_views.hpp`).
+- 2027-01-01 — inference: Added a `HostReadback` built on a backend, which copies every output in one recording into pinned memory; reports, sessions and views use it (`host_readback.hpp`).
+- 2027-01-01 — graph: Changed `fuse_convolutions` to take half convolutions and to run before the casts, so an `fp16` run fuses them (`convolution_fusion.hpp`).
+- 2027-01-01 — graph: Added `GraphBuilder::mish` and its gradient, one kernel each, and fused them into convolutions and batch normalisations (`builder.hpp`).
+- 2027-01-01 — nn: Changed `Mish` to emit one node in place of SOFTPLUS, TANH and MUL (`mish.hpp`).
 - 2027-01-01 — benchmarks: Added `detector_peers`, which times SushiAI beside Ultralytics and Darknet, and the page of its results (`run_peers.py`, `BENCHMARKS.md`).
 - 2027-01-01 — config: Raised the training file to version 9 with the `product_precision` key, a breaking change; older files still read (`train_config.hpp`).
 - 2027-01-01 — programs: Added `--product-precision` to `sushiai inference`; `tensor_float32` lets a device round each float32 factor to 11 bits (`inference.cpp`).

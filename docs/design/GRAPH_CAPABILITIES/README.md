@@ -1,6 +1,6 @@
 # Graph capabilities
 
-**Status:** Open — phases 3-6, 8, 10-14 to be verified
+**Status:** Open — phases 3-6, 8, 10-16 to be verified
 
 **About:** The changes below SushiAI's layers tier that lift the limits found while the language, dataset, model-import and Darknet work was written in October 2026.
 **Modules:** modules/core/autograd, modules/core/graph, modules/core/ops, modules/core/device_kernels
@@ -125,7 +125,7 @@ a top-k, a sort and a compaction do not.
 | [BLAS_RANDOM_AND_INDEX.md](BLAS_RANDOM_AND_INDEX.md) | The rules common to every B item, B1 and B2 |
 | [BLAS_BROADCAST_AND_OPERATIONS.md](BLAS_BROADCAST_AND_OPERATIONS.md) | B3 to B8 |
 | [GRAPH.md](GRAPH.md) | G1 to G10, SushiAI's graph |
-| [TRAINING_GRAPH_SCALING.md](TRAINING_GRAPH_SCALING.md) | Phases 4 to 14: segment activation checkpointing, `K_SDPA`, `K_FAKE_QUANTIZE`, the fused kernels, the convolutions that read the image, the mixed-precision gradient check, and the additions that wait on a SushiBLAS release |
+| [TRAINING_GRAPH_SCALING.md](TRAINING_GRAPH_SCALING.md) | Phases 4 to 16: segment activation checkpointing, `K_SDPA`, `K_FAKE_QUANTIZE`, the fused kernels, the convolutions that read the image, Mish as one node, a forward pass in half, the mixed-precision gradient check, and the additions that wait on a SushiBLAS release |
 
 ### Set aside
 
@@ -184,6 +184,8 @@ the migrated tree, which the pinned tags now are.
 | 12 | A tiled attention kernel from a tagged SushiBLAS release behind `K_SDPA`. Done when: the pinned tag builds and the tiled lane equals the composed lane on a sequence longer than one tile | planned |
 | 13 | Packed INT8 dequantising GEMM from a tagged SushiBLAS release. Done when: the pinned tag builds and a packed linear layer equals its float form within the quantisation step | planned |
 | 14 | Convolutions and their gradients as nodes that read the image, on the convolution calls of a tagged SushiBLAS release. Done when: the pinned tag builds, the fused step equals the traced one within tolerance, and a YOLOv8n step at batch 16 and 640 pixels spends at most 77 ms in SushiRuntime | building |
+| 15 | Mish and its gradient as one node each, fused into a convolution and a batch normalisation. Done when: the fused step equals the traced one within tolerance, and a YOLOv4 pass over one image of 608 pixels takes at most 16 ms in FP32 on the RTX 3080 Ti | built |
+| 16 | A forward pass in half, `sushiai inference --precision fp16`. Done when: the mAP of YOLOv8n over COCO128 lies within 0.002 of FP32, and on the RTX 3080 Ti its pass over 16 images of 640 pixels takes at most 0.8 of the FP32 time | built |
 
 Phases 2 and 3 do not depend on each other and may swap. Inside a phase the B items are
 independent of one another. Rule 4 of the `api-stability` skill holds: SushiAI consumes a phase

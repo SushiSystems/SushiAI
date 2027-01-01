@@ -36,6 +36,7 @@
 #include <SushiBLAS/engine/engine.hpp>
 #include <SushiBLAS/tensor/tensor.hpp>
 #include <SushiAI/allocation/host_copy.hpp>
+#include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/shape/shape.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/engine_fixture/engine_test.hpp>
@@ -53,6 +54,7 @@
 #include <SushiAI/nn/model_state.hpp>
 #include <SushiAI/nn/module.hpp>
 #include <SushiAI/nn/trace.hpp>
+#include <SushiAI/tensor_values/tensor_values.hpp>
 
 using namespace SushiAI;
 namespace SaTest = SushiAI::Test;
@@ -330,6 +332,29 @@ TEST_F(Small_ModelState, AttachRefusesAGraphOfAnotherModel)
 
     Graph::TensorPool pool(backend.engine());
     SA_EXPECT_FAILURE(state.attach(other_graph, pool), StatusCode::Incompatible);
+}
+
+/** @brief Tests that a converted state holds the values of the first in the types of the graph. */
+TEST_F(Medium_ModelState, AConvertedStateHoldsTheValuesInTheGraphsTypes)
+{
+    MLP model = make_mlp();
+    Graph::Graph graph;
+    trace_mlp(model, graph);
+    SA_ASSERT_OK_AND_ASSIGN(NN::ModelState state, NN::ModelState::create(*engine, model));
+    const std::pair<Graph::StateID, Graph::ValueID> leaf = graph.state_leaves().front();
+    SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor* held, state.tensor(leaf.first));
+    std::vector<double> written(static_cast<std::size_t>(held->num_elements));
+    for (std::size_t i = 0; i < written.size(); ++i)
+        written[i] = 0.25 * static_cast<double>(i) - 3.0;
+    SaTest::write_tensor(*held, written);
+    graph.value(leaf.second).dtype = DType::Half;
+
+    SA_ASSERT_OK_AND_ASSIGN(NN::ModelState converted, state.converted_for(backend(), graph));
+
+    SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor* const half, converted.tensor(leaf.first));
+    EXPECT_EQ(half->dtype, DType::Half);
+    EXPECT_EQ(SaTest::read_tensor(*half), written);
+    EXPECT_EQ(held->dtype, DType::Float32);
 }
 
 /** @brief Tests that two pools attached to one state read and write the same numbers. */

@@ -118,3 +118,10 @@ message names "inputs", "[2, 6]" and "[4, 6]".
 
 `output("boxes")` is refused as `InvalidDescription`. The message names "boxes" and the single
 port name, `NN::K_SINGLE_PORT_NAME`.
+
+## AHalfStepGivesTheWideOutputFromTheSameState
+
+`Medium_HalfEvaluationStep` traces a linear layer under `InferencePrecisionPolicy` with
+`narrow_parameters`. Both parameters narrow, the output stays FLOAT32, and with every weight and bias at
+0.5 and the input 1, 2, 3 each output is 3.5, which HALF holds exactly. The state keeps its FLOAT32
+tensors.

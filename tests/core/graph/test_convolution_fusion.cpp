@@ -62,6 +62,7 @@ namespace
     {
         None,     /**< Nothing. */
         SiLU,     /**< A SiLU. */
+        Mish,     /**< A Mish. */
         LeakyReLU /**< A leaky ReLU of K_SLOPE. */
     };
 
@@ -134,6 +135,10 @@ namespace
         if (row.tail == Tail::SiLU)
         {
             SA_ASSERT_OK_AND_ASSIGN(traced.y, builder.silu(traced.y));
+        }
+        if (row.tail == Tail::Mish)
+        {
+            SA_ASSERT_OK_AND_ASSIGN(traced.y, builder.mish(traced.y));
         }
         if (row.tail == Tail::LeakyReLU)
         {
@@ -219,6 +224,7 @@ namespace
         {"Plain", window(3, 1, 1), false, Tail::None, Ops::K_CONVOLUTION.id},
         {"Bias", window(3, 1, 1), true, Tail::None, Ops::K_CONVOLUTION.id},
         {"BiasSiLU", window(3, 2, 1), true, Tail::SiLU, Ops::K_CONVOLUTION_SILU.id},
+        {"BiasMish", window(3, 1, 1), true, Tail::Mish, Ops::K_CONVOLUTION_MISH.id},
         {"LeakyReLU", window(3, 2, 1), false, Tail::LeakyReLU, Ops::K_CONVOLUTION_LEAKY_RELU.id},
         {"OneTapOfStrideTwo", window(1, 2, 0), true, Tail::None, Ops::K_CONVOLUTION.id}};
 
@@ -320,8 +326,21 @@ TEST(Small_ConvolutionFusionKept, AnObservedMatrixOfWindowsStays)
     EXPECT_EQ(count(traced.graph, Ops::K_IM2COL.id), 1u);
 }
 
-/** @brief Tests that a convolution in another element type stays a product. */
-TEST(Small_ConvolutionFusionKept, AConvolutionOfAnotherTypeStays)
+/** @brief Tests that a convolution in HALF reads the image as one in FLOAT32 does. */
+TEST(Small_ConvolutionFusionKept, AHalfConvolutionReadsTheImage)
+{
+    Convolution traced;
+    ASSERT_NO_FATAL_FAILURE(
+        build_forward(traced, {"", window(3, 1, 1), true, Tail::SiLU, Ops::K_CONVOLUTION_SILU.id},
+                      DType::Half));
+
+    EXPECT_EQ(fuse(traced), 1u);
+    EXPECT_EQ(count(traced.graph, Ops::K_CONVOLUTION_SILU.id), 1u);
+    EXPECT_EQ(traced.graph.value(traced.y).dtype, DType::Half);
+}
+
+/** @brief Tests that a convolution in FLOAT64 stays a product. */
+TEST(Small_ConvolutionFusionKept, ADoubleConvolutionStays)
 {
     Convolution traced;
     ASSERT_NO_FATAL_FAILURE(

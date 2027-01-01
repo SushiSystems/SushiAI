@@ -9,7 +9,8 @@ IM2COL and COL2IM and one for each fused convolution.
 
 ## AConvolutionAndItsGradientsReadTheImage
 
-Rows: a 3x3 window alone, with a bias, with a bias and a SiLU at stride 2, with a leaky ReLU, and a
+Rows: a 3x3 window alone, with a bias, with a bias and a SiLU at stride 2, with a bias and a
+Mish, with a leaky ReLU, and a
 1x1 window of stride 2. The pass writes three convolutions, and the graph holds no IM2COL, COL2IM or
 MATMUL afterwards.
 
@@ -36,6 +37,11 @@ takes the bias, writes the value, and leaves the SiLU as a node of its own.
 
 The convolution reads the image and the IM2COL stays for the reader outside the graph.
 
-## AConvolutionOfAnotherTypeStays
+## AHalfConvolutionReadsTheImage
 
-SushiBLAS convolves FLOAT32 alone, so a FLOAT64 graph keeps IM2COL and MATMUL.
+A HALF convolution with a bias and a SiLU becomes one node, as its FLOAT32 form does, and its result
+stays HALF.
+
+## ADoubleConvolutionStays
+
+A FLOAT64 convolution keeps IM2COL and its product: SushiBLAS convolves HALF and FLOAT32.

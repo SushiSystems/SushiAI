@@ -55,6 +55,7 @@
 #include <SushiAI/graph/lowering.hpp>
 #include <SushiAI/graph/memory_plan.hpp>
 #include <SushiAI/graph/norm_folding.hpp>
+#include <SushiAI/graph/parameter_narrowing.hpp>
 #include <SushiAI/graph/rematerialise.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
@@ -108,14 +109,15 @@ namespace SushiAI
                 cast_options.policy = options.precision;
                 cast_options.observed = fusion_options.observed;
 
+                // The policy gives a fused convolution one type, which its parts would not share.
+                if (fusion_options.enabled)
+                    Graph::fuse_convolutions(graph, fusion_options.observed);
+
                 // insert_casts() proves the layouts fuse() requires.
                 SA_TRY_ASSIGN(casts, Graph::insert_casts(graph, cast_options));
 
                 if (fusion_options.enabled)
-                {
-                    Graph::fuse_convolutions(graph, fusion_options.observed);
                     Graph::fuse_batch_norms(graph, fusion_options.observed);
-                }
 
                 fusion = Graph::fuse(graph, fusion_options);
 
@@ -417,7 +419,12 @@ namespace SushiAI
                         step.folds.add(fold);
                 }
 
-                return run_passes(step.graph, observed, options, step.casts, step.fusion);
+                SA_TRY(run_passes(step.graph, observed, options, step.casts, step.fusion));
+                if (options.narrow_parameters)
+                    step.narrowed_parameters =
+                        Graph::narrow_parameters(step.graph, view_of(observed));
+
+                return Status();
             }
 
             Status adopt_plan(const Graph::Graph& graph, Graph::TensorPool& pool,

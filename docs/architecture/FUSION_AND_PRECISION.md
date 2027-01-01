@@ -62,8 +62,8 @@ and the catalog's `static_assert` consult it:
 | tanh | its output | yes | any |
 | GELU | its **input** | yes, **with a spill** | one that writes the pre-activation to a second output |
 
-`K_ACTIVATIONS` has three more rows, LeakyReLU (reads its output), SiLU and
-Softplus (both read their input). No catalog entry folds any of them.
+`K_ACTIVATIONS` has four more rows, LeakyReLU (reads its output), SiLU, Mish and
+Softplus (all three read their input). No catalog entry folds any of them.
 
 ReLU moved from reading its input to reading its output as part of this work,
 and that is a substitution rather than an approximation: SushiBLAS's
@@ -170,15 +170,17 @@ time. [The demo guide](../guides/DEMO.md) holds the measurements of both terms.
 
 A catalog entry is a chain of nodes that ends in one root. A convolution and a batch normalisation
 with its gradient are not such chains: the gradients of both read values the forward nodes wrote. Two
-passes of their own run in a compiled step, after the casts and before the catalog.
+passes of their own run in a compiled step, one on each side of the casts and both before the catalog.
 
 - `fuse_convolutions` (`graph/convolution_fusion.hpp`) replaces a product over an im2col matrix, the
   bias and the activation behind it, and the two gradients, by nodes that read the image. The matrix
   leaves the arena when nothing else reads it.
-- `fuse_batch_norms` (`graph/batch_norm_fusion.hpp`) gives a normalisation the SiLU or the leaky ReLU
-  that alone reads it, and its gradient the gradient of both.
+- `fuse_batch_norms` (`graph/batch_norm_fusion.hpp`) gives a normalisation the SiLU, the Mish or the
+  leaky ReLU that alone reads it, and its gradient the gradient of both.
 
-`fuse_convolutions` takes FLOAT32 nodes alone. Both passes leave a node whose result something outside
+`fuse_convolutions` takes HALF and FLOAT32 nodes and runs before the casts, so the policy gives the whole
+node one type. Under `fp16` a convolution with its activation is one HALF node; its parts alone would take
+a cast between the product and a SiLU. Both passes leave a node whose result something outside
 the graph, or a second node, reads. [`graph/README.md`](../../modules/core/graph/README.md) holds what each new
 node reads and writes.
 
@@ -195,8 +197,8 @@ would mean the argument and the machinery move together.
   in. `UniformPrecisionPolicy` (the default) answers "the graph's own
   type" to everything, so a graph built without a policy is byte-for-byte what
   it was before this existed. `MixedPrecisionPolicy` narrows two families and
-  nothing else: `K_MATMUL` and the fused GEMM forms, and the `K_BIAS_ADD` plus
-  foldable activation those forms absorb.
+  nothing else: `K_MATMUL`, the fused GEMM forms and the fused convolutions with their
+  two gradients, and the `K_BIAS_ADD` plus foldable activation those forms absorb.
 - `insert_casts()` reads the policy and rewrites the graph so every node's
   operands and results carry its computed type, emitting an `Ops::K_CAST` node
   at each boundary. `find_dtype_mismatches()` states the resulting invariant
@@ -247,6 +249,24 @@ on it, and "outside" means a persistent lifetime class or a value the caller
 named as observed. The backward direction falls out of it: a gradient value is
 `Lifetime::Gradient`, so it is pinned, so an fp16 matmul writes a fresh narrow
 result and a cast widens it into the buffer the optimizer accumulates in.
+
+**A fused convolution narrows only where the matrix units can take it.** They load 8 HALF elements along the
+channels at a time. `PrecisionQuery::channel_factor` holds the greatest number that divides the channels of every
+image the node reads, the filters included for a gradient. Where 8 does not divide it, both narrowing policies keep the
+type of the graph: the first layer of a detector, over 3 channels, stays FLOAT32.
+
+**A forward pass without gradients narrows further.** `InferencePrecisionPolicy`
+(`graph/inference_precision.hpp`) is the policy of `sushiai inference --precision fp16`. Beside the
+products it narrows every activation but GELU and the operations that move or add elements: ADD, SUB, MUL,
+SCALE, MINIMUM, MAXIMUM, CONCAT_CHANNELS, SLICE_CHANNELS, RESHAPE, TRANSPOSE, LAYOUT_CONVERT, IM2COL,
+DEPTHWISE_CONV2D, the two pools, the two upsamples, CHANNEL_AFFINE and STOP_GRADIENT. Two convolutions
+then meet with no cast between them. Exponentials, roots, quotients, row sums and normalisations keep
+FLOAT32, and so does every output.
+
+`narrow_parameters` (`graph/parameter_narrowing.hpp`) follows it. A weight that only casts to HALF read
+becomes a HALF leaf and the casts go, and `EvaluationStep::make` converts the state once, before the first
+run. The caller's state keeps its FLOAT32 tensors. `Train::GraphOptions::narrow_parameters` asks for it; a
+training graph has no use for it, because the optimizer moves the FLOAT32 weight at every step.
 
 **What it is worth depends on the device.** On a device with fp16 matrix units a
 half GEMM can be faster than an fp32 one. Without them half arithmetic is

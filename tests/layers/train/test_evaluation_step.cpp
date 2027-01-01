@@ -55,6 +55,7 @@
 #include <SushiAI/failure_expectations/status_expectations.hpp>
 #include <SushiAI/graph/builder.hpp>
 #include <SushiAI/graph/compiled_step.hpp>
+#include <SushiAI/graph/inference_precision.hpp>
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/graph/tensor_pool.hpp>
 #include <SushiAI/nn/batch_norm2d.hpp>
@@ -750,4 +751,50 @@ TEST_F(Small_EvaluationStep, AnUnknownOutputNameListsTheNames)
 
     SA_EXPECT_FAILURE(step->output("boxes"), StatusCode::InvalidDescription, "boxes",
                       NN::K_SINGLE_PORT_NAME);
+}
+
+namespace
+{
+    /** @brief Runs the steps whose element types the device must hold. */
+    class Medium_HalfEvaluationStep : public SaTest::EngineTest
+    {
+
+    };
+} // namespace
+
+/** @brief Tests that a HALF step computes the FLOAT32 output and leaves the state as it was. */
+TEST_F(Medium_HalfEvaluationStep, AHalfStepGivesTheWideOutputFromTheSameState)
+{
+    NN::Linear model{K_WIDTH, K_WIDTH};
+    SA_ASSERT_OK_AND_ASSIGN(const Graph::InferencePrecisionPolicy policy,
+                            Graph::InferencePrecisionPolicy::make(DType::Half));
+    Train::GraphOptions options;
+    options.precision = &policy;
+    options.narrow_parameters = true;
+    SA_ASSERT_OK_AND_ASSIGN(const Train::TracedStep traced,
+                            Train::build_evaluation_graph(model, Shape{1, K_WIDTH}, options));
+    EXPECT_EQ(traced.narrowed_parameters, 2u);
+    SA_ASSERT_OK_AND_ASSIGN(NN::ModelState state, NN::ModelState::create(*engine, model));
+    ASSERT_EQ(state.entries().size(), 2u);
+    for (const NN::StateEntry& entry : state.entries())
+    {
+        SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor* const tensor, state.tensor(entry.state));
+        SaTest::write_tensor(*tensor, std::vector<double>(
+                                          static_cast<std::size_t>(tensor->num_elements), 0.5));
+    }
+    Graph::TensorPool pool(*engine);
+    SA_ASSERT_OK_AND_ASSIGN(const std::unique_ptr<Train::EvaluationStep> step,
+                            Train::EvaluationStep::make(backend(), traced, state, pool));
+    SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor x,
+                            tensor_of(*engine, Shape{1, K_WIDTH}, {1.0, 2.0, 3.0}));
+
+    SA_EXPECT_OK(step->run(x));
+
+    SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor* const output,
+                            step->output(NN::K_SINGLE_PORT_NAME));
+    EXPECT_EQ(output->dtype, DType::Float32);
+    EXPECT_EQ(SaTest::read_tensor(*output), (std::vector<double>{3.5, 3.5, 3.5}));
+    SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor* const kept,
+                            state.tensor(state.entries()[0].state));
+    EXPECT_EQ(kept->dtype, DType::Float32);
 }

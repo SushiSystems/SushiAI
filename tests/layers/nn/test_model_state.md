@@ -74,3 +74,8 @@ A graph traced from a second instance of the same architecture is refused by `at
 
 Two pools attached to one state read the same numbers. A value written through a leaf of the first
 pool is read back through the second.
+
+## AConvertedStateHoldsTheValuesInTheGraphsTypes
+
+One weight leaf of the graph is set to HALF. `converted_for` gives a state whose tensor of that weight
+is HALF and holds the same values, all exact in HALF, and leaves the FLOAT32 tensor of the first state.

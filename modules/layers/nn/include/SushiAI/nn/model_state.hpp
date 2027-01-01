@@ -51,6 +51,8 @@
 
 namespace SushiAI
 {
+    class ExecutionBackend;
+
     namespace NN
     {
         /** @brief Names what an entry of a ModelState is. */
@@ -172,6 +174,16 @@ namespace SushiAI
                 [[nodiscard]] Status attach(const Graph::Graph& graph,
                                             Graph::TensorPool& pool) const noexcept;
 
+                /**
+                 * @brief Returns a state of the entries @p graph has a leaf for, each converted
+                 *        to the element type of its leaf.
+                 * @param backend Runs the conversion and allocates the tensors.
+                 * @return The state, Incompatible for a leaf that has no entry or another shape,
+                 *         or the failure of an allocation or of the conversion.
+                 */
+                [[nodiscard]] Result<ModelState> converted_for(
+                    ExecutionBackend& backend, const Graph::Graph& graph) const noexcept;
+
                 /** @brief Returns every entry, in the order the walk or from_entries gave them. */
                 [[nodiscard]] SushiRuntime::span<const StateEntry> entries() const noexcept;
 
@@ -208,6 +220,14 @@ namespace SushiAI
                  * @pre No entry has K_NO_STATE; such an entry is fatal.
                  */
                 [[nodiscard]] Status index_entries(const std::vector<StateEntry>& entries);
+
+                /**
+                 * @brief Writes into @p positions the position of the entry each leaf of @p graph
+                 *        names, in the order of graph.state_leaves(), whatever its type.
+                 * @return Incompatible when a leaf has no entry or another shape.
+                 */
+                [[nodiscard]] Status find_entries(const Graph::Graph& graph,
+                                                  std::vector<std::size_t>& positions) const;
 
                 /**
                  * @brief Writes into @p positions the position of the entry each leaf of @p graph
