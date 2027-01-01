@@ -122,8 +122,10 @@ namespace SushiAI
                         const std::int64_t rows = dataset_->batch_size();
                         SA_TRY_ASSIGN(const Shape batch_shape,
                                       Train::batch_shape(rows, dataset_->sample_shape()));
+                        SA_TRY_ASSIGN(const std::unique_ptr<Train::OutputStage> stage,
+                                      decoder_->make_output_stage(context.model_spec));
                         SA_TRY_ASSIGN(Train::TracedStep traced,
-                                      context.setup.trace_inference(batch_shape));
+                                      context.setup.trace_inference(batch_shape, *stage));
                         traced_.emplace(std::move(traced));
                         SA_TRY_ASSIGN(step_, Train::EvaluationStep::make(
                                                  context.backend, *traced_, context.setup.state(),

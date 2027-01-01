@@ -300,6 +300,7 @@ The headers sit in `modules/layers/train/include/SushiAI/train/`.
 | `objective_registry.hpp` | `ObjectiveFactory`, `ObjectiveEntry`, `ObjectiveRegistry`, `register_objectives`, `make_objective` |
 | `sum_objective.hpp` | `K_SUM_TYPE`, `K_SUM_TERMS_KEY`, `K_SUM_TERM_TYPE_KEY`, `K_SUM_TERM_WEIGHT_KEY`, `SumTerm`, `SumObjective`, `make_sum_objective` |
 | `training_graph.hpp` | `StepSpec`, `ParameterBinding`, `TrainingGraph` (with its `extra_inputs`) |
+| `output_stage.hpp` | `OutputStage` |
 | `steps.hpp` | `K_MODEL_INPUT_NAME`, `GraphOptions`, `TracedStep`, `batch_shape`, `retain`, `fill_host_tables`, `build_training_graph`, `build_calibration_graph`, `build_probe_graph`, `build_evaluation_graph`, `build_carrying_graph`, `build_incremental_graph`, `build_classifier` |
 | `buffer_update_recorder.hpp` | `bind_buffer_updates`, and `BufferUpdateSlot` and `BufferUpdateRecorder` as names for the `Graph` types of `SushiAI/graph/buffer_update_recorder.hpp` |
 | `freeze_rules.hpp` | `FreezeRule`, `read_freeze_rules`, `is_frozen_at`, `check_freeze_rules_used`, `apply_freeze_rules` |
@@ -362,6 +363,9 @@ and the dropout of an adapter. `build_training_graph` and `build_probe_graph` pa
 their convolutions, inside a block and between two rows of a model alike; the pairs are `TracedStep::folds`, for `NN::apply_norm_folds`.
 `GraphOptions::omit_training_results` makes it leave out the results only training reads, as
 `Trace::omit_training_results()` asks, once a dropped whole trace has declared their parameters.
+`GraphOptions::output_stage` points at an `OutputStage`, which traces nodes behind the model of an
+evaluation graph and names what the step publishes in place of the model's outputs. The detection
+decoders of `vision/inference` decode their boxes through it.
 `describe_input_leaf(graph.value(input))` returns the leaf's extents past the batch axis
 and that type as a `Data::InputDescription`, and `match_input(required, dataset)` compares it
 with `Data::describe_input(dataset)`. A difference is `Incompatible` and names the dataset

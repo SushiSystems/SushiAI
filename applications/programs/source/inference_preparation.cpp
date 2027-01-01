@@ -31,6 +31,8 @@
 #include "inference_preparation.hpp"
 
 #include <cstdint>
+#include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 #include <SushiAI/config/data_adapt.hpp>
@@ -39,6 +41,7 @@
 #include <SushiAI/nn/norm_fold.hpp>
 #include <SushiAI/profile/profile.hpp>
 #include <SushiAI/shape/shape.hpp>
+#include <SushiAI/train/output_stage.hpp>
 
 #include "omitted_entries.hpp"
 
@@ -46,6 +49,30 @@ namespace SushiAI
 {
     namespace Apps
     {
+        namespace
+        {
+            /**
+             * @brief Makes the stage the report of @p model reads the outputs through.
+             * @return The stage; null for a model without a task or whose report names none.
+             */
+            [[nodiscard]] Result<std::unique_ptr<Train::OutputStage>> make_report_stage(
+                const InferenceRegistry& reports, const Config::ModelSpec& model)
+            {
+                std::unique_ptr<Train::OutputStage> none;
+                if (model.task.is_null())
+                    return std::move(none);
+
+                SA_TRY_ASSIGN(const Config::Value& stated,
+                              model.task.at("type", "the task section"));
+                SA_TRY_ASSIGN(const std::string& type, stated.as_string("the task type"));
+                const InferenceEntry* const row = reports.find(type);
+                if (row == nullptr || row->make_stage == nullptr)
+                    return std::move(none);
+
+                return row->make_stage(model);
+            }
+        } // namespace
+
         InferenceBuild::InferenceBuild(ExecutionBackend& backend) : pool_(backend.engine())
         {
 
@@ -96,6 +123,9 @@ namespace SushiAI
             graph_options.omit_training_results = true;
             graph_options.precision = request.precision;
             graph_options.narrow_parameters = request.precision != nullptr;
+            SA_TRY_ASSIGN(const std::unique_ptr<Train::OutputStage> stage,
+                          make_report_stage(registries.inferences, model_spec));
+            graph_options.output_stage = stage.get();
             SA_TRY_ASSIGN(Train::TracedStep traced,
                           Train::build_evaluation_graph(*made->graph_, batch_shape, graph_options));
             made->traced_.emplace(std::move(traced));

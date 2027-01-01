@@ -2028,11 +2028,6 @@ namespace SushiAI::Vision::Training
                 std::declval<SushiRuntime::span<float>>(), std::declval<SushiRuntime::span<float>>(
                 ))),
         "decode is noexcept");
-    static_assert(
-        noexcept(std::declval<FreeBatchDecoder&>().decode_rows(
-                std::declval<SushiRuntime::span<const FreeLevelLogits>>(), std::declval<float>(),
-                std::declval<Detect::LabelMode>(), std::declval<Detect::LabelledBoxes&>())),
-        "decode_rows is noexcept");
 } // namespace SushiAI::Vision::Training
 
 namespace SushiAI::Vision::Training

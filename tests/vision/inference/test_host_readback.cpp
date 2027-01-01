@@ -27,6 +27,7 @@
  * @author Mustafa Garip
  */
 
+#include <cstdint>
 #include <vector>
 #include <gtest/gtest.h>
 
@@ -34,6 +35,7 @@
 #include <SushiRuntime/core/span.hpp>
 
 #include <SushiAI/allocation/allocation.hpp>
+#include <SushiAI/allocation/host_copy.hpp>
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/engine_fixture/engine_test.hpp>
 #include <SushiAI/failure_expectations/status_expectations.hpp>
@@ -95,5 +97,37 @@ namespace SushiAI::Vision::Inference
         HostReadback readback(backend());
 
         SA_EXPECT_FAILURE(readback.bind(output), StatusCode::InvalidDescription, "float32");
+    }
+
+    /** @brief Tests that an INT64 output is copied beside a float32 one. */
+    TEST_F(Medium_VisionHostReadback, ARefreshCopiesAnIndexOutput)
+    {
+        SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor values, allocate_tensor(*engine, Shape{1}));
+        SA_ASSERT_OK_AND_ASSIGN(SushiBLAS::Tensor indices,
+                                allocate_tensor(*engine, Shape{3}, DType::Int64));
+        HostReadback readback(backend());
+        SA_ASSERT_OK_AND_ASSIGN(const SushiRuntime::span<const float> copied_values,
+                                readback.bind(values));
+        SA_ASSERT_OK_AND_ASSIGN(const SushiRuntime::span<const std::int64_t> copied_indices,
+                                readback.bind_indices(indices));
+
+        SushiAI::Test::write_tensor(values, std::vector<double>{0.5});
+        const std::vector<std::int64_t> written = {7, 0, 8399};
+        SA_EXPECT_OK(write_elements(indices, 0, SushiRuntime::span<const std::int64_t>(
+                                                    written.data(), written.size())));
+        SA_EXPECT_OK(readback.refresh());
+
+        EXPECT_EQ(copied_values[0], 0.5f);
+        EXPECT_EQ(std::vector<std::int64_t>(copied_indices.begin(), copied_indices.end()), written);
+    }
+
+    /** @brief Tests that a float32 output is refused as a list of indices. */
+    TEST_F(Medium_VisionHostReadback, AFloatOutputIsNoListOfIndices)
+    {
+        SA_ASSERT_OK_AND_ASSIGN(const SushiBLAS::Tensor output,
+                                allocate_tensor(*engine, Shape{2}));
+        HostReadback readback(backend());
+
+        SA_EXPECT_FAILURE(readback.bind_indices(output), StatusCode::InvalidDescription, "int64");
     }
 } // namespace SushiAI::Vision::Inference

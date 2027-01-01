@@ -13,6 +13,7 @@ Each test file has a page beside it that says what its cases pin.
 | `test_batch_norm_fusion.cpp` | [`test_batch_norm_fusion.md`](test_batch_norm_fusion.md) |
 | `test_convolution_fusion.cpp` | [`test_convolution_fusion.md`](test_convolution_fusion.md) |
 | `test_dropout_mask.cpp` | [`test_dropout_mask.md`](test_dropout_mask.md) |
+| `test_anchor_slot.cpp` | [`test_anchor_slot.md`](test_anchor_slot.md) |
 | `test_fake_quant_grid.cpp` | [`test_fake_quant_grid.md`](test_fake_quant_grid.md) |
 | `test_fusion.cpp` | [`test_fusion.md`](test_fusion.md) |
 | `test_fusion_section.cpp` | [`test_fusion_section.md`](test_fusion_section.md) |
@@ -34,6 +35,7 @@ Each test file has a page beside it that says what its cases pin.
 | `lowering/test_row_index.cpp` | [`lowering/test_row_index.md`](lowering/test_row_index.md) |
 | `test_lowering/test_hand_values.cpp` | [`test_lowering/test_hand_values.md`](test_lowering/test_hand_values.md) |
 | `test_lowering/test_host_values.cpp` | [`test_lowering/test_host_values.md`](test_lowering/test_host_values.md) |
+| `lowering/test_detection_decode.cpp` | [`lowering/test_detection_decode.md`](lowering/test_detection_decode.md) |
 | `lowering/test_detection_loss.cpp` | [`lowering/test_detection_loss.md`](lowering/test_detection_loss.md) |
 | `lowering/test_loss.cpp` | [`lowering/test_loss.md`](lowering/test_loss.md) |
 | `test_permuted_copy.cpp` | [`test_permuted_copy.md`](test_permuted_copy.md) |

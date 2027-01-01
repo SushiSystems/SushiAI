@@ -39,6 +39,7 @@ Each header is named by its include path under `include/`.
 | `SushiAI/graph/compiled_step.hpp` | `CompiledStep`, with its `compile` and `run`, and `check_compilable` |
 | `SushiAI/graph/convolution_fusion.hpp` | `fuse_convolutions` |
 | `SushiAI/graph/dropout_mask.hpp` | `splitmix64_at`, `dropout_site_seed` |
+| `SushiAI/graph/anchor_slot.hpp` | `AnchorCoding`, `AnchorSlot`, `AnchorDetections`, `anchor_slot_attributes`, `read_anchor_slot` |
 | `SushiAI/graph/fake_quant_grid.hpp` | `QuantAxis`, `FakeQuantGrid`, `fake_quant_attributes`, `read_fake_quant_grid` |
 | `SushiAI/graph/fusion.hpp` | `FusedForm`, `fused_form_name`, `fused_form_from_name`, `fused_form_op`, `fused_form_of`, `FusionDecline`, `FusionOptions`, `FusedSubtree`, `DeclinedFusion`, `FusionReport`, `fuse` |
 | `SushiAI/graph/fusion_section.hpp` | `K_FUSION_SECTION`, `FusionSection`, with its `options`, `read_fusion_section` |
@@ -73,6 +74,7 @@ Each header is named by its include path under `include/`.
 | `SushiAI/graph/lowering/context.hpp` | `LoweringContext` |
 | `SushiAI/graph/lowering/convolution.hpp` | `K_CONVOLUTION_LOWERINGS` |
 | `SushiAI/graph/lowering/detection_loss.hpp` | `K_DETECTION_LOSS_LOWERINGS` |
+| `SushiAI/graph/lowering/detection_decode.hpp` | `K_DETECTION_DECODE_LOWERINGS` |
 | `SushiAI/graph/lowering/elementwise.hpp` | `K_ELEMENTWISE_LOWERINGS` |
 | `SushiAI/graph/lowering/fused.hpp` | `K_FUSED_LOWERINGS` |
 | `SushiAI/graph/lowering/mask.hpp` | `K_MASK_LOWERINGS` |
@@ -238,6 +240,15 @@ column count in attribute slot 0. Each is the other's gradient: the rule of one 
 `GraphBuilder::argmax_rows` is `K_ARGMAX_ROWS`, a gradient barrier: it gives the lowest column of
 each row's largest element as an INT64 `[R]` value, through `ReductionOps::argmax_along` with
 axis 1, and does not narrow under `MixedPrecisionPolicy`.
+
+## The decode of a detection head
+
+Three gradient barriers turn what a head publishes into what a caller keeps. `free_box_decode` gives
+the boxes of one level of an anchor-free head, from distances or from bins. `anchor_decode` gives the
+boxes, the scores and the best score of one anchor slot, read as its `AnchorSlot` says. Both write one
+row per cell, a box as centre x, centre y, width and height in pixels. `top_rows` gives the flat
+positions of the `kept` largest values of each row in ascending order, an index `gather_rows` reads.
+They take float32 operands and stay float32 under both precision policies.
 
 ## Square root, logarithm, power and the bilinear upsample
 

@@ -36,6 +36,7 @@
 #include "step_image_runner.hpp"
 
 #include <SushiAI/failure/check.hpp>
+#include <SushiAI/train/output_stage.hpp>
 #include <SushiAI/vision/inference/host_readback.hpp>
 
 namespace SushiAI
@@ -46,11 +47,12 @@ namespace SushiAI
         {
             /**
              * @brief Traces and compiles @p model for images of @p size.
+             * @param stage What the step publishes in place of the outputs; null for the outputs.
              * @return InvalidDescription for a model that does not read float32 [height,
              *         width, channels], or the failure of the trace or of the step.
              */
             [[nodiscard]] Result<std::unique_ptr<Detail::StepImageRunner>> make_view_runner(
-                const ViewModel& model, Imaging::ImageSize size)
+                const ViewModel& model, Imaging::ImageSize size, const Train::OutputStage* stage)
             {
                 SA_FAIL_IF(model.spec.input_shape.rank() != 3 ||
                                model.spec.input_dtype != DType::Float32 || model.batch < 1,
@@ -67,11 +69,21 @@ namespace SushiAI
                 options.omit_training_results = true;
                 options.precision = model.precision;
                 options.narrow_parameters = model.precision != nullptr;
+                options.output_stage = stage;
                 SA_TRY_ASSIGN(std::unique_ptr<Detail::StepImageRunner> runner,
                               Detail::StepImageRunner::trace(model.backend, model.graph, batch,
                                                              options));
                 SA_TRY(runner->compile(model.state));
                 return std::move(runner);
+            }
+
+            /** @brief Returns the model file of @p model as it reads images of @p size. */
+            [[nodiscard]] Config::ModelSpec resize_spec(const ViewModel& model,
+                                                        Imaging::ImageSize size)
+            {
+                Config::ModelSpec spec = model.spec;
+                spec.input_shape = Shape{size.height, size.width, model.spec.input_shape[2]};
+                return spec;
             }
 
             /** @brief Decodes the boxes of a model compiled at one input size. */
@@ -89,18 +101,15 @@ namespace SushiAI
 
                     }
 
-                    /** @brief Binds the decoder to the outputs at this size. */
-                    [[nodiscard]] Status bind(const ViewModel& model)
+                    /** @brief Binds the decoder to what the step publishes of @p spec. */
+                    [[nodiscard]] Status bind(const Config::ModelSpec& spec, std::int64_t batch)
                     {
-                        Config::ModelSpec spec = model.spec;
-                        spec.input_shape =
-                            Shape{size_.height, size_.width, model.spec.input_shape[2]};
                         const std::vector<NN::ModelOutputs::Entry>& outputs = runner_->outputs();
                         return decoder_->bind(
                             spec,
                             SushiRuntime::span<const NN::ModelOutputs::Entry>(outputs.data(),
                                                                               outputs.size()),
-                            runner_->step(), model.batch, readback_);
+                            runner_->step(), batch, readback_);
                     }
 
                     /** @brief Returns the size the step was compiled at. */
@@ -223,11 +232,18 @@ namespace SushiAI
         {
             SA_FAIL_IF(decoder == nullptr, StatusCode::InvalidDescription,
                        "a view detector needs a decoder");
+            SA_FAIL_IF(model.spec.input_shape.rank() != 3, StatusCode::InvalidDescription,
+                       "a view detector reads [height, width, channels] images; the model "
+                       "declares the input {}",
+                       model.spec.input_shape.to_string());
+            const Config::ModelSpec spec = resize_spec(model, size);
+            SA_TRY_ASSIGN(const std::unique_ptr<Train::OutputStage> stage,
+                          decoder->make_output_stage(spec));
             SA_TRY_ASSIGN(std::unique_ptr<Detail::StepImageRunner> runner,
-                          make_view_runner(model, size));
+                          make_view_runner(model, size, stage.get()));
             auto made = std::make_unique<StepViewDetector>(
                 model.backend, size, std::move(runner), std::move(decoder), options);
-            SA_TRY(made->bind(model));
+            SA_TRY(made->bind(spec, model.batch));
             return std::unique_ptr<ViewDetector>(std::move(made));
         }
 
@@ -236,7 +252,7 @@ namespace SushiAI
                                                                   std::string_view output) noexcept
         {
             SA_TRY_ASSIGN(std::unique_ptr<Detail::StepImageRunner> runner,
-                          make_view_runner(model, size));
+                          make_view_runner(model, size, nullptr));
             auto made = std::make_unique<StepViewScorer>(model.backend, size, std::move(runner));
             SA_TRY(made->bind(output, model.batch));
             return std::unique_ptr<ViewScorer>(std::move(made));

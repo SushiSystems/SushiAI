@@ -46,6 +46,9 @@ namespace SushiAI
     {
         namespace
         {
+            /** @brief Counts the entries of an anchor slot ahead of its classes. */
+            constexpr std::int64_t K_ANCHOR_ENTRIES = 5;
+
             /** @brief Names the attribute slot of the high 32 bits of a dropout site seed. */
             constexpr std::size_t K_DROPOUT_SEED_HIGH_SLOT = 1;
 
@@ -1108,6 +1111,92 @@ namespace SushiAI
                 declare_like(values.boxes, shape, dtype, Lifetime::Activation, "box_loss_dboxes");
             graph_->add_node(Ops::K_FREE_BOX_LOSS_BACKWARD.id, std::move(inputs), {dboxes});
             return dboxes;
+        }
+
+        Traced GraphBuilder::free_box_decode(const Traced& operand, double stride) const noexcept
+        {
+            SA_TRY_ASSIGN(const ValueID sides, operand);
+
+            // The description is copied; declaring the result grows the value table.
+            const Shape shape = graph_->value(sides).shape;
+            const DType dtype = graph_->value(sides).dtype;
+            SA_REFUSE_IF(*this, shape.rank() != 4 || shape.num_elements() < 1 || shape[3] % 4 != 0,
+                         "free_box_decode needs a non-empty [B, H, W, 4 * bins] value; got {}",
+                         shape.to_string());
+            SA_REFUSE_IF(*this, dtype != DType::Float32,
+                         "free_box_decode needs a float32 value; got {}", dtype_name(dtype));
+            SA_REFUSE_IF(*this, !std::isfinite(stride) || !(stride > 0.0),
+                         "free_box_decode needs a stride above 0; got {}", stride);
+
+            const ValueID boxes = declare(shape_of(shape[0] * shape[1] * shape[2], 4), dtype,
+                                          Lifetime::Activation, "free_box_decode");
+            Attributes attributes{};
+            attributes.values[0] = stride;
+            graph_->add_node(Ops::K_FREE_BOX_DECODE.id, {sides}, {boxes}, attributes);
+            return boxes;
+        }
+
+        Result<AnchorDetections> GraphBuilder::anchor_decode(const Traced& operand,
+                                                             std::int64_t classes,
+                                                             const AnchorSlot& slot) const noexcept
+        {
+            SA_TRY_ASSIGN(const ValueID head, operand);
+
+            // The description is copied; declaring a result grows the value table.
+            const Shape shape = graph_->value(head).shape;
+            const DType dtype = graph_->value(head).dtype;
+            SA_REFUSE_IF(*this, shape.rank() != 4 || shape.num_elements() < 1,
+                         "anchor_decode needs a non-empty [B, H, W, C] head; got {}",
+                         shape.to_string());
+            SA_REFUSE_IF(*this, dtype != DType::Float32,
+                         "anchor_decode needs a float32 head; got {}", dtype_name(dtype));
+
+            const std::int64_t entries = K_ANCHOR_ENTRIES + classes;
+            SA_REFUSE_IF(*this,
+                         classes < 1 || shape[3] % entries != 0 || slot.slot < 0 ||
+                             slot.slot >= shape[3] / entries,
+                         "anchor_decode of slot {} with {} classes does not fit a head of {} "
+                         "channels",
+                         slot.slot, classes, shape[3]);
+            for (const double extent : {slot.scale_xy, slot.stride_x, slot.stride_y,
+                                        slot.anchor_width, slot.anchor_height})
+            {
+                SA_REFUSE_IF(*this, !std::isfinite(extent) || !(extent > 0.0),
+                             "anchor_decode needs a scale, strides and anchor sides above 0; got {}",
+                             extent);
+            }
+
+            const std::int64_t rows = shape[0] * shape[1] * shape[2];
+            AnchorDetections found;
+            found.boxes = declare(shape_of(rows, 4), dtype, Lifetime::Activation, "anchor_boxes");
+            found.scores =
+                declare(shape_of(rows, classes), dtype, Lifetime::Activation, "anchor_scores");
+            found.best = declare(shape_of(rows), dtype, Lifetime::Activation, "anchor_best");
+            graph_->add_node(Ops::K_ANCHOR_DECODE.id, {head},
+                             {found.boxes, found.scores, found.best},
+                             anchor_slot_attributes(slot));
+            return found;
+        }
+
+        Traced GraphBuilder::top_rows(const Traced& operand, std::int64_t kept) const noexcept
+        {
+            SA_TRY_ASSIGN(const ValueID values, operand);
+
+            // The description is copied; declaring the result grows the value table.
+            const Shape shape = graph_->value(values).shape;
+            const DType dtype = graph_->value(values).dtype;
+            SA_REFUSE_IF(*this, shape.rank() != 2 || shape.num_elements() < 1,
+                         "top_rows needs a non-empty [R, C] value of rank 2; got {}",
+                         shape.to_string());
+            SA_REFUSE_IF(*this, dtype != DType::Float32, "top_rows needs a float32 value; got {}",
+                         dtype_name(dtype));
+            SA_REFUSE_IF(*this, kept < 1 || kept > shape[1],
+                         "top_rows keeps 1 to {} positions of a row; got {}", shape[1], kept);
+
+            const ValueID positions = declare(shape_of(shape[0], kept), DType::Int64,
+                                              Lifetime::Activation, "top_rows");
+            graph_->add_node(Ops::K_TOP_ROWS.id, {values}, {positions});
+            return positions;
         }
 
         Status GraphBuilder::require_logistic_operands(ValueID logits, ValueID targets,

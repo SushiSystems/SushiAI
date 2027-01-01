@@ -7,6 +7,7 @@
 
 sushiai_add_module(NAME graph TIER core
     SOURCES
+        source/anchor_slot.cpp
         source/arena.cpp
         source/buffer_update_recorder.cpp
         source/builder.cpp
@@ -36,6 +37,7 @@ sushiai_add_module(NAME graph TIER core
         source/lowering/broadcast.cpp
         source/lowering/context.cpp
         source/lowering/convolution.cpp
+        source/lowering/detection_decode.cpp
         source/lowering/detection_loss.cpp
         source/lowering/elementwise.cpp
         source/lowering/fused.cpp

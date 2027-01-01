@@ -23,7 +23,8 @@ permutation in attribute slots 0 to 4; its gradient is the same op with the inve
 `K_ARGMAX_ROWS` is a gradient barrier, declared through `gradient_barrier_op`; it has no rule, and
 `no_gradient_barrier_has_a_rule` fails the build if one is added. `K_LAYER_NORM_DEVIATION` and
 `K_LAYER_NORM_APPLY` name the two sub-tasks of the layer-norm row; no node carries them, so they
-are listed in `K_UNLOWERED`. Every identity above is a row of `K_ALL`.
+are listed in `K_UNLOWERED`. `K_FREE_BOX_DECODE`, `K_ANCHOR_DECODE` and `K_TOP_ROWS` are gradient
+barriers too: they decode the outputs of a detection head, which no loss reads. Every identity above is a row of `K_ALL`.
 
 `K_CONVOLUTION`, `K_CONVOLUTION_SILU`, `K_CONVOLUTION_MISH`, `K_CONVOLUTION_LEAKY_RELU`,
 `K_CONVOLUTION_BACKWARD_INPUT`, `K_CONVOLUTION_BACKWARD_WEIGHT`, `K_BATCHNORM2D_SILU`,

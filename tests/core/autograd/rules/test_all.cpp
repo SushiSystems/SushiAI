@@ -161,7 +161,8 @@ namespace SushiAI
             Rows, Small_RuleTableBarrier,
             ::testing::Values(Ops::K_ZERO, Ops::K_CONSTANT, Ops::K_LESS_EQUAL,
                               Ops::K_STOP_GRADIENT, Ops::K_ARGMAX_ROWS,
-                              Ops::K_FAKE_QUANTIZE_MASK, Ops::K_FAKE_QUANTIZE_STEP),
+                              Ops::K_FAKE_QUANTIZE_MASK, Ops::K_FAKE_QUANTIZE_STEP,
+                              Ops::K_FREE_BOX_DECODE, Ops::K_ANCHOR_DECODE, Ops::K_TOP_ROWS),
             [](const ::testing::TestParamInfo<Ops::OpName>& info)
             {
                 return case_name(info.param.id);
@@ -174,7 +175,7 @@ namespace SushiAI
                 Ops::K_ALL.begin(), Ops::K_ALL.end(),
                 [](const Ops::OpName& entry) { return entry.blocks_gradient; });
 
-            EXPECT_EQ(barriers, 7);
+            EXPECT_EQ(barriers, 10);
         }
 
         /** @brief Tests that the activation of the row has a rule for its forward identity alone. */

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- 2027-01-01 — inference: Changed the detection decoders to decode boxes and scores on the device; `DetectionDecoder` gains `make_output_stage`, and `bind` reads a step traced with it, a breaking change (`detection_decoder.hpp`).
+- 2027-01-01 — inference: Added `HostReadback::bind_indices`, which copies an INT64 output (`host_readback.hpp`).
+- 2027-01-01 — train: Added `OutputStage` and `GraphOptions::output_stage`, which let an evaluation graph publish what it computes from the outputs of its model (`output_stage.hpp`).
+- 2027-01-01 — graph: Added `GraphBuilder::free_box_decode`, `anchor_decode` and `top_rows`, all gradient barriers (`builder.hpp`, `anchor_slot.hpp`).
+- 2027-01-01 — device_kernels: Added the kernels that decode anchor-free levels and anchor slots and choose the largest values of a row (`detection_decode_kernels.hpp`).
 - 2027-01-01 — exporters: Added the format `onnx_primitive`, which writes Mish and the leaky ReLU in Sigmoid, Relu and arithmetic and folds the normalisations, for edge runtimes (`onnx_export.hpp`).
 - 2027-01-01 — exporters: Fixed the outputs of an exported ONNX file, which stated no shape, so that the ONNX checker refused the file (`onnx_export.cpp`).
 - 2027-01-01 — exporters: Added `mish` and `leaky_relu` to the ONNX exporter, so YOLOv4 exports to ONNX (`onnx_row_table.cpp`).
@@ -22,7 +27,6 @@
 - 2027-01-01 — execution: Changed a recording to plan only kernels a command graph can hold, however it is submitted, so both ways give the same bytes (`runtime_execution_backend.cpp`).
 - 2027-01-01 — inference: Changed a report to run the one-to-one copy of an end-to-end head alone and to keep its best rows, with no suppression (`free_detection_decoder.hpp`).
 - 2027-01-01 — detect: Added `LabelledBoxes` and the overloads of `select_nms_detections` and `select_top_detections` that take it (`labelled_boxes.hpp`).
-- 2027-01-01 — training: Added `FreeBatchDecoder::decode_rows`, which decodes the anchors whose best class passes the floor (`free_batch_decoder.hpp`).
 - 2027-01-01 — nn: Added `Trace::omit_training_results()`, which lets a node give `K_NO_VALUE` for a result only training reads (`trace.hpp`, `node.hpp`).
 - 2027-01-01 — train: Added `GraphOptions::omit_training_results` to the evaluation graph; the state still holds every parameter (`steps.hpp`).
 - 2027-01-01 — training: Added `FreeDeviceAssignment`, which gives the anchors of an anchor-free head their boxes in kernels; `sushiai train` uses it (`free_device_assignment.hpp`).

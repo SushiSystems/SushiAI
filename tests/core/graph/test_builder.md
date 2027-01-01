@@ -624,6 +624,16 @@ is left behind and the graph holds a refusal.
 
 The matrix gives an INT64 [4] value. The cube and the INT32 index are each refused with "rank 2".
 
+## TheDetectionDecodesDeclareARowPerCell
+
+Two images of a 3 by 4 grid are 24 rows: `[24, 4]` boxes, `[24, 2]` scores and `[24]` best scores.
+`top_rows(matrix, 3)` gives an INT64 `[4, 3]` value.
+
+## TheDetectionDecodesRefuseWhatDoesNotFit
+
+14 channels hold no four sides of bins, and a cube has no grid. Six of five columns, slot 2 of a head
+of two slots and a class count that does not divide the channels are refused too.
+
 ## TakeAlongAndPutAlongWriteTheirIdentitiesOverAnIndexPerRow
 
 `take_along(matrix, index)` gives an [4] value, and `put_along(values, wide_index, 5)` gives a

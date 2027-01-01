@@ -37,9 +37,8 @@
 
 #include <SushiRuntime/core/span.hpp>
 
-#include <SushiAI/shape/shape.hpp>
 #include <SushiAI/vision/detect/anchor/anchor_task.hpp>
-#include <SushiAI/vision/detect/anchor/head_decode.hpp>
+#include <SushiAI/vision/detect/labelled_boxes.hpp>
 #include <SushiAI/vision/inference/detection_decoder.hpp>
 
 namespace SushiAI::Vision::Inference
@@ -54,13 +53,17 @@ namespace SushiAI::Vision::Inference
     class AnchorDetectionDecoder final : public DetectionDecoder
     {
         public:
-            /** @brief Binds each anchor head output to @p readback. */
+            /** @brief Returns the stage that decodes every anchor slot on the device. */
+            [[nodiscard]] Result<std::unique_ptr<Train::OutputStage>> make_output_stage(
+                const Config::ModelSpec& model) const noexcept override;
+
+            /** @brief Binds the decoded slots of each head to @p readback. */
             [[nodiscard]] Status bind(const Config::ModelSpec& model,
                                       SushiRuntime::span<const NN::ModelOutputs::Entry> outputs,
                                       const Train::EvaluationStep& step, std::int64_t batch_size,
                                       HostReadback& readback) noexcept override;
 
-            /** @brief Decodes all bound anchor heads and runs NMS with @p options. */
+            /** @brief Keeps every class above the floor and runs NMS with @p options. */
             [[nodiscard]] Status decode_raw(
                 const DetectOptions& options,
                 std::vector<std::vector<float>>& detections) noexcept override;
@@ -81,23 +84,32 @@ namespace SushiAI::Vision::Inference
             [[nodiscard]] std::string summary() const override;
 
         private:
-            /** @brief Holds one bound anchor head and its host span. */
-            struct BoundHead
+            /** @brief Views the host copies of one decoded anchor slot, one row per cell. */
+            struct BoundSlot
             {
-                SushiRuntime::span<const float> values;  /**< Host copy of `[B, H, W, A*(5+C)]`. */
-                Detect::Anchor::HeadShape shape{};       /**< Batch and grid shape. */
-                std::size_t rows = 0;                    /**< Decoded rows per image. */
+                SushiRuntime::span<const float> boxes;  /**< `[B * cells, 4]` in pixels. */
+                SushiRuntime::span<const float> scores; /**< `[B * cells, C]`. */
+                SushiRuntime::span<const float> best;   /**< `[B * cells]` largest scores. */
             };
 
+            /** @brief Binds slot @p slot of the head that publishes @p output. */
+            [[nodiscard]] static Result<BoundSlot> bind_slot(const Train::EvaluationStep& step,
+                                                             const std::string& output,
+                                                             std::size_t slot,
+                                                             HostReadback& readback);
+
+            /** @brief Appends every class above @p floor of the cells of one head and image. */
+            void collect_head(const std::vector<BoundSlot>& slots, std::size_t image,
+                              float floor);
+
             Detect::Anchor::AnchorTask task_{}; /**< Parsed anchor task definition. */
-            Shape input_shape_{};               /**< Model `[H, W, C]` input shape. */
-            std::int64_t batch_size_ = 0;       /**< Bound batch size. */
-            std::size_t total_rows_ = 0;        /**< Sum of rows across all heads. */
-            std::vector<BoundHead> heads_;      /**< Bound heads in task order. */
-            std::vector<float> boxes_;          /**< Reusable `[B, total_rows, 4]` buffer. */
-            std::vector<float> scores_;         /**< Reusable `[B, total_rows, C]` buffer. */
-            std::vector<float> head_boxes_;     /**< Scratch buffer for one head's boxes. */
-            std::vector<float> head_scores_;    /**< Scratch buffer for one head's scores. */
+            std::size_t batch_size_ = 0;        /**< Bound batch size. */
+
+            /// @brief The slots of each head, in task order.
+            std::vector<std::vector<BoundSlot>> heads_;
+
+            /// @brief The rows above the floor, kept for their storage.
+            Detect::LabelledBoxes rows_;
     };
 
     /** @brief Allocates an AnchorDetectionDecoder. */

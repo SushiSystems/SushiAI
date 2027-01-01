@@ -1338,6 +1338,25 @@ namespace SushiAI::Graph
         noexcept(read_fake_quant_grid(std::declval<const Attributes&>())),
         "read_fake_quant_grid is noexcept");
     static_assert(
+        noexcept(anchor_slot_attributes(std::declval<const AnchorSlot&>())),
+        "anchor_slot_attributes is noexcept");
+    static_assert(
+        noexcept(read_anchor_slot(std::declval<const Attributes&>())),
+        "read_anchor_slot is noexcept");
+    static_assert(
+        noexcept(std::declval<const GraphBuilder&>().free_box_decode(
+            std::declval<const Traced&>(), std::declval<double>())),
+        "free_box_decode is noexcept");
+    static_assert(
+        noexcept(std::declval<const GraphBuilder&>().anchor_decode(
+            std::declval<const Traced&>(), std::declval<std::int64_t>(),
+            std::declval<const AnchorSlot&>())),
+        "anchor_decode is noexcept");
+    static_assert(
+        noexcept(std::declval<const GraphBuilder&>().top_rows(
+            std::declval<const Traced&>(), std::declval<std::int64_t>())),
+        "top_rows is noexcept");
+    static_assert(
         noexcept(std::declval<const GraphBuilder&>().add(std::declval<const Traced&>(),
                 std::declval<const Traced&>())),
         "add is noexcept");
@@ -2118,6 +2137,15 @@ namespace SushiAI::Graph
     static_assert(
         noexcept(lower_free_box_loss_backward(std::declval<const LoweringContext&>())),
         "lower_free_box_loss_backward is noexcept");
+    static_assert(
+        noexcept(lower_free_box_decode(std::declval<const LoweringContext&>())),
+        "lower_free_box_decode is noexcept");
+    static_assert(
+        noexcept(lower_anchor_decode(std::declval<const LoweringContext&>())),
+        "lower_anchor_decode is noexcept");
+    static_assert(
+        noexcept(lower_top_rows(std::declval<const LoweringContext&>())),
+        "lower_top_rows is noexcept");
 } // namespace SushiAI::Graph
 
 namespace SushiAI::Graph

@@ -29,21 +29,68 @@
 
 #include <SushiAI/vision/inference/anchor_detection_decoder.hpp>
 
+#include <utility>
+
 #include <SushiLog/text/text_format.hpp>
 
 #include <SushiAI/profile/profile.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/vision/detect/anchor/head_options.hpp>
+#include <SushiAI/vision/detect/box_format.hpp>
 #include <SushiAI/vision/detect/detections_nms.hpp>
-#include <SushiAI/vision/detect/prediction_shape.hpp>
+
+#include "anchor_output_stage.hpp"
+#include "decoded_outputs.hpp"
 
 namespace SushiAI::Vision::Inference
 {
     namespace
     {
-        /** @brief Entries of one decoded centre-size box: cx, cy, w, h. */
-        constexpr std::size_t K_BOX_ENTRIES = 4;
+        /** @brief Returns the task of @p model, its input and every head checked. */
+        [[nodiscard]] Result<Detect::Anchor::AnchorTask> read_task(const Config::ModelSpec& model)
+        {
+            SA_FAIL_IF(model.input_shape.rank() != 3, StatusCode::InvalidDescription,
+                       "anchor detection requires a rank-3 [H, W, C] input shape; got {}",
+                       model.input_shape.to_string());
+            SA_TRY_ASSIGN(Detect::Anchor::AnchorTask task,
+                          Detect::Anchor::read_anchor_task(model.task));
+            for (std::size_t k = 0; k < task.heads.size(); ++k)
+            {
+                SA_TRY(Detect::Anchor::validate_head(task.heads[k].options, task.layout,
+                                                     static_cast<std::int64_t>(k)));
+            }
+            return std::move(task);
+        }
     } // namespace
+
+    Result<std::unique_ptr<Train::OutputStage>> AnchorDetectionDecoder::make_output_stage(
+        const Config::ModelSpec& model) const noexcept
+    {
+        SA_TRY_ASSIGN(Detect::Anchor::AnchorTask task, read_task(model));
+        return SushiAI::Detail::guard_value(SushiAI::Detail::SeamPhase::Allocate, [&]()
+        {
+            return std::unique_ptr<Train::OutputStage>(
+                std::make_unique<Detail::AnchorOutputStage>(std::move(task), model.input_shape));
+        });
+    }
+
+    Result<AnchorDetectionDecoder::BoundSlot> AnchorDetectionDecoder::bind_slot(
+        const Train::EvaluationStep& step, const std::string& output, std::size_t slot,
+        HostReadback& readback)
+    {
+        SA_TRY_ASSIGN(const SushiBLAS::Tensor* const boxes,
+                      step.output(Detail::decoded_name(output, slot, Detail::K_DECODED_BOXES)));
+        SA_TRY_ASSIGN(const SushiBLAS::Tensor* const scores,
+                      step.output(Detail::decoded_name(output, slot, Detail::K_DECODED_SCORES)));
+        SA_TRY_ASSIGN(const SushiBLAS::Tensor* const best,
+                      step.output(Detail::decoded_name(output, slot, Detail::K_DECODED_BEST)));
+
+        BoundSlot bound;
+        SA_TRY_ASSIGN(bound.boxes, readback.bind(*boxes));
+        SA_TRY_ASSIGN(bound.scores, readback.bind(*scores));
+        SA_TRY_ASSIGN(bound.best, readback.bind(*best));
+        return bound;
+    }
 
     Status AnchorDetectionDecoder::bind(
         const Config::ModelSpec& model,
@@ -51,59 +98,64 @@ namespace SushiAI::Vision::Inference
         const Train::EvaluationStep& step, std::int64_t batch_size,
         HostReadback& readback) noexcept
     {
-        SA_FAIL_IF(model.input_shape.rank() != 3, StatusCode::InvalidDescription,
-                   "anchor detection requires a rank-3 [H, W, C] input shape; got {}",
-                   model.input_shape.to_string());
         SA_FAIL_IF(batch_size < 1, StatusCode::InvalidDescription,
                    "anchor detection batch size must be positive; got {}", batch_size);
+        SA_TRY_ASSIGN(Detect::Anchor::AnchorTask parsed, read_task(model));
 
-        SA_TRY_ASSIGN(Detect::Anchor::AnchorTask parsed,
-                      Detect::Anchor::read_anchor_task(model.task));
-
-        std::vector<BoundHead> bound_heads;
-        bound_heads.reserve(parsed.heads.size());
-        std::size_t total_rows = 0;
-
-        for (std::size_t k = 0; k < parsed.heads.size(); ++k)
+        return SushiAI::Detail::guard(SushiAI::Detail::SeamPhase::Allocate, [&]() -> Status
         {
-            const Detect::Anchor::AnchorTaskHead& head = parsed.heads[k];
-            const auto index = static_cast<std::int64_t>(k);
-            SA_TRY(Detect::Anchor::validate_head(head.options, parsed.layout, index));
-            SA_TRY_ASSIGN(const SushiBLAS::Tensor* const tensor, step.output(head.output));
+            const auto images = static_cast<std::size_t>(batch_size);
+            const auto classes = static_cast<std::size_t>(parsed.num_classes);
+            std::vector<std::vector<BoundSlot>> heads(parsed.heads.size());
+            for (std::size_t k = 0; k < heads.size(); ++k)
+            {
+                const std::string& output = parsed.heads[k].output;
+                for (std::size_t slot = 0; slot < parsed.layout.head_anchors[k].size(); ++slot)
+                {
+                    SA_TRY_ASSIGN(const BoundSlot bound, bind_slot(step, output, slot, readback));
+                    SA_FAIL_IF(bound.best.size() % images != 0
+                                   || bound.scores.size() != bound.best.size() * classes,
+                               StatusCode::InvalidDescription,
+                               "anchor head {} output '{}' decodes {} rows and {} scores; expected "
+                               "{} images of {} classes",
+                               k, output, bound.best.size(), bound.scores.size(), images, classes);
+                    heads[k].push_back(bound);
+                }
+            }
 
-            const std::int64_t channels =
-                Detect::Anchor::count_head_channels(head.options, parsed.layout, index);
-            SA_FAIL_IF(tensor->rank != 4 || tensor->shape[3] != channels,
-                       StatusCode::InvalidDescription,
-                       "anchor head {} output '{}' has rank {}; expected [B, H, W, {}]", k,
-                       head.output, tensor->rank, channels);
-            SA_FAIL_IF(tensor->shape[0] != batch_size, StatusCode::InvalidDescription,
-                       "anchor head {} output '{}' publishes batch {}, expected {}", k,
-                       head.output, tensor->shape[0], batch_size);
-
-            BoundHead bound;
-            SA_TRY_ASSIGN(bound.values, readback.bind(*tensor));
-            bound.shape = Detect::Anchor::HeadShape{tensor->shape[0], tensor->shape[1],
-                                                    tensor->shape[2]};
-            bound.rows = static_cast<std::size_t>(
-                Detect::Anchor::count_head_rows(bound.shape, parsed.layout, index));
-            total_rows += bound.rows;
-            bound_heads.push_back(bound);
-        }
-
-        return Detail::guard(Detail::SeamPhase::Allocate, [&]() -> Status
-        {
             task_ = std::move(parsed);
-            input_shape_ = model.input_shape;
-            batch_size_ = batch_size;
-            total_rows_ = total_rows;
-            heads_ = std::move(bound_heads);
-            const auto images = static_cast<std::size_t>(batch_size_);
-            const auto classes = static_cast<std::size_t>(task_.num_classes);
-            boxes_.resize(images * total_rows_ * K_BOX_ENTRIES);
-            scores_.resize(images * total_rows_ * classes);
+            batch_size_ = images;
+            heads_ = std::move(heads);
             return Status();
         });
+    }
+
+    void AnchorDetectionDecoder::collect_head(const std::vector<BoundSlot>& slots,
+                                              std::size_t image, float floor)
+    {
+        const auto classes = static_cast<std::size_t>(task_.num_classes);
+        const std::size_t cells = slots.front().best.size() / batch_size_;
+        for (std::size_t row = image * cells; row < (image + 1) * cells; ++row)
+        {
+            for (const BoundSlot& slot : slots)
+            {
+                // A best score that is no number still has the other classes looked at.
+                if (slot.best[row] <= floor)
+                    continue;
+
+                const float* const box = slot.boxes.data() + row * Detect::K_BOX_VALUES;
+                const float* const scores = slot.scores.data() + row * classes;
+                for (std::size_t label = 0; label < classes; ++label)
+                {
+                    if (!(scores[label] > floor))
+                        continue;
+
+                    rows_.boxes.insert(rows_.boxes.end(), box, box + Detect::K_BOX_VALUES);
+                    rows_.scores.push_back(scores[label]);
+                    rows_.classes.push_back(static_cast<std::int64_t>(label));
+                }
+            }
+        }
     }
 
     Status AnchorDetectionDecoder::decode_raw(
@@ -120,32 +172,16 @@ namespace SushiAI::Vision::Inference
 
         {
             SA_ZONE("eval", "decode");
-            const auto classes = static_cast<std::size_t>(task_.num_classes);
-            const float extents[] = {static_cast<float>(input_shape_[1]),
-                                     static_cast<float>(input_shape_[0])};
-            std::size_t first_row = 0;
-
-            for (std::size_t k = 0; k < heads_.size(); ++k)
+            rows_.counts.assign(batch_size_, 0);
+            rows_.boxes.clear();
+            rows_.scores.clear();
+            rows_.classes.clear();
+            for (std::size_t image = 0; image < batch_size_; ++image)
             {
-                const BoundHead& head = heads_[k];
-                const auto batch = static_cast<std::size_t>(head.shape.batch);
-                head_boxes_.resize(batch * head.rows * K_BOX_ENTRIES);
-                head_scores_.resize(batch * head.rows * classes);
-                Detect::Anchor::decode_head(head.values, head.shape, task_.heads[k].options,
-                                            task_.layout, static_cast<std::int64_t>(k), head_boxes_,
-                                            head_scores_);
-
-                for (std::size_t image = 0; image < batch; ++image)
-                {
-                    const std::size_t to = image * total_rows_ + first_row;
-                    const std::size_t from = image * head.rows;
-                    for (std::size_t at = 0; at < head.rows * K_BOX_ENTRIES; ++at)
-                        boxes_[to * K_BOX_ENTRIES + at] =
-                            head_boxes_[from * K_BOX_ENTRIES + at] * extents[at % 2];
-                    for (std::size_t at = 0; at < head.rows * classes; ++at)
-                        scores_[to * classes + at] = head_scores_[from * classes + at];
-                }
-                first_row += head.rows;
+                const std::size_t before = rows_.scores.size();
+                for (const std::vector<BoundSlot>& slots : heads_)
+                    collect_head(slots, image, confidence_floor);
+                rows_.counts[image] = static_cast<std::int64_t>(rows_.scores.size() - before);
             }
         }
 
@@ -159,11 +195,7 @@ namespace SushiAI::Vision::Inference
         config.distance_exponent = task_.distance_exponent;
 
         SA_ZONE("eval", "nms");
-        return Detect::select_nms_detections(
-            boxes_, scores_,
-            Detect::PredictionShape{batch_size_, static_cast<std::int64_t>(total_rows_),
-                                    task_.num_classes},
-            config, detections);
+        return Detect::select_nms_detections(rows_, config, detections);
     }
 
     std::string AnchorDetectionDecoder::summary() const

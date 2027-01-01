@@ -136,6 +136,11 @@ filters of the first layer and the shift of the second.
 A layer adds a second shift where its trace keeps what only training reads. The default graph holds a
 leaf of that shift, and a graph with `omit_training_results` holds a leaf of the first shift alone.
 
+## AnEvaluationGraphPublishesWhatItsOutputStageTraces
+
+The stage sums the rows of the one output and names the result "sums". The step publishes that value,
+of 3 channels, and no longer the output of the model.
+
 ## TheStateHoldsTheParametersOfAnOmittedResult
 
 The weight file of an end-to-end detector holds both copies of its head, and a load refuses a tensor

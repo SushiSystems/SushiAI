@@ -69,7 +69,8 @@ gives `dy` to the tensor and `S(dy)` to the vector; `sub` gives `dy` and `-S(dy)
 to zeros of the operand's shape through `broadcast_add`. `take_along_backward` and
 `put_along_backward` emit `put_along` and `take_along`; the index gets no gradient.
 `upsample2d_bilinear_backward` emits the bilinear gradient operation with the forward's scales.
-`K_ARGMAX_ROWS` is a gradient barrier and has no rule.
+`K_ARGMAX_ROWS`, `K_FREE_BOX_DECODE`, `K_ANCHOR_DECODE` and `K_TOP_ROWS` are gradient barriers and
+have no rule.
 
 `fake_quantize_backward` gives `x` the gradient `mul(dy, fake_quantize_mask(x, s, grid))`, the
 straight-through estimator, and gives `s` the sum of `mul(dy, fake_quantize_step(x, s, grid))` over

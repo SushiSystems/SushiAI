@@ -503,6 +503,8 @@ TEST(Small_Precision, OnlyTheProductAndWhatAGEMMFoldsIntoItNarrow)
         Ops::K_SUM_ROWS.id, Ops::K_LOG_SOFTMAX.id, Ops::K_NLL_LOSS.id, Ops::K_ACCUMULATE.id,
         Ops::K_LOGISTIC_LOSS.id, Ops::K_LOGISTIC_LOSS_BACKWARD.id,
         Ops::K_FREE_BOX_LOSS.id, Ops::K_FREE_BOX_LOSS_BACKWARD.id,
+        // A box coordinate past 512 pixels rounds in fp16, so the decodes stay wide.
+        Ops::K_FREE_BOX_DECODE.id, Ops::K_ANCHOR_DECODE.id, Ops::K_TOP_ROWS.id,
         Ops::K_EXP.id, Ops::K_SUB.id, Ops::K_SCALE.id, Ops::K_EXP_SUB_SCALE.id,
         // DYNAMIC_SCALE applies the loss scale and stays wide; see tests/core/autograd/README.md.
         Ops::K_DYNAMIC_SCALE.id,

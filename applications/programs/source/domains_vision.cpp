@@ -72,11 +72,14 @@ namespace SushiAI
                                                 &run_yolox, yolox_validation_form(),
                                                 K_SCALES_INPUTS}));
             SA_TRY(registries.inferences.add(InferenceEntry{
-                Vision::Detect::Anchor::K_ANCHOR_TASK_TYPE, &report_anchor_detections, true}));
+                Vision::Detect::Anchor::K_ANCHOR_TASK_TYPE, &report_anchor_detections, true,
+                &make_anchor_detection_stage}));
             SA_TRY(registries.inferences.add(InferenceEntry{
-                Vision::Detect::Free::K_FREE_TASK_TYPE, &report_free_detections, true}));
+                Vision::Detect::Free::K_FREE_TASK_TYPE, &report_free_detections, true,
+                &make_free_detection_stage}));
             SA_TRY(registries.inferences.add(InferenceEntry{
-                Vision::Detect::Yolox::K_YOLOX_TASK_TYPE, &report_yolox_detections, true}));
+                Vision::Detect::Yolox::K_YOLOX_TASK_TYPE, &report_yolox_detections, true,
+                &make_yolox_detection_stage}));
             registries.view_scoring = &make_view_scoring;
             SA_TRY(Vision::register_importers(registries.importers));
             SA_TRY(Vision::register_exporters(registries.exporters));

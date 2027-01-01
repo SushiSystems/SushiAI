@@ -19,6 +19,7 @@ sushiai_add_module(
         source/batch_norm_folds.cpp
         source/batch_norm_kernels.cpp
         source/blend_kernels.cpp
+        source/detection_decode_kernels.cpp
         source/elementwise_kernels.cpp
         source/ema_kernels.cpp
         source/free_box_loss_kernels.cpp
@@ -41,6 +42,7 @@ sushiai_add_module(
         source/overflow_kernels.cpp
         source/quantize_kernels.cpp
         source/sgd_kernels.cpp
+        source/top_rows_kernels.cpp
     DEVICE_SOURCES
         source/accumulation_kernels.cpp
         source/adamw_kernels.cpp
@@ -51,6 +53,7 @@ sushiai_add_module(
         source/batch_norm_folds.cpp
         source/batch_norm_kernels.cpp
         source/blend_kernels.cpp
+        source/detection_decode_kernels.cpp
         source/elementwise_kernels.cpp
         source/ema_kernels.cpp
         source/free_box_loss_kernels.cpp
@@ -73,6 +76,7 @@ sushiai_add_module(
         source/overflow_kernels.cpp
         source/quantize_kernels.cpp
         source/sgd_kernels.cpp
+        source/top_rows_kernels.cpp
     EXTERNAL_PUBLIC
         SushiBLAS::sushiblas
         SushiRuntime::core

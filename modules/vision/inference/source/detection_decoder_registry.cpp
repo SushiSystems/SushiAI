@@ -51,7 +51,7 @@ namespace SushiAI::Vision::Inference
                    "detection decoder entry '{}' has a null factory", row.type);
         SA_FAIL_IF(find(row.type) != nullptr, StatusCode::InvalidDescription,
                    "detection decoder '{}' is already registered", row.type);
-        return Detail::guard(Detail::SeamPhase::Allocate, [&]() -> Status
+        return SushiAI::Detail::guard(SushiAI::Detail::SeamPhase::Allocate, [&]() -> Status
         {
             entries_.push_back(row);
             return Status();
@@ -91,7 +91,7 @@ namespace SushiAI::Vision::Inference
             });
         }
 
-        return Detail::guard_value(Detail::SeamPhase::Allocate, [&]()
+        return SushiAI::Detail::guard_value(SushiAI::Detail::SeamPhase::Allocate, [&]()
         {
             return entry->make();
         });

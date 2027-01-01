@@ -8,6 +8,7 @@
 sushiai_add_test_program(OWNER device_kernels
     SOURCES
         compile_assignment_kernels.cpp
+        compile_detection_decode_kernels.cpp
         compile_detection_loss_kernels.cpp
         compile_export.cpp
         compile_graph_kernels.cpp

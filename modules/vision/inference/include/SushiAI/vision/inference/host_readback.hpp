@@ -29,6 +29,8 @@
 
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <vector>
 
@@ -45,7 +47,7 @@ namespace SushiAI
 
 namespace SushiAI::Vision::Inference
 {
-    /** @brief Holds a host copy of each float32 output it binds; refresh() copies them. */
+    /** @brief Holds a host copy of each output it binds; refresh() copies them. */
     class HostReadback final
     {
         public:
@@ -59,11 +61,15 @@ namespace SushiAI::Vision::Inference
             explicit HostReadback(ExecutionBackend& backend) noexcept;
 
             /**
-             * @brief Binds @p tensor, which must outlive this object.
-             * @return A view of its host copy, stable across subsequent bind() calls and for this
-             *         object's lifetime, or the failure of the allocation.
+             * @brief Binds a float32 @p tensor, which must outlive this object.
+             * @return A view of its host copy, stable across subsequent binds and for this object's
+             *         lifetime, or InvalidDescription for another element type.
              */
             [[nodiscard]] Result<SushiRuntime::span<const float>> bind(
+                const SushiBLAS::Tensor& tensor) noexcept;
+
+            /** @brief Binds an INT64 @p tensor as bind() does a float32 one. */
+            [[nodiscard]] Result<SushiRuntime::span<const std::int64_t>> bind_indices(
                 const SushiBLAS::Tensor& tensor) noexcept;
 
             /**
@@ -80,9 +86,12 @@ namespace SushiAI::Vision::Inference
             struct Entry
             {
                 const SushiBLAS::Tensor* tensor = nullptr; /**< The output; not owned. */
-                mutable std::vector<float> values;         /**< Its copy without a backend. */
+                mutable std::vector<std::byte> values;     /**< Its copy without a backend. */
                 mutable SushiBLAS::Tensor pinned;          /**< Its copy with a backend. */
             };
+
+            /** @brief Binds @p tensor and returns where its host copy starts. */
+            [[nodiscard]] Result<const void*> bind_bytes(const SushiBLAS::Tensor& tensor);
 
             /// @brief Records the copies; null copies each output on its own.
             ExecutionBackend* backend_ = nullptr;

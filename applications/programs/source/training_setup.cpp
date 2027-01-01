@@ -350,11 +350,13 @@ namespace SushiAI
             return Train::build_evaluation_graph(model_, batch_shape, *objective_, options);
         }
 
-        Result<Train::TracedStep> TrainingSetup::trace_inference(const Shape& batch_shape)
+        Result<Train::TracedStep> TrainingSetup::trace_inference(const Shape& batch_shape,
+                                                                 const Train::OutputStage& stage)
         {
             Train::GraphOptions options;
             options.dtype = input_dtype_;
             options.omit_training_results = true;
+            options.output_stage = &stage;
 
             return Train::build_evaluation_graph(model_, batch_shape, options);
         }

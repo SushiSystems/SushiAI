@@ -200,6 +200,9 @@ namespace
             std::string_view("sushiai.take_along"),
             std::string_view("sushiai.put_along"),
             std::string_view("sushiai.argmax_rows"),
+            std::string_view("sushiai.free_box_decode"),
+            std::string_view("sushiai.anchor_decode"),
+            std::string_view("sushiai.top_rows"),
             std::string_view("sushiai.broadcast_add"),
             std::string_view("sushiai.broadcast_sub"),
             std::string_view("sushiai.broadcast_mul"),
@@ -267,6 +270,7 @@ namespace
             Ops::K_BATCHNORM2D_SILU_BACKWARD, Ops::K_BATCHNORM2D_LEAKY_RELU_BACKWARD,
             Ops::K_LOGISTIC_LOSS, Ops::K_LOGISTIC_LOSS_BACKWARD,
             Ops::K_FREE_BOX_LOSS, Ops::K_FREE_BOX_LOSS_BACKWARD,
+            Ops::K_FREE_BOX_DECODE, Ops::K_ANCHOR_DECODE, Ops::K_TOP_ROWS,
         };
     }
 
@@ -274,7 +278,8 @@ namespace
     std::vector<Ops::OpName> gradient_barriers()
     {
         return {Ops::K_ZERO, Ops::K_CONSTANT, Ops::K_LESS_EQUAL, Ops::K_STOP_GRADIENT,
-                Ops::K_ARGMAX_ROWS, Ops::K_FAKE_QUANTIZE_MASK, Ops::K_FAKE_QUANTIZE_STEP};
+                Ops::K_ARGMAX_ROWS, Ops::K_FAKE_QUANTIZE_MASK, Ops::K_FAKE_QUANTIZE_STEP,
+                Ops::K_FREE_BOX_DECODE, Ops::K_ANCHOR_DECODE, Ops::K_TOP_ROWS};
     }
 
     /** @brief Lists the identities that pass a gradient or throw on one, so are no barrier. */
@@ -493,7 +498,7 @@ INSTANTIATE_TEST_SUITE_P(Rows, Small_OpsGradientBarrier, ::testing::ValuesIn(gra
                          operation_row_name);
 
 /** @brief Tests that exactly seven rows of Ops::K_ALL carry the blocks_gradient flag. */
-TEST(Small_Ops, ExactlySevenIdentitiesBlockTheGradient)
+TEST(Small_Ops, TheBarrierListNamesEveryIdentityThatBlocksTheGradient)
 {
     // An eighth barrier fails this count until gradient_barriers() names it.
     EXPECT_EQ(count_flagged_gradient_barriers(), gradient_barriers().size());

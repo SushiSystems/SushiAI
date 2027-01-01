@@ -39,6 +39,7 @@
 #include <SushiAI/dtype/dtype.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/failure/result.hpp>
+#include <SushiAI/graph/anchor_slot.hpp>
 #include <SushiAI/graph/fake_quant_grid.hpp>
 #include <SushiAI/graph/ir.hpp>
 #include <SushiAI/graph/traced.hpp>
@@ -613,6 +614,37 @@ namespace SushiAI
                 [[nodiscard]] Traced free_box_loss_backward(
                     const FreeBoxValues& values, const Traced& dbox,
                     const Traced& ddistribution = {}) const noexcept;
+
+                /**
+                 * @brief Emits @c K_FREE_BOX_DECODE over one level of an anchor-free head.
+                 * @param sides A float32 `[B, H, W, 4 * bins]` value of logits, or of distances
+                 *        in cells for one bin: left, top, right, bottom.
+                 * @param stride The pixels of a cell, above 0.
+                 * @return `[B * H * W, 4]` centre x, centre y, width and height in pixels, or
+                 *         InvalidDescription when an operand does not fit.
+                 */
+                [[nodiscard]] Traced free_box_decode(const Traced& sides,
+                                                     double stride) const noexcept;
+
+                /**
+                 * @brief Emits @c K_ANCHOR_DECODE over one anchor slot of a head.
+                 * @param head A float32 `[B, H, W, A * (5 + classes)]` value.
+                 * @return One row per cell, or InvalidDescription when the head does not hold
+                 *         the slot, or a stride, an anchor side or the scale is not above 0.
+                 */
+                [[nodiscard]] Result<AnchorDetections> anchor_decode(
+                    const Traced& head, std::int64_t classes,
+                    const AnchorSlot& slot) const noexcept;
+
+                /**
+                 * @brief Emits @c K_TOP_ROWS: where the largest values of each row are.
+                 * @param values A float32 [R, C] value; a NaN ranks above every number.
+                 * @param kept The positions per row, in [1, C].
+                 * @return INT64 [R, kept] positions `r * C + c`, ascending within a row, the
+                 *         lowest ones of a tie, or InvalidDescription when an operand does not fit.
+                 */
+                [[nodiscard]] Traced top_rows(const Traced& values,
+                                              std::int64_t kept) const noexcept;
 
                 /**
                  * @brief Emits ACCUMULATE: acc_out = acc + delta into buffer of @p acc.

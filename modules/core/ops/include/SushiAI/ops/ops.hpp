@@ -314,6 +314,14 @@ namespace SushiAI
         /** @brief Gradient of FREE_BOX_LOSS by its boxes, from the gradients of both sums. */
         inline constexpr OpName K_FREE_BOX_LOSS_BACKWARD = op("sushiai.free_box_loss_backward");
 
+        /** @brief Turns a level of an anchor-free head into boxes in pixels; slot 0 is its stride. */
+        inline constexpr OpName K_FREE_BOX_DECODE =
+            gradient_barrier_op("sushiai.free_box_decode");
+        /** @brief Turns one anchor slot of a head into boxes in pixels, scores and the best score. */
+        inline constexpr OpName K_ANCHOR_DECODE = gradient_barrier_op("sushiai.anchor_decode");
+        /** @brief Gives the flat positions of the largest values of each row, in ascending order. */
+        inline constexpr OpName K_TOP_ROWS = gradient_barrier_op("sushiai.top_rows");
+
         /** @brief Sums a matrix along its rows, yielding one value per column. */
         inline constexpr OpName K_SUM_ROWS = differentiable_op("sushiai.sum_rows");
 
@@ -492,6 +500,7 @@ namespace SushiAI
             K_LOG_SOFTMAX, K_LOG_SOFTMAX_BACKWARD, K_NLL_LOSS,
             K_LOGISTIC_LOSS, K_LOGISTIC_LOSS_BACKWARD,
             K_FREE_BOX_LOSS, K_FREE_BOX_LOSS_BACKWARD,
+            K_FREE_BOX_DECODE, K_ANCHOR_DECODE, K_TOP_ROWS,
             K_SUM_ROWS, K_GATHER_ROWS, K_SCATTER_ADD_ROWS,
             K_TAKE_ALONG, K_PUT_ALONG, K_ARGMAX_ROWS,
             K_BROADCAST_ADD, K_BROADCAST_SUB, K_BROADCAST_MUL, K_BROADCAST_DIV, K_SUM_ALONG,

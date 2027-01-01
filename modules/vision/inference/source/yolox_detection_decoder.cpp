@@ -29,129 +29,75 @@
 
 #include <SushiAI/vision/inference/yolox_detection_decoder.hpp>
 
-#include <array>
-#include <cstddef>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
 #include <SushiLog/text/text_format.hpp>
 
 #include <SushiAI/profile/profile.hpp>
+#include <SushiAI/seam/seam.hpp>
 #include <SushiAI/vision/detect/detections_nms.hpp>
-#include <SushiAI/vision/detect/yolox/yolox_head_contract.hpp>
-#include <SushiAI/vision/detect/yolox/yolox_layout.hpp>
+#include <SushiAI/vision/detect/yolox/yolox_decode.hpp>
+
+#include "labelled_levels.hpp"
+#include "yolox_output_stage.hpp"
 
 namespace SushiAI::Vision::Inference
 {
     namespace
     {
-        /** @brief Rank of a YOLOX NHWC port tensor. */
-        constexpr std::int64_t K_YOLOX_PORT_RANK = 4;
-
-        /** @brief Ports published per YOLOX pyramid level: classes, boxes, objectness. */
-        constexpr std::size_t K_YOLOX_PORTS_PER_LEVEL = 3;
-
-        /** @brief Holds the three port tensors of one level, classes, boxes, objectness. */
-        using LevelTensors = std::array<const SushiBLAS::Tensor*, K_YOLOX_PORTS_PER_LEVEL>;
-
-        /** @brief Returns the port of @p level that holds @p role, which must be of rank 4. */
-        [[nodiscard]] Result<const SushiBLAS::Tensor*> yolox_port(
-            const Train::EvaluationStep& step, std::size_t level, std::string_view role) noexcept
+        /** @brief Refuses an input shape that is not [H, W, C]. */
+        [[nodiscard]] Status check_input(const Config::ModelSpec& model) noexcept
         {
-            const std::string name = Detect::Yolox::yolox_port_name(level, role);
-            SA_TRY_ASSIGN(const SushiBLAS::Tensor* const tensor, step.output(name));
-            SA_FAIL_IF(tensor->rank != K_YOLOX_PORT_RANK, StatusCode::InvalidDescription,
-                       "YOLOX port '{}' has rank {}; expected [B, H, W, C]", name, tensor->rank);
-            return tensor;
-        }
-
-        /** @brief Returns the `[B, H, W, C]` extents of the rank-4 @p tensor. */
-        [[nodiscard]] std::array<std::int64_t, 4> extents_of(const SushiBLAS::Tensor& tensor) noexcept
-        {
-            return {tensor.shape[0], tensor.shape[1], tensor.shape[2], tensor.shape[3]};
-        }
-
-        /** @brief Returns the port tensors of level @p level of @p step. */
-        [[nodiscard]] Result<LevelTensors> level_tensors(const Train::EvaluationStep& step,
-                                                         std::size_t level) noexcept
-        {
-            LevelTensors tensors{};
-            const std::array<std::string_view, K_YOLOX_PORTS_PER_LEVEL> roles = {
-                Detect::Yolox::K_YOLOX_CLASSES, Detect::Yolox::K_YOLOX_BOXES,
-                Detect::Yolox::K_YOLOX_OBJECTNESS};
-            for (std::size_t port = 0; port < roles.size(); ++port)
-            {
-                SA_TRY_ASSIGN(tensors[port], yolox_port(step, level, roles[port]));
-            }
-            return tensors;
+            SA_FAIL_IF(model.input_shape.rank() != 3, StatusCode::InvalidDescription,
+                       "YOLOX detection requires a rank-3 [H, W, C] input shape; got {}",
+                       model.input_shape.to_string());
+            return Status();
         }
     } // namespace
+
+    YoloxDetectionDecoder::YoloxDetectionDecoder() = default;
+
+    YoloxDetectionDecoder::~YoloxDetectionDecoder() = default;
+
+    Result<std::unique_ptr<Train::OutputStage>> YoloxDetectionDecoder::make_output_stage(
+        const Config::ModelSpec& model) const noexcept
+    {
+        SA_TRY(check_input(model));
+        SA_TRY(Detect::Yolox::read_yolox_task(model.task).status());
+        return SushiAI::Detail::guard_value(SushiAI::Detail::SeamPhase::Allocate, [&]()
+        {
+            return std::unique_ptr<Train::OutputStage>(
+                std::make_unique<Detail::YoloxOutputStage>(model.input_shape));
+        });
+    }
 
     Status YoloxDetectionDecoder::bind(const Config::ModelSpec& model,
                                        SushiRuntime::span<const NN::ModelOutputs::Entry> outputs,
                                        const Train::EvaluationStep& step, std::int64_t batch_size,
                                        HostReadback& readback) noexcept
     {
-        SA_FAIL_IF(model.input_shape.rank() != 3, StatusCode::InvalidDescription,
-                   "YOLOX detection requires a rank-3 [H, W, C] input shape; got {}",
-                   model.input_shape.to_string());
+        SA_TRY(check_input(model));
         SA_FAIL_IF(batch_size < 1, StatusCode::InvalidDescription,
                    "YOLOX detection batch size must be positive; got {}", batch_size);
-
         SA_TRY_ASSIGN(const Detect::Yolox::YoloxTask parsed,
                       Detect::Yolox::read_yolox_task(model.task));
 
-        SA_FAIL_IF(outputs.empty() || outputs.size() % K_YOLOX_PORTS_PER_LEVEL != 0,
-                   StatusCode::InvalidDescription,
-                   "YOLOX model publishes {} outputs; expected 3 ports per level", outputs.size());
-
-        const std::size_t count = outputs.size() / K_YOLOX_PORTS_PER_LEVEL;
-        std::vector<LevelTensors> tensors;
-        std::vector<Detect::Yolox::YoloxPortExtents> extents;
-        for (std::size_t level = 0; level < count; ++level)
+        return SushiAI::Detail::guard(SushiAI::Detail::SeamPhase::Allocate, [&]() -> Status
         {
-            SA_TRY_ASSIGN(const LevelTensors held, level_tensors(step, level));
-            tensors.push_back(held);
-            extents.push_back(Detect::Yolox::YoloxPortExtents{
-                extents_of(*held[0]), extents_of(*held[1]), extents_of(*held[2])});
-        }
-
-        SA_TRY_ASSIGN(const Detect::Yolox::YoloxLayout layout,
-                      Detect::Yolox::derive_yolox_layout(
-                          model.input_shape[0], model.input_shape[1],
-                          SushiRuntime::span<const Detect::Yolox::YoloxPortExtents>(
-                              extents.data(), extents.size())));
-        SA_FAIL_IF(layout.batch != batch_size, StatusCode::InvalidDescription,
-                   "YOLOX model publishes batches of {} images; expected {}", layout.batch,
-                   batch_size);
-
-        std::vector<Detect::Yolox::YoloxLevel> bound_levels;
-        bound_levels.reserve(count);
-        for (std::size_t level = 0; level < count; ++level)
-        {
-            Detect::Yolox::YoloxLevel bound;
-            bound.height = layout.levels[level].height;
-            bound.width = layout.levels[level].width;
-            bound.stride = static_cast<float>(layout.levels[level].stride);
-            SA_TRY_ASSIGN(bound.classes, readback.bind(*tensors[level][0]));
-            SA_TRY_ASSIGN(bound.boxes, readback.bind(*tensors[level][1]));
-            SA_TRY_ASSIGN(bound.objectness, readback.bind(*tensors[level][2]));
-            bound_levels.push_back(bound);
-        }
-
-        task_ = parsed;
-        levels_ = std::move(bound_levels);
-        batch_size_ = batch_size;
-        classes_ = layout.classes;
-        return Status();
+            auto levels = std::make_unique<Detail::LabelledLevels>();
+            SA_TRY(levels->bind(outputs, step, batch_size, readback));
+            task_ = parsed;
+            levels_ = std::move(levels);
+            return Status();
+        });
     }
 
     Status YoloxDetectionDecoder::decode_raw(
         const DetectOptions& options, std::vector<std::vector<float>>& detections) noexcept
     {
-        SA_FAIL_IF(levels_.empty(), StatusCode::InvalidDescription,
+        SA_FAIL_IF(levels_ == nullptr, StatusCode::InvalidDescription,
                    "YoloxDetectionDecoder::decode_raw called before bind()");
 
         const float score_threshold =
@@ -162,9 +108,7 @@ namespace SushiAI::Vision::Inference
 
         {
             SA_ZONE("eval", "decode");
-            SA_TRY(Detect::Yolox::decode_yolox(
-                SushiRuntime::span<const Detect::Yolox::YoloxLevel>(levels_.data(), levels_.size()),
-                batch_size_, classes_, decoded_));
+            levels_->collect(confidence_floor, rows_);
         }
 
         Detect::Yolox::YoloxTask effective_task = task_;
@@ -178,15 +122,14 @@ namespace SushiAI::Vision::Inference
             options.max_detections > 0 ? options.max_detections : Detect::K_MAX_DETECTIONS;
 
         SA_ZONE("eval", "nms");
-        return Detect::select_nms_detections(
-            SushiRuntime::span<const float>(decoded_.boxes.data(), decoded_.boxes.size()),
-            SushiRuntime::span<const float>(decoded_.scores.data(), decoded_.scores.size()),
-            decoded_.shape, config, detections);
+        return Detect::select_nms_detections(rows_, config, detections);
     }
 
     std::string YoloxDetectionDecoder::summary() const
     {
-        return SushiLog::format_text("{} levels, {} classes", levels_.size(), classes_);
+        return SushiLog::format_text("{} levels, {} anchors",
+                                     levels_ == nullptr ? 0 : levels_->size(),
+                                     levels_ == nullptr ? 0 : levels_->rows_per_image());
     }
 
     std::unique_ptr<DetectionDecoder> make_yolox_detection_decoder()

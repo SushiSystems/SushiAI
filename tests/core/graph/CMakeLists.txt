@@ -15,6 +15,7 @@ sushiai_add_test_program(OWNER graph
         lowering/test_convolution.cpp
         lowering/test_elementwise.cpp
         lowering/test_fused.cpp
+        lowering/test_detection_decode.cpp
         lowering/test_detection_loss.cpp
         lowering/test_loss.cpp
         lowering/test_mask.cpp
@@ -35,6 +36,7 @@ sushiai_add_test_program(OWNER graph
         test_compiled_step.cpp
         test_convolution_fusion.cpp
         test_dropout_mask.cpp
+        test_anchor_slot.cpp
         test_fake_quant_grid.cpp
         test_fusion.cpp
         test_fusion_section.cpp

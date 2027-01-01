@@ -166,15 +166,28 @@ runs in kernels instead, where the ports already are.
   into the box and the distribution sum, and `K_LOGISTIC_LOSS` folds the class logits. Each has one
   gradient node. The graph keeps the weights and the normaliser, so the three published terms are the
   sums they were.
-- **Decoding what the floor lets through.** A report took the distribution mean of 8400 anchors and
-  the sigmoid of 80 classes at each, and suppression then dropped most of them.
-  `FreeBatchDecoder::decode_rows` compares the raw logits with the logit of the floor first and decodes
-  the anchors that pass. Suppression reads them as `LabelledBoxes`, one class a row.
+- **Suppressing what the floor lets through.** Suppression read a table of every class of 8400 anchors
+  and dropped most of them. It now reads `LabelledBoxes`, the rows above the floor with one class each.
 - **An end-to-end head infers from one copy.** The one-to-many copy of yolo26 exists to train the
   features, yet a report ran both copies, read the one-to-many one and suppressed its rows. An
   inference trace now asks nodes to leave out what only training reads, and the decoder takes the
   best rows of the one-to-one copy, as ultralytics does. The ports of the row stay declared, so a model
   file and its training trace are what they were.
+
+### Phase 13
+
+A report of YOLOv4 at 608 pixels spent 4.9 ms of its 21 ms decoding 22743 anchors of 80 classes on the
+host, after copying all of them. The step decodes them instead.
+
+- **A hook of the trace.** `Train::OutputStage` traces nodes behind the model and names what the step
+  publishes. `train` knows no detection, and a model file and its training trace are what they were.
+- **One family, two halves.** Each `DetectionDecoder` makes its own stage and reads what it published,
+  so a new family adds a decoder and edits no caller.
+- **Three kernels.** `K_FREE_BOX_DECODE` turns bin logits into boxes, `K_ANCHOR_DECODE` one anchor slot
+  into boxes, scores and the best score, `K_TOP_ROWS` picks the best anchors of an image. Each is a
+  gradient barrier. They compute in float32 under `fp16` too.
+- **Suppression stays on the host.** It reads the few rows above the floor, and its greedy order is
+  serial.
 
 ### Set aside
 
@@ -198,6 +211,7 @@ runs in kernels instead, where the ports already are.
 | 10 | YOLOX training: a `yolox` objective with SimOTA assignment, on a two-pass step shared with the anchor-free unit. Done when: its loss terms and port gradients equal a YOLOX reference dump on a fixed input, anchor-free runs report the losses they reported before, and a small YOLOX model file halves its loss on one batch | verified |
 | 11 | The shape-ratio assignment and loss of YOLOv5 and the five YOLOX units written anew from the rules of [TRAINING_RULES.md](TRAINING_RULES.md), by an author who has read neither Ultralytics, YOLOX nor the units they replace. Done when: the central difference of the loss equals the delta, the YOLOX terms and gradients equal the reference dump of phase 10, and the comparison of the page leaves no run to write again | verified |
 | 12 | The anchor-free assignment in kernels, behind a `TargetAssignment` the two-pass step drives. Done when: its leaves equal those of `FreeHostAssignment` on the device, and the host stages of a YOLOv8n step at batch 16 and 640 pixels take under 77 ms | verified |
+| 13 | The boxes of every detection family decoded in the step, behind an `OutputStage` the decoder makes. Done when: yolov8n, yolo26n, yolov4 and yolov4-tiny report the mAP50 they reported from the host decode, and the decode of a YOLOv4 batch of one at 608 pixels takes under 1 ms on the host | verified |
 
 ## Open questions
 

@@ -88,13 +88,13 @@ K_SILU_BACKWARD, K_MISH_BACKWARD, K_SOFTPLUS_BACKWARD, K_UPSAMPLE2D_BILINEAR_BAC
 
 ### ABarrierIdentityIsAGradientBarrier
 
-Runs once for each of K_ZERO, K_CONSTANT, K_LESS_EQUAL, K_STOP_GRADIENT and K_ARGMAX_ROWS.
+Runs once for each barrier of the test's list, K_ZERO and K_TOP_ROWS among them.
 `Ops::is_gradient_barrier` is true.
 
-### ExactlySevenIdentitiesBlockTheGradient
+### TheBarrierListNamesEveryIdentityThatBlocksTheGradient
 
-Exactly seven rows of `Ops::K_ALL` carry the `blocks_gradient` flag. An eighth barrier fails the count
-until the test's list of barriers names it.
+As many rows of `Ops::K_ALL` carry the `blocks_gradient` flag as the test's list of barriers names. A
+new barrier fails the count until the list names it.
 
 ### AGradientPasserIsNotAGradientBarrier
 

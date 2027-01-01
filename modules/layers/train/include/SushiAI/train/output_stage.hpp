@@ -1,0 +1,59 @@
+/**************************************************************************/
+/* output_stage.hpp                                                       */
+/**************************************************************************/
+/*                          This file is part of:                         */
+/*                                 SushiAI                                */
+/*                 https://github.com/SushiSystems/SushiAI                */
+/*                         https://sushisystems.io                        */
+/**************************************************************************/
+/* Copyright (c) 2026-present Mustafa Garip & Sushi Systems               */
+/*                                                                        */
+/* Licensed under the Apache License, Version 2.0 (the "License"); you    */
+/* may not use this file except in compliance with the License. You may   */
+/* obtain a copy of the License at                                        */
+/*                                                                        */
+/*     https://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                        */
+/* Unless required by applicable law or agreed to in writing, software    */
+/* distributed under the License is distributed on an "AS IS" BASIS,      */
+/* WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or        */
+/* implied. See the License for the specific language governing           */
+/* permissions and limitations under the License.                         */
+/**************************************************************************/
+
+/**
+ * @file output_stage.hpp
+ * @brief Declares OutputStage, what an evaluation graph computes from the outputs of its model.
+ * @author Mustafa Garip
+ * @see modules/layers/train/README.md
+ */
+
+#pragma once
+
+#include <SushiAI/failure/result.hpp>
+#include <SushiAI/graph/builder.hpp>
+#include <SushiAI/nn/model_outputs.hpp>
+
+namespace SushiAI
+{
+    namespace Train
+    {
+        /** @brief Traces nodes behind a model and names what the step publishes in its place. */
+        class OutputStage
+        {
+            public:
+                /** @brief Releases the stage. */
+                virtual ~OutputStage() = default;
+
+                /**
+                 * @brief Traces the stage over @p published, the outputs of the model.
+                 * @param builder Appends to the graph of the model.
+                 * @return The outputs the step publishes, or InvalidDescription when an output
+                 *         the stage reads is absent or has another shape.
+                 */
+                [[nodiscard]] virtual Result<NN::ModelOutputs> trace(
+                    const Graph::GraphBuilder& builder,
+                    const NN::ModelOutputs& published) const noexcept = 0;
+        };
+    } // namespace Train
+} // namespace SushiAI

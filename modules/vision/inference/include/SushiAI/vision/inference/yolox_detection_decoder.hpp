@@ -36,23 +36,38 @@
 
 #include <SushiRuntime/core/span.hpp>
 
-#include <SushiAI/vision/detect/yolox/yolox_decode.hpp>
+#include <SushiAI/vision/detect/labelled_boxes.hpp>
 #include <SushiAI/vision/detect/yolox/yolox_task.hpp>
 #include <SushiAI/vision/inference/detection_decoder.hpp>
 
 namespace SushiAI::Vision::Inference
 {
+    namespace Detail
+    {
+        class LabelledLevels;
+    } // namespace Detail
+
     /** @brief Decodes YOLOX decoupled heads with configurable suppression class mode. */
     class YoloxDetectionDecoder final : public DetectionDecoder
     {
         public:
-            /** @brief Binds every level's classes, boxes and objectness outputs to @p readback. */
+            /** @brief Constructs an unbound decoder. */
+            YoloxDetectionDecoder();
+
+            /** @brief Releases the bound levels. */
+            ~YoloxDetectionDecoder() override;
+
+            /** @brief Returns the stage that decodes the levels of the head on the device. */
+            [[nodiscard]] Result<std::unique_ptr<Train::OutputStage>> make_output_stage(
+                const Config::ModelSpec& model) const noexcept override;
+
+            /** @brief Binds the decoded levels to @p readback. */
             [[nodiscard]] Status bind(const Config::ModelSpec& model,
                                       SushiRuntime::span<const NN::ModelOutputs::Entry> outputs,
                                       const Train::EvaluationStep& step, std::int64_t batch_size,
                                       HostReadback& readback) noexcept override;
 
-            /** @brief Decodes bound levels and runs NMS honouring @p options. */
+            /** @brief Keeps the best class of each cell and runs NMS honouring @p options. */
             [[nodiscard]] Status decode_raw(
                 const DetectOptions& options,
                 std::vector<std::vector<float>>& detections) noexcept override;
@@ -69,15 +84,18 @@ namespace SushiAI::Vision::Inference
                 return task_.suppression.threshold;
             }
 
-            /** @brief Returns "<levels> levels, <classes> classes". */
+            /** @brief Returns "<levels> levels, <cells> anchors". */
             [[nodiscard]] std::string summary() const override;
 
         private:
-            Detect::Yolox::YoloxTask task_{};              /**< Parsed YOLOX task definition. */
-            std::vector<Detect::Yolox::YoloxLevel> levels_; /**< Bound level views. */
-            std::int64_t batch_size_ = 0;                  /**< Bound batch size. */
-            std::int64_t classes_ = 0;                     /**< Bound class count. */
-            Detect::Yolox::YoloxDecoded decoded_;          /**< Reusable decoded buffer. */
+            /// @brief The parsed YOLOX task definition.
+            Detect::Yolox::YoloxTask task_{};
+
+            /// @brief The bound levels; null before bind().
+            std::unique_ptr<Detail::LabelledLevels> levels_;
+
+            /// @brief The rows above the floor, kept for their storage.
+            Detect::LabelledBoxes rows_;
     };
 
     /** @brief Allocates a YoloxDetectionDecoder. */

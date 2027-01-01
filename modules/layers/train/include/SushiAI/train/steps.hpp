@@ -56,6 +56,7 @@
 #include <SushiAI/nn/quantized_port.hpp>
 #include <SushiAI/nn/trace.hpp>
 #include <SushiAI/train/objective.hpp>
+#include <SushiAI/train/output_stage.hpp>
 #include <SushiAI/train/training_graph.hpp>
 
 namespace SushiAI
@@ -116,6 +117,12 @@ namespace SushiAI
              *        as a batch of another size in multi-scale training does.
              */
             bool resized_input = false;
+
+            /**
+             * @brief Traces what an evaluation graph publishes in place of the model's outputs,
+             *        such as decoded boxes; null publishes the outputs. Read while tracing only.
+             */
+            const OutputStage* output_stage = nullptr;
         };
 
         /** @brief Holds one forward-only graph and what a step reads from it. */
@@ -489,6 +496,11 @@ namespace SushiAI
                     trace.omit_training_results();
 
                 SA_TRY_ASSIGN(step.outputs, trace_outputs(model, trace, step.input));
+                if (options.output_stage != nullptr)
+                {
+                    SA_TRY_ASSIGN(step.outputs,
+                                  options.output_stage->trace(builder, step.outputs));
+                }
                 return Status();
             }
 
@@ -502,6 +514,7 @@ namespace SushiAI
                                                      GraphOptions options)
             {
                 options.omit_training_results = false;
+                options.output_stage = nullptr;
                 TracedStep whole;
                 return trace_evaluation(model, batch_shape, options, whole);
             }

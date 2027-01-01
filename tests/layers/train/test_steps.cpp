@@ -634,6 +634,43 @@ TEST(Small_Steps, AnEvaluationGraphOmitsTrainingResultsOnlyWhenAsked)
     EXPECT_EQ(model.training.id_in(omitting.graph), Graph::K_NO_VALUE);
 }
 
+namespace
+{
+    /** @brief Publishes the channel sums of the one output under its own name. */
+    class SummingStage final : public Train::OutputStage
+    {
+        public:
+            /** @brief Traces the sum over the batch. */
+            [[nodiscard]] Result<NN::ModelOutputs> trace(
+                const Graph::GraphBuilder& builder,
+                const NN::ModelOutputs& published) const noexcept override
+            {
+                SA_TRY_ASSIGN(const Graph::ValueID sums,
+                              builder.sum_rows(published.all().front().second));
+                NN::ModelOutputs outputs;
+                SA_TRY(outputs.add("sums", sums));
+                return std::move(outputs);
+            }
+    };
+} // namespace
+
+/** @brief Tests that an evaluation graph publishes what its output stage traces. */
+TEST(Small_Steps, AnEvaluationGraphPublishesWhatItsOutputStageTraces)
+{
+    TwoCopyLayer model;
+    const SummingStage stage;
+    Train::GraphOptions options;
+    options.output_stage = &stage;
+
+    SA_ASSERT_OK_AND_ASSIGN(
+        const Train::TracedStep step,
+        Train::build_evaluation_graph(model, Shape{K_BATCH, K_CHANNELS}, options));
+
+    ASSERT_EQ(step.outputs.all().size(), 1u);
+    EXPECT_EQ(step.outputs.all()[0].first, "sums");
+    EXPECT_EQ(step.graph.value(step.outputs.all()[0].second).shape, Shape{K_CHANNELS});
+}
+
 /** @brief Tests that a graph without a result still leaves its parameters in the state. */
 TEST(Small_Steps, TheStateHoldsTheParametersOfAnOmittedResult)
 {

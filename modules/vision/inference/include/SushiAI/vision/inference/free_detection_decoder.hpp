@@ -56,15 +56,21 @@ namespace SushiAI::Vision::Inference
             /** @brief Releases internal decoder state. */
             ~FreeDetectionDecoder() override;
 
-            /** @brief Binds all pyramid levels of an anchor-free head to @p readback. */
+            /** @brief Returns the stage that decodes the levels of the head on the device. */
+            [[nodiscard]] Result<std::unique_ptr<Train::OutputStage>> make_output_stage(
+                const Config::ModelSpec& model) const noexcept override;
+
+            /** @brief Binds the decoded levels, or the best rows of a one-to-one copy. */
             [[nodiscard]] Status bind(const Config::ModelSpec& model,
                                       SushiRuntime::span<const NN::ModelOutputs::Entry> outputs,
                                       const Train::EvaluationStep& step, std::int64_t batch_size,
                                       HostReadback& readback) noexcept override;
 
             /**
-             * @brief Decodes the bound levels, then suppresses the rows or, of a one-to-one copy,
-             *        keeps the best ones, which reads no suppression threshold and class mode.
+             * @brief Suppresses the rows above the floor or, of a one-to-one copy, keeps the best
+             *        ones, which reads no suppression threshold and class mode.
+             * @return InvalidDescription for an output that is not finite, or for more detections
+             *         of a one-to-one copy than K_MAX_DETECTIONS, the rows the stage chooses.
              */
             [[nodiscard]] Status decode_raw(
                 const DetectOptions& options,
@@ -82,12 +88,12 @@ namespace SushiAI::Vision::Inference
                 return task_.suppression_threshold;
             }
 
-            /** @brief Returns "<levels> levels, <classes> classes, reg_max <reg_max>". */
+            /** @brief Returns the level count, the anchors of an image and the kind of head. */
             [[nodiscard]] std::string summary() const override;
 
         private:
             struct Impl;
-            std::unique_ptr<Impl> impl_;        /**< Holds FreeBatchDecoder and bound spans. */
+            std::unique_ptr<Impl> impl_;        /**< Holds the bound outputs. */
             Detect::Free::FreeTask task_{};     /**< Parsed anchor-free task definition. */
     };
 

@@ -11,6 +11,7 @@ The test sources kept in this folder. The suite prefix of a case gives its ctest
 | `test_elementwise.cpp` | Tests the elementwise lowering table, the run-time factor of DYNAMIC_SCALE and CAST. |
 | `test_convolution.cpp` | Tests the table of the fused convolutions and what its rows compute on the device. |
 | `test_fused.cpp` | Tests the fused lowering table and the GEMM row with a bias and a ReLU epilogue. |
+| `test_detection_decode.cpp` | Tests the lowering rows that decode detection heads against hand values. |
 | `test_detection_loss.cpp` | Tests the lowering rows of the summed detection losses: the table and the sums. |
 | `test_loss.cpp` | Tests the loss lowerings: log-softmax and cross-entropy stay finite and exact far below the batch maximum. |
 | `test_mask.cpp` | Tests the causal mask lowering on a device: a HALF mask holds the lowest finite value. |

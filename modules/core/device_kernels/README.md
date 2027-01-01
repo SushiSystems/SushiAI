@@ -13,6 +13,8 @@ once per build instead of once per executable.
   `vision/training`, which give each anchor of a detection head its ground-truth box.
 - `<SushiAI/device_kernels/detection_loss_kernels.hpp>`: stateless device-kernel launchers invoked
   by `core/graph`, which sum the terms of an anchor-free detection loss and write their gradients.
+- `<SushiAI/device_kernels/detection_decode_kernels.hpp>`: stateless device-kernel launchers invoked
+  by `core/graph`, which turn the outputs of a detection head into boxes, scores and best rows.
 - `<SushiAI/device_kernels/optim_kernels.hpp>`: stateless device-kernel launchers invoked by
   `core/optim` (the optimizers, `AgreementMask`, `GradientAccumulator`, `GradientClip`, the
   gradient transforms, `LossScaler`, `MuonDirection` and `WeightEMA`).
@@ -38,6 +40,8 @@ once per build instead of once per executable.
   `BatchNormTerms` names; `record_layer_norm_*`
 - `SushiAI::DeviceKernels::record_free_box_loss` and `record_free_box_loss_backward`, over the
   tensors `FreeBoxOperands` names; `record_logistic_loss` and `record_logistic_loss_backward`
+- `SushiAI::DeviceKernels::record_free_box_decode`, `record_anchor_decode` over
+  `AnchorSlotGeometry`, and `record_top_rows`
 - `SushiAI::DeviceKernels::record_blends`, over `BlendSlot`: running statistics moved towards those
   of a batch
 - `SushiAI::DeviceKernels::record_prediction_decode`, `record_candidate_lists`,
@@ -76,6 +80,14 @@ have none. `record_free_box_loss_backward` runs the same arithmetic on numbers t
 derivatives by the four corners (`source/dual_number.hpp`), so the CIoU is written once, in
 `source/free_box_terms.hpp`, and its gradient cannot part from it. The weight of the aspect term is
 a constant of that derivative, as Zheng et al. (2020) take it.
+
+## The largest values of a row in one work-group
+
+`record_top_rows` gives each row one work-group of up to 256 items, each of which holds a part of the
+row. A value is ranked as an integer that orders as the value does. The group finds the cut, the
+largest rank that K values reach, one bit at a time in 32 counts, then takes every value above it and
+fills the places left with the first values equal to it. Two scans give each item the place it writes
+from, so the positions come out in ascending order and no value is moved.
 
 ## Batch normalisation in two kernels a pass
 

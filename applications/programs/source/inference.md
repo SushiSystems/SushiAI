@@ -78,8 +78,10 @@ the others up. It builds the model, loads the weights, compiles the forward pass
 | `next_token_generation` | A prompt and its continuation | `register_language_domain`, `domains_language.cpp` |
 
 The `anchor_detection` row reads the section with `read_anchor_task`, binds each head to the
-output it names, decodes every head of a batch with `decode_head` and passes the rows to
-`select_nms_detections` under the criterion of the section. It prints one line per detection:
+output it names and passes the classes above the confidence floor to `select_nms_detections` under the
+criterion of the section. The step itself decodes the boxes and the scores: each detection row of the
+table names a `make_stage`, and `prepare_inference` traces the model with that stage
+([vision/inference](../../../modules/vision/inference/README.md)). It prints one line per detection:
 the class, the score and the box as `x1 y1 x2 y2`. A dataset that publishes the `fit` role, as
 a detection dataset does, gives the size of each source file and how it sat in the input, and the
 box is printed in pixels of that source image, through `Imaging::box_in_source`; the header line
@@ -110,11 +112,10 @@ training file.
 
 A floor above the score threshold, stated or implied by the defaults, is refused.
 
-The `anchor_free_detection` row reads the section with `read_free_task` and takes the levels,
-strides, reg_max, class count and port names from `derive_free_model_facts` over
-the shapes the step publishes; the section states none of them. `FreeBatchDecoder::decode_rows`
-turns every anchor whose best class passes the confidence floor into a centre-size box in input
-pixels under that class. `select_nms_detections` suppresses them, class-aware, at the section's
+The `anchor_free_detection` row reads the section with `read_free_task`; its stage takes the levels,
+strides, reg_max, class count and port names from `derive_free_model_facts` over the shapes the model
+publishes, and the section states none of them. Every anchor whose best class passes the confidence
+floor gives a centre-size box in input pixels under that class. `select_nms_detections` suppresses them, class-aware, at the section's
 `suppression_threshold`, and the printout keeps the rows above its `score_threshold`. The
 printing and the mean average precision are those of the `anchor_detection` row.
 
@@ -131,11 +132,11 @@ The `yolox_detection` row reads the section with `read_yolox_task` and finds the
 names of `yolox_head_contract.hpp`: the model publishes `level<l>.classes`, `level<l>.boxes` and
 `level<l>.objectness` for every level, as outputs of the same names, and a count that is not three
 per level is refused. The stride of a level is the input height over the height of its grid, which
-must divide both sides alike; the class count is the channel count of `level0.classes`. The row
-passes the levels to `select_yolox_detections`, which decodes the centre as `(cell + offset) *
+must divide both sides alike; the class count is the channel count of `level0.classes`. The stage
+decodes the centre as `(cell + offset) *
 stride` and the size as `exp(raw) * stride`, scores each class as the sigmoid of the objectness
-times the sigmoid of the class logit, and suppresses class by class at the `suppression` object of
-the section, 0.65 IoU by default. The `detection` object of the data file overrides the score
+times the sigmoid of the class logit, and keeps the best class of a cell. The row suppresses class by
+class at the `suppression` object of the section, 0.65 IoU by default. The `detection` object of the data file overrides the score
 threshold and the suppression threshold, and the confidence floor works as in the rows above: the
 suppression runs at the floor and the printout cuts at the score threshold. The printing, the fit
 back to source pixels and the mean average precision are those of the `anchor_detection` row. One

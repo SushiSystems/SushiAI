@@ -30,7 +30,12 @@
 
 #pragma once
 
+#include <memory>
+
+#include <SushiAI/config/model_config.hpp>
+#include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
+#include <SushiAI/train/output_stage.hpp>
 
 #include "inference_run.hpp"
 
@@ -39,7 +44,22 @@ namespace SushiAI
     namespace Apps
     {
         /**
-         * @brief Decodes the heads of an anchor model over every batch, prints the detections
+         * @brief Makes the stage that decodes the heads of an anchor model on the device.
+         * @return The stage, or InvalidDescription for a task or an input it does not read.
+         */
+        [[nodiscard]] Result<std::unique_ptr<Train::OutputStage>> make_anchor_detection_stage(
+            const Config::ModelSpec& model);
+
+        /** @brief Makes the stage of an anchor-free model as make_anchor_detection_stage() does. */
+        [[nodiscard]] Result<std::unique_ptr<Train::OutputStage>> make_free_detection_stage(
+            const Config::ModelSpec& model);
+
+        /** @brief Makes the stage of a YOLOX model as make_anchor_detection_stage() does. */
+        [[nodiscard]] Result<std::unique_ptr<Train::OutputStage>> make_yolox_detection_stage(
+            const Config::ModelSpec& model);
+
+        /**
+         * @brief Selects the detections of an anchor model over every batch, prints the detections
          *        that pass the score threshold and the suppression of the task, then the mean
          *        average precision against the labels of the split.
          * @return Success; the failure of the task section, of the head binding, of a read, of
@@ -49,7 +69,7 @@ namespace SushiAI
         [[nodiscard]] Status report_anchor_detections(PreparedInference& run);
 
         /**
-         * @brief Decodes the one-to-many outputs of an anchor-free model over every batch,
+         * @brief Selects the detections of an anchor-free model over every batch,
          *        prints the detections past the task's score and suppression, then the mean
          *        average precision against the labels of the split.
          * @return Success; the failure of the task section, of the facts, of a lookup, of a
@@ -59,7 +79,7 @@ namespace SushiAI
         [[nodiscard]] Status report_free_detections(PreparedInference& run);
 
         /**
-         * @brief Decodes the three ports of every level of a YOLOX model over every batch,
+         * @brief Selects the detections of a YOLOX model over every batch,
          *        prints the detections that survive, then the mean average precision.
          * @return Success, or the first failure of the task section, a lookup, a read, a step
          *         or the decoding; InvalidDescription for an input that is not height, width,

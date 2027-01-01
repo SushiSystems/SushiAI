@@ -2362,6 +2362,44 @@ TEST(Small_NewOperationEmitters, ArgmaxRowsYieldsAnInt64ColumnPerRow)
     expect_new_refusal(bench, bench.builder.argmax_rows(bench.picks), nodes, "rank 2");
 }
 
+/** @brief Tests the shapes the three detection decodes declare. */
+TEST(Small_NewOperationEmitters, TheDetectionDecodesDeclareARowPerCell)
+{
+    NewOperationBench bench;
+    const ValueID head = bench.builder.input(Shape{2, 3, 4, 14}, "head");
+    const ValueID sides = bench.builder.input(Shape{2, 3, 4, 64}, "sides");
+
+    SA_ASSERT_OK_AND_ASSIGN(const Graph::AnchorDetections found,
+                            bench.builder.anchor_decode(head, 2, Graph::AnchorSlot{}));
+    SA_ASSERT_OK_AND_ASSIGN(const ValueID boxes, bench.builder.free_box_decode(sides, 8.0));
+    SA_ASSERT_OK_AND_ASSIGN(const ValueID rows, bench.builder.top_rows(bench.matrix, 3));
+
+    EXPECT_EQ(bench.graph.value(found.boxes).shape, (Shape{24, 4}));
+    EXPECT_EQ(bench.graph.value(found.scores).shape, (Shape{24, 2}));
+    EXPECT_EQ(bench.graph.value(found.best).shape, (Shape{24}));
+    EXPECT_EQ(bench.graph.value(boxes).shape, (Shape{24, 4}));
+    EXPECT_EQ(bench.graph.value(rows).shape, (Shape{4, 3}));
+    EXPECT_EQ(bench.graph.value(rows).dtype, DType::Int64);
+}
+
+/** @brief Tests that a head, a stride and a row count that do not fit are refused. */
+TEST(Small_NewOperationEmitters, TheDetectionDecodesRefuseWhatDoesNotFit)
+{
+    NewOperationBench bench;
+    const ValueID head = bench.builder.input(Shape{2, 3, 4, 14}, "head");
+    Graph::AnchorSlot beyond;
+    beyond.slot = 2;
+    const std::size_t nodes = bench.graph.node_count();
+
+    expect_new_refusal(bench, bench.builder.free_box_decode(head, 8.0), nodes, "4 * bins");
+    expect_new_refusal(bench, bench.builder.free_box_decode(bench.cube, 8.0), nodes, "4 * bins");
+    expect_new_refusal(bench, bench.builder.top_rows(bench.matrix, 6), nodes, "1 to 5");
+    SA_EXPECT_FAILURE(bench.builder.anchor_decode(head, 2, beyond),
+                      StatusCode::InvalidDescription, "slot 2");
+    SA_EXPECT_FAILURE(bench.builder.anchor_decode(head, 3, Graph::AnchorSlot{}),
+                      StatusCode::InvalidDescription, "14 channels");
+}
+
 /** @brief Tests that the pick and the put write their identities and keep the column count. */
 TEST(Small_NewOperationEmitters, TakeAlongAndPutAlongWriteTheirIdentitiesOverAnIndexPerRow)
 {

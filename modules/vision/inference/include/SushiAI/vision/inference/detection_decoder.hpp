@@ -30,23 +30,26 @@
 #pragma once
 
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include <SushiRuntime/core/span.hpp>
 
 #include <SushiAI/config/model_config.hpp>
+#include <SushiAI/failure/result.hpp>
 #include <SushiAI/failure/status.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
 #include <SushiAI/train/evaluation_step.hpp>
+#include <SushiAI/train/output_stage.hpp>
 #include <SushiAI/vision/inference/detection.hpp>
 #include <SushiAI/vision/inference/host_readback.hpp>
 
 namespace SushiAI::Vision::Inference
 {
     /**
-     * @brief Binds the outputs of one detection head family and decodes batches into `[n, 6]`
-     *        fitted-pixel detection rows.
+     * @brief Decodes one detection head family: its output stage turns the head into boxes and
+     *        scores on the device, and decode_raw() selects `[n, 6]` fitted-pixel rows of them.
      */
     class DetectionDecoder
     {
@@ -55,8 +58,18 @@ namespace SushiAI::Vision::Inference
             virtual ~DetectionDecoder() = default;
 
             /**
-             * @brief Validates @p model's task section and binds its published outputs to
-             *        @p readback for batches of @p batch_size images.
+             * @brief Returns the device half of the decode, for GraphOptions::output_stage.
+             * @param model The task section of the model and the input size it is traced at.
+             * @return A stage that outlives this decoder, or InvalidDescription for a task
+             *         section or an input shape this family does not read.
+             */
+            [[nodiscard]] virtual Result<std::unique_ptr<Train::OutputStage>> make_output_stage(
+                const Config::ModelSpec& model) const noexcept = 0;
+
+            /**
+             * @brief Validates @p model's task section and binds what the output stage published
+             *        to @p readback for batches of @p batch_size images.
+             * @pre @p step was traced with the stage a decoder of this family made of @p model.
              * @return Success, or InvalidDescription when outputs or task fields do not match.
              */
             [[nodiscard]] virtual Status bind(
@@ -66,7 +79,7 @@ namespace SushiAI::Vision::Inference
                 HostReadback& readback) noexcept = 0;
 
             /**
-             * @brief Decodes the host buffers refreshed in HostReadback into one `[n, 6]` vector
+             * @brief Selects the detections among the refreshed host buffers, as one `[n, 6]` vector
              *        per image (x1, y1, x2, y2, score, class_id) in fitted network pixels.
              * @pre bind() succeeded and HostReadback::refresh() was called for the current step.
              */

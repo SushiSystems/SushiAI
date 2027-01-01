@@ -43,6 +43,7 @@
 #include <SushiAI/profile/profile.hpp>
 #include <SushiAI/seam/seam.hpp>
 #include <SushiAI/shape/shape.hpp>
+#include <SushiAI/train/output_stage.hpp>
 #include <SushiAI/train/steps.hpp>
 #include <SushiAI/vision/inference/host_readback.hpp>
 #include <SushiAI/vision/inference/image_preprocessor.hpp>
@@ -114,12 +115,15 @@ namespace SushiAI::Vision::Inference
         impl->graph.emplace(std::move(model_graph));
 
         SA_TRY_ASSIGN(const Shape batch_shape, Train::batch_shape(1, model_spec.input_shape));
+        SA_TRY_ASSIGN(const std::unique_ptr<Train::OutputStage> stage,
+                      decoder->make_output_stage(model_spec));
         Train::GraphOptions graph_options;
         graph_options.dtype = model_spec.input_dtype;
         graph_options.fold_batch_norms = true;
         graph_options.omit_training_results = true;
         graph_options.precision = precision;
         graph_options.narrow_parameters = precision != nullptr;
+        graph_options.output_stage = stage.get();
         SA_TRY_ASSIGN(impl->runner, Detail::StepImageRunner::trace(backend, *impl->graph,
                                                                    batch_shape, graph_options));
 

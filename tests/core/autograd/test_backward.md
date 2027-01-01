@@ -189,6 +189,9 @@ K_BROADCAST_* identities, K_SUM_ALONG, K_ARGMAX_ROWS and the three fake quantiza
 in `stays` too. The argmax is an
 index and no policy may narrow its operand; the others keep their operand's type.
 
+K_FREE_BOX_DECODE, K_ANCHOR_DECODE and K_TOP_ROWS are in `stays`. A coordinate between 512 and 1024
+pixels rounds by up to a quarter of a pixel in fp16, and the decoded boxes are what a caller reads.
+
 K_BATCHNORM_FOLD is in `stays`. It takes the square root of a variance plus epsilon.
 
 The closing `EXPECT_EQ` adds the two list sizes to `Ops::count_beside_graph`, the count of the

@@ -187,13 +187,15 @@ namespace SushiAI
                 /**
                  * @brief Traces the model in Evaluation mode over @p batch_shape, with no
                  *        value of the objective and no result only training reads.
+                 * @param stage Computes what the graph publishes from the outputs of the model.
                  * @return A forward graph whose state leaves are those of state(), or the
                  *         failure of the model or a pass.
                  */
-                [[nodiscard]] Result<Train::TracedStep> trace_inference(const Shape& batch_shape);
+                [[nodiscard]] Result<Train::TracedStep> trace_inference(
+                    const Shape& batch_shape, const Train::OutputStage& stage);
 
                 /**
-                 * @brief Traces what trace_inference() does with every result of the model, which
+                 * @brief Traces the model in Evaluation mode and publishes every result of it, which
                  *        the roles of a teacher name.
                  * @return As trace_inference().
                  */

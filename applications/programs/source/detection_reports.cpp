@@ -102,6 +102,24 @@ namespace SushiAI
             }
         } // namespace
 
+        Result<std::unique_ptr<Train::OutputStage>> make_anchor_detection_stage(
+            const Config::ModelSpec& model)
+        {
+            return Vision::Inference::make_anchor_detection_decoder()->make_output_stage(model);
+        }
+
+        Result<std::unique_ptr<Train::OutputStage>> make_free_detection_stage(
+            const Config::ModelSpec& model)
+        {
+            return Vision::Inference::make_free_detection_decoder()->make_output_stage(model);
+        }
+
+        Result<std::unique_ptr<Train::OutputStage>> make_yolox_detection_stage(
+            const Config::ModelSpec& model)
+        {
+            return Vision::Inference::make_yolox_detection_decoder()->make_output_stage(model);
+        }
+
         Status report_anchor_detections(PreparedInference& run)
         {
             return report_detections(run, "an anchor model",

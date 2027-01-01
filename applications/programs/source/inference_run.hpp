@@ -34,6 +34,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string_view>
 #include <vector>
@@ -47,6 +48,7 @@
 #include <SushiAI/graph/precision.hpp>
 #include <SushiAI/nn/model_outputs.hpp>
 #include <SushiAI/train/evaluation_step.hpp>
+#include <SushiAI/train/output_stage.hpp>
 
 namespace SushiAI
 {
@@ -141,6 +143,10 @@ namespace SushiAI
          */
         using InferenceFunction = Status (*)(PreparedInference& run);
 
+        /** @brief Makes the stage that computes what a report reads from the outputs of @p model. */
+        using OutputStageMaker =
+            Result<std::unique_ptr<Train::OutputStage>> (*)(const Config::ModelSpec& model);
+
         /**
          * @struct InferenceEntry
          * @brief One row of an InferenceRegistry.
@@ -155,6 +161,9 @@ namespace SushiAI
 
             /** @brief Whether the report runs the views of `--tta`. */
             bool runs_views = false;
+
+            /** @brief Makes the stage of the traced graph; null for a report of the outputs. */
+            OutputStageMaker make_stage = nullptr;
         };
 
         /** @brief Holds the reports `sushiai inference` may pick, by task type. */

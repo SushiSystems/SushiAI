@@ -80,6 +80,7 @@
 #include <SushiAI/graph/lowering/activation.hpp>
 #include <SushiAI/graph/lowering/loss.hpp>
 #include <SushiAI/graph/lowering/detection_loss.hpp>
+#include <SushiAI/graph/lowering/detection_decode.hpp>
 #include <SushiAI/graph/lowering/shape.hpp>
 #include <SushiAI/graph/lowering/spatial.hpp>
 #include <SushiAI/graph/lowering/norm.hpp>
@@ -89,6 +90,7 @@
 #include <SushiAI/graph/lowering/all.hpp>
 #include <SushiAI/graph/replay_prelude.hpp>
 #include <SushiAI/graph/dropout_mask.hpp>
+#include <SushiAI/graph/anchor_slot.hpp>
 #include <SushiAI/graph/fake_quant_grid.hpp>
 #include <SushiAI/graph/step_recorder.hpp>
 #include <SushiAI/graph/step_recording.hpp>
@@ -291,6 +293,7 @@
 #include <SushiAI/train/objective_context.hpp>
 #include <SushiAI/train/objective_registry.hpp>
 #include <SushiAI/train/training_graph.hpp>
+#include <SushiAI/train/output_stage.hpp>
 #include <SushiAI/train/steps.hpp>
 #include <SushiAI/train/buffer_update_recorder.hpp>
 #include <SushiAI/train/trainer.hpp>
