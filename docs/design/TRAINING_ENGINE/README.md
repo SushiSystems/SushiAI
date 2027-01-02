@@ -141,7 +141,7 @@ test that closes it.
 ### Work
 
 <!-- work:begin -->
-- [2026_12_20_TRAINING_ENGINE](../../agent/2026_12_20_TRAINING_ENGINE/REPORT.md): 1, 2, 3, 4, 5, 6
+No open work.
 <!-- work:end -->
 
 ## Open questions

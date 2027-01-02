@@ -58,7 +58,7 @@ namespace SushiAI::Vision::Training
 {
     /**
      * @brief Trains anchor heads on a delta the host computes and feeds through one leaf a head.
-     * @see docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md, section 4.6.
+     * @see the darknet yolo spec in the version history, section 4.6.
      */
     class AnchorObjective final : public Train::Objective
     {

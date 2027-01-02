@@ -25,7 +25,7 @@
  * @file parameter_narrowing.hpp
  * @brief Declares narrow_parameters, which moves the casts of the weights out of a graph.
  * @author Mustafa Garip
- * @see docs/architecture/FUSION_AND_PRECISION.md
+ * @see the fusion and precision document in the version history
  */
 
 #pragma once

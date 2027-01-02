@@ -25,7 +25,7 @@
  * @file iou_gradient.hpp
  * @brief Declares the gradient of complete IoU with respect to a centre-and-size box.
  * @author Mustafa Garip
- * @see docs/agent/2026_10_09_DARKNET_YOLO/REPORT.md
+ * @see the darknet yolo report in the version history
  */
 
 #pragma once
@@ -43,7 +43,7 @@ namespace SushiAI
 
         /**
          * @brief Selects which gradient of complete IoU a box loss descends along.
-         * @see docs/agent/2026_10_09_DARKNET_YOLO/REPORT.md
+         * @see the darknet yolo report in the version history
          */
         enum class BoxGradient : std::uint8_t
         {

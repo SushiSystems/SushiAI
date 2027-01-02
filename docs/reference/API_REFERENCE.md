@@ -9,7 +9,7 @@ This is the generated API reference. It documents what the headers say; the reas
 design lives in the prose docs, and those are the better place to start:
 
 - `README.md`: what the library is and how to run the demo.
-- `docs/architecture/ARCHITECTURE.md`: the pipeline, and why each stage is where it is.
+- the architecture document in the version history: the pipeline, and why each stage is where it is.
 - `docs/guides/INTEGRATION.md`: consuming SushiAI from your own CMake project.
 - `docs/CONTRIBUTING.md`: the build rules (`sa build`, never cmake directly).
 

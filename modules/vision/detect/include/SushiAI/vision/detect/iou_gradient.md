@@ -9,7 +9,7 @@ order of `box`, and the measure rises along them. All four are 0 when both boxes
 Each span must hold four values.
 
 `BoxGradient` names the form. `Analytic` is the derivative of the measure. `DarknetCompatible`
-is the gradient section 11 of `docs/agent/2026_10_09_DARKNET_YOLO/REPORT.md` states.
+is the gradient section 11 of the darknet yolo report in the version history states.
 `K_ASPECT_TRADE_OFF_EPS` is 1e-6, the term that keeps the trade-off of the aspect penalty
 finite.
 

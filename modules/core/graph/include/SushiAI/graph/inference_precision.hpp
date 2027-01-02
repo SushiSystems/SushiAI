@@ -25,7 +25,7 @@
  * @file inference_precision.hpp
  * @brief Declares InferencePrecisionPolicy, the policy of a forward pass without gradients.
  * @author Mustafa Garip
- * @see docs/architecture/FUSION_AND_PRECISION.md
+ * @see the fusion and precision document in the version history
  */
 
 #pragma once

@@ -30,7 +30,7 @@ question. A row of another type does not reach the loss of a term. The weights a
 
 ## The full extents
 
-The ruling LANGUAGE 6 of `docs/agent/2026_11_15_DESIGN_COMPLETION/PLAN.md` sets the model at
+The ruling LANGUAGE 6 of the design completion plan in the version history sets the model at
 
 ```json
 { "type": "decision_heads", "vocabulary": 4096, "dim": 256, "heads": 4, "blocks": 4,

@@ -13,7 +13,7 @@ the compile of its own file, in a build with the profiler and in one without.
 
 `K_ZONE_GROUPS` equals `compile`, `copy`, `data`, `device`, `eager`, `eval`, `host`, `io`,
 `optim` and `train`, the groups of section 3 of
-`docs/agent/2026_10_26_PROFILER_ADOPTION/SPEC.md`. Adding a group changes this case in the same
+the profiler adoption spec in the version history. Adding a group changes this case in the same
 commit.
 
 ## IsNonEmptyAndListedOnce

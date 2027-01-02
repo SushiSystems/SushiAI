@@ -5,7 +5,7 @@
 """Applies tools/naming/rename_map.tsv to the C++ tree as identifier-token replacements.
 
 Usage: python tools/naming/apply_rename.py [repository root] [--map PATH] [--kind KIND] [--dry-run]
-The design is docs/agent/2026_10_07_ERROR_CONTRACT_AND_NAMING/SPEC.md, section 2.13.
+The design is the error contract and naming spec in the version history, section 2.13.
 """
 
 from __future__ import annotations

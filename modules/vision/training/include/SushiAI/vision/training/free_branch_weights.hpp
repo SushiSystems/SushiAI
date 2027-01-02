@@ -42,7 +42,7 @@ namespace SushiAI::Vision::Training
     /**
      * @brief Holds the weight of the one-to-many loss at the first and the last epoch; the
      *        one-to-one loss takes the rest of 1.
-     * @see docs/agent/2026_10_26_ONE_TO_ONE_LOSS/PLAN.md
+     * @see the one to one loss plan in the version history
      */
     struct FreeBranchWeights
     {

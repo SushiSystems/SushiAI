@@ -11,7 +11,7 @@ The module depends on `failure`, `dtype`, `shape`, `seam`, `execution`, `allocat
 builder and `Graph::StateID`) and on `config` (`Config::Value`, `Config::ModelSpec`). `model_state.hpp`
 also takes a `SushiBLAS::Engine`, and `init.hpp` an `ExecutionBackend`; they are the only headers here that do.
 
-`CV` below is `docs/agent/2026_10_07_CV_CLOSE/SPEC.md`, whose decisions some headers follow.
+`CV` below is the cv close spec in the version history, whose decisions some headers follow.
 
 Two error contracts meet in this module. `Buffer::define`, `Trace::update`, every `Node`,
 `ModelOutputs`, `ModelGraph`, the node factories, `make_node` and `build_model` return `Status`
@@ -303,7 +303,7 @@ Source: CV section 3, with the name `leaky_relu` from CV section 2, decision 9.
 `Mish` applies x * tanh(softplus(x)), elementwise, over an input of any rank. It has no
 parameter. `forward` emits MISH, and the result has the shape and the layout of the input.
 
-Source: `docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md`, section 2.1.
+Source: the darknet yolo spec in the version history, section 2.1.
 
 ### identity.hpp
 
@@ -359,7 +359,7 @@ kernel / 2 on every side; it stops the process when `in` and `out` differ. `chec
 returns that refusal as a `Status`, so a caller checks a row before it builds the layer. The layer has no bias. Both fans
 of the weight are kernel_h * kernel_w, since each channel reads and writes only its own taps.
 
-Source: YOLO26 plan, `docs/agent/2026_10_07_YOLO26/PLAN.md`, unit U5.
+Source: YOLO26 plan, the yolo26 plan in the version history, unit U5.
 
 ### max_pool2d.hpp
 
@@ -408,7 +408,7 @@ K_SLICE_CHANNELS and has no parameter. `offset` must be at least 0 and below the
 count, and `count` must be at least 1 and must not run past it. `output_shape` maps [H, W, C] to
 [H, W, `count`].
 
-Source: `docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md`, section 2.1.
+Source: the darknet yolo spec in the version history, section 2.1.
 
 ### elementwise_binary.hpp
 
@@ -714,7 +714,7 @@ not rank 3, and two inputs that disagree on H or W. `make_concat_node` takes no 
 holds no state. `Add::create` refuses an input count other than two, an input that is not
 rank 3, and two inputs of different shapes. `make_add_node` takes no key.
 
-Source: `docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md`, section 2.1.
+Source: the darknet yolo spec in the version history, section 2.1.
 
 ## The model graph
 

@@ -98,7 +98,7 @@ activations: `conv_norm.hpp` the convolution unit, `bottleneck.hpp`, `c3k.hpp`, 
 `c3k2.hpp` and `c2f.hpp` the residual and split-and-merge stacks, `sppf.hpp` the pooled pyramid
 of one input. Each block is an `NN::TraceModule`, and each has a factory with the `NodeFactory`
 signature. The attention blocks and the heads come after them in the table. Their source is
-`docs/agent/2026_10_07_YOLO26/PLAN.md`, units U6 to U11.
+the yolo26 plan in the version history, units U6 to U11.
 
 ### conv_norm.hpp
 

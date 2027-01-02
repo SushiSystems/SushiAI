@@ -516,7 +516,7 @@ sa docs        # the generated API reference, into build/docs/api-site/html/
 The prose docs, in the order they repay reading:
 
 - [README.md](../../README.md): what the library is and how to build it.
-- [ARCHITECTURE.md](../architecture/ARCHITECTURE.md): the pipeline stage by stage.
+- ARCHITECTURE.md: the pipeline stage by stage.
 - [CLI_GUIDE.md](../guides/CLI_GUIDE.md): every `sa` command in detail.
 - [CONTRIBUTING.md](../CONTRIBUTING.md): the rules a change has to satisfy.
 - [CHANGELOG.md](../reference/CHANGELOG.md): *why* the codebase looks like this. Longer than

@@ -25,7 +25,7 @@ the groups SushiAI's sites use, and `is_zone_group`. `SA_ZONE` and `SA_ZONE_FINE
 of a group outside the list through `SA_REQUIRE_ZONE_GROUP`, in a build with the profiler and in
 one without, so a new group is added to the list and nowhere else; `profile_records` reads the
 same list. The groups and stages are in
-[`docs/agent/2026_10_26_PROFILER_ADOPTION/SPEC.md`](../../../docs/agent/2026_10_26_PROFILER_ADOPTION/SPEC.md),
+the profiler adoption spec in the version history,
 section 3, and the topic is [`docs/design/PROFILING/README.md`](../../../docs/design/PROFILING/README.md).
 
 ## Depends on

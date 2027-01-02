@@ -68,7 +68,7 @@ Anything that can fail returns a `Result` or a `Status`. `SA_TRY` and `SA_TRY_AS
 error back to your caller, so you don't write the `if` each time.
 
 You never write GPU code. SushiAI turns the graph into SushiBLAS calls and SushiBLAS runs them on
-the device. [The architecture page](../architecture/ARCHITECTURE.md) shows how that works.
+the device. The architecture page shows how that works.
 
 To run this for real, use `sa run sushiai_example`. Its source is
 `applications/examples/source/example.cpp`, the same program, and it trains on MNIST if you have

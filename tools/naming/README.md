@@ -1,7 +1,7 @@
 # tools/naming
 
 The two tools of the naming wave and the map between them. The design is
-[`SPEC.md`](../../docs/agent/2026_10_07_ERROR_CONTRACT_AND_NAMING/SPEC.md), section 2.13.
+`SPEC.md`, section 2.13.
 
 | File | Is |
 | --- | --- |

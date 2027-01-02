@@ -86,8 +86,8 @@ namespace SushiAI::Vision::Training
     /**
      * @brief Trains the one-to-many ports of an anchor-free head, and its one-to-one ports when
      *        the model has them, on the leaves its step's host stages assign.
-     * @see docs/agent/2026_10_25_ULTRALYTICS_DETECTORS/PLAN.md, section 4.
-     * @see docs/agent/2026_10_26_ONE_TO_ONE_LOSS/PLAN.md
+     * @see the ultralytics detectors plan in the version history, section 4.
+     * @see the one to one loss plan in the version history
      */
     class FreeObjective final : public Train::Objective
     {

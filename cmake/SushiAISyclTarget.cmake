@@ -9,7 +9,7 @@
 # SushiBLAS::sushiblas. How the SYCL toolchain does both is SushiCore's sushi_sycl_target();
 # SushiBLAS's package holds the devices and the options its own kernels took, and SushiAI's take the
 # same.
-# docs/agent/2026_10_26_COMPILE_TIME/PLAN.md holds the measurements behind the split.
+# the compile time plan in the version history holds the measurements behind the split.
 #
 # The file name carries the SushiAI prefix so that it cannot collide with another repository's
 # SyclTarget.cmake.

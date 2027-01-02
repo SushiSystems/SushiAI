@@ -13,7 +13,7 @@ ONNX importer.
 The translation of a Caffe net, read by `layers/interchange`, into a model file and its weights, and
 the Caffe importer. Everything is in namespace
 `SushiAI::Vision::Importers`. The formats and the behaviour are in sections 4.1 to 4.5 of
-`docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md`.
+the darknet yolo spec in the version history.
 
 No line of Darknet's or Ultralytics' source is here. An Ultralytics `yaml` leaves rules unsaid: how a
 scale changes a width, a repeat count and the inner block of `C3k2`. Those rules were learned from its

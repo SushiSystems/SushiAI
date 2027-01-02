@@ -8,10 +8,6 @@ the manual.
 | [Install](getting_started/INSTALL.md) | The two ways to install, standalone and with SushiHub, and what each needs |
 | [Tutorial](getting_started/TUTORIAL.md) | An empty checkout to a trained model, then what each pipeline stage did with it |
 | [How it works](getting_started/HOW_IT_WORKS.md) | One training program written against the library, step by step |
-| [Architecture](architecture/ARCHITECTURE.md) | What SushiAI is, the sibling chain, the library target, the IR and autograd |
-| [Lowering](architecture/LOWERING.md) | Memory planning, the lowering table, the compiled step and the optimizer inside it |
-| [Fusion and precision](architecture/FUSION_AND_PRECISION.md) | Fusion over a catalog and mixed precision in the IR |
-| [Models and packaging](architecture/MODELS_AND_PACKAGING.md) | The model file, its driver, the registries, checkpoints and packaging |
 | [CLI guide](guides/CLI_GUIDE.md) | The `sa` commands that build, test, run and diagnose |
 | [Running models](guides/RUNNING_MODELS.md) | `sushiai train`, `inference`, `import`, `export` and `tokenize` |
 | [Training on a cluster](guides/TRAINING_ON_A_CLUSTER.md) | The `cluster` section, `sushiai_worker` and what a run does without one of its workers |
@@ -42,5 +38,3 @@ the manual.
 
 READMEs beside the code: [`applications/benchmarks/README.md`](../applications/benchmarks/README.md) for the benchmarks, [`tools/README.md`](../tools/README.md) for the checkers and
 [`applications/examples/README.md`](../applications/examples/README.md) for the examples.
-
-Agent work folders are under `agent/`. Finished material is under `archive/` and is not edited.

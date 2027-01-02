@@ -12,7 +12,7 @@ so you don't have to retype long compiler flags.
   [`sa toolchain`](#sa-toolchain) chooses another.
 - CMake 3.29 or newer, and GoogleTest.
 - SushiLog, SushiProfiler, SushiRuntime and SushiBLAS, each as a built package, as
-  [ARCHITECTURE.md](../architecture/ARCHITECTURE.md#2-the-sibling-dependency-chain-d3)
+  ARCHITECTURE.md
   describes.
 - C++17, the one standard the whole stack builds at;
   [INTEGRATION.md](INTEGRATION.md#3-what-you-inherit-and-what-you-must-supply) says what that
@@ -364,7 +364,7 @@ byte-for-byte parameter comparison rather than as six printed decimals.
 Under `--precision mixed` the GELU layer is **not** folded: the fusion line
 shows `gemm+bias` twice, because the tanh approximation computes `x*x*x`,
 which overflows fp16 at |x| ≈ 40.3. See
-[ARCHITECTURE.md §5.3](../architecture/FUSION_AND_PRECISION.md#53-mixed-precision-is-structure-in-the-ir-not-a-runtime-switch) for why that is a structural
+ARCHITECTURE.md §5.3 for why that is a structural
 consequence of the pass order rather than a special case.
 
 `--precision` is the same idea for mixed precision. `fp32`, the default,
@@ -434,7 +434,7 @@ sa toolchain intel-llvm   # build with DPC++ in place of SushiSYCL, the default
 The choice is written to `cli/config.local.toml`; `SA_SYCL_TOOLCHAIN` makes it for one shell. `sa build`
 builds the SushiRuntime and SushiBLAS packages on the same toolchain. The toolchain
 is part of the tree's name, as in `build/sushisycl-debug`, so a switch empties no tree, and every
-command that reads a tree follows the choice. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/docs/architecture/SYCL_TOOLCHAINS.md)
+command that reads a tree follows the choice. [sushicore's page](https://github.com/SushiSystems/SushiCore/blob/main/the sycl toolchains document in the version history)
 says what each toolchain needs and which setting names its files.
 
 ## `sa devices`

@@ -35,7 +35,7 @@ None.
 
 ## Design
 
-The work folder `docs/agent/2026_10_26_PROFILER_ADOPTION/` holds the interfaces and the task list.
+The profiler adoption work folder in the version history held the initial interfaces and task list.
 The stack-wide design of SushiProfiler and its zone groups is SushiProfiler's
 `docs/design/PROFILER/README.md`.
 

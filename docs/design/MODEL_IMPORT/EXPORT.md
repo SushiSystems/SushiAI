@@ -1,13 +1,13 @@
 # Export
 
 Detail page for [MODEL_IMPORT](README.md) phases 10 to 14. The rulings of 2026-11-24 are recorded
-in section 9 of `docs/agent/2026_11_24_MODEL_EXPORT/SPEC.md`.
+in section 9 of the model export spec in the version history.
 
 `sushiai import` turns another framework's files into `model.json`, `weights.sushi` and
 `train.json`. Export is the other direction through the same door: `sushiai export` writes a
 SushiAI model as the files of ONNX, Caffe, Darknet, safetensors and a PyTorch state dictionary.
 The full specification, with the row tables of each format, is
-`docs/agent/2026_11_24_MODEL_EXPORT/SPEC.md`; its plan is `PLAN.md` in the same folder.
+the model export spec in the version history; its plan is `PLAN.md` in the same folder.
 
 ## The rule
 

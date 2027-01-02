@@ -15,7 +15,7 @@ C++ tests and its CLI import nothing of this folder; a C++ test reads the files 
 `export_yolo26_reference.py` runs Ultralytics at commit
 `ce1399439b93c490b648b55dedd0a6334f0199da` and writes what it computes to
 the fixture folders of the tests that read it: `tests/vision/registration/fixtures/yolo26/`,
-`tests/vision/detect/fixtures/yolo26/` and `tests/layers/nn/fixtures/batch_norm2d/`. Stages b and c of `docs/agent/2026_10_07_YOLO26/SPEC.md` compare
+`tests/vision/detect/fixtures/yolo26/` and `tests/layers/nn/fixtures/batch_norm2d/`. Stages b and c of the yolo26 spec in the version history compare
 SushiAI against these files. Every number in them comes from a run; none is typed.
 
 ## Running

@@ -28,7 +28,7 @@ message formatter, `SushiRuntime::span` and `OpID`), so a translation unit
 that only builds or inspects a graph can include those headers directly and
 stay off the device compiler. Everything else, `allocation/allocation.hpp` and
 `seam/seam.hpp` included, is the device lane. See
-[ARCHITECTURE.md §3](../architecture/ARCHITECTURE.md#3-the-library-target).
+ARCHITECTURE.md §3.
 
 ---
 
@@ -63,7 +63,7 @@ exactly this.
 `add_subdirectory(path/to/sushiai)` also works and gives you the same `SushiAI::sushiai` target.
 SushiAI does not build its libraries: your configure has to find SushiLog, SushiProfiler,
 SushiRuntime and SushiBLAS as packages, through `CMAKE_PREFIX_PATH` or each `<Package>_DIR`
-([ARCHITECTURE.md §2](../architecture/ARCHITECTURE.md#2-the-sibling-dependency-chain-d3)).
+(ARCHITECTURE.md §2).
 
 Set `SA_BUILD_TESTS=OFF` before that `add_subdirectory` if you do not want SushiAI's suite
 compiled and registered into your own CTest run. It defaults to `ON`.
@@ -88,7 +88,7 @@ You do **not** inherit SushiAI's own warnings/sanitizer/architecture policy
 targets (`-Wall -Wextra -Werror -pedantic` is a rule for this tree, not for
 yours); see `cmake/SushiAIBuildPolicy.cmake`
 and SushiBLAS's
-[packaging page](https://github.com/SushiSystems/SushiBLAS/blob/main/docs/architecture/PACKAGING.md).
+[packaging page](https://github.com/SushiSystems/SushiBLAS/blob/main/the packaging document in the version history).
 
 You must supply:
 

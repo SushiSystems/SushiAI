@@ -8,7 +8,7 @@ the notes for what the files leave out. Each exporter is an `IO::ExporterFunctio
 `IO::ImportedModel` and a stem and returns the files as bytes in an `IO::ExportedModel`, so it
 writes no file. Everything is in namespace `SushiAI::Vision::Exporters`. The design is
 `docs/design/MODEL_IMPORT/EXPORT.md`; the specification is
-`docs/agent/2026_11_24_MODEL_EXPORT/SPEC.md`, section 3.
+the model export spec in the version history, section 3.
 
 The module does not depend on `vision/importers`. An exporter writes only what the importer of
 the same format reads back, and its tests prove it by a round trip through that importer.

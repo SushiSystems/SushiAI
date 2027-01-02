@@ -80,7 +80,7 @@ namespace SushiAI::Vision::Training
      * @param values The ports and the leaves FreeAssignmentStage declares, of one real type.
      * @param gains As validate_free_loss_gains() accepts them.
      * @pre The shapes, the types and the gains are as stated; anything else stops the process.
-     * @see docs/agent/2026_10_25_ULTRALYTICS_DETECTORS/PLAN.md, section 4.
+     * @see the ultralytics detectors plan in the version history, section 4.
      */
     [[nodiscard]] Result<FreeLossTermIDs> emit_free_detection_loss(
         const Graph::GraphBuilder& builder, const Graph::Graph& graph,

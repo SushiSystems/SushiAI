@@ -5,7 +5,7 @@
 """Lists every name the naming ruling changes and writes tools/naming/rename_map.tsv.
 
 Usage: python tools/naming/build_rename_map.py [repository root] [--output PATH]
-The design is docs/agent/2026_10_07_ERROR_CONTRACT_AND_NAMING/SPEC.md, section 2.13.
+The design is the error contract and naming spec in the version history, section 2.13.
 """
 
 from __future__ import annotations

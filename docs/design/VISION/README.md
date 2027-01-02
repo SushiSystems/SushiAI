@@ -32,7 +32,7 @@ one, and for each topic to own the modules its subject lives in:
 | What other topics keep | Reading images and labels (`vision/datasets`, `vision/codecs`, `vision/imaging`) is [DATASETS](../DATASETS/README.md). Bringing a model in and writing one out (`vision/importers`, `vision/exporters`) is [MODEL_IMPORT](../MODEL_IMPORT/README.md). The layers a block is built from are `modules/layers/nn`, which [ADAPTATION](../ADAPTATION/README.md) owns |
 | Phases 1 to 5 | They are stages 4, 6 and 7 of [PROGRAMME](../PROGRAMME/README.md) and the work folders that carry them, placed here in the state they had. Their detail stays in those folders until each closes |
 | Phases 6 to 9 | They hold the vision units that [ADAPTATION](../ADAPTATION/README.md) listed among the layers and objectives of every domain |
-| No generations | No row, key, value or code path names a model generation; a model is whatever its file composes (ruling of 2026-10-25 in `docs/agent/2026_10_25_ULTRALYTICS_DETECTORS/PLAN.md`) |
+| No generations | No row, key, value or code path names a model generation; a model is whatever its file composes (ruling of 2026-10-25 in the ultralytics detectors plan in the version history) |
 | Tier rule | No module of `vision` includes a header of `modules/language`, nor the reverse ([DOMAIN_MODULES](../DOMAIN_MODULES/README.md)). A unit both domains need goes to `layers/nn` or `layers/train` |
 | Backbone model files | `applications/examples/vit_tiny` and `convnext_tiny` ship with a `model.json` and no training file (2026-12-23) |
 | Loss-changing roles | A detection run refuses data publishing `soft_labels` or `sample_weight`, since no detection objective reads them (2026-12-22, backlog B-257) |
@@ -44,7 +44,7 @@ one, and for each topic to own the modules its subject lives in:
 - **Anchor detectors.** Redmon and Farhadi (2018), YOLOv3; Bochkovskiy et al. (2020), YOLOv4; Wang et
   al. (2022), YOLOv7; Jocher (2020), YOLOv5 release 7.0. Taken: the anchor grid, the box coding and
   the per-head delta, reproduced against Darknet's own tensors
-  (`docs/agent/2026_10_09_DARKNET_YOLO/REPORT.md`).
+  (the darknet yolo report in the version history).
 - **Anchor-free detectors.** Ge et al. (2021), YOLOX; Li et al. (2020), the distribution focal loss;
   Feng et al. (2021), task-aligned assignment; Ultralytics YOLOv8, YOLO11 and YOLO26. Taken: one
   anchor-free unit for the three Ultralytics models, the decoupled head of YOLOX, and the
@@ -199,10 +199,10 @@ host, after copying all of them. The step decodes them instead.
 
 | Id | Phase | State |
 | --- | --- | --- |
-| 1 | Convolutional networks: the block library and its model-file rows, a rank-4 input, batch normalisation and multi-input layers (PROGRAMME stage 4, docs/agent/2026_10_07_CV_CLOSE). Done when: a CNN trains on MNIST from a JSON file | built |
-| 2 | Anchor detectors: YOLOv3-tiny, v3, v4-tiny, v4, v5 and v7 through one anchor unit and AnchorTrainingStep (PROGRAMME stage 7, docs/agent/2026_10_09_DARKNET_YOLO). Done when: each model's forward pass on imported weights equals its reference and YOLOv3-tiny trains from the command line | built |
-| 3 | YOLO26 on the anchor-free unit with its one-to-one branch (PROGRAMME stage 6, docs/agent/2026_10_07_YOLO26 and 2026_10_26_ONE_TO_ONE_LOSS). Done when: stages a to e of its map pass: body forward, imported-weight parity, loss parity, overfit, full run. Missing: a recorded full run | building |
-| 4 | YOLOv8 and YOLO11 on the anchor-free unit, from the command line (docs/agent/2026_10_25_ULTRALYTICS_DETECTORS). Done when: each trains on coco128 with a falling loss and prints detections and mAP@0.5 through sushiai inference. Missing: a recorded run of each | building |
+| 1 | Convolutional networks: the block library and its model-file rows, a rank-4 input, batch normalisation and multi-input layers (PROGRAMME stage 4, cv close work folder in the version history). Done when: a CNN trains on MNIST from a JSON file | built |
+| 2 | Anchor detectors: YOLOv3-tiny, v3, v4-tiny, v4, v5 and v7 through one anchor unit and AnchorTrainingStep (PROGRAMME stage 7, darknet yolo work folder in the version history). Done when: each model's forward pass on imported weights equals its reference and YOLOv3-tiny trains from the command line | built |
+| 3 | YOLO26 on the anchor-free unit with its one-to-one branch (PROGRAMME stage 6, yolo26 and one to one loss work folders in the version history). Done when: stages a to e of its map pass: body forward, imported-weight parity, loss parity, overfit, full run. Missing: a recorded full run | building |
+| 4 | YOLOv8 and YOLO11 on the anchor-free unit, from the command line (ultralytics detectors work folder in the version history). Done when: each trains on coco128 with a falling loss and prints detections and mAP@0.5 through sushiai inference. Missing: a recorded run of each | building |
 | 5 | Inference for a host program: ImagePreprocessor, the decoder registry, DetectionSession and the C interface sushiai_vision_c. Done when: a C program detects on a frame through the library with one compile of the step | verified |
 | 6 | Transformer and ConvNeXt backbones in vision/blocks: PatchEmbed with register tokens, RotaryEmbedding2D, ViTBlock, ConvNeXtBlock and SqueezeExcite. Done when: each block passes its gradient check and a ViT-Tiny and a ConvNeXt-Tiny overfit one batch from a model file | verified |
 | 7 | Detection quality: the IoU quality target of varifocal, the matchability-aware loss, small-target-aware assignment and the ProgLoss schedule between the two heads of YOLO26. Done when: each term passes its gradient check and a small target below the floor still receives a positive match | verified |

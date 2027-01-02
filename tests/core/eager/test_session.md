@@ -6,7 +6,7 @@ Suites: `Medium_EagerSession`, `Medium_EagerSessionFatal`.
 Tests the steps a `Session` runs and the points at which a `Step` runs them.
 
 This file needs an engine. Its cases are the acceptance list of
-`docs/agent/2026_10_07_EAGER_FRONT_END/SPEC.md`, section 10, as far as one module reaches.
+the eager front end spec in the version history, section 10, as far as one module reaches.
 
 ## eager_run_support.hpp
 

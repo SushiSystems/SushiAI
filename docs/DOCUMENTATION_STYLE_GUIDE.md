@@ -12,11 +12,9 @@ docs/
     CONTRIBUTING.md               contribution process, coding bar, pull request rules
     DOCUMENTATION_STYLE_GUIDE.md  this guide
     getting_started/              step-by-step onboarding and tutorials
-    architecture/                 system design, IR passes, execution model
     guides/                       user and operator guides (CLI, integration)
     reference/                    changelog, glossary, known issues, security, code of conduct
     design/                       active design documents and the single backlog
-    agent/                        work folders still open; no new one is added
     archive/                      frozen artifacts and historical plans
 ```
 
@@ -26,7 +24,6 @@ No other directories exist under `docs/`. The root holds only the files the `rep
 
 - Live documents use `UPPER_SNAKE_CASE.md` (e.g. `ARCHITECTURE.md`, `CLI_GUIDE.md`, `KNOWN_ISSUES.md`).
 - Topic map files are named `README.md` within their respective section (e.g. `docs/design/README.md`).
-- `docs/agent/` takes no new folder; one still open holds only `SPEC.md`, `PLAN.md` and `REPORT.md`.
 
 ## 3. Placement Rules
 
@@ -35,7 +32,7 @@ To determine where new content belongs, evaluate these questions in order:
 1. **Is it a fact specific to one module?** Place it in that module's `README.md`.
 2. **Does it say what will be built and why** (a spec, a proposal, a design)? Place it in `docs/design/<TOPIC>/`, from the first draft.
 3. **Is it a completed record?** Delete it once its decisions are in the design; the version history keeps it.
-4. **Is it permanent reference material?** Place it under the manual: `getting_started/`, `architecture/`, `guides/`, or `reference/`.
+4. **Is it permanent reference material?** Place it under the manual: `getting_started/`, `guides/`, or `reference/`.
 
 An agent's plan stays in the session's scratch folder and its report is its reply.
 

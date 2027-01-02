@@ -4,7 +4,7 @@
 Suites: `Small_InferenceNarrow`, `Small_InferenceWide`, `Small_InferencePrecisionPolicy`.
 
 Tests the policy `--precision fp16` runs a forward pass under. The oracle is the list in
-`docs/architecture/FUSION_AND_PRECISION.md`.
+the fusion and precision document in the version history.
 
 ## TheForwardPassComputesItInHalf
 

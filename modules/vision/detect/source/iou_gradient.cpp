@@ -25,7 +25,7 @@
  * @file iou_gradient.cpp
  * @brief Implements the two gradients of complete IoU over centre-and-size boxes in double.
  * @author Mustafa Garip
- * @see docs/agent/2026_10_09_DARKNET_YOLO/REPORT.md
+ * @see the darknet yolo report in the version history
  */
 
 #include <SushiAI/vision/detect/iou_gradient.hpp>

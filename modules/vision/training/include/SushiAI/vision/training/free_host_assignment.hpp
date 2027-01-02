@@ -48,7 +48,7 @@ namespace SushiAI::Vision::Training
     /**
      * @brief Assigns the truth over the one-to-many ports, and over the one-to-one ports of a
      *        model with that copy, and fills the leaves of FreeObjective.
-     * @see docs/agent/2026_10_25_ULTRALYTICS_DETECTORS/PLAN.md, section 4.
+     * @see the ultralytics detectors plan in the version history, section 4.
      */
     class FreeHostAssignment final : public HostAssignment
     {

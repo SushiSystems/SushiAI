@@ -7,7 +7,7 @@
 A use of SA_THROW_IF or of another removed name anywhere in the library, the programs or the tests
 is a finding. The table is tools/contract/site_classes.tsv.
 Usage: python tools/contract/check_contract.py [repository root] [--report] [--rule NAME]
-The design is docs/agent/2026_10_07_ERROR_CONTRACT_AND_NAMING/SPEC.md, sections 5 and 6.
+The design is the error contract and naming spec in the version history, sections 5 and 6.
 """
 
 from __future__ import annotations

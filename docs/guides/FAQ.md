@@ -16,7 +16,7 @@ The main library is `SushiAI::sushiai`; computer vision and language models have
 SushiRuntime runs the task graph. SushiBLAS provides the tensor and BLAS operations on top of
 it, and SushiAI builds models and training on top of SushiBLAS. SushiAI also logs through
 SushiLog and profiles through SushiProfiler; see [profiling a run](PROFILING.md). The
-[architecture page](../architecture/ARCHITECTURE.md) shows how the layers fit together.
+architecture page shows how the layers fit together.
 
 ## What do I need to build it?
 

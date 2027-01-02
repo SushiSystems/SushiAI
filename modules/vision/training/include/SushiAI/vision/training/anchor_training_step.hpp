@@ -61,7 +61,7 @@ namespace SushiAI::Vision::Training
      * @brief Owns a training step that stops after its heads, so the host computes each
      *        delta from the forward pass the step differentiates.
      * @pre The backend, the pool and the optimizer outlive the step.
-     * @see docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md, section 4.8.
+     * @see the darknet yolo spec in the version history, section 4.8.
      */
     class AnchorTrainingStep final : public DetectionStep
     {

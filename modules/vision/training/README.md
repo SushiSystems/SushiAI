@@ -9,7 +9,7 @@ replay, the step of the anchor-free and YOLOX detectors that stops at the ports 
 host assigns the targets, and the copy of a batch's detection roles into the ground truth those
 steps read.
 Everything is in namespace `SushiAI::Vision::Training`. The behaviour is in sections 4.6 to 4.8
-of `docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md`.
+of the darknet yolo spec in the version history.
 
 The delta itself and its reported cost belong to `vision/detect`, part `anchor/`
 (`compute_head_delta`, `measure_head_cost`). This module only carries them into a graph.

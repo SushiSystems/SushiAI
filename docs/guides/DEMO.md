@@ -72,9 +72,9 @@ CTest entry `Medium_Demo.MLPRunsAndReportsOneCompile` and
 
 **`ops per step: 23`** is the number of SushiBLAS calls in one step. The optimizer is *inside* that
 single compiled plan, one fused update per parameter
-([ARCHITECTURE.md §5.1](../architecture/LOWERING.md#51-the-optimizer-is-part-of-the-compiled-step)),
+(ARCHITECTURE.md §5.1),
 and the graph itself has been through the fusion pass
-([§5.2](../architecture/FUSION_AND_PRECISION.md#52-fusion-is-a-selector-over-a-catalog-not-a-code-generator)).
+(§5.2).
 With `--fusion off` the same run makes 31.
 
 **`submits`** says how the last step reached the device. SushiRuntime records the step once as a

@@ -16,7 +16,7 @@ so every unit is tested without a device.
 The module depends on `failure` (`Status`, `Result`, `SA_FAIL_IF`, `SA_FATAL_IF`) and on `config`
 (`Config::Value`, which `anchor/anchor_task.hpp` reads and writes), and privately on `hash`, for the
 splitmix64 sequence of `anchor/seeded_sequence.hpp`. It adds no IR operation, so nothing in it waits for a lowering. The requirements are sections 2, 4 and 7 of
-`docs/agent/2026_10_07_YOLO26/SPEC.md`; the rulings that put label assignment on the host and ask
+the yolo26 spec in the version history; the rulings that put label assignment on the host and ask
 for both validation heads are in `docs/design/PROGRAMME/README.md`.
 
 Each unit's page states the method it implements and names the paper it comes from. The rules of the
@@ -322,7 +322,7 @@ wrong size. An array or an extent that a model or a dataset supplies is content:
 ## The anchor part
 
 `anchor/` holds detection with anchor boxes, the family of YOLOv3, v4 and v7. It is written from
-the behaviour `docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md` states in formulas (sections 4.4 and
+the behaviour the darknet yolo spec in the version history states in formulas (sections 4.4 and
 5.5) and ports no code. A content failure comes back as a `Status` of `failure`; a call that breaks
 a stated precondition stops the process through `SA_FATAL_IF`. Nothing in this part throws.
 

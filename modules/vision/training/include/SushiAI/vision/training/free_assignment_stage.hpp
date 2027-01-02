@@ -100,7 +100,7 @@ namespace SushiAI::Vision::Training
     /**
      * @brief Decodes the ports of one copy of the head, assigns the truth and fills the loss
      *        leaves.
-     * @see docs/agent/2026_10_25_ULTRALYTICS_DETECTORS/PLAN.md, section 4.
+     * @see the ultralytics detectors plan in the version history, section 4.
      */
     class FreeAssignmentStage final
     {

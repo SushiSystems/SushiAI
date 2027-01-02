@@ -388,7 +388,7 @@ are specified in [LOW_BANDWIDTH_SCALING.md](LOW_BANDWIDTH_SCALING.md) (inline ex
 ### Work
 
 <!-- work:begin -->
-- [2026_10_24_LAYERED_EXECUTION](../../agent/2026_10_24_LAYERED_EXECUTION/PLAN.md): 1, 2, 3, 4, 5, 6, 7, 8
+No open work.
 <!-- work:end -->
 
 ## Open questions

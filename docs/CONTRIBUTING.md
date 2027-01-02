@@ -13,7 +13,7 @@ open source under the Apache License 2.0 (see [`LICENSE`](../LICENSE)).
 
 > New to the codebase? Start with [`TUTORIAL.md`](getting_started/TUTORIAL.md): it walks from
 > an empty checkout to a model that trains, and then explains what the library
-> did with it. Then [`ARCHITECTURE.md`](architecture/ARCHITECTURE.md) for the design,
+> did with it. Then `ARCHITECTURE.md` for the design,
 > [`docs/design/PROGRAMME/README.md`](design/PROGRAMME/README.md) for the stages in the order they
 > are planned, and [`REMAINING_WORK.md`](backlog/README.md) for what is still
 > open. `sa demo mlp` is the fastest way to see the whole pipeline do something.
@@ -125,7 +125,7 @@ licence: the two scripts of `tools/reference/` that run Ultralytics.
   on one standard because `SushiRuntime::span` picks between `std::span` and
   SushiRuntime's own shim on `__cplusplus`, and that choice reaches the
   compiled ABI: see
-  [ARCHITECTURE.md §1](architecture/ARCHITECTURE.md#the-whole-stack-is-c17-and-that-is-not-a-style-choice)
+  ARCHITECTURE.md §1
   for the full reasoning and the table of C++17 spellings this implies
   (`SushiRuntime::span`, `SushiLog::format_text`, `constexpr bool` traits in
   place of concepts, `constexpr` in place of `consteval`). 4-space indentation.
@@ -169,7 +169,7 @@ This is a **SushiStack-wide convention**: `sushiruntime_`, `sushiblas_`,
 repo's `cmake/` directory on. A name defined twice in one configure (e.g. two
 repos both defining a bare `sushi_apply_build_policy`) is a hard CMake error
 with no scoping to fall back on: see
-[ARCHITECTURE.md §6](architecture/MODELS_AND_PACKAGING.md#6-packaging) for the exact collision this
+ARCHITECTURE.md §6 for the exact collision this
 prevents. Shared vcpkg, toolchain, ABI-pinning and debug-info policy live in
 `sushicore`'s `SushiBuild` module.
 
@@ -186,7 +186,7 @@ prevents. Shared vcpkg, toolchain, ABI-pinning and debug-info policy live in
 - **A change under `docs/` passes both documentation checkers**; the commands are in
   [`tools/README.md`](../tools/README.md).
 - **A change to the dependency chain, the library target, or the packaging
-  shape updates [`ARCHITECTURE.md`](architecture/ARCHITECTURE.md)**: every class, CMake
+  shape updates `ARCHITECTURE.md`**: every class, CMake
   function, and file it names must still exist.
 - **Any CLI change updates [`CLI_GUIDE.md`](guides/CLI_GUIDE.md)**, and the
   build/test snippets here and in the README that invoke it.

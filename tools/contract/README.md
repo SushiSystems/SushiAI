@@ -1,7 +1,7 @@
 # tools/contract
 
 The class table of the error contract and the checker that holds the tree to it. The design is
-[`SPEC.md`](../../docs/agent/2026_10_07_ERROR_CONTRACT_AND_NAMING/SPEC.md), sections 2.1, 5 and 6.
+`SPEC.md`, sections 2.1, 5 and 6.
 
 | File | Is |
 | --- | --- |

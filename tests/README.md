@@ -75,7 +75,7 @@ file outside the repository. The owner ruled it on 2026-10-19: the weights, the 
 reference tensors stay outside, none of them is committed, not even the tiny models' part. A case
 whose file is absent is reported skipped by name and never counted as passed. The folder layout
 and the Darknet commit the dumps come from are in section 6 of
-[the Darknet plan's spec](../docs/agent/2026_10_09_DARKNET_YOLO/SPEC.md). Any other suite that
+the Darknet plan's spec. Any other suite that
 reads a file outside the repository is a defect.
 
 ## The SaTest alias
